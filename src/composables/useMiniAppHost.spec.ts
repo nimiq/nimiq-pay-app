@@ -106,6 +106,7 @@ vi.mock('@capacitor/toast', () => ({
 
 vi.mock('capacitor-extended-dialog', () => ({ ExtendedDialog: { showLoading, dismissLoading } }))
 
+vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: vi.fn() }))
 vi.mock('birpc', () => ({
   createBirpc,
 }))
