@@ -34,6 +34,7 @@ vi.mock('@/components/LiveChatBadge.vue', () => ({ default: slotStub }))
 vi.mock('@/components/NotificationCard.vue', () => ({ default: slotStub }))
 vi.mock('@/components/TheHomeAmounts.vue', () => ({ default: slotStub }))
 vi.mock('@/components/TheHomeTransactions.vue', () => ({ default: slotStub }))
+vi.mock('@/components/TheHomeWidgets.vue', () => ({ default: slotStub }))
 
 vi.mock('@/composables/useLogger', () => ({
   useLogger: () => ({ log: vi.fn(), warn: vi.fn(), error: vi.fn() }),
@@ -74,6 +75,7 @@ vi.mock('@/stores/livechat', () => ({
 vi.mock('@/stores/locks', () => ({
   useLocks: () => ({ isUpdatingTransactions: ref(false), isHomeVisible: ref(false) }),
 }))
+vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => ({ active: false, widgets: [] }) }))
 vi.mock('@/stores/points', () => ({
   usePoints: () => ({
     pointsBalance: ref(0),
