@@ -11,7 +11,7 @@ import { until } from '@vueuse/core'
 import { createBirpc } from 'birpc'
 import { ExtendedDialog } from 'capacitor-extended-dialog'
 import { getAddress, Interface, keccak256 } from 'ethers'
-import { ref, watch } from 'vue'
+import { watch } from 'vue'
 import { i18n } from '@/i18n/i18n-setup'
 import { isDev, isTestnet } from '@/lib'
 import { trackChainSwitched, trackEvmBroadcastUnknownResolved, trackLightningPrep, trackWeb3Request } from '@/lib/analytics'
@@ -19,6 +19,7 @@ import { Asset, formatUsdtAmount } from '@/lib/assets'
 import { deriveAppScopedId } from '@/lib/device-identifier'
 import { hexToBytes } from '@/lib/ethereum/hex-utils'
 import { addressesEqual, isValidEthAddress, parseChainId } from '@/lib/ethereum/validation'
+import { isMiniAppActive } from '@/lib/mini-app-active'
 import { localizeDefinition, parseWidgetState, WIDGET_ID_RE, WIDGET_LIMITS, widgetFileUrl } from '@/lib/mini-app-widgets'
 import { polygonUsdtConfig } from '@/lib/polygon/config'
 import { SQLQuery } from '@/lib/sql-queries'
@@ -80,7 +81,7 @@ interface BridgeGate {
 let _activeMiniAppSession: MiniAppSessionState | null = null
 let _activeMiniAppHost: MiniAppHost | null = null
 
-export const isMiniAppActive = ref(false)
+export { isMiniAppActive }
 
 export function getActiveMiniAppSession(): MiniAppSessionState | null {
   return _activeMiniAppSession ? { ..._activeMiniAppSession } : null
