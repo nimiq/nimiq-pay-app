@@ -11,9 +11,8 @@ import { onLongPress } from '@vueuse/core'
 import { ExtendedDialog } from 'capacitor-extended-dialog'
 import { bugOutline } from 'ionicons/icons'
 import { storeToRefs } from 'pinia'
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import MiniAppWidgetImagesReview from '@/components/MiniAppWidgetImagesReview.vue'
 import NetworkOverrideBadge from '@/components/NetworkOverrideBadge.vue'
 import { useDecrypt } from '@/composables/useDecrypt'
 import { useDevice } from '@/composables/useDevice'
@@ -22,6 +21,7 @@ import { Modal, useModal } from '@/composables/useModal'
 import { trackCurrentAppOpen } from '@/lib/analytics'
 import { DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID, shouldPreserveMiniAppSession, shouldReloadAppAfterBackground } from '@/lib/app-resume'
 import { isDev } from '@/lib/index'
+import { isImageReviewOpen } from '@/lib/mini-app-active'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
@@ -31,6 +31,8 @@ import { useLocks } from '@/stores/locks'
 const logger = useLogger('App.vue')
 const router = useRouter()
 const ionRouter = useIonRouter()
+// Rarely shown, so it stays out of the start-up bundle.
+const MiniAppWidgetImagesReview = defineAsyncComponent(() => import('@/components/MiniAppWidgetImagesReview.vue'))
 
 const devFabRef = ref<HTMLElement | null>(null)
 const isDevFabHidden = ref(false)
@@ -215,7 +217,7 @@ App.addListener('resume', async () => {
   <IonApp>
     <IonRouterOutlet />
     <NetworkOverrideBadge />
-    <MiniAppWidgetImagesReview />
+    <MiniAppWidgetImagesReview v-if="isImageReviewOpen" />
     <IonFab v-if="isDev && !isDevFabHidden && !isMockEnabled" slot="fixed" horizontal="end" vertical="bottom" style="z-index: 999999;">
       <IonFabButton ref="devFabRef" @click="useModal().showModal(Modal.Dev, { isOnTop: true })">
         <IonIcon :icon="bugOutline" />
