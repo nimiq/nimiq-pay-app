@@ -14,7 +14,6 @@ import { isTestnet } from '@/lib'
 import { trackDAppClosed, trackDAppOpened, trackDAppPopupClosed, trackDAppSheetHeld } from '@/lib/analytics'
 import { getBundleVersion } from '@/lib/app-version'
 import { requestUserConfirmation, selectLightningAsset } from '@/lib/mini-app-confirmation'
-import { reviewWidgetImages } from '@/lib/mini-app-widget-review'
 import { getFaviconUrl } from '@/lib/site-metadata'
 import { safeHostname } from '@/lib/url-safety'
 import { normalizeMiniAppUrl } from '@/modals/mini-app-search'
@@ -207,7 +206,6 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
       url: targetUrl,
       title: appTitle,
       requestUserConfirmation: async (request, deadline = Date.now() + MINI_APP_REQUEST_TIMEOUT_MS) => await awaitPresentation(request.type) && requestUserConfirmation(request, deadline),
-      reviewWidgetImages,
       selectLightningAsset: async (app, deadline = Date.now() + MINI_APP_REQUEST_TIMEOUT_MS) => await awaitPresentation('lightning-asset') ? selectLightningAsset(app, deadline) : undefined,
       evmRpcUrls,
     })
