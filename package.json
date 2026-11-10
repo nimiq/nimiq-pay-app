@@ -162,6 +162,9 @@
       "sharp",
       "utf-8-validate",
       "vue-demi"
-    ]
+    ],
+    "patchedDependencies": {
+      "capacitor-extended-dialog@0.0.16": "patches/capacitor-extended-dialog@0.0.16.patch"
+    }
   }
 }
