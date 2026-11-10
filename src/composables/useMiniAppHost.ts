@@ -278,6 +278,8 @@ export interface MiniAppHostConfig {
   selectLightningAsset?: (app: { url: string, name: string, description?: string }, deadline?: number) => Promise<Asset | undefined>
 }
 
+const SHEET_TURN_MS = 60_000
+
 function widgetIdParam(params: unknown): string {
   const id = (params as { id?: unknown } | null | undefined)?.id
   if (typeof id !== 'string' || !WIDGET_ID_RE.test(id))
@@ -1622,7 +1624,8 @@ export class MiniAppHost {
         throw new InternalError('Host is destroyed')
       return show()
     })
-    this.sheets = turn.catch(() => {})
+    // A sheet closed without an answer (an iOS swipe does that) must not hold back every later one, so the next waits a minute at most.
+    this.sheets = Promise.race([turn.catch(() => {}), this.sheets.then(() => sleep(SHEET_TURN_MS))])
     return turn
   }
 
