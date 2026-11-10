@@ -11,7 +11,7 @@ import { onLongPress } from '@vueuse/core'
 import { ExtendedDialog } from 'capacitor-extended-dialog'
 import { bugOutline } from 'ionicons/icons'
 import { storeToRefs } from 'pinia'
-import { defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import NetworkOverrideBadge from '@/components/NetworkOverrideBadge.vue'
 import { useDecrypt } from '@/composables/useDecrypt'
@@ -22,6 +22,7 @@ import { trackCurrentAppOpen } from '@/lib/analytics'
 import { DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID, shouldPreserveMiniAppSession, shouldReloadAppAfterBackground } from '@/lib/app-resume'
 import { isDev } from '@/lib/index'
 import { isImageReviewOpen } from '@/lib/mini-app-active'
+import { MiniAppWidgetImagesReview } from '@/lib/mini-app-widget-review-sheet'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
@@ -31,8 +32,6 @@ import { useLocks } from '@/stores/locks'
 const logger = useLogger('App.vue')
 const router = useRouter()
 const ionRouter = useIonRouter()
-// Rarely shown, so it stays out of the start-up bundle.
-const MiniAppWidgetImagesReview = defineAsyncComponent(() => import('@/components/MiniAppWidgetImagesReview.vue'))
 
 const devFabRef = ref<HTMLElement | null>(null)
 const isDevFabHidden = ref(false)
