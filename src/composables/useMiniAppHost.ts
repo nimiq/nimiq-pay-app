@@ -283,6 +283,11 @@ type Network = 'ethereum' | 'nimiq'
 export const MINI_APP_REQUEST_TIMEOUT_MS = 120_000
 const LIGHTNING_QUOTE_TIMEOUT_MARGIN_MS = 2_000
 
+// The native timeout fires at about the deadline, so a false this close to it is the timeout, not a decline.
+function timedOutBy(deadline: number): boolean {
+  return deadline - Date.now() < 1_000
+}
+
 export type UserConfirmationRequest
   = | (MiniAppBase & { type: 'accounts', network: Network })
     | (MiniAppBase & {
@@ -384,8 +389,6 @@ export interface MiniAppHostConfig {
   selectLightningAsset?: (app: { url: string, name: string, description?: string }, deadline?: number) => Promise<Asset | undefined>
 }
 
-const SHEET_TURN_MS = 60_000
-
 function widgetIdParam(params: unknown): string {
   const id = (params as { id?: unknown } | null | undefined)?.id
   if (typeof id !== 'string' || !WIDGET_ID_RE.test(id))
@@ -423,7 +426,6 @@ export class MiniAppHost {
   private readonly declinedWidgetOffers = new Set<string>()
   /** Whole asks in order, so each sees what the one before changed, and two cannot both take Home's last slot. */
   private widgetSheets: Promise<void> = Promise.resolve()
-  private sheets: Promise<unknown> = Promise.resolve()
   private readonly pendingWidgetAdds = new Map<string, Promise<boolean>>()
   private widgetWrites: Promise<unknown> = Promise.resolve()
   private markClosed!: () => void
@@ -445,13 +447,7 @@ export class MiniAppHost {
 
   constructor(inAppBrowser: typeof InAppBrowser, config: MiniAppHostConfig) {
     this.inAppBrowser = inAppBrowser
-    const { requestUserConfirmation: confirm, selectLightningAsset: select } = config
-    // Every sheet of this Mini App waits for the one before, so two never stack.
-    this.config = {
-      ...config,
-      requestUserConfirmation: confirm && ((request, deadline) => this.inTurn(() => confirm(request, deadline))),
-      selectLightningAsset: select && ((app, deadline) => this.inTurn(() => select(app, deadline))),
-    }
+    this.config = config
     this.evmRpcUrls = { ...config.evmRpcUrls }
     this.origin = new URL(config.url).origin.toLowerCase()
     this.sessionUrl = config.url
@@ -1370,7 +1366,7 @@ export class MiniAppHost {
     }, deadline)
 
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false, chainId: this.currentChainId, timedOut: deadline - Date.now() < 1_000, sheetWaitMs })
+      trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false, chainId: this.currentChainId, timedOut: timedOutBy(deadline), sheetWaitMs })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -1654,7 +1650,7 @@ export class MiniAppHost {
     }
   }
 
-  /** Checks the page, not the sending frame, which the bridge does not report: an iframe on another origin can still pass as this page. */
+  /** The bridge drops other pages' requests, but can close while one waits. */
   private canChangeWidgets(): boolean {
     return this.bridgeGate.open && this.popupIds.size === 0
   }
@@ -1672,12 +1668,13 @@ export class MiniAppHost {
   }
 
   private async requestWidgetAdd(id: string): Promise<boolean> {
+    const deadline = Date.now() + MINI_APP_REQUEST_TIMEOUT_MS
     // Keyed by the folder the widget file sits in, so two Mini Apps of one site stay apart.
     const found = await useMiniAppWidgets().discover(this.sessionUrl)
     if (!found.ok)
       throw new InvalidRequestError(found.error)
     const { scope, file } = found.value
-    const sheet = this.widgetSheets.then(() => this.askAboutWidget(scope, file, id))
+    const sheet = this.widgetSheets.then(() => this.askAboutWidget(scope, file, id, deadline))
     this.widgetSheets = sheet.then(() => {}, () => {})
     return sheet
   }
@@ -1687,7 +1684,7 @@ export class MiniAppHost {
     return !this.destroyed && this.canChangeWidgets()
   }
 
-  private async askAboutWidget(scope: string, file: WidgetFile, id: string): Promise<boolean> {
+  private async askAboutWidget(scope: string, file: WidgetFile, id: string, deadline: number): Promise<boolean> {
     const widgets = useMiniAppWidgets()
     if (!this.mayAskAboutWidgets())
       return false
@@ -1697,10 +1694,10 @@ export class MiniAppHost {
       const widgetName = widgets.widgetName(scope, id)
       const name = widgets.pendingName(scope)
       if (name)
-        await this.offerWidgetChange('name', 'widget_name', { url, type: 'widgetName', address: name.address, to: name.to }, () => widgets.approveName(scope, name.to))
+        await this.offerWidgetChange('name', 'widget_name', { url, type: 'widgetName', address: name.address, to: name.to }, () => widgets.approveName(scope, name.to), deadline)
       const permissions = widgets.missingPermissions(scope, id)
       if (permissions.length)
-        await this.offerWidgetChange(`permissions:${id}`, 'widget_permissions', { url, type: 'widgetPermissions', widgetName }, () => widgets.grantPermissions(scope, id, permissions))
+        await this.offerWidgetChange(`permissions:${id}`, 'widget_permissions', { url, type: 'widgetPermissions', widgetName }, () => widgets.grantPermissions(scope, id, permissions), deadline)
       return true
     }
     if (this.declinedWidgetOffers.has(`add:${id}`))
@@ -1711,37 +1708,30 @@ export class MiniAppHost {
       throw new InvalidRequestError(widgets.canAdd ? `This Mini App already has ${WIDGET_LIMITS.widgetsPerMiniApp} widgets on Home` : `Home already holds ${WIDGET_LIMITS.widgetsOnHome} widgets`)
     if (!this.config.requestUserConfirmation)
       throw new InternalError('Confirmation handler not provided')
-    const confirmed = await this.config.requestUserConfirmation({ url, type: 'widget', ...widgets.consentFor(scope, definition) })
-    trackWeb3Request({ requestType: 'widget_add', blockchain: 'host', dappUrl: this.config.url, dappName: this.config.title, approved: confirmed, success: confirmed })
+    const confirmed = await this.config.requestUserConfirmation({ url, type: 'widget', ...widgets.consentFor(scope, definition) }, deadline)
+    trackWeb3Request({ requestType: 'widget_add', blockchain: 'host', dappUrl: this.config.url, dappName: this.config.title, approved: confirmed, success: confirmed, timedOut: !confirmed && timedOutBy(deadline) })
     if (!confirmed) {
-      this.declinedWidgetOffers.add(`add:${id}`)
+      this.noteDecline(`add:${id}`, deadline)
       return false
     }
     return this.mayAskAboutWidgets() && widgets.add(scope, definition, definition.permissions ?? [])
   }
 
   /** A change the file made waits for the user. This is where a Mini App can ask, once per session. */
-  private async offerWidgetChange(key: string, requestType: Web3RequestType, request: UserConfirmationRequest, apply: () => void) {
+  private async offerWidgetChange(key: string, requestType: Web3RequestType, request: UserConfirmationRequest, apply: () => void, deadline: number) {
     if (this.declinedWidgetOffers.has(key) || !this.config.requestUserConfirmation || !this.mayAskAboutWidgets())
       return
-    const confirmed = await this.config.requestUserConfirmation(request)
-    trackWeb3Request({ requestType, blockchain: 'host', dappUrl: this.config.url, dappName: this.config.title, approved: confirmed, success: confirmed })
+    const confirmed = await this.config.requestUserConfirmation(request, deadline)
+    trackWeb3Request({ requestType, blockchain: 'host', dappUrl: this.config.url, dappName: this.config.title, approved: confirmed, success: confirmed, timedOut: !confirmed && timedOutBy(deadline) })
     if (!confirmed)
-      this.declinedWidgetOffers.add(key)
+      this.noteDecline(key, deadline)
     else if (this.mayAskAboutWidgets())
       apply()
   }
 
-  private inTurn<T>(show: () => Promise<T>): Promise<T> {
-    const turn = this.sheets.then(() => {
-      // A Mini App closed while its sheet waited asks nothing more.
-      if (this.destroyed)
-        throw new InternalError('Host is destroyed')
-      return show()
-    })
-    // A sheet closed without an answer (an iOS swipe does that) must not hold back every later one, so the next waits a minute at most.
-    this.sheets = Promise.race([turn.catch(() => {}), this.sheets.then(() => sleep(SHEET_TURN_MS))])
-    return turn
+  private noteDecline(key: string, deadline: number) {
+    if (!timedOutBy(deadline))
+      this.declinedWidgetOffers.add(key)
   }
 
   private async setWidgetToken(params: unknown): Promise<boolean> {
@@ -1756,7 +1746,7 @@ export class MiniAppHost {
       const widgets = useMiniAppWidgets()
       // A clear goes by the site and what is stored, and lands after closing too: a sign-out must not need the network or be lost.
       if (token === null)
-        return widgets.setToken(url, id, null)
+        return widgets.setToken(this.origin, id, null)
       const found = await widgets.discover(url)
       return found.ok && !this.destroyed && widgets.setToken(found.value.scope, id, token as string)
     })
@@ -1779,7 +1769,7 @@ export class MiniAppHost {
       const widgets = useMiniAppWidgets()
       // As setToken(id, null): by the site and what is stored, and after closing too.
       if (raw === null)
-        return widgets.update(url, id, null)
+        return widgets.update(this.origin, id, null)
       const found = await widgets.discover(url)
       if (!found.ok || this.destroyed)
         return false
@@ -2615,7 +2605,7 @@ export class MiniAppHost {
     }, deadline)
     const sheetCloseMs = Date.now() - requestStart
     if (!confirmed) {
-      trackWeb3Request({ requestType: txData.analyticsRequestType, blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false, timedOut: deadline - Date.now() < 1_000, sheetCloseMs })
+      trackWeb3Request({ requestType: txData.analyticsRequestType, blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false, timedOut: timedOutBy(deadline), sheetCloseMs })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
