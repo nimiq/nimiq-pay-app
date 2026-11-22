@@ -20,6 +20,7 @@ export const HTLC_CHECK_HOLD_STARTED_KV_KEY = 'htlcCheckHoldStartedAt'
 export enum SQLQuery {
   CreateKvTable = 'CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)',
   SelectKv = 'SELECT value FROM kv WHERE key = ?',
+  SelectKvKeysLike = 'SELECT key FROM kv WHERE key LIKE ?',
   UpsertKv = 'INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)',
   DeleteKv = 'DELETE FROM kv WHERE key = ?',
 
