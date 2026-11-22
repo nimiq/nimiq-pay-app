@@ -104,9 +104,9 @@ vi.mock('@capacitor/toast', () => ({
   },
 }))
 
+vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: vi.fn() }))
 vi.mock('capacitor-extended-dialog', () => ({ ExtendedDialog: { showLoading, dismissLoading } }))
 
-vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: vi.fn() }))
 vi.mock('birpc', () => ({
   createBirpc,
 }))
@@ -1188,10 +1188,9 @@ describe('MiniAppHost Lightning payments', () => { // eslint-disable-line test/p
     await vi.waitFor(() => expect(confirmationPrompt).toHaveBeenCalledWith(expect.objectContaining({ type: 'lightning-access' }), expect.any(Number)))
     useLocalWallet().localAddress = { toUserFriendlyAddress: () => 'NQ22 NEW OWNER', toHex: () => 'new-hex' }
     const newWalletRequest = handleRequest(request)
-    // Sheets come one at a time, so the new wallet's prompt waits for the old one's answer.
+    await expect(newWalletRequest).resolves.toMatchObject({ hash: 'payment-hash', swapId: 'swap-id' })
     approveOldWallet(true)
     await expect(oldWalletRequest).rejects.toMatchObject({ type: 'NETWORK_ERROR' })
-    await expect(newWalletRequest).resolves.toMatchObject({ hash: 'payment-hash', swapId: 'swap-id' })
     expect(confirmationPrompt.mock.calls.filter(([value]) => value.type === 'lightning-access')).toHaveLength(2)
     expect(query).toHaveBeenCalledTimes(1)
   })

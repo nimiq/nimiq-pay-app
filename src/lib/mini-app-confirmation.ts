@@ -39,7 +39,7 @@ export async function selectLightningAsset(app: { url: string, name: string, des
   return result.value === Asset.NIM || result.value === Asset.USDT ? result.value : undefined
 }
 
-async function confirmWidgetChange(url: string, title: string, rows: string[], confirmButtonTitle: string): Promise<boolean> {
+async function confirmWidgetChange(url: string, title: string, rows: string[], confirmButtonTitle: string, timeout?: number): Promise<boolean> {
   const result = await ExtendedDialog.sheet({
     title,
     headerLogo: resolveMiniAppLogo(url),
@@ -47,14 +47,17 @@ async function confirmWidgetChange(url: string, title: string, rows: string[], c
     rows: rows.map(row => ({ title: row })),
     confirmButtonTitle,
     cancelButtonTitle: 'Not now',
+    timeout,
   })
   return result.confirmed
 }
 
-export async function requestUserConfirmation(request: UserConfirmationRequest, deadline = Date.now() + MINI_APP_REQUEST_TIMEOUT_MS): Promise<boolean> {
-  const timeout = deadline - Date.now()
+export async function requestUserConfirmation(request: UserConfirmationRequest, deadline?: number): Promise<boolean> {
+  const timeout = (deadline ?? Date.now() + MINI_APP_REQUEST_TIMEOUT_MS) - Date.now()
   if (timeout <= 0)
     return false
+  // Asked from Home or the gallery, a widget sheet has no Mini App waiting for its answer.
+  const widgetTimeout = deadline === undefined ? undefined : timeout
   switch (request.type) {
     case 'accounts': {
       const appName = request.name || new URL(request.url).hostname
@@ -398,6 +401,7 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
         ],
         confirmButtonTitle: 'Add to Home',
         cancelButtonTitle: 'Not now',
+        timeout: widgetTimeout,
       })
       return result.confirmed
     }
@@ -406,13 +410,13 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
       return confirmWidgetChange(request.url, `Let ${request.widgetName} send your addresses to ${new URL(request.url).hostname}?`, [
         '• With every refresh of this widget',
         '• Stop any time from its menu',
-      ], 'Allow')
+      ], 'Allow', widgetTimeout)
 
     case 'widgetName':
       return confirmWidgetChange(request.url, `Show ${request.address} as ${request.to}?`, [
         '• Shown on its widgets on Home',
         '• The address stays in each widget\'s menu',
-      ], 'Use this name')
+      ], 'Use this name', widgetTimeout)
 
     default:
       logger.error('Unknown confirmation request type:', request)
