@@ -28,7 +28,6 @@ import { hasMiniAppSession, isMiniAppActive } from '@/lib/mini-app-active'
 import { MINI_APP_FALLBACK_ICON } from '@/lib/mini-app-icons'
 import { accountKey, currentAccountKey, readSavedWidgets } from '@/lib/mini-app-widget-accounts'
 import { createWidgetChain, evaluateTrigger, needsLookup } from '@/lib/mini-app-widget-chain'
-import { canDownloadWidgets } from '@/lib/mini-app-widget-download'
 import { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile } from '@/lib/mini-app-widget-sources'
 import { imageIn, imagesInState, localizeDefinition, WIDGET_LIMITS, widgetScopeCandidates } from '@/lib/mini-app-widgets'
 import { SQLQuery } from '@/lib/sql-queries'
@@ -80,6 +79,11 @@ interface FolderCheck {
   checkedAt: number
 }
 
+interface Discovery {
+  found: Promise<FetchOutcome<{ scope: string, file: WidgetFile }>>
+  unreachableUntil?: number
+}
+
 export interface WidgetView {
   key: string
   scope: string
@@ -124,6 +128,7 @@ export const STALE_AFTER_FAILURES = 3
 const CHAIN_CHECK_MS = 30_000
 const DAY_MS = 24 * 60 * 60_000
 const RECHECK_MS = 60 * 60_000
+const UNREACHABLE_MS = 10 * 60_000
 const MAX_BACKOFF_MS = 30 * 60_000
 const MIN_FORCED_REFRESH_GAP_MS = 60_000
 const DOWNLOADS_AT_ONCE = 6
@@ -351,7 +356,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     }
   }
 
-  // Launch folder → its search result, for the gallery; misses are kept too, so a site without widgets is not searched on every launch.
+  // Launch folder → its search result, for the gallery; misses are kept for a day, so a site without widgets is not searched on every launch. One that could not be reached is not stored.
   const checks = useStorageAsync<Record<string, FolderCheck>>('miniAppWidgetChecks', {}, kv(), { writeDefaults: false })
   // No refresh before the read: it would go past the budget, and its record would be overwritten by the read.
   const fetchesRead = ref(false)
@@ -364,7 +369,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     void keepImages()
   } })
   const imageFailuresRead = ref(false)
-  // Noted before each attempt, and stored: Nimiq Pay reloads after 2 minutes in the background, and a huge image can end it mid-download.
+  // Noted before each attempt, and stored: the site's budget counts every attempt, also one Nimiq Pay reloaded during, as it does after 2 minutes in the background.
   const imageFailures = useStorageAsync<Record<string, ImageFailure>>(IMAGE_FAILURES_KEY, {}, kv(), { writeDefaults: false, onReady: () => {
     imageFailuresRead.value = true
     void keepImages()
@@ -373,7 +378,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   const canAdd = computed(() => widgets.value.length < WIDGET_LIMITS.widgetsOnHome)
   function isBlocked(scope: string): boolean {
     const flags = useFeatureFlags()
-    if (!canDownloadWidgets() || !flags.blockedWidgetOriginsKnown)
+    if (!flags.blockedWidgetOriginsKnown)
       return true
     const blocked = flags.blockedWidgetOrigins
     return blocked.includes('*') || blocked.includes(safeOrigin(scope))
@@ -401,7 +406,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   // Saved instead of downloaded, so that they outlast the gallery.
   const takenPreviews = new Map<string, string>()
   let previewRequests = new AbortController()
-  const discoveries = new Map<string, Promise<FetchOutcome<{ scope: string, file: WidgetFile }>>>()
+  const discoveries = new Map<string, Discovery>()
+  const galleryUnreachableUntil = new Map<string, number>()
   const inFlight = new Set<string>()
   let current: Promise<void> | undefined
   let queued: { options: TickOptions, promise: Promise<void> } | undefined
@@ -594,16 +600,19 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     return file && file !== 'loading' ? { ok: true, value: { scope: found.value.scope, file } } : found
   }
 
+  const discoveryKey = (url: string) => url.split(/[?#]/)[0]!
+
   function discover(url: string): Promise<FetchOutcome<{ scope: string, file: WidgetFile }>> {
     if (isBlocked(url))
       return Promise.resolve({ ok: false, error: 'Widgets of this Mini App are not available', transient: false })
-    const key = url.split(/[?#]/)[0]!
+    const key = discoveryKey(url)
     const cached = discoveries.get(key)
-    if (cached)
-      return cached.then(withLatestFile)
-    const pending = findWidgetFile(key).then((result) => {
+    // A Mini App's own calls search again after a network error: a blip must not drop its sign-in.
+    if (cached && cached.unreachableUntil === undefined)
+      return cached.found.then(withLatestFile)
+    const discovery: Discovery = { found: findWidgetFile(key).then((result) => {
       if (!result.ok && result.transient) {
-        discoveries.delete(key)
+        discovery.unreachableUntil = Date.now() + UNREACHABLE_MS
         return result
       }
       const folder = widgetScopeCandidates(key)[0]
@@ -616,15 +625,16 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       if (result.ok)
         cacheFile(result.value.scope, result.value.file, Date.now())
       return result
-    })
-    discoveries.set(key, pending)
-    return pending
+    }) }
+    discoveries.set(key, discovery)
+    return discovery.found
   }
 
   function noteLaunch(url: string) {
     const folder = widgetScopeCandidates(url)[0]
     const checkedAt = folder ? checks.value[folder]?.checkedAt : undefined
-    if (folder && (checkedAt === undefined || Date.now() - checkedAt >= DAY_MS))
+    const heldUntil = discoveries.get(discoveryKey(url))?.unreachableUntil ?? 0
+    if (folder && (checkedAt === undefined || Date.now() - checkedAt >= DAY_MS) && Date.now() >= heldUntil)
       void discover(url)
   }
 
@@ -1028,7 +1038,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       if (!preview) {
         imageFetches.value = withFetch(imageFetches.value, originOf(scope), at)
         noteAttempt(key, at)
-        // Awaited here, as useStorageAsync's own write can still be under way when a download ends the app.
+        // Awaited here, as useStorageAsync's own write can still be under way when Nimiq Pay reloads during the download.
         await Promise.all([
           kv().setItem(IMAGE_FETCHES_KEY, JSON.stringify(imageFetches.value)),
           kv().setItem(IMAGE_FAILURES_KEY, JSON.stringify(imageFailures.value)),
@@ -1192,13 +1202,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
 
   async function recheckFile(scope: string, at: number) {
     const inFolder = (w: HomeWidget) => w.network === network && w.scope === scope
-    const checkedBefore = new Map(stored.value.filter(inFolder).map(w => [w.widgetId, w.definitionCheckedAt]))
     stored.value = stored.value.map(w => inFolder(w) ? { ...w, definitionCheckedAt: at } : w)
-    // Before the request: one that ends the app would otherwise be made again at every start.
-    if (!await saveWidgets()) {
-      stored.value = stored.value.map(w => inFolder(w) && w.definitionCheckedAt === at ? { ...w, definitionCheckedAt: checkedBefore.get(w.widgetId) ?? at } : w)
-      return
-    }
     const result = await fetchWidgetFile(scope, at)
     // Only a valid file that no longer declares a widget removes it; errors never do.
     if (!result.ok)
@@ -1292,7 +1296,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   async function loadGallery(scopes: string[]) {
-    const waiting = scopes.filter(scope => !galleryFiles.has(scope))
+    const at = Date.now()
+    const waiting = scopes.filter(scope => !galleryFiles.has(scope) && at >= (galleryUnreachableUntil.get(scope) ?? 0))
     waiting.forEach(scope => galleryFiles.set(scope, 'loading'))
     await inTurns(waiting, async (scope) => {
       // A block can arrive while earlier sites are being asked.
@@ -1301,12 +1306,16 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
         return
       }
       const result = await fetchWidgetFile(scope)
-      if (result.ok)
+      if (result.ok) {
         cacheFile(scope, result.value, Date.now())
-      else if (result.transient)
+      }
+      else if (result.transient) {
         galleryFiles.delete(scope)
-      else
+        galleryUnreachableUntil.set(scope, Date.now() + UNREACHABLE_MS)
+      }
+      else {
         galleryFiles.set(scope, null)
+      }
     })
     // A height known before the sync finished can be far behind.
     observe(Date.now())
