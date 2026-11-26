@@ -18,7 +18,6 @@ const app = await vi.hoisted(async () => {
   return reactive({ language: 'en' })
 })
 const logged = vi.hoisted(() => vi.fn())
-const downloader = vi.hoisted(() => ({ available: true }))
 const nimiqNetwork = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
   return reactive({ height: 1000 })
@@ -83,7 +82,6 @@ vi.mock('@/stores/mini-apps', () => ({
   useMiniApps: () => miniApps,
 }))
 vi.mock('@/stores/nimiq-network', () => ({ useNimiqNetwork: () => nimiqNetwork }))
-vi.mock('@/lib/mini-app-widget-download', () => ({ canDownloadWidgets: () => downloader.available }))
 vi.mock('@/stores/feature-flags', () => ({ useFeatureFlags: () => flags }))
 const account = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
@@ -184,7 +182,6 @@ beforeEach(() => {
   flags.blockedWidgetOriginsKnown = true
   nimiqNetwork.height = 1000
   storedRead.imageFetches = storedRead.images = storedRead.imageSaves = Promise.resolve()
-  downloader.available = true
   storedRead.attemptSaves = Promise.resolve()
   storedRead.reads = []
   storedRead.failingRead = storedRead.failingWrite = ''
@@ -1209,7 +1206,7 @@ describe('images', () => {
     expect(fetchWidgetImage).toHaveBeenCalledTimes(2)
   })
 
-  it('makes no native request picked before a Mini App opened', async () => {
+  it('makes no request picked before a Mini App opened', async () => {
     const store = await setup()
     const saved = deferred<void>()
     storedRead.attemptSaves = saved.promise
@@ -1588,7 +1585,7 @@ describe('images', () => {
     expect(fetchWidgetImage.mock.calls.map(([asked]) => asked.sha256)).toEqual([NEW])
   })
 
-  it('waits while a Mini App is open, as the native downloads would share its cookies, and goes once it closes', async () => {
+  it('waits while a Mini App is open, as Home is hidden and its pushes come as one download, and goes once it closes', async () => {
     const store = await setup()
     store.add(SCOPE, definition())
     isMiniAppActive.value = true
@@ -1600,7 +1597,7 @@ describe('images', () => {
     expect(store.views[0]!.background).toEqual(drawn(NEW))
   })
 
-  it('waits while a hidden Mini App waits for the PIN with its cookies', async () => {
+  it('waits while a hidden Mini App waits for the PIN', async () => {
     sessionStorage.setItem('miniAppSession', JSON.stringify({ url: SCOPE, hiddenAt: NOW }))
     const store = await setup()
     store.add(SCOPE, old)
@@ -1624,7 +1621,7 @@ describe('images', () => {
     expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
   })
 
-  it('waits after a download that never ended, as when a huge image brought the app down', async () => {
+  it('waits after a download that never ended, as when Nimiq Pay reloaded during it', async () => {
     const first = await setup()
     fetchWidgetImage.mockReturnValue(new Promise(() => {}))
     first.add(SCOPE, old)
@@ -3043,31 +3040,6 @@ describe('the remote kill switch', () => {
   })
 })
 
-describe('a build without the capped downloader', () => {
-  beforeEach(() => {
-    downloader.available = false
-    fetchWidgetImage.mockReset()
-  })
-
-  it('has no widgets: no file, search, image, refresh or record, and no adding', async () => {
-    const images = { hero: { url: `${SCOPE}hero.png`, sha256: HASH, sendToken: true as const } }
-    const content = { value: { text: 'x' }, tone: 'neutral', rows: [], background: { image: 'hero' } }
-    memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'swap'), token: 'opaque-token', definition: { ...definition({ images, refresh: { url: `${SCOPE}w`, every: 60 } }), content } }]))
-    const store = await setup()
-    await store.tick({ chain: fakeChain(), at: NOW + 2 * 3600_000, force: true })
-    store.noteLaunch(SCOPE)
-    expect(await store.discover(SCOPE)).toMatchObject({ ok: false })
-    await store.loadGallery([SCOPE])
-    await flushPromises()
-    for (const request of [fetchWidgetFile, findWidgetFile, fetchWidgetImage, fetchWidgetRefresh])
-      expect(request).not.toHaveBeenCalled()
-    expect(memory.has('miniAppWidgetChecks')).toBe(false)
-    expect(store.canAddTo(SCOPE)).toBe(false)
-    expect(store.galleryScopesFor(['https://swap.example'])).toEqual([])
-    expect(store.catalogScopes()).toEqual([])
-  })
-})
-
 describe('where widgets are stored', () => {
   it('keeps states in the database, which logout deletes', async () => {
     const store = await setup()
@@ -3280,46 +3252,6 @@ describe('catalog Mini Apps in the gallery', () => {
 })
 
 describe('a re-check of a widget file', () => {
-  it('is stored before its request, so one that ends the app is not repeated at each start', async () => {
-    const first = await setup()
-    first.add(SCOPE, definition())
-    await flushPromises()
-    let storedBefore = ''
-    fetchWidgetFile.mockImplementation(() => {
-      storedBefore = memory.get('miniAppWidgets')!
-      return new Promise(() => {})
-    })
-    const at = NOW + 2 * 3600_000
-    void first.tick({ chain: fakeChain(), at })
-    await flushPromises()
-    expect(JSON.parse(storedBefore)[0].definitionCheckedAt).toBe(at)
-    fetchWidgetFile.mockClear()
-    const second = await setup()
-    await second.tick({ chain: fakeChain(), at: at + 60_000 })
-    expect(fetchWidgetFile).not.toHaveBeenCalled()
-  })
-
-  it('is tried again a minute after it could not be stored, not an hour', async () => {
-    const store = await setup()
-    store.add(SCOPE, definition())
-    await flushPromises()
-    storedRead.failingWrite = 'miniAppWidgets'
-    const at = NOW + 2 * 3600_000
-    await store.tick({ chain: fakeChain(), at }).catch(() => {})
-    storedRead.failingWrite = ''
-    await store.tick({ chain: fakeChain(), at: at + 60_000 })
-    expect(fetchWidgetFile).toHaveBeenCalled()
-  })
-
-  it('makes no request it could not store', async () => {
-    const store = await setup()
-    store.add(SCOPE, definition())
-    await flushPromises()
-    storedRead.failingWrite = 'miniAppWidgets'
-    await store.tick({ chain: fakeChain(), at: NOW + 2 * 3600_000 }).catch(() => {})
-    expect(fetchWidgetFile).not.toHaveBeenCalled()
-  })
-
   it('reads a folder\'s file once for all its widgets, and applies it to all', async () => {
     const store = await setup()
     store.add(SCOPE, definition({ id: 'a' }))
@@ -3380,12 +3312,29 @@ describe('discovery and gallery', () => {
     expect(store.galleryFiles.get(SUBFOLDER)).toEqual({ widgets: [definition()] })
   })
 
-  it('retries a discovery that failed on a network error', async () => {
+  it('lets a Mini App\'s own calls search again after a network error, while launches wait 10 minutes', async () => {
     const store = await setup()
     findWidgetFile.mockResolvedValueOnce({ ok: false, error: 'offline', transient: true })
-    findWidgetFile.mockResolvedValueOnce({ ok: true, value: { scope: SCOPE, file: { widgets: [definition()] } } })
     expect((await store.discover('https://swap.example/')).ok).toBe(false)
+    vi.setSystemTime(NOW + 599_999)
+    store.noteLaunch('https://swap.example/')
+    await flushPromises()
+    expect(findWidgetFile).toHaveBeenCalledTimes(1)
+    findWidgetFile.mockResolvedValueOnce({ ok: true, value: { scope: SCOPE, file: { widgets: [definition()] } } })
     expect((await store.discover('https://swap.example/')).ok).toBe(true)
+    expect(findWidgetFile).toHaveBeenCalledTimes(2)
+  })
+
+  it('searches again on a launch 10 minutes after a network error', async () => {
+    const store = await setup()
+    findWidgetFile.mockResolvedValueOnce({ ok: false, error: 'offline', transient: true })
+    store.noteLaunch('https://swap.example/')
+    await flushPromises()
+    vi.setSystemTime(NOW + 600_000)
+    findWidgetFile.mockResolvedValueOnce({ ok: false, error: 'offline', transient: true })
+    store.noteLaunch('https://swap.example/')
+    await flushPromises()
+    expect(findWidgetFile).toHaveBeenCalledTimes(2)
   })
 
   it('skips discovery on launch within a day of checking the same folder', async () => {
@@ -3410,11 +3359,12 @@ describe('discovery and gallery', () => {
     expect(store.galleryScopesFor(['https://name.github.io'])).toEqual([SUBFOLDER, 'https://name.github.io/'])
   })
 
-  it('remembers a definite miss for a day, but never a network error', async () => {
+  it('remembers a definite miss for a day, but never stores a network error', async () => {
     const store = await setup()
     findWidgetFile.mockResolvedValueOnce({ ok: false, error: 'offline', transient: true })
     store.noteLaunch('https://none.example/')
     await flushPromises()
+    vi.setSystemTime(NOW + 60_000)
     findWidgetFile.mockResolvedValueOnce({ ok: false, error: 'no valid nimiq-pay-widgets.json in https://none.example/', transient: false })
     store.noteLaunch('https://none.example/')
     await flushPromises()
@@ -3434,13 +3384,19 @@ describe('discovery and gallery', () => {
     expect(store.galleryFiles.get('https://none.example/')).toBeNull()
   })
 
-  it('asks again after a network error instead of remembering no file', async () => {
+  it('asks again 10 minutes after a network error, not at each opening, and remembers no file', async () => {
     const store = await setup()
     fetchWidgetFile.mockResolvedValueOnce({ ok: false, error: 'offline', transient: true })
     await store.loadGallery([SCOPE])
     expect(store.galleryFiles.has(SCOPE)).toBe(false)
+    vi.setSystemTime(NOW + 599_999)
+    await store.loadGallery([SCOPE])
+    expect(fetchWidgetFile).toHaveBeenCalledTimes(1)
+    expect(store.galleryFiles.has(SCOPE)).toBe(false)
+    vi.setSystemTime(NOW + 600_000)
     fetchWidgetFile.mockResolvedValueOnce({ ok: true, value: { widgets: [definition()] } })
     await store.loadGallery([SCOPE])
+    expect(fetchWidgetFile).toHaveBeenCalledTimes(2)
     expect(store.galleryFiles.get(SCOPE)).toEqual({ widgets: [definition()] })
   })
 

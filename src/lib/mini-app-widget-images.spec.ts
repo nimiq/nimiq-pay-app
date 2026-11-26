@@ -40,7 +40,7 @@ function lossless(w: number, h: number) {
 const extended = (w: number, h: number) => webp('VP8X', [0, 0, 0, 0, (w - 1) & 255, (w - 1) >> 8, 0, (h - 1) & 255, (h - 1) >> 8, 0])
 
 function read(bytes: Uint8Array, hash = sha256(bytes)) {
-  return readWidgetImage(base64(bytes), hash)
+  return readWidgetImage(bytes, hash)
 }
 
 describe('readWidgetImage', () => {
@@ -86,19 +86,15 @@ describe('readWidgetImage', () => {
     expect(read(bytes).ok).toBe(false)
   })
 
-  it('accepts an image of exactly 1 MB', () => {
-    const full = new Uint8Array(1024 * 1024)
+  it('gives back an image of exactly 1 MB whole', () => {
+    const full = Uint8Array.from({ length: 1024 * 1024 }, (_, i) => i % 251)
     full.set(png(10, 20))
-    expect(read(full).ok).toBe(true)
+    expect(read(full)).toEqual({ ok: true, value: `data:image/png;base64,${base64(full)}` })
   })
 
-  it('refuses a file over the size limit before hashing it', () => {
-    const big = new Uint8Array(WIDGET_LIMITS.imageBytes + 1)
-    big.set(png(10, 20))
-    expect(read(big)).toMatchObject({ ok: false, error: expect.stringContaining('bytes') })
-  })
-
-  it('refuses text that is not base64', () => {
-    expect(readWidgetImage('%%%', 'a'.repeat(64)).ok).toBe(false)
+  it('refuses more than 1 MB, whoever hands it over', () => {
+    const over = new Uint8Array(1024 * 1024 + 1)
+    over.set(png(10, 20))
+    expect(read(over).ok).toBe(false)
   })
 })

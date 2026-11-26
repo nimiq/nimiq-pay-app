@@ -59,19 +59,9 @@ function imageFormat(bytes: Uint8Array): ImageFormat | undefined {
 }
 
 /** From the bytes rather than what the server calls them: only these three formats, which cannot run anything, reach the app. */
-export function readWidgetImage(base64: string, sha256: string): { ok: true, value: string } | { ok: false, error: string } {
-  let binary: string
-  try {
-    binary = atob(base64)
-  }
-  catch {
-    return { ok: false, error: 'the image is not base64' }
-  }
-  if (binary.length > WIDGET_LIMITS.imageBytes)
+export function readWidgetImage(bytes: Uint8Array, sha256: string): { ok: true, value: string } | { ok: false, error: string } {
+  if (bytes.length > WIDGET_LIMITS.imageBytes)
     return { ok: false, error: `the image is larger than ${WIDGET_LIMITS.imageBytes} bytes` }
-  const bytes = new Uint8Array(binary.length)
-  for (let i = 0; i < binary.length; i++)
-    bytes[i] = binary.charCodeAt(i)
   if (sha256HexOfBytes(bytes) !== sha256)
     return { ok: false, error: `the image does not match its hash ${sha256}` }
   const format = imageFormat(bytes)
@@ -80,5 +70,9 @@ export function readWidgetImage(base64: string, sha256: string): { ok: true, val
   const { type, width, height } = format
   if (!width || !height || width > WIDGET_LIMITS.imagePixels || height > WIDGET_LIMITS.imagePixels)
     return { ok: false, error: `the image is ${width} × ${height}, at most ${WIDGET_LIMITS.imagePixels} × ${WIDGET_LIMITS.imagePixels} is allowed` }
-  return { ok: true, value: `data:${type};base64,${base64}` }
+  let binary = ''
+  // 32 KB at a time: all 1 MB in one call overflows the stack, and a string per byte builds many times the image.
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return { ok: true, value: `data:${type};base64,${btoa(binary)}` }
 }
