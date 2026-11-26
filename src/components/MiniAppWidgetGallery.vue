@@ -8,7 +8,7 @@ import MiniAppWidget from '@/components/MiniAppWidget.vue'
 import { useToast } from '@/composables/useToast'
 import { i18n } from '@/i18n/i18n-setup'
 import { requestUserConfirmation } from '@/lib/mini-app-confirmation'
-import { applyIconFallback } from '@/lib/mini-app-icons'
+import { showFallbackIcon } from '@/lib/mini-app-icons'
 import { localizeDefinition, WIDGET_GRID_CLASS, WIDGET_LIMITS, WIDGET_SIZES } from '@/lib/mini-app-widgets'
 import { safeOrigin } from '@/lib/url-safety'
 import { useApp } from '@/stores/app'
@@ -102,7 +102,7 @@ async function add(scope: string, definition: WidgetDefinition) {
 
     <section v-for="section in sections" :key="section.scope" class="flex flex-col gap-3" :data-testid="`gallery-app-${section.scope}`">
       <div class="flex min-w-0 items-center gap-2">
-        <img :src="section.items[0]!.view.appIcon" alt="" class="size-6 shrink-0 rounded-full object-contain" referrerpolicy="no-referrer" @error="applyIconFallback($event, section.scope)">
+        <img :src="section.items[0]!.view.appIcon" alt="" class="size-6 shrink-0 rounded-full object-contain" crossorigin="anonymous" referrerpolicy="no-referrer" @error="showFallbackIcon">
         <div class="flex min-w-0 flex-col">
           <p class="text-lg font-bold text-space break-words">
             {{ section.items[0]!.view.appName }}

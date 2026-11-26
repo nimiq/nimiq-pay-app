@@ -251,12 +251,13 @@ describe('miniAppWidgetGallery', () => {
     expect(button.attributes('disabled')).toBeDefined()
   })
 
-  it('falls back to the site\'s favicon when a section icon fails to load', async () => {
+  it('loads a section icon without cookies, and shows the generic icon when the site does not allow that', async () => {
     store.galleryFiles.set('https://swap.example/', { widgets: [DEFINITION] })
     const wrapper = render()
     await flushPromises()
     const icon = wrapper.find('[data-testid="gallery-app-https://swap.example/"] img')
+    expect(icon.attributes('crossorigin')).toBe('anonymous')
     await icon.trigger('error')
-    expect(icon.attributes('src')).toContain('url=https://swap.example')
+    expect(icon.attributes('src')).toMatch(/^data:image\/svg\+xml/)
   })
 })

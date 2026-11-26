@@ -5,7 +5,7 @@ import { FormattableNumber } from '@nimiq/utils'
 import { onLongPress, useNow } from '@vueuse/core'
 import { computed, ref, useTemplateRef } from 'vue'
 import HorizontalEllipsisIcon from '@/components/icons/horizontal-ellipsis.vue'
-import { applyIconFallback } from '@/lib/mini-app-icons'
+import { showFallbackIcon } from '@/lib/mini-app-icons'
 import { useApp } from '@/stores/app'
 
 const { view, preview = false } = defineProps<{
@@ -142,7 +142,7 @@ function onClickCapture(event: MouseEvent) {
 
     <template v-if="!isCard">
       <span class="pointer-events-none relative">
-        <img :src="view.appIcon" alt="" class="size-12 rounded-full bg-white object-contain p-1 shadow-card" referrerpolicy="no-referrer" @error="applyIconFallback($event, view.scope)">
+        <img :src="view.appIcon" alt="" class="size-12 rounded-full bg-white object-contain p-1 shadow-card" crossorigin="anonymous" referrerpolicy="no-referrer" @error="showFallbackIcon">
         <span v-if="dot" class="absolute bottom-0 left-0 size-3 rounded-full ring-2 ring-white" :class="dot" />
       </span>
       <span class="pointer-events-none w-full min-w-0 truncate text-center text-xs font-bold">{{ view.appName }}</span>
@@ -150,7 +150,7 @@ function onClickCapture(event: MouseEvent) {
 
     <template v-else>
       <span class="pointer-events-none relative flex min-w-0 items-center gap-2 text-sm font-bold text-space/60" :class="{ 'pr-8': !preview }">
-        <img :src="view.appIcon" alt="" class="size-5 shrink-0 rounded-full object-contain" referrerpolicy="no-referrer" @error="applyIconFallback($event, view.scope)">
+        <img :src="view.appIcon" alt="" class="size-5 shrink-0 rounded-full object-contain" crossorigin="anonymous" referrerpolicy="no-referrer" @error="showFallbackIcon">
         <span class="min-w-0 truncate">{{ view.appName }}</span>
       </span>
 
