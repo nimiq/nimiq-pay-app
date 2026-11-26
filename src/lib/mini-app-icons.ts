@@ -12,3 +12,8 @@ export function applyIconFallback(event: Event, url: string) {
   img.dataset.iconFallback = 'google'
   img.src = google
 }
+
+/** For icons loaded without cookies, which Google's favicon service refuses: straight to the world icon. */
+export function showFallbackIcon(event: Event) {
+  (event.target as HTMLImageElement).src = MINI_APP_FALLBACK_ICON
+}

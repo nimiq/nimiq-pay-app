@@ -41,6 +41,17 @@ function click(element: Element, detail: number) {
   element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
 }
 
+describe('the Mini App\'s icon', () => {
+  it.each(['icon', 'medium'] as const)('loads without cookies on a %s widget, and shows the generic icon when the site does not allow that', async (size) => {
+    const wrapper = render({ view: view({ size }) })
+    const icon = wrapper.find('img')
+    expect(icon.attributes('src')).toBe('https://swap.example/icon.png')
+    expect(icon.attributes('crossorigin')).toBe('anonymous')
+    await icon.trigger('error')
+    expect(icon.attributes('src')).toMatch(/^data:image\/svg\+xml/)
+  })
+})
+
 describe('a card\'s background', () => {
   it('draws an image under a scrim, hidden from screen readers', () => {
     const wrapper = render({ view: view({ size: 'medium', background: { kind: 'image', src: 'data:image/png;base64,AAAA' } }) })
