@@ -1,9 +1,9 @@
 import { flushPromises } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRemoteSigner } from '@/stores/remote-signer'
-import { MiniAppHost } from './useMiniAppHost'
+import { getActiveMiniAppSession, MiniAppHost } from './useMiniAppHost'
 
-const { logged, createBirpc, toastShow, trackWeb3Request, widgets } = vi.hoisted(() => ({
+const { logged, createBirpc, toastShow, trackWeb3Request, trackWidgetAdded, widgets } = vi.hoisted(() => ({
   logged: vi.fn(),
   createBirpc: vi.fn(() => ({
     $close: vi.fn(),
@@ -14,6 +14,7 @@ const { logged, createBirpc, toastShow, trackWeb3Request, widgets } = vi.hoisted
   })),
   toastShow: vi.fn(),
   trackWeb3Request: vi.fn(),
+  trackWidgetAdded: vi.fn(),
   widgets: {
     discover: vi.fn(),
     isOnHome: vi.fn(() => false),
@@ -37,7 +38,7 @@ const { logged, createBirpc, toastShow, trackWeb3Request, widgets } = vi.hoisted
 vi.mock('@capacitor/toast', () => ({ Toast: { show: toastShow } }))
 vi.mock('birpc', () => ({ createBirpc }))
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (m: string) => m } }))
-vi.mock('@/lib/analytics', () => ({ trackChainSwitched: vi.fn(), trackWeb3Request }))
+vi.mock('@/lib/analytics', () => ({ trackChainSwitched: vi.fn(), trackWeb3Request, trackWidgetAdded }))
 vi.mock('@/lib/ethereum/hex-utils', () => ({ hexToBytes: vi.fn() }))
 vi.mock('@/lib/ethereum/validation', () => ({ addressesEqual: vi.fn(), isValidEthAddress: vi.fn(), parseChainId: vi.fn() }))
 vi.mock('@/stores/local-wallet', () => ({ useLocalWallet: vi.fn() }))
@@ -65,7 +66,7 @@ function slowSearch() {
   return () => answer()
 }
 
-function createHost(confirm = vi.fn().mockResolvedValue(true)) {
+function createHost(confirm = vi.fn().mockResolvedValue(true), launch: { url?: string, title?: string, analyticsUrl?: string, analyticsName?: string } = {}) {
   const listeners: Record<string, Array<(event: object) => void>> = {}
   const removes: Record<string, ReturnType<typeof vi.fn>> = {}
   const browser = {
@@ -79,7 +80,9 @@ function createHost(confirm = vi.fn().mockResolvedValue(true)) {
     postMessage: vi.fn(),
     removeAllListeners: vi.fn(() => Promise.resolve()),
   }
-  const config = { requestUserConfirmation: confirm, title: 'Swap', url: 'https://Swap.Example/app' }
+  const url = launch.url ?? 'https://Swap.Example/app'
+  const title = launch.title ?? 'Swap'
+  const config = { requestUserConfirmation: confirm, title, url, analyticsUrl: launch.analyticsUrl ?? url, analyticsName: launch.analyticsName ?? title }
   const host = new MiniAppHost(browser as never, config)
   const [handlers] = createBirpc.mock.calls.at(-1)! as any[]
   const handleRequest = handlers.handleRequest as (params: { network: string, name: string, params?: unknown }) => Promise<unknown>
@@ -119,7 +122,7 @@ describe('widgets.add', () => {
     await expect(request('widgets.add', { id: 'swap' })).resolves.toBe(true)
     expect(widgets.discover).toHaveBeenCalledWith('https://Swap.Example/app')
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'widget', widgetName: 'Swap status', description: 'Follows your swap.', url: 'https://Swap.Example/app' }), expect.any(Number))
-    expect(widgets.add).toHaveBeenCalledWith(SCOPE, DEFINITION, [])
+    expect(widgets.add).toHaveBeenCalledWith(SCOPE, DEFINITION, [], 'mini_app')
     expect(trackWeb3Request).toHaveBeenCalledWith(expect.objectContaining({ requestType: 'widget_add', approved: true }))
   })
 
@@ -209,7 +212,7 @@ describe('widgets.add', () => {
     confirm.mockResolvedValue(true)
     await request('widgets.add', { id: 'swap' })
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'widget', permissions: ['addresses'] }), expect.any(Number))
-    expect(widgets.add).toHaveBeenCalledWith(SCOPE, expect.anything(), ['addresses'])
+    expect(widgets.add).toHaveBeenCalledWith(SCOPE, expect.anything(), ['addresses'], 'mini_app')
   })
 
   it('asks about a permission added after install when the Mini App calls add, once if declined', async () => {
@@ -377,6 +380,42 @@ describe('widgets.add', () => {
     widgets.canAddTo.mockReturnValue(false)
     const { request } = createHost()
     await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ message: expect.stringContaining('10 widgets') })
+  })
+})
+
+describe('analytics', () => {
+  it('widget sessions report the site and its name, while the host keeps the widget\'s own URL and title', async () => {
+    const { confirm, load, navigate, request } = createHost(undefined, { url: `${SCOPE}?swap=XyZ#x`, title: 'swap.example/app', analyticsUrl: `${SITE}/`, analyticsName: 'swap.example' })
+    await navigate(`${SCOPE}?swap=XyZ#x`)
+    await load()
+    await request('widgets.add', { id: 'swap' })
+    expect(widgets.discover).toHaveBeenCalledWith(`${SCOPE}?swap=XyZ#x`)
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ url: `${SCOPE}?swap=XyZ#x` }), expect.any(Number))
+    expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', dappUrl: `${SITE}/`, dappName: 'swap.example' }))
+    widgets.isOnHome.mockReturnValue(true)
+    widgets.pendingName.mockReturnValue({ to: 'New', address: 'swap.example/app' })
+    await request('widgets.add', { id: 'swap' })
+    expect(trackWeb3Request).toHaveBeenLastCalledWith(expect.objectContaining({ requestType: 'widget_name', dappUrl: `${SITE}/` }))
+    await navigate('https://login.example/?swap=XyZ#x')
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('XyZ')
+  })
+
+  it('keeps the site and its name for a session resumed later', () => {
+    createHost(undefined, { url: `${SCOPE}?swap=XyZ#x`, title: 'swap.example/app', analyticsUrl: `${SITE}/`, analyticsName: 'swap.example' })
+    expect(getActiveMiniAppSession()).toMatchObject({ url: `${SCOPE}?swap=XyZ#x`, title: 'swap.example/app', analyticsUrl: `${SITE}/`, analyticsName: 'swap.example' })
+  })
+
+  it('reports the session URL when not launched from a widget', async () => {
+    const { request } = createHost()
+    await request('widgets.add', { id: 'swap' })
+    expect(trackWeb3Request).toHaveBeenCalledWith(expect.objectContaining({ dappUrl: 'https://Swap.Example/app' }))
+  })
+
+  it('adds as the Mini App, which the store counts', async () => {
+    const { request } = createHost()
+    await request('widgets.add', { id: 'swap' })
+    expect(widgets.add).toHaveBeenCalledExactlyOnceWith(SCOPE, DEFINITION, [], 'mini_app')
+    expect(trackWidgetAdded).not.toHaveBeenCalled()
   })
 })
 

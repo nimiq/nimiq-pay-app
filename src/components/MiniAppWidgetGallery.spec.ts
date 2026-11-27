@@ -2,12 +2,13 @@ import type { WidgetDefinition } from '@/lib/mini-app-widgets'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { confirm, recents, setToast, store } = await vi.hoisted(async () => {
+const { confirm, recents, setToast, store, trackWidgetAdded } = await vi.hoisted(async () => {
   const { reactive, ref } = await import('vue')
   return {
     recents: ref<Array<{ url: string, name: string, icon: string }>>([]),
     confirm: vi.fn(),
     setToast: vi.fn(),
+    trackWidgetAdded: vi.fn(),
     store: {
       canAdd: false,
       canAddTo: vi.fn(() => true),
@@ -30,6 +31,7 @@ vi.mock('@/stores/mini-apps', () => ({ useMiniApps: () => ({ recentlyViewedDApps
 vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en' }) }))
 vi.mock('@/composables/useToast', () => ({ useToast: () => ({ setToast }) }))
 vi.mock('@/lib/mini-app-confirmation', () => ({ requestUserConfirmation: confirm }))
+vi.mock('@/lib/analytics', () => ({ trackWidgetAdded }))
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (m: string) => ({ Small: 'Klein', Large: 'Groß' } as Record<string, string>)[m] ?? m } }))
 
 const { default: MiniAppWidgetGallery } = await import('./MiniAppWidgetGallery.vue')
@@ -107,7 +109,7 @@ describe('miniAppWidgetGallery', () => {
     confirm.mockResolvedValue(true)
     await wrapper.find('[data-testid="gallery-add-swap"]').trigger('click')
     await flushPromises()
-    expect(store.add).toHaveBeenCalledWith('https://swap.example/', expect.anything(), ['addresses'])
+    expect(store.add).toHaveBeenCalledWith('https://swap.example/', expect.anything(), ['addresses'], 'gallery')
   })
 
   it('opens one sheet when Add is tapped twice', async () => {
@@ -230,7 +232,7 @@ describe('miniAppWidgetGallery', () => {
     const wrapper = render()
     await flushPromises()
     await wrapper.find('[data-testid="gallery-add-swap"]').trigger('click')
-    expect(store.add).toHaveBeenCalledWith('https://swap.example/', DEFINITION, [])
+    expect(store.add).toHaveBeenCalledWith('https://swap.example/', DEFINITION, [], 'gallery')
     store.add.mockReturnValue(false)
     await wrapper.find('[data-testid="gallery-add-swap"]').trigger('click')
     await flushPromises()
@@ -239,6 +241,20 @@ describe('miniAppWidgetGallery', () => {
     await wrapper.find('[data-testid="gallery-add-swap"]').trigger('click')
     await flushPromises()
     expect(setToast).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error', message: expect.stringContaining('A Mini App can have') }))
+  })
+
+  it('adds as the gallery, which the store counts, and adds nothing the user declined', async () => {
+    store.galleryFiles.set('https://swap.example/app/', { widgets: [DEFINITION, { ...DEFINITION, id: 'wants', permissions: ['addresses'] }] })
+    recents.value = [{ url: 'https://swap.example', name: 'Swap', icon: '' }]
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('[data-testid="gallery-add-swap"]').trigger('click')
+    expect(store.add).toHaveBeenCalledExactlyOnceWith('https://swap.example/app/', DEFINITION, [], 'gallery')
+    confirm.mockResolvedValue(false)
+    await wrapper.find('[data-testid="gallery-add-wants"]').trigger('click')
+    await flushPromises()
+    expect(store.add).toHaveBeenCalledTimes(1)
+    expect(trackWidgetAdded).not.toHaveBeenCalled()
   })
 
   it('marks widgets already on Home', async () => {

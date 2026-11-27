@@ -72,6 +72,8 @@ function createHost(opts: { url?: string, title?: string, confirm?: ReturnType<t
     requestUserConfirmation: confirmationPrompt,
     title: opts.title ?? 'Example',
     url: opts.url ?? 'https://app.example/',
+    analyticsUrl: opts.url ?? 'https://app.example/',
+    analyticsName: opts.title ?? 'Example',
   })
   const [handlers] = createBirpc.mock.calls.at(-1)! as any[]
   return {

@@ -119,6 +119,8 @@ vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (message: string) => message } 
 vi.mock('@/stores/polygon-usdt', () => ({}))
 vi.mock('@/stores/remote-signer', () => ({}))
 vi.mock('@/composables/useLogger', () => ({ useLogger: () => ({ log: vi.fn(), warn: logged, error: vi.fn() }) }))
+const { trackWidgetAdded, trackWidgetRefreshFailures, trackWidgetRemoved } = vi.hoisted(() => ({ trackWidgetAdded: vi.fn(), trackWidgetRefreshFailures: vi.fn(), trackWidgetRemoved: vi.fn() }))
+vi.mock('@/lib/analytics', () => ({ trackWidgetAdded, trackWidgetRefreshFailures, trackWidgetRemoved }))
 
 const NOW = Date.UTC(2026, 9, 19, 12)
 const SCOPE = 'https://swap.example/'
@@ -197,6 +199,9 @@ beforeEach(() => {
   fetchWidgetFile.mockResolvedValue({ ok: false, error: 'offline', transient: true })
   fetchWidgetRefresh.mockReset()
   findWidgetFile.mockReset()
+  trackWidgetAdded.mockClear()
+  trackWidgetRefreshFailures.mockClear()
+  trackWidgetRemoved.mockClear()
 })
 
 afterEach(() => {
@@ -224,6 +229,13 @@ describe('adding, updating, removing', () => {
     expect(store.views[0]).toMatchObject({ appAddress: 'swapspace.example', launchTitle: 'swapspace.example' })
     expect(store.views[1]).toMatchObject({ appAddress: 'swap.example', launchTitle: 'Swap' })
     expect(store.views[2]).toMatchObject({ appAddress: undefined, launchTitle: 'plain.example' })
+  })
+
+  it('names a widget\'s Mini App for analytics by its catalog name, or else by its site\'s host, never by its folder', async () => {
+    const store = await setup()
+    store.add('https://example.com/users/alice/', definition({ appName: 'Alice' }))
+    store.add(SCOPE, definition())
+    expect(store.views.map(v => [v.launchTitle, v.analyticsName])).toEqual([['example.com/users/alice', 'example.com'], ['Swap', 'Swap']])
   })
 
   it('names a Mini App outside the catalog by host and folder', async () => {
@@ -690,6 +702,100 @@ describe('removing and previewing', () => {
     const store = await setup()
     expect(store.previewView(SCOPE, definition())).toMatchObject({ appName: 'Swap', size: 'medium', value: { text: 'Start a swap' }, key: `${SCOPE}#swap` })
     expect(store.widgets).toHaveLength(0)
+  })
+})
+
+describe('analytics', () => {
+  const DAY = 24 * 3600_000
+  const refreshing = (id = 'swap') => definition({ id, refresh: { url: `${SCOPE}w`, every: 60 } })
+
+  it('counts each add to Home once, with where it came from', async () => {
+    const store = await setup()
+    store.add(SUBFOLDER, definition(), [], 'gallery')
+    store.add(SUBFOLDER, definition(), [], 'gallery')
+    store.add(SCOPE, definition({ id: 'other' }), [], 'mini_app')
+    flags.blockedWidgetOrigins = ['https://swap.example']
+    store.add(SCOPE, definition({ id: 'blocked' }), [], 'mini_app')
+    expect(trackWidgetAdded.mock.calls).toEqual([[SUBFOLDER, 'swap', 'gallery'], [SCOPE, 'other', 'mini_app']])
+  })
+
+  it('counts each removal from Home by the user or the Mini App once, by widget id', async () => {
+    const store = await setup()
+    store.add(SCOPE, definition())
+    store.add(SUBFOLDER, definition())
+    store.add('https://name.github.io/other/', definition({ id: 'other' }))
+    store.remove(SCOPE, 'swap')
+    store.remove(SCOPE, 'not-on-home')
+    expect(trackWidgetRemoved.mock.calls).toEqual([[SCOPE, 'swap']])
+    store.removeForOrigin('https://name.github.io')
+    expect(trackWidgetRemoved.mock.calls.slice(1)).toEqual([[SUBFOLDER, 'swap'], ['https://name.github.io/other/', 'other']])
+  })
+
+  it('counts no removal made by a widget file or a server', async () => {
+    const store = await setup()
+    store.add(SCOPE, refreshing())
+    store.add(SCOPE, definition({ id: 'dropped' }))
+    fetchWidgetRefresh.mockResolvedValue({ ok: false, error: 'gone', transient: false, status: 410 })
+    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [refreshing()] } })
+    await store.tick({ chain: fakeChain(), at: NOW + 2 * 3600_000 })
+    expect(store.widgets.map(w => w.widgetId)).toEqual(['swap'])
+    expect(store.views[0]!.value).toEqual({ text: 'No longer available' })
+    expect(trackWidgetRemoved).not.toHaveBeenCalled()
+  })
+
+  it('refresh failures are counted per day', async () => {
+    const store = await setup()
+    store.add(SCOPE, refreshing())
+    for (const result of [{ status: 503, transient: true }, { status: 503, transient: true }, { status: 503, transient: true }, { transient: true }])
+      fetchWidgetRefresh.mockResolvedValueOnce({ ok: false, error: `${SCOPE}w?secret=1 failed`, kind: 'unreachable', ...result })
+    for (const minutes of [0, 1, 2, 3])
+      await store.tick({ chain: fakeChain(), at: NOW + minutes * 60_000, force: true })
+    expect(fetchWidgetRefresh).toHaveBeenCalledTimes(4)
+    expect(trackWidgetRefreshFailures).not.toHaveBeenCalled()
+    await flushPromises()
+    expect(JSON.parse(memory.get('miniAppWidgetRefreshFailures')!)).toEqual({ day: new Date(NOW).toLocaleDateString('sv-SE'), counts: { 'https://swap.example 503': 3, 'https://swap.example network': 1 } })
+
+    const restarted = await setup()
+    fetchWidgetRefresh.mockResolvedValue({ ok: true, value: null })
+    await restarted.tick({ chain: fakeChain(), at: NOW + DAY })
+    expect(trackWidgetRefreshFailures.mock.calls).toEqual([['https://swap.example', '503', 3], ['https://swap.example', 'network', 1]])
+    await restarted.tick({ chain: fakeChain(), at: NOW + DAY + 3600_000 })
+    expect(trackWidgetRefreshFailures).toHaveBeenCalledTimes(2)
+  })
+
+  it('names a failure by its HTTP status, as network, as invalid for a state it refused, or as refused, in the log too', async () => {
+    const store = await setup()
+    store.add(SCOPE, refreshing())
+    store.add('https://a.example/', refreshing())
+    store.add('https://b.example/', refreshing())
+    store.add('https://c.example/', refreshing())
+    fetchWidgetRefresh.mockImplementation(async (_refresh, _params, scope: string) => ({
+      'https://swap.example/': { ok: false, error: 'gone', transient: false, kind: 'refused', status: 410 },
+      'https://a.example/': { ok: false, error: 'bad state', transient: false, kind: 'invalid' },
+      'https://b.example/': { ok: false, error: 'redirected', transient: false, kind: 'refused' },
+      'https://c.example/': { ok: false, error: 'offline', transient: true, kind: 'unreachable' },
+    })[scope])
+    await store.tick({ chain: fakeChain(), at: NOW })
+    expect(logged).toHaveBeenCalledWith('Widget refresh failed', 'https://b.example/#swap', 'refused')
+    expect(logged).toHaveBeenCalledWith('Widget refresh failed', 'https://c.example/#swap', 'network')
+    await store.tick({ chain: fakeChain(), at: NOW + DAY })
+    expect(trackWidgetRefreshFailures.mock.calls).toEqual(expect.arrayContaining([['https://swap.example', '410', 1], ['https://a.example', 'invalid', 1], ['https://b.example', 'refused', 1], ['https://c.example', 'network', 1]]))
+    expect(trackWidgetRefreshFailures).toHaveBeenCalledTimes(4)
+  })
+
+  it('sends the counts once the local date passes the day they were counted on, not when the clock goes back', async () => {
+    const midnight = new Date(NOW)
+    midnight.setHours(24, 0, 0, 0)
+    const store = await setup()
+    store.add(SCOPE, refreshing())
+    fetchWidgetRefresh.mockResolvedValue({ ok: false, error: 'offline', transient: true, kind: 'unreachable' })
+    await store.tick({ chain: fakeChain(), at: midnight.getTime() - 60_000 })
+    await flushPromises()
+    expect(JSON.parse(memory.get('miniAppWidgetRefreshFailures')!)).toEqual({ day: new Date(midnight.getTime() - 60_000).toLocaleDateString('sv-SE'), counts: { 'https://swap.example network': 1 } })
+    await store.tick({ chain: fakeChain(), at: midnight.getTime() - DAY - 60_000 })
+    expect(trackWidgetRefreshFailures).not.toHaveBeenCalled()
+    await store.tick({ chain: fakeChain(), at: midnight.getTime() + 60_000 })
+    expect(trackWidgetRefreshFailures.mock.calls).toEqual([['https://swap.example', 'network', 1]])
   })
 })
 
@@ -1216,6 +1322,19 @@ describe('images', () => {
     saved.resolve()
     await settle()
     expect(fetchWidgetImage).not.toHaveBeenCalled()
+  })
+
+  it('tries a failed image at once when its file withdrew its widget and it is added again', async () => {
+    const store = await setup()
+    fetchWidgetImage.mockResolvedValueOnce({ ok: false, error: 'hash', transient: false })
+    store.add(SCOPE, old)
+    await settle()
+    fetchWidgetFile.mockResolvedValueOnce({ ok: true, value: { widgets: [] } })
+    await store.tick({ chain: fakeChain(), at: NOW + 2 * 3600_000 })
+    expect(store.widgets).toHaveLength(0)
+    store.add(SCOPE, old)
+    await settle()
+    expect(store.views[0]!.background).toEqual(drawn(OLD))
   })
 
   it('tries a failed image at once when its widget is removed and added again', async () => {

@@ -202,6 +202,8 @@ async function createPermissionHost(options: { confirmed?: boolean, evmRpcUrls?:
     selectLightningAsset,
     title: 'Example',
     url: 'https://app.example',
+    analyticsUrl: 'https://app.example',
+    analyticsName: 'Example',
   })
 
   const [handlers] = createBirpc.mock.calls.at(-1)! as any[]
@@ -640,6 +642,8 @@ function jsonRpcResponse(body: unknown) {
 function createHostOnChain(chainId = '0x89') {
   const host = new MiniAppHost(createBrowser() as never, {
     url: 'https://app.uniswap.org',
+    analyticsUrl: 'https://app.uniswap.org',
+    analyticsName: 'Uniswap',
     title: 'Uniswap',
     evmRpcUrls: {
       [chainId]: 'https://polygon-rpc.test',
