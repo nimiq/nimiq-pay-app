@@ -11,8 +11,7 @@ const { confirm, flags, recents, setToast, store, trackWidgetAdded } = await vi.
     setToast: vi.fn(),
     trackWidgetAdded: vi.fn(),
     store: {
-      canAdd: false,
-      canAddTo: vi.fn(() => true),
+      addRefusal: vi.fn((): string | undefined => undefined),
       catalogScopes: vi.fn((): string[] => []),
       consentFor: vi.fn(() => ({ widgetName: 'Swap status', permissions: ['addresses'] })),
       loadPreviewImages: vi.fn(),
@@ -21,7 +20,7 @@ const { confirm, flags, recents, setToast, store, trackWidgetAdded } = await vi.
       galleryScopesFor: vi.fn((origins: string[]) => origins.flatMap(origin => origin === 'https://swap.example' ? [`${origin}/`, `${origin}/app/`] : [`${origin}/`])),
       loadGallery: vi.fn(),
       isOnHome: vi.fn(() => false),
-      add: vi.fn(() => true),
+      add: vi.fn((): string | undefined => undefined),
       previewView: vi.fn((scope: string, definition: { id: string, sizes: string[] }) => ({ key: `${scope}#${definition.id}`, scope, widgetId: definition.id, appName: 'Swap', appAddress: scope === 'https://swap.example/' ? 'swap.example' : undefined, appIcon: '', size: definition.sizes[0], sizes: definition.sizes, value: { text: 'Start a swap' }, tone: 'neutral', rows: [], url: scope })),
     },
   }
@@ -45,12 +44,11 @@ function render(active = true) {
 }
 
 beforeEach(() => {
-  store.canAdd = false
   vi.clearAllMocks()
   recents.value = [{ url: 'https://swap.example', name: 'Swap', icon: '' }, { url: 'https://none.example', name: 'None', icon: '' }]
   store.galleryFiles.clear()
   store.isOnHome.mockReturnValue(false)
-  store.add.mockReturnValue(true)
+  store.add.mockReturnValue(undefined)
 })
 
 describe('miniAppWidgetGallery', () => {
@@ -239,20 +237,28 @@ describe('miniAppWidgetGallery', () => {
     expect(wrapper.find('[data-testid="gallery-loading"]').exists()).toBe(false)
   })
 
-  it('adds a widget, and says when Home is full', async () => {
+  it('adds a widget', async () => {
     store.galleryFiles.set('https://swap.example/', { widgets: [DEFINITION] })
     const wrapper = render()
     await flushPromises()
     await wrapper.find('[data-testid="gallery-add-swap"]').trigger('click')
     expect(store.add).toHaveBeenCalledWith('https://swap.example/', DEFINITION, [], 'gallery')
-    store.add.mockReturnValue(false)
+    expect(setToast).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['blocked', 'Widgets of this Mini App are not available'],
+    ['unreadable', 'Home widgets cannot be changed right now. Please try again later.'],
+    ['home_full', 'Home holds at most {count} widgets'],
+    ['mini_app_limit', 'A Mini App can have at most {count} widgets on Home'],
+  ])('says why Home refused a widget: %s', async (refusal, message) => {
+    store.galleryFiles.set('https://swap.example/', { widgets: [DEFINITION] })
+    store.add.mockReturnValue(refusal)
+    const wrapper = render()
+    await flushPromises()
     await wrapper.find('[data-testid="gallery-add-swap"]').trigger('click')
     await flushPromises()
-    expect(setToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: expect.stringContaining('Home holds') }))
-    store.canAdd = true
-    await wrapper.find('[data-testid="gallery-add-swap"]').trigger('click')
-    await flushPromises()
-    expect(setToast).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error', message: expect.stringContaining('A Mini App can have') }))
+    expect(setToast).toHaveBeenCalledExactlyOnceWith({ type: 'error', message })
   })
 
   it('adds as the gallery, which the store counts, and adds nothing the user declined', async () => {

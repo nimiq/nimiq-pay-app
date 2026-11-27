@@ -35,7 +35,7 @@ msgstr ""
 msgid "0x..."
 msgstr ""
 
-#: src/components/MiniAppWidgetGallery.vue:84
+#: src/components/MiniAppWidgetGallery.vue:58
 msgid "A Mini App can have at most {count} widgets on Home"
 msgstr ""
 
@@ -301,7 +301,7 @@ msgstr ""
 #: src/components/TheHomeTransactions.vue:78
 #: src/components/WithdrawalAddressList.vue:21
 #: src/composables/useBiometric.ts:40
-#: src/composables/useMiniAppHost.ts:2400
+#: src/composables/useMiniAppHost.ts:2431
 msgid "Cancel"
 msgstr ""
 
@@ -852,8 +852,12 @@ msgstr ""
 msgid "Hold your phone near the terminal"
 msgstr ""
 
-#: src/components/MiniAppWidgetGallery.vue:85
+#: src/components/MiniAppWidgetGallery.vue:57
 msgid "Home holds at most {count} widgets"
+msgstr ""
+
+#: src/components/MiniAppWidgetGallery.vue:56
+msgid "Home widgets cannot be changed right now. Please try again later."
 msgstr ""
 
 #: src/components/ChangelogEntry.vue:20
@@ -869,7 +873,7 @@ msgid "I have turned it off"
 msgstr ""
 
 #: src/components/MiniAppActionsSheet.vue:36
-#: src/components/MiniAppWidgetGallery.vue:46
+#: src/components/MiniAppWidgetGallery.vue:53
 msgid "Icon"
 msgstr ""
 
@@ -907,7 +911,7 @@ msgstr ""
 
 #: src/components/NimWithdraw.vue:188
 #: src/components/PaymentAmountInput.vue:169
-#: src/composables/useMiniAppHost.ts:2610
+#: src/composables/useMiniAppHost.ts:2641
 msgid "Insufficient funds"
 msgstr ""
 
@@ -1103,7 +1107,7 @@ msgid "Language"
 msgstr ""
 
 #: src/components/MiniAppActionsSheet.vue:36
-#: src/components/MiniAppWidgetGallery.vue:46
+#: src/components/MiniAppWidgetGallery.vue:53
 msgid "Large"
 msgstr ""
 
@@ -1184,7 +1188,7 @@ msgid "May contact {host} regularly to stay up to date"
 msgstr ""
 
 #: src/components/MiniAppActionsSheet.vue:36
-#: src/components/MiniAppWidgetGallery.vue:46
+#: src/components/MiniAppWidgetGallery.vue:53
 msgid "Medium"
 msgstr ""
 
@@ -1301,7 +1305,7 @@ msgstr ""
 msgid "No entries in this cycle yet"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:740
+#: src/stores/mini-app-widgets.ts:817
 msgid "No longer available"
 msgstr ""
 
@@ -1367,7 +1371,7 @@ msgstr ""
 msgid "Not a pending payment request"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:721
+#: src/stores/mini-app-widgets.ts:798
 msgid "Not available"
 msgstr ""
 
@@ -1652,7 +1656,7 @@ msgstr ""
 msgid "Position {position}: {glyph} ({code}). {reason}."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2400
+#: src/composables/useMiniAppHost.ts:2431
 msgid "Preparing your Lightning payment"
 msgstr ""
 
@@ -1967,7 +1971,7 @@ msgid "Skip for now"
 msgstr ""
 
 #: src/components/MiniAppActionsSheet.vue:36
-#: src/components/MiniAppWidgetGallery.vue:46
+#: src/components/MiniAppWidgetGallery.vue:53
 msgid "Small"
 msgstr ""
 
@@ -2007,7 +2011,7 @@ msgstr ""
 #: src/composables/useDecrypt.ts:64
 #: src/composables/useDecrypt.ts:67
 #: src/composables/useDecrypt.ts:83
-#: src/views/PinView.vue:112
+#: src/views/PinView.vue:114
 msgid "Something went wrong decrypting the database. Try reloading the app."
 msgstr ""
 
@@ -2029,7 +2033,7 @@ msgstr ""
 
 #: src/composables/useApi.ts:337
 #: src/composables/useApi.ts:345
-#: src/composables/useMiniAppHost.ts:2611
+#: src/composables/useMiniAppHost.ts:2642
 #: src/lib/tx.ts:226
 #: src/lib/tx.ts:299
 #: src/lib/tx.ts:403
@@ -2124,7 +2128,7 @@ msgstr ""
 msgid "Swap timed out waiting for Lightning payment confirmation"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:578
+#: src/composables/useMiniAppHost.ts:599
 msgid "Switched to {chain}"
 msgstr ""
 
@@ -2164,7 +2168,7 @@ msgstr ""
 msgid "The exchange rate is unfavorable. Please try again later"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2396
+#: src/composables/useMiniAppHost.ts:2427
 msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
 
@@ -2244,7 +2248,7 @@ msgstr ""
 msgid "This merchant is not registered to receive Points payments."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:552
+#: src/composables/useMiniAppHost.ts:573
 msgid "This network is not supported by Nimiq Pay"
 msgstr ""
 
@@ -2392,7 +2396,7 @@ msgstr ""
 msgid "USDT is only available on mainnet. Switch to mainnet to use USDT."
 msgstr ""
 
-#: src/stores/feature-flags.ts:43
+#: src/stores/feature-flags.ts:81
 msgid "USDT payments are temporarily unavailable due to maintenance. Please try again later."
 msgstr ""
 
@@ -2593,6 +2597,10 @@ msgstr ""
 
 #: src/components/MiniAppWidgetGallery.vue:8
 msgid "Widgets from Mini Apps may contact their site regularly to stay up to date."
+msgstr ""
+
+#: src/components/MiniAppWidgetGallery.vue:55
+msgid "Widgets of this Mini App are not available"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:403

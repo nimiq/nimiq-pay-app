@@ -245,7 +245,7 @@ catch (error) {
 
 | `type` | When |
 | --- | --- |
-| `WIDGETS_UNAVAILABLE_HERE` | the page can't change widgets now (a popup is open, or the bridge is closed to it) |
+| `WIDGETS_UNAVAILABLE_HERE` | the page can't change widgets now (a popup is open, or the bridge is closed to it), or `add` and `remove` while Nimiq Pay can't read Home's widgets: try again later |
 | `NO_WIDGET_FILE` | no widget file was found for the page |
 | `WIDGET_FILE_UNREACHABLE` | the widget file couldn't be fetched (network, CORS, server error), or Nimiq Pay is still starting: try again later |
 | `INVALID_WIDGET_FILE` | a widget file was found but refused |

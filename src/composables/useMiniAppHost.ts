@@ -5,6 +5,7 @@ import type { ChainApprovalRequest, NativeFunctions, RequestParams, WebviewFunct
 import type { Web3RequestType } from '@/lib/analytics'
 import type { PaymentRequestData } from '@/lib/flows/steps.types'
 import type { WidgetErrorType, WidgetFile, WidgetPermission } from '@/lib/mini-app-widgets'
+import type { WidgetRefusal } from '@/stores/mini-app-widgets'
 import type { PartialSendTxArgs, PartialStakingTxArgs, PartialUserTxArgs, StakingData, TransactionSendResult } from '@/types/transactions'
 import { Toast } from '@capacitor/toast'
 import { InAppBrowser } from '@capgo/capacitor-inappbrowser'
@@ -320,6 +321,12 @@ export interface MiniAppHostConfig {
 }
 
 const NO_FILE_ERRORS = { none: 'NO_WIDGET_FILE', unreachable: 'WIDGET_FILE_UNREACHABLE', invalid: 'INVALID_WIDGET_FILE', blocked: 'WIDGETS_BLOCKED' } as const
+const REFUSAL_ERRORS: Record<WidgetRefusal, [WidgetErrorType, string]> = {
+  blocked: ['WIDGETS_BLOCKED', 'Widgets of this Mini App are not available'],
+  unreadable: ['WIDGETS_UNAVAILABLE_HERE', 'Home widgets can\'t be changed right now'],
+  home_full: ['HOME_FULL', `Home already holds ${WIDGET_LIMITS.widgetsOnHome} widgets`],
+  mini_app_limit: ['MINI_APP_LIMIT', `This Mini App already has ${WIDGET_LIMITS.widgetsPerMiniApp} widgets on Home`],
+}
 
 function widgetIdParam(params: unknown): string {
   const id = (params as { id?: unknown } | null | undefined)?.id
@@ -1655,8 +1662,9 @@ export class MiniAppHost {
         const url = this.sessionUrl
         return this.inArrivalOrder(async () => {
           const found = await useMiniAppWidgets().discover(url)
-          if (found.ok && !this.destroyed)
-            useMiniAppWidgets().remove(found.value.scope, id)
+          const refusal = found.ok && !this.destroyed ? useMiniAppWidgets().remove(found.value.scope, id) : undefined
+          if (refusal)
+            throw new WidgetRequestError(...REFUSAL_ERRORS[refusal])
         })
       }
       case 'widgets.list': {
@@ -1710,18 +1718,6 @@ export class MiniAppHost {
     return !this.destroyed && this.canChangeWidgets()
   }
 
-  /** Asked again once the sheet is answered: a block or another add can land while it is open. */
-  private addRefusal(scope: string): WidgetRequestError | undefined {
-    const widgets = useMiniAppWidgets()
-    if (widgets.isBlocked(scope))
-      return new WidgetRequestError('WIDGETS_BLOCKED', 'Widgets of this Mini App are not available')
-    if (widgets.canAddTo(scope))
-      return undefined
-    return widgets.canAdd
-      ? new WidgetRequestError('MINI_APP_LIMIT', `This Mini App already has ${WIDGET_LIMITS.widgetsPerMiniApp} widgets on Home`)
-      : new WidgetRequestError('HOME_FULL', `Home already holds ${WIDGET_LIMITS.widgetsOnHome} widgets`)
-  }
-
   private async askAboutWidget(scope: string, file: WidgetFile, id: string, deadline: number): Promise<boolean> {
     const widgets = useMiniAppWidgets()
     if (!this.mayAskAboutWidgets())
@@ -1742,20 +1738,21 @@ export class MiniAppHost {
       return false
     if (!definition)
       throw new WidgetRequestError('NO_SUCH_WIDGET', `${widgetFileUrl(scope)} declares no widget "${id}"`)
-    const refusal = this.addRefusal(scope)
+    const refusal = widgets.addRefusal(scope)
     if (refusal)
-      throw refusal
+      throw new WidgetRequestError(...REFUSAL_ERRORS[refusal])
     if (!this.config.requestUserConfirmation)
       throw new InternalError('Confirmation handler not provided')
     const confirmed = await this.config.requestUserConfirmation({ url, type: 'widget', ...widgets.consentFor(scope, definition) }, deadline)
     const applies = confirmed && this.mayAskAboutWidgets()
-    const lateRefusal = applies ? this.addRefusal(scope) : undefined
-    const added = applies && !lateRefusal && widgets.add(scope, definition, definition.permissions ?? [], 'mini_app')
+    // Refused again by the add itself: a block or another add can land while the sheet is open.
+    const lateRefusal = applies ? widgets.add(scope, definition, definition.permissions ?? [], 'mini_app') : undefined
+    const added = applies && !lateRefusal
     trackWeb3Request({ requestType: 'widget_add', blockchain: 'host', ...this.analytics, approved: confirmed, success: added, timedOut: !confirmed && timedOutBy(deadline) })
     if (!confirmed)
       this.noteDecline(`add:${id}`, deadline)
     if (lateRefusal)
-      throw lateRefusal
+      throw new WidgetRequestError(...REFUSAL_ERRORS[lateRefusal])
     return added
   }
 

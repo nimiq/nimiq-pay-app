@@ -18,6 +18,7 @@ const app = await vi.hoisted(async () => {
   return reactive({ language: 'en' })
 })
 const logged = vi.hoisted(() => vi.fn())
+const loggedError = vi.hoisted(() => vi.fn())
 const nimiqNetwork = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
   return reactive({ height: 1000 })
@@ -87,38 +88,66 @@ const account = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
   return reactive({ key: 'account-a' })
 })
-const accounts = vi.hoisted(() => ({ readsNothing: false, saved: new Map<string, unknown[]>(), reads: 0, writes: [] as { key: string, widgets: Record<string, unknown>[], options: unknown[] }[], readError: undefined as Error | undefined, writeError: undefined as Error | undefined, identity: Promise.resolve() as Promise<unknown>, reading: Promise.resolve() as Promise<unknown>, writing: Promise.resolve() as Promise<unknown> }))
-vi.mock('@/lib/mini-app-widget-accounts', () => ({
-  accountKey: async () => {
-    await accounts.identity
-    return account.key
-  },
-  currentAccountKey: () => account.key,
-  readSavedWidgets: async (key: string) => {
-    accounts.reads++
-    const saved = accounts.readsNothing ? [] : structuredClone(accounts.saved.get(key) ?? [])
-    await accounts.reading
-    if (accounts.readError)
-      throw accounts.readError
-    return saved
+const preferences = vi.hoisted(() => ({ values: new Map<string, string>(), readError: undefined as Error | undefined }))
+vi.mock('@capacitor/preferences', () => ({
+  Preferences: {
+    get: async ({ key }: { key: string }) => {
+      if (preferences.readError)
+        throw preferences.readError
+      return { value: preferences.values.get(key) ?? null }
+    },
+    set: async ({ key, value }: { key: string, value: string }) => {
+      preferences.values.set(key, value)
+    },
+    remove: async ({ key }: { key: string }) => {
+      preferences.values.delete(key)
+    },
   },
 }))
+vi.mock('@/stores/local-wallet', () => ({ useLocalWallet: () => ({}) }))
+// `keychain` set: the real read, over a keychain that answers nothing when it `fails`, as iOS does.
+const accounts = vi.hoisted(() => ({ keychain: undefined as Map<string, unknown> | undefined, keychainFails: false, readsNothing: false, saved: new Map<string, unknown[]>(), reads: 0, readAs: '', writes: [] as { key: string, install: string, widgets: Record<string, unknown>[], options: unknown[] }[], readError: undefined as Error | undefined, writeError: undefined as Error | undefined, identity: Promise.resolve() as Promise<unknown>, reading: Promise.resolve() as Promise<unknown>, writing: Promise.resolve() as Promise<unknown> }))
+vi.mock('@/lib/mini-app-widget-accounts', async (original) => {
+  const actual = await original<typeof import('@/lib/mini-app-widget-accounts')>()
+  return {
+    ...actual,
+    accountKey: async () => {
+      await accounts.identity
+      return account.key
+    },
+    currentAccountKey: () => account.key,
+    readSavedWidgets: async (key: string, install: string) => {
+      accounts.reads++
+      accounts.readAs = install
+      if (accounts.keychain)
+        return actual.readSavedWidgets(key, install)
+      const saved = accounts.readsNothing ? [] : structuredClone(accounts.saved.get(key) ?? [])
+      await accounts.reading
+      if (accounts.readError)
+        throw accounts.readError
+      return saved
+    },
+  }
+})
 vi.mock('@aparajita/capacitor-secure-storage', async () => ({
   ...await vi.importActual<typeof import('@aparajita/capacitor-secure-storage')>('@aparajita/capacitor-secure-storage'),
   SecureStorage: {
-    set: async (key: string, widgets: Record<string, unknown>[], ...options: unknown[]) => {
+    get: async (key: string) => accounts.keychainFails ? null : structuredClone(accounts.keychain?.get(key) ?? null),
+    remove: async (key: string) => accounts.keychain?.delete(key),
+    set: async (key: string, { install, widgets }: { install: string, widgets: Record<string, unknown>[] }, ...options: unknown[]) => {
       await accounts.writing
       if (accounts.writeError)
         throw accounts.writeError
-      accounts.writes.push({ key, widgets: structuredClone(widgets), options })
+      accounts.writes.push({ key, install, widgets: structuredClone(widgets), options })
       accounts.saved.set(key, structuredClone(widgets))
+      accounts.keychain?.set(key, structuredClone({ install, widgets }))
     },
   },
 }))
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (message: string) => message } }))
 vi.mock('@/stores/polygon-usdt', () => ({}))
 vi.mock('@/stores/remote-signer', () => ({}))
-vi.mock('@/composables/useLogger', () => ({ useLogger: () => ({ log: vi.fn(), warn: logged, error: vi.fn() }) }))
+vi.mock('@/composables/useLogger', () => ({ useLogger: () => ({ log: vi.fn(), warn: logged, error: loggedError }) }))
 const { trackWidgetAdded, trackWidgetRefreshFailures, trackWidgetRemoved } = vi.hoisted(() => ({ trackWidgetAdded: vi.fn(), trackWidgetRefreshFailures: vi.fn(), trackWidgetRemoved: vi.fn() }))
 vi.mock('@/lib/analytics', () => ({ trackWidgetAdded, trackWidgetRefreshFailures, trackWidgetRemoved }))
 
@@ -189,10 +218,14 @@ beforeEach(() => {
   storedRead.failingRead = storedRead.failingWrite = ''
   app.language = 'en'
   logged.mockClear()
+  loggedError.mockClear()
   isMiniAppActive.value = false
   sessionStorage.clear()
   account.key = 'account-a'
-  Object.assign(accounts, { readsNothing: false, reads: 0, writes: [], readError: undefined, writeError: undefined, identity: Promise.resolve(), reading: Promise.resolve(), writing: Promise.resolve() })
+  preferences.values.clear()
+  preferences.values.set('miniAppWidgetsInstall', 'this-install')
+  preferences.readError = undefined
+  Object.assign(accounts, { keychain: undefined, keychainFails: false, readsNothing: false, reads: 0, readAs: '', writes: [], readError: undefined, writeError: undefined, identity: Promise.resolve(), reading: Promise.resolve(), writing: Promise.resolve() })
   accounts.saved.clear()
   fetchWidgetFile.mockReset()
   // The hourly re-check runs in any test that ticks past an hour.
@@ -212,12 +245,12 @@ afterEach(() => {
 describe('adding, updating, removing', () => {
   it('adds a widget at its first size, named from the catalog, and refuses an eleventh', async () => {
     const store = await setup()
-    expect(store.add(SCOPE, definition())).toBe(true)
+    expect(store.add(SCOPE, definition())).toBeUndefined()
     expect(store.views[0]).toMatchObject({ appName: 'Swap', appIcon: 'https://swap.example/icon.png', size: 'medium', value: { text: 'Start a swap' }, url: 'https://swap.example/' })
     for (let i = 1; i < 10; i++)
       store.add(`https://app${i}.example/`, definition())
     expect(store.views[1]!.appName).toBe('app1.example')
-    expect(store.add('https://eleven.example/', definition())).toBe(false)
+    expect(store.add('https://eleven.example/', definition())).toBe('home_full')
   })
 
   it('shows a declared name instead of the address, unless the catalog names the Mini App, and launches under the address', async () => {
@@ -3107,7 +3140,7 @@ describe('the remote kill switch', () => {
     store.add(SCOPE, definition())
     blockSwap()
     expect(store.galleryScopesFor(['https://swap.example', 'https://other.example'])).toEqual(['https://other.example/'])
-    expect(store.add(SCOPE, definition({ id: 'other' }))).toBe(false)
+    expect(store.add(SCOPE, definition({ id: 'other' }))).toBe('blocked')
   })
 
   it('searches nothing for a Mini App\'s calls or launch, even after a search that found its file', async () => {
@@ -3235,12 +3268,21 @@ describe('limits per Mini App', () => {
   it('lets one Mini App fill only part of Home, across its folders', async () => {
     const store = await setup()
     for (let i = 0; i < WIDGET_LIMITS.widgetsPerMiniApp; i++)
-      expect(store.add(i % 2 ? `${SCOPE}a/` : SCOPE, definition({ id: `w${i}` }))).toBe(true)
-    expect(store.canAddTo(SCOPE)).toBe(false)
-    expect(store.add(SCOPE, definition({ id: 'one-more' }))).toBe(false)
-    expect(store.canAdd).toBe(true)
-    expect(store.canAddTo('https://other.example/')).toBe(true)
-    expect(store.add('https://other.example/', definition({ id: 'other' }))).toBe(true)
+      expect(store.add(i % 2 ? `${SCOPE}a/` : SCOPE, definition({ id: `w${i}` }))).toBeUndefined()
+    expect(store.addRefusal(SCOPE)).toBe('mini_app_limit')
+    expect(store.add(SCOPE, definition({ id: 'one-more' }))).toBe('mini_app_limit')
+    expect(store.addRefusal('https://other.example/')).toBeUndefined()
+    expect(store.add('https://other.example/', definition({ id: 'other' }))).toBeUndefined()
+  })
+
+  it('says why a widget cannot be added: a block first, then a full Home, then this Mini App\'s share', async () => {
+    const store = await setup()
+    for (let i = 0; i < WIDGET_LIMITS.widgetsOnHome; i++)
+      store.add(`https://site${i}.example/`, definition())
+    expect(store.addRefusal('https://site0.example/')).toBe('home_full')
+    flags.blockedWidgetOrigins = ['https://site0.example']
+    expect(store.addRefusal('https://site0.example/')).toBe('blocked')
+    expect(store.add('https://site0.example/', definition({ id: 'other' }))).toBe('blocked')
   })
 
   it('keeps some chain lookups for other Mini Apps, while any valid state still fits', async () => {
@@ -3668,9 +3710,155 @@ describe('per account', () => {
     accounts.saved.set('account-a', [saved()])
     storedRead.failingRead = 'miniAppWidgets'
     const store = await setup()
-    expect(store.ready).toBe(true)
+    expect(store.ready).toBe(false)
     expect(accounts.reads).toBe(0)
     expect(memory.has(MARKER)).toBe(false)
+    expect(accounts.writes).toEqual([])
+  })
+
+  it('writes nothing over a list that could not be read, and shows nothing, also for a widget added during the read', async () => {
+    memory.set('miniAppWidgets', JSON.stringify([storedWidget(here, 'kept')]))
+    const stored = memory.get('miniAppWidgets')
+    storedRead.failingRead = 'miniAppWidgets'
+    setActivePinia(createPinia())
+    const { useMiniAppWidgets } = await import('./mini-app-widgets')
+    const store = useMiniAppWidgets()
+    running.push(store)
+    store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
+    await flushPromises()
+    expect(store.widgetsUnreadable).toBe(true)
+    expect(store.views).toEqual([])
+    fetchWidgetRefresh.mockResolvedValue({ ok: true, value: { content: { value: { text: 'New' }, tone: 'neutral', rows: [] }, next: [] } })
+    await store.tick({ chain: fakeChain(), at: NOW + 60_000 })
+    expect(fetchWidgetRefresh).toHaveBeenCalled()
+    expect(await store.setToken(SCOPE, 'swap', 'token')).toBe(false)
+    await flushPromises()
+    expect(memory.get('miniAppWidgets')).toBe(stored)
+  })
+
+  it('reads a list that could not be read again when asked, then restores, shows and saves it', async () => {
+    memory.set('miniAppWidgets', JSON.stringify([storedWidget(here, 'kept')]))
+    storedRead.failingRead = 'miniAppWidgets'
+    const store = await setup()
+    await store.readAgain()
+    expect(store.ready).toBe(false)
+    storedRead.failingRead = ''
+    await store.readAgain()
+    expect(store.widgetsUnreadable).toBe(false)
+    expect(store.ready).toBe(true)
+    expect(store.views.map(view => view.widgetId)).toEqual(['kept'])
+    expect(accounts.reads).toBe(1)
+    await flushPromises()
+    expect(accounts.writes.map(({ widgets }) => widgets.map(w => w.widgetId))).toEqual([['kept']])
+    expect(store.addRefusal(SCOPE)).toBeUndefined()
+  })
+
+  it('rewrites a copy saved before installs were told apart, with nothing changed by the user', async () => {
+    memory.set(MARKER, String(NOW))
+    memory.set('miniAppWidgets', JSON.stringify([storedWidget(here, 'swap')]))
+    accounts.saved.set('account-a', [saved()])
+    await setup()
+    await flushPromises()
+    expect(accounts.reads).toBe(0)
+    expect(accounts.writes).toEqual([{ key: 'account-a', install: 'this-install', widgets: [expect.objectContaining({ widgetId: 'swap' })], options: expect.any(Array) }])
+  })
+
+  describe('a keychain that answers a failed read with nothing, as iOS does', () => {
+    const misses = 'account-a:misses'
+    beforeEach(() => {
+      accounts.keychain = new Map([['account-a', { install: 'this-install', widgets: [saved()] }]])
+      preferences.values.set(misses, '0')
+      accounts.keychainFails = true
+    })
+
+    it('keeps the copy this install saved through a start that read nothing, and restores it at the next', async () => {
+      const first = await setup()
+      expect(first.widgets).toEqual([])
+      first.add(SCOPE, definition({ id: 'new' }))
+      await flushPromises()
+      expect(memory.has(MARKER)).toBe(false)
+      expect(accounts.writes).toEqual([])
+      accounts.keychainFails = false
+      const second = await setup()
+      await flushPromises()
+      expect(second.widgets.map(w => w.widgetId)).toEqual(['swap', 'new'])
+      expect(memory.has(MARKER)).toBe(true)
+      expect(accounts.writes.at(-1)!.widgets.map(w => w.widgetId)).toEqual(['swap', 'new'])
+    })
+
+    it('starts without it on the third start in a row that reads nothing, saying so once, and saves again', async () => {
+      await setup()
+      await setup()
+      expect(memory.has(MARKER)).toBe(false)
+      const third = await setup()
+      expect(memory.has(MARKER)).toBe(true)
+      third.add(SCOPE, definition({ id: 'new' }))
+      await flushPromises()
+      expect(accounts.writes.map(({ widgets }) => widgets.map(w => w.widgetId))).toEqual([['new']])
+      expect(logged.mock.calls.filter(([message]) => String(message).includes('three starts in a row'))).toHaveLength(1)
+    })
+
+    it('saves the copy of an account this install never saved, read as none', async () => {
+      preferences.values.delete(misses)
+      const store = await setup()
+      expect(memory.has(MARKER)).toBe(true)
+      store.add(SCOPE, definition({ id: 'new' }))
+      await flushPromises()
+      expect(accounts.writes.map(({ widgets }) => widgets.map(w => w.widgetId))).toEqual([['new']])
+      expect(preferences.values.get(misses)).toBe('0')
+    })
+  })
+
+  it('still writes the empty list of another wallet unlocked while the list could not be read', async () => {
+    memory.set('miniAppWidgets', JSON.stringify([storedWidget(here, 'kept')]))
+    storedRead.failingRead = 'miniAppWidgets'
+    await setup()
+    account.key = 'account-b'
+    await flushPromises()
+    expect(memory.get('miniAppWidgets')).toBe('[]')
+  })
+
+  it('takes the empty list of another wallet unlocked after a failed read as read: it offers the gallery and frees the images', async () => {
+    memory.set('miniAppWidgets', JSON.stringify([storedWidget(here, 'kept')]))
+    memory.set(`miniAppWidgetImage:https://swap.example ${'a'.repeat(64)}`, 'data:image/png;base64,AAAA')
+    storedRead.failingRead = 'miniAppWidgets'
+    const store = await setup()
+    expect(store.ready).toBe(false)
+    account.key = 'account-b'
+    for (let i = 0; i < 4; i++)
+      await flushPromises()
+    expect(store.ready).toBe(true)
+    expect([...memory.keys()].filter(key => key.startsWith('miniAppWidgetImage:'))).toEqual([])
+  })
+
+  it('adds and removes nothing while this database\'s widgets cannot be read, as the list it writes would replace them', async () => {
+    memory.set('miniAppWidgets', JSON.stringify([storedWidget(here, 'kept')]))
+    storedRead.failingRead = 'miniAppWidgets'
+    const store = await setup()
+    const before = new Map(memory)
+    expect(store.widgetsUnreadable).toBe(true)
+    expect(store.addRefusal(SCOPE)).toBe('unreadable')
+    expect(store.add(SCOPE, definition(), [])).toBe('unreadable')
+    expect(store.remove(SCOPE, 'kept')).toBe('unreadable')
+    await flushPromises()
+    expect(memory).toEqual(before)
+    expect(accounts.writes).toEqual([])
+  })
+
+  it.each<[string, (store: Awaited<ReturnType<typeof setup>>) => unknown]>([
+    ['remove', store => store.remove(SCOPE, 'x')],
+    ['removeForOrigin', store => store.removeForOrigin('https://swap.example')],
+    ['revokePermissions', store => store.revokePermissions(SCOPE, 'x')],
+    ['grantPermissions', store => store.grantPermissions(SCOPE, 'x', ['addresses'])],
+    ['approveName', store => store.approveName(SCOPE, 'x')],
+  ])('writes nothing on %s while this database\'s widgets cannot be read', async (_, change) => {
+    memory.set('miniAppWidgets', JSON.stringify([storedWidget(here, 'x')]))
+    storedRead.failingRead = 'miniAppWidgets'
+    const store = await setup()
+    const before = new Map(memory)
+    change(store)
+    await flushPromises()
+    expect(memory).toEqual(before)
     expect(accounts.writes).toEqual([])
   })
 
@@ -3898,5 +4086,78 @@ describe('per account', () => {
     store.setSize(SCOPE, 'swap', 'small')
     await flushPromises()
     expect(accounts.writes).toHaveLength(written)
+  })
+
+  it('reads and saves the copy as this install\'s', async () => {
+    accounts.saved.set('account-a', [saved()])
+    const store = await setup()
+    expect(accounts.readAs).toBe('this-install')
+    expect(store.widgets).toHaveLength(1)
+    store.add(SCOPE, definition({ id: 'new' }), [])
+    await flushPromises()
+    expect(accounts.writes.at(-1)).toMatchObject({ install: 'this-install', widgets: [expect.objectContaining({ widgetId: 'swap' }), expect.objectContaining({ widgetId: 'new' })] })
+  })
+
+  it('gets an install id without crypto.randomUUID, saves with it, and restores with it after a logout', async () => {
+    preferences.values.clear()
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
+    try {
+      const first = await setup()
+      first.add(SCOPE, definition(), [])
+      await flushPromises()
+      const { install } = accounts.writes.at(-1)!
+      expect(install).toMatch(/^[0-9a-f]{32}$/)
+      first.$dispose()
+      memory.clear()
+      const again = await setup()
+      expect(accounts.readAs).toBe(install)
+      expect(again.widgets.map(w => w.widgetId)).toEqual(['swap'])
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each([
+    ['before', false],
+    ['after', true],
+  ])('restores, deletes and saves nothing %s the first restore when the install id cannot be read', async (_, restored) => {
+    if (restored)
+      memory.set(MARKER, String(NOW))
+    accounts.saved.set('account-a', [saved()])
+    preferences.readError = new Error('preferences')
+    const store = await setup()
+    expect(store.ready).toBe(true)
+    expect(accounts.reads).toBe(0)
+    expect(memory.has(MARKER)).toBe(restored)
+    store.add(SCOPE, definition({ id: 'new' }), [])
+    await flushPromises()
+    expect(accounts.writes).toEqual([])
+    expect(accounts.saved.get('account-a')).toEqual([saved()])
+    expect(loggedError).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps one retry waiting while saves fail, and none once one succeeds', async () => {
+    // Loaded first: posthog-js sets timers of its own as it loads.
+    await import('./mini-app-widgets')
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    vi.setSystemTime(NOW)
+    const store = await setup()
+    accounts.writeError = new Error('keystore')
+    store.add(SCOPE, definition({ sizes: ['medium', 'small', 'large'] }), [])
+    await flushPromises()
+    for (const size of ['small', 'large', 'medium', 'small', 'large', 'medium', 'small', 'large'] as const) {
+      store.setSize(SCOPE, 'swap', size)
+      await flushPromises()
+    }
+    expect(vi.getTimerCount()).toBe(1)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(vi.getTimerCount()).toBe(1)
+    accounts.writeError = undefined
+    store.setSize(SCOPE, 'swap', 'medium')
+    await flushPromises()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(accounts.saved.get('account-a')).toEqual([expect.objectContaining({ size: 'medium' })])
   })
 })

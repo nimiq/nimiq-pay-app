@@ -1,3 +1,4 @@
+import type { StorageLikeAsync } from '@vueuse/core'
 import type { SavedWidget } from '@/lib/mini-app-widget-accounts'
 import type { WidgetChain } from '@/lib/mini-app-widget-chain'
 import type { FetchOutcome } from '@/lib/mini-app-widget-sources'
@@ -16,7 +17,6 @@ import type {
   WidgetValue,
 } from '@/lib/mini-app-widgets'
 import type { NetworkMode } from '@/lib/network'
-import { KeychainAccess, SecureStorage } from '@aparajita/capacitor-secure-storage'
 import { useStorageAsync } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, reactive, ref, watch } from 'vue'
@@ -27,7 +27,7 @@ import { trackWidgetAdded, trackWidgetRefreshFailures, trackWidgetRemoved } from
 import { sha256Hex } from '@/lib/crypto'
 import { hasMiniAppSession, isMiniAppActive } from '@/lib/mini-app-active'
 import { MINI_APP_FALLBACK_ICON } from '@/lib/mini-app-icons'
-import { accountKey, currentAccountKey, readSavedWidgets } from '@/lib/mini-app-widget-accounts'
+import { accountKey, currentAccountKey, installId, readSavedWidgets, saveWidgetCopy } from '@/lib/mini-app-widget-accounts'
 import { createWidgetChain, evaluateTrigger, needsLookup } from '@/lib/mini-app-widget-chain'
 import { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile } from '@/lib/mini-app-widget-sources'
 import { imageIn, imagesInState, localizeDefinition, WIDGET_LIMITS, widgetScopeCandidates } from '@/lib/mini-app-widgets'
@@ -74,6 +74,8 @@ export interface HomeWidget {
   failures: number
   updatedAt: number
 }
+
+export type WidgetRefusal = 'blocked' | 'unreadable' | 'home_full' | 'mini_app_limit'
 
 interface FolderCheck {
   scope: string | null
@@ -249,32 +251,54 @@ function dueAt(state: WidgetState | undefined, definition: WidgetDefinition, at:
 
 export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   const network: NetworkMode = isTestnet ? 'testnet' : 'mainnet'
-  // Home waits for the first read, so the empty state never flashes for someone who has widgets.
+  // Home waits for the first read and restore, so the empty state never flashes for someone who has widgets; a failed read never ends it.
   const ready = ref(false)
   // kv() so the list clears on logout with the rest of the account; each account's choices are saved apart, below.
   let lastRevision = Date.now()
-  let listRead = false
-  let widgetsUnreadable = false
-  const stored = useStorageAsync<HomeWidget[]>(WIDGETS_KEY, [], kv(), {
+  const listRead = ref(false)
+  const widgetsUnreadable = ref(false)
+  // Written only once read: the list written would replace one that could not be read.
+  const readable = computed(() => listRead.value && !widgetsUnreadable.value)
+  const listStorage: StorageLikeAsync = { ...kv(), setItem: async (key, value) => readable.value ? kv().setItem(key, value) : undefined }
+  const stored = useStorageAsync<HomeWidget[]>(WIDGETS_KEY, [], listStorage, {
     writeDefaults: false,
     serializer: storedSerializer,
     onError(error) {
-      widgetsUnreadable ||= !listRead
+      widgetsUnreadable.value ||= !listRead.value
       logger.warn('Could not read or store widgets', error)
     },
     async onReady(all) {
-      listRead = true
-      // Above every stored one, whatever the clock says, so that an answer under way never matches a later revision.
-      lastRevision = Math.max(lastRevision, ...all.map(w => w.revision ?? 0))
-      if (!widgetsUnreadable)
-        await restoreForAccount()
-      ready.value = true
-      void keepImages()
+      listRead.value = true
+      if (!widgetsUnreadable.value)
+        await whenRead(all)
     },
   })
+  let rereading: Promise<void> | undefined
+
+  async function whenRead(all: HomeWidget[]) {
+    // Above every stored one, whatever the clock says, so that an answer under way never matches a later revision.
+    lastRevision = Math.max(lastRevision, ...all.map(w => w.revision ?? 0))
+    await restoreForAccount()
+    ready.value = true
+    void keepImages()
+  }
+
+  /** Call when Home shows: until a list that could not be read is read, Home stays empty and takes nothing. */
+  function readAgain(): Promise<void> {
+    if (!widgetsUnreadable.value)
+      return Promise.resolve()
+    rereading ??= Promise.resolve(kv().getItem(WIDGETS_KEY)).then(async (raw) => {
+      const all = raw == null ? [] : storedSerializer.read(raw)
+      widgetsUnreadable.value = false
+      stored.value = all
+      await whenRead(all)
+    }).catch(error => logger.warn('Could not read the widgets again', error)).finally(() => rereading = undefined)
+    return rereading
+  }
   // The account whose saved copy this list is written to, once it has been read.
-  const savedAs = ref<string>()
+  const savedAs = ref<{ key: string, install: string }>()
   let saving = Promise.resolve()
+  let saveRetry: ReturnType<typeof setTimeout> | undefined
   // What the saved copy holds, once written.
   let savedJson = ''
   // By reference: stringifying every definition at each change of the list would cost far more than the rare real change.
@@ -287,34 +311,52 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     // The setup flow can unlock another wallet without a reload: it must not get this one's widgets, nor their address grants.
     if (before !== undefined && key !== before) {
       savedAs.value = undefined
+      // That wallet's own list, empty, replaces one that could not be read too, and Home is ready with it as after any switch.
+      const unreadable = widgetsUnreadable.value
+      widgetsUnreadable.value = false
       stored.value = []
+      if (unreadable) {
+        ready.value = true
+        void keepImages()
+      }
     }
   })
 
   function saveForAccount() {
-    const key = savedAs.value
-    if (!key)
+    const to = savedAs.value
+    if (!to)
       return
     const json = JSON.stringify(savedList.value)
     saving = saving.then(async () => {
       // Compared once the writes before it are done: a change undone meanwhile must still be written. A re-check copies a definition even when the file is unchanged.
-      if (key !== currentAccountKey() || json === savedJson)
+      if (to.key !== currentAccountKey() || json === savedJson)
         return
-      await SecureStorage.set(key, JSON.parse(json), false, false, KeychainAccess.whenUnlockedThisDeviceOnly)
+      await saveWidgetCopy(to.key, { install: to.install, widgets: JSON.parse(json) })
       savedJson = json
+      clearTimeout(saveRetry)
     }).catch((error) => {
       // Tried again, Home empty or not: a removal, or an address the user stopped sharing, must not come back at the next login.
-      setTimeout(saveForAccount, SAVE_RETRY_MS)
+      clearTimeout(saveRetry)
+      saveRetry = setTimeout(saveForAccount, SAVE_RETRY_MS)
       logger.warn('Could not save the widgets of this account', error)
     })
   }
 
   async function restoreForAccount() {
     try {
-      const key = await accountKey()
-      if (await kv().getItem(RESTORED_KEY) == null) {
+      const [key, install, restoredAt] = await Promise.all([
+        accountKey(),
+        installId().catch((error) => {
+          // Without it, a copy from before a reinstall cannot be told apart: none is restored, deleted or written over.
+          logger.error('Could not read the install id; the widgets of this account are neither restored nor saved', error)
+        }),
+        kv().getItem(RESTORED_KEY),
+      ])
+      if (!install)
+        return
+      if (restoredAt == null) {
         const at = Date.now()
-        const saved = await readSavedWidgets(key)
+        const saved = await readSavedWidgets(key, install)
         // iOS answers a failed read with nothing: an empty Home must not overwrite the saved copy before it changes.
         if (!saved.length && !stored.value.length)
           savedJson = '[]'
@@ -339,7 +381,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
           return
         }
       }
-      savedAs.value = key
+      savedAs.value = { key, install }
     }
     catch (error) {
       logger.warn('Could not restore the widgets of this account', error)
@@ -386,7 +428,6 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   // Sent once a day, so that a failing server is seen without an event for each refresh of each phone.
   const refreshFailures = useStorageAsync<RefreshFailures>(REFRESH_FAILURES_KEY, { day: '', counts: {} }, kv(), { writeDefaults: false, onReady: () => refreshFailuresRead.value = true })
   const widgets = computed(() => stored.value.filter(w => w.network === network))
-  const canAdd = computed(() => widgets.value.length < WIDGET_LIMITS.widgetsOnHome)
   function isBlocked(scope: string): boolean {
     const flags = useFeatureFlags()
     if (!flags.blockedWidgetOriginsKnown)
@@ -395,8 +436,17 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
   const running = computed(() => widgets.value.filter(w => !isBlocked(w.scope) && w.halted !== 'gone'))
 
-  function canAddTo(scope: string): boolean {
-    return !isBlocked(scope) && canAdd.value && listForOrigin(originOf(scope)).length < WIDGET_LIMITS.widgetsPerMiniApp
+  // A block first: a blocked site is told so whatever room Home has.
+  function addRefusal(scope: string): WidgetRefusal | undefined {
+    if (isBlocked(scope))
+      return 'blocked'
+    // The list with it would be written over the one that could not be read.
+    if (widgetsUnreadable.value)
+      return 'unreadable'
+    if (widgets.value.length >= WIDGET_LIMITS.widgetsOnHome)
+      return 'home_full'
+    if (listForOrigin(originOf(scope)).length >= WIDGET_LIMITS.widgetsPerMiniApp)
+      return 'mini_app_limit'
   }
   const now = ref(Date.now())
   // Block-height countdowns count from the head seen at the last tick, so they do not jump when the head moves between ticks.
@@ -484,11 +534,12 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   /** Counted in analytics only with a `source`. */
-  function add(scope: string, definition: WidgetDefinition, grants: WidgetPermission[] = [], source?: 'gallery' | 'mini_app'): boolean {
+  function add(scope: string, definition: WidgetDefinition, grants: WidgetPermission[] = [], source?: 'gallery' | 'mini_app'): WidgetRefusal | undefined {
     if (isOnHome(scope, definition.id))
-      return true
-    if (!canAddTo(scope))
-      return false
+      return undefined
+    const refusal = addRefusal(scope)
+    if (refusal)
+      return refusal
     const at = Date.now()
     const hasSiblings = listForScope(scope).length > 0
     // The user has seen it, and the gallery may close before it is stored.
@@ -516,7 +567,6 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     void keepImages()
     if (hasSiblings)
       offerName(scope, definition.appName)
-    return true
   }
 
   async function update(scope: string, widgetId: string, state: WidgetState | null): Promise<boolean> {
@@ -535,7 +585,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
    */
   async function clear(url: string, widgetId: string, change: Partial<HomeWidget> = {}): Promise<boolean> {
     // An unreadable list names nothing to clear, and writing it would lose them all.
-    if (!ready.value || widgetsUnreadable)
+    if (!ready.value)
       return false
     const at = Date.now()
     const site = originOf(url)
@@ -549,6 +599,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
 
   /** True once stored: until then a restart would bring back what was cleared. */
   async function saveWidgets(): Promise<boolean> {
+    if (!readable.value)
+      return false
     try {
       await kv().setItem(WIDGETS_KEY, storedSerializer.write(stored.value))
       return true
@@ -587,7 +639,10 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     return saveWidgets()
   }
 
-  function remove(scope: string, widgetId: string) {
+  // An unreadable list holds the widget all the same.
+  function remove(scope: string, widgetId: string): WidgetRefusal | undefined {
+    if (widgetsUnreadable.value)
+      return 'unreadable'
     removeWhere(w => isWidget(w, scope, widgetId))
   }
 
@@ -755,11 +810,13 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     return toView(widget, at, { value: { text: i18n.t('No longer available') }, tone: 'neutral', rows: [] })
   }
 
-  const views = computed(() => widgets.value.map((w) => {
-    if (isBlocked(w.scope))
-      return blockedView(w, now.value)
-    return w.halted === 'gone' ? goneView(w, now.value) : toView(w, now.value)
-  }))
+  const views = computed(() => readable.value
+    ? widgets.value.map((w) => {
+        if (isBlocked(w.scope))
+          return blockedView(w, now.value)
+        return w.halted === 'gone' ? goneView(w, now.value) : toView(w, now.value)
+      })
+    : [])
 
   function previewContent(definition: WidgetDefinition): WidgetContent | WidgetDemo {
     const { content, demo } = localizeDefinition(definition, useApp().language)
@@ -906,9 +963,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
 
   /** Takes the name the user saw: a newer one that arrived meanwhile keeps waiting. */
   function approveName(scope: string, name: string) {
-    stored.value = stored.value.map(w => w.network === network && w.scope === scope && w.pendingAppName === name
-      ? { ...w, definition: { ...w.definition, appName: name }, pendingAppName: undefined }
-      : w)
+    const waiting = (w: HomeWidget) => w.network === network && w.scope === scope && w.pendingAppName === name
+    stored.value = stored.value.map(w => waiting(w) ? { ...w, definition: { ...w.definition, appName: name }, pendingAppName: undefined } : w)
   }
 
   function widgetName(scope: string, widgetId: string): string {
@@ -955,14 +1011,14 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   const drawnIds = computed(() => new Set(widgets.value.flatMap(w => pinsOf(w, [imageIn(shownContent(w, now.value), w.definition.images), w.shownImage])).map(({ id }) => id)))
 
   async function keepImages() {
+    // Before the list is read, every stored image looks unwanted.
     if (!ready.value)
       return
     listing ??= useConn().query<{ key: string }[]>(SQLQuery.SelectKvKeysLike, [imageKey('%')]).then((rows) => {
       for (const id of (rows ?? []).map(({ key }) => key.slice(imageKey('').length))) {
         savedImages.add(id)
-        // A delete can fail or die with the app, and a token's id is never named again. Unreadable widgets name no image, and would take them all.
-        if (!widgetsUnreadable)
-          freeIfUnwanted(id)
+        // A delete can fail or die with the app, and a token's id is never named again.
+        freeIfUnwanted(id)
       }
       return true
     }).catch((error) => {
@@ -1357,10 +1413,11 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
 
   return {
     ready,
+    widgetsUnreadable,
+    readAgain,
     widgets,
     views,
-    canAdd,
-    canAddTo,
+    addRefusal,
     isBlocked,
     catalogScopes,
     setToken,
