@@ -41,7 +41,8 @@ export interface MiniAppMenuContext {
   shareable?: boolean
   /** The site a widget comes from, shown under its name. */
   address?: string
-  widget?: { size: WidgetSize, sizes: WidgetSize[] }
+  /** `name` only where it is not the Mini App's. */
+  widget?: { name?: string, size: WidgetSize, sizes: WidgetSize[] }
   /** A name the widget file now declares, waiting for the user's approval. */
   newName?: string
   sharesAddresses?: boolean

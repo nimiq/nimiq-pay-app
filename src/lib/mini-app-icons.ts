@@ -22,3 +22,6 @@ export function applyIconFallback(event: Event, url: string) {
 export function showFallbackIcon(event: Event) {
   (event.target as HTMLImageElement).src = MINI_APP_FALLBACK_ICON
 }
+
+/** Every image of a widget's icon: its site gets no cookies and no referrer. */
+export const WIDGET_ICON_ATTRS = { crossorigin: 'anonymous', referrerpolicy: 'no-referrer', onError: showFallbackIcon } as const

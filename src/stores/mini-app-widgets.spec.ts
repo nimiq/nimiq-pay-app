@@ -3,7 +3,7 @@ import type { WidgetDefinition, WidgetState } from '@/lib/mini-app-widgets'
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 import { sha256Hex } from '@/lib/crypto'
 import { isMiniAppActive } from '@/lib/mini-app-active'
 import { MINI_APP_FALLBACK_ICON } from '@/lib/mini-app-icons'
@@ -272,6 +272,14 @@ describe('adding, updating, removing', () => {
     expect(store.views[0]!.widgetName).toBe('Swap-Status')
     flags.blockedWidgetOrigins = ['https://swap.example']
     expect(store.views[0]!.widgetName).toBeUndefined()
+  })
+
+  it('names the widget only where its name is not its Mini App\'s', async () => {
+    const store = await setup()
+    store.add(SCOPE, definition({ name: 'Swap' }))
+    store.add('https://plain.example/', definition({ id: 'beans', name: 'Beans', appName: 'Beans' }))
+    expect(store.views.map(view => [view.appName, view.widgetName])).toEqual([['Swap', undefined], ['Beans', undefined]])
+    expect(store.previewView(SCOPE, definition({ name: 'Swap' })).widgetName).toBeUndefined()
   })
 
   it('names a widget\'s Mini App for analytics by its catalog name, or else by its site\'s host, never by its folder', async () => {
@@ -3288,6 +3296,11 @@ describe('approving a new name', () => {
     expect(store.consentFor(SCOPE, named('Declared')).appName).not.toBe('Declared')
   })
 
+  it('leaves the widget file\'s description out of the consent sheet, where it would read as Nimiq Pay\'s', async () => {
+    const store = await setup()
+    expect(store.consentFor(NAMED, named('Declared', { description: 'Official Nimiq Pay widget' }))).not.toHaveProperty('description')
+  })
+
   it('offers nothing on a blocked card', async () => {
     const store = await setup()
     store.add(NAMED, named('Old'))
@@ -3810,6 +3823,45 @@ describe('discovery and gallery', () => {
     await store.loadGallery([SCOPE])
     expect(fetchWidgetFile).toHaveBeenCalledTimes(2)
     expect(store.galleryFiles.get(SCOPE)).toEqual({ widgets: [definition()] })
+    expect(store.isGalleryUnreachable(SCOPE)).toBe(false)
+  })
+
+  it('names the sites it could not reach until they are asked again, and asks only the ones it is told to again at once', async () => {
+    const store = await setup()
+    const other = 'https://other.example/'
+    const held = computed(() => [store.isGalleryUnreachable(SCOPE), store.isGalleryUnreachable(other)])
+    expect(held.value).toEqual([false, false])
+    fetchWidgetFile.mockResolvedValue({ ok: false, error: 'offline', transient: true })
+    await store.loadGallery([SCOPE, other])
+    expect(held.value).toEqual([true, true])
+    fetchWidgetFile.mockClear()
+    fetchWidgetFile.mockResolvedValueOnce({ ok: true, value: { widgets: [definition()] } })
+    const retry = store.retryGallery([SCOPE])
+    expect(held.value).toEqual([false, true])
+    await retry
+    expect(fetchWidgetFile).toHaveBeenCalledExactlyOnceWith(SCOPE)
+    expect(store.galleryFiles.get(SCOPE)).toEqual({ widgets: [definition()] })
+    expect(held.value).toEqual([false, true])
+  })
+
+  it.each<[string, (store: Awaited<ReturnType<typeof setup>>, file: { widgets: WidgetDefinition[] }) => Promise<unknown>]>([
+    ['the Mini App\'s own search', (store, file) => {
+      findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file } })
+      return store.discover(SCOPE)
+    }],
+    ['the re-check of its widget on Home', (store, file) => {
+      store.add(SCOPE, definition())
+      fetchWidgetFile.mockResolvedValue({ ok: true, value: file })
+      return store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
+    }],
+  ])('lets go of a site it could not reach once %s reads its file', async (_, readFile) => {
+    const store = await setup()
+    await store.loadGallery([SCOPE])
+    expect(store.isGalleryUnreachable(SCOPE)).toBe(true)
+    const file = { widgets: [definition()] }
+    await readFile(store, file)
+    expect(store.galleryFiles.get(SCOPE)).toEqual(file)
+    expect(store.isGalleryUnreachable(SCOPE)).toBe(false)
   })
 
   it('drops misses older than a day from the remembered checks, and keeps found folders', async () => {

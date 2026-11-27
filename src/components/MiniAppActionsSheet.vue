@@ -13,7 +13,7 @@ import RemoveIcon from '@/components/icons/remove.vue'
 import ShareIcon from '@/components/icons/share.vue'
 import { i18n } from '@/i18n/i18n-setup'
 import { miniAppOpenDeeplink } from '@/lib/mini-app-deeplink'
-import { applyIconFallback, MINI_APP_FALLBACK_ICON as FALLBACK_ICON } from '@/lib/mini-app-icons'
+import { applyIconFallback, MINI_APP_FALLBACK_ICON as FALLBACK_ICON, WIDGET_ICON_ATTRS } from '@/lib/mini-app-icons'
 import { WIDGET_SIZES } from '@/lib/mini-app-widgets'
 
 const props = defineProps<{
@@ -153,6 +153,7 @@ watch(() => props.open, (isOpen) => {
       <DialogOverlay class="mini-app-sheet-overlay fixed inset-0 bg-[#0D102C]/40" :style="{ zIndex: 99998 }" />
       <DialogContent
         class="mini-app-sheet fixed inset-x-0 bottom-0 mx-auto w-full max-w-md rounded-t-2xl bg-white px-4 pt-2 shadow outline-none"
+        :class="{ 'max-h-[calc(100dvh-var(--ion-safe-area-top)-1rem)] overflow-y-auto': context?.widget }"
         :style="{ zIndex: 99999, paddingBottom: 'max(env(safe-area-inset-bottom), 1rem)' }"
       >
         <div class="mx-auto mt-1 mb-3 h-1 w-9 rounded-full bg-ash" />
@@ -165,20 +166,22 @@ watch(() => props.open, (isOpen) => {
               class="w-10 h-10 rounded-full object-contain bg-white/10 p-1 shrink-0"
               loading="lazy"
               decoding="async"
-              referrerpolicy="no-referrer"
-              @error="applyIconFallback($event, context.app.url)"
+              v-bind="context.widget ? WIDGET_ICON_ATTRS : { referrerpolicy: 'no-referrer', onError: (event: Event) => applyIconFallback(event, context!.app.url) }"
             >
             <div class="flex min-w-0 flex-col">
-              <DialogTitle class="text-lg font-semibold text-space break-words">
+              <DialogTitle :dir="context.widget ? 'auto' : undefined" class="text-lg font-semibold text-space break-words">
                 {{ context.app.name }}
               </DialogTitle>
-              <p v-if="context.address" data-testid="mini-app-address" class="text-sm text-space/60 break-words">
+              <p v-if="context.widget?.name" data-testid="mini-app-widget-name" dir="auto" class="text-sm font-semibold text-space break-words">
+                {{ context.widget.name }}
+              </p>
+              <p v-if="context.address" data-testid="mini-app-address" dir="auto" class="text-sm text-space/60 break-words">
                 {{ context.address }}
               </p>
             </div>
           </div>
           <DialogDescription class="sr-only">
-            {{ $t('Actions for {name}', { name: context.app.name }) }}
+            {{ $t('Actions for {name}', { name: context.widget?.name ?? context.app.name }) }}
           </DialogDescription>
 
           <div v-if="updates.length" data-testid="mini-app-updates" class="mb-3 flex flex-col rounded-xl bg-sky/[0.08] p-1">
@@ -200,9 +203,9 @@ watch(() => props.open, (isOpen) => {
             </div>
           </div>
 
-          <div v-if="context.widget && widgetSizes.length > 1" data-testid="mini-app-widget-size" class="flex items-center justify-between gap-3 px-2 pb-3">
+          <div v-if="context.widget && widgetSizes.length > 1" data-testid="mini-app-widget-size" class="flex flex-col items-start gap-2 px-2 pb-3">
             <span class="text-lg font-semibold text-space">{{ $t('Size') }}</span>
-            <div class="flex gap-1 rounded-full bg-space/[0.06] p-1" role="group" :aria-label="$t('Widget size')">
+            <div class="-me-2 flex flex-wrap gap-x-1 gap-y-3 rounded-[1.25rem] bg-space/[0.06] p-1" role="group" :aria-label="$t('Widget size')">
               <button
                 v-for="size in widgetSizes"
                 :key="size"

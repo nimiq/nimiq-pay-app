@@ -1,10 +1,14 @@
 import type { WidgetDefinition } from '@/lib/mini-app-widgets'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { WIDGET_LIMITS } from '@/lib/mini-app-widgets'
 
-const { confirm, flags, recents, setToast, store, trackWidgetAdded } = await vi.hoisted(async () => {
+const { confirm, flags, recents, setToast, store, trackWidgetAdded, translate } = await vi.hoisted(async () => {
   const { reactive, ref } = await import('vue')
+  const german: Record<string, string> = { Small: 'Klein', Large: 'Groß' }
+  const unreachable = reactive(new Set<string>())
   return {
+    translate: (message: string, params: Record<string, unknown> = {}) => Object.entries(params).reduce((text, [key, value]) => text.replace(`{${key}}`, () => String(value)), german[message] ?? message),
     flags: { refreshBlockedWidgetOrigins: vi.fn() },
     recents: ref<Array<{ url: string, name: string, icon: string }>>([]),
     confirm: vi.fn(),
@@ -17,6 +21,9 @@ const { confirm, flags, recents, setToast, store, trackWidgetAdded } = await vi.
       loadPreviewImages: vi.fn(),
       clearPreviewImages: vi.fn(),
       galleryFiles: reactive(new Map()),
+      unreachable,
+      isGalleryUnreachable: (scope: string) => unreachable.has(scope),
+      retryGallery: vi.fn(async (scopes: string[]) => scopes.forEach(scope => unreachable.delete(scope))),
       galleryScopesFor: vi.fn((origins: string[]) => origins.flatMap(origin => origin === 'https://swap.example' ? [`${origin}/`, `${origin}/app/`] : [`${origin}/`])),
       loadGallery: vi.fn(),
       isOnHome: vi.fn(() => false),
@@ -33,20 +40,21 @@ vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en' }) }))
 vi.mock('@/composables/useToast', () => ({ useToast: () => ({ setToast }) }))
 vi.mock('@/lib/mini-app-confirmation', () => ({ requestUserConfirmation: confirm }))
 vi.mock('@/lib/analytics', () => ({ trackWidgetAdded }))
-vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (m: string) => ({ Small: 'Klein', Large: 'Groß' } as Record<string, string>)[m] ?? m } }))
+vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: translate } }))
 
 const { default: MiniAppWidgetGallery } = await import('./MiniAppWidgetGallery.vue')
 
 const DEFINITION: WidgetDefinition = { id: 'swap', name: 'Swap status', description: 'Follows your swap.', sizes: ['large', 'small'], content: { value: { text: 'Start a swap' }, tone: 'neutral', rows: [] }, translations: {} }
 
-function render(active = true) {
-  return mount(MiniAppWidgetGallery, { props: { active }, global: { mocks: { $t: (m: string) => m } } })
+function render(active = true, attachTo?: HTMLElement) {
+  return mount(MiniAppWidgetGallery, { props: { active }, attachTo, global: { mocks: { $t: translate } } })
 }
 
 beforeEach(() => {
   vi.clearAllMocks()
   recents.value = [{ url: 'https://swap.example', name: 'Swap', icon: '' }, { url: 'https://none.example', name: 'None', icon: '' }]
   store.galleryFiles.clear()
+  store.unreachable.clear()
   store.isOnHome.mockReturnValue(false)
   store.add.mockReturnValue(undefined)
 })
@@ -61,6 +69,17 @@ describe('miniAppWidgetGallery', () => {
     expect(store.galleryScopesFor).toHaveBeenCalledWith(['https://swap.example', 'https://none.example'])
     expect(store.loadGallery).toHaveBeenCalledTimes(1)
     expect(store.loadGallery).toHaveBeenCalledWith(['https://swap.example/', 'https://swap.example/app/', 'https://none.example/'])
+  })
+
+  it('loads again only when the sites it lists change, not when the same list is built again', async () => {
+    render()
+    await flushPromises()
+    recents.value = [...recents.value]
+    await flushPromises()
+    expect(store.loadGallery).toHaveBeenCalledTimes(1)
+    recents.value = [...recents.value, { url: 'https://new.example', name: 'New', icon: '' }]
+    await flushPromises()
+    expect(store.loadGallery).toHaveBeenLastCalledWith(expect.arrayContaining(['https://new.example/']))
   })
 
   it('reads the block list each time it opens', async () => {
@@ -83,7 +102,7 @@ describe('miniAppWidgetGallery', () => {
     expect(wrapper.text()).toContain('Klein · Groß')
     expect(wrapper.find('[data-testid="gallery-app-https://none.example/"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="mini-app-widget-large"]').exists()).toBe(true)
-    expect(wrapper.text()).toContain('Mini Apps appear here once you\'ve opened them.')
+    expect(wrapper.text()).toContain('Mini Apps with widgets appear here once you\'ve opened them.')
   })
 
   it('shows a Mini App\'s address under its name', async () => {
@@ -249,8 +268,8 @@ describe('miniAppWidgetGallery', () => {
   it.each([
     ['blocked', 'Widgets of this Mini App are not available'],
     ['unreadable', 'Home widgets cannot be changed right now. Please try again later.'],
-    ['home_full', 'Home holds at most {count} widgets'],
-    ['mini_app_limit', 'A Mini App can have at most {count} widgets on Home'],
+    ['home_full', `Home holds at most ${WIDGET_LIMITS.widgetsOnHome} widgets`],
+    ['mini_app_limit', `A Mini App can have at most ${WIDGET_LIMITS.widgetsPerMiniApp} widgets on Home`],
   ])('says why Home refused a widget: %s', async (refusal, message) => {
     store.galleryFiles.set('https://swap.example/', { widgets: [DEFINITION] })
     store.add.mockReturnValue(refusal)
@@ -293,5 +312,81 @@ describe('miniAppWidgetGallery', () => {
     expect(icon.attributes('crossorigin')).toBe('anonymous')
     await icon.trigger('error')
     expect(icon.attributes('src')).toMatch(/^data:image\/svg\+xml/)
+  })
+
+  it('says when Mini Apps could not be reached, and asks them again at once on Try again, keeping focus in the gallery', async () => {
+    store.galleryFiles.set('https://swap.example/', { widgets: [DEFINITION] })
+    store.unreachable.add('https://none.example/')
+    const wrapper = render(true, document.body)
+    await flushPromises()
+    expect(wrapper.find('[role="status"] [data-testid="gallery-unreachable"]').text()).toContain('Some Mini Apps couldn\'t be reached. Try again later.')
+    expect(wrapper.find('[data-testid="gallery-retry"]').classes()).toContain('min-h-11')
+    store.loadGallery.mockClear()
+    store.loadPreviewImages.mockClear()
+    await wrapper.find('[data-testid="gallery-retry"]').trigger('click')
+    await flushPromises()
+    const scopes = ['https://swap.example/', 'https://swap.example/app/', 'https://none.example/']
+    expect(store.retryGallery).toHaveBeenCalledExactlyOnceWith(scopes)
+    expect(store.loadPreviewImages).toHaveBeenCalledExactlyOnceWith(scopes)
+    expect(wrapper.find('[data-testid="gallery-unreachable"]').exists()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.find('[data-testid="gallery-heading"]').element)
+    wrapper.unmount()
+  })
+
+  it('says nothing about sites it was not asked to show', async () => {
+    store.unreachable.add('https://elsewhere.example/')
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="gallery-unreachable"]').exists()).toBe(false)
+  })
+
+  it('says when looking further found no other Mini App with widgets', async () => {
+    store.catalogScopes.mockReturnValue(['https://catalog.example/'])
+    store.galleryFiles.set('https://swap.example/', { widgets: [DEFINITION] })
+    const wrapper = render()
+    await flushPromises()
+    const status = wrapper.find('[role="status"]').element
+    expect(wrapper.text()).not.toContain('No other Mini Apps offer widgets yet')
+    await wrapper.find('[data-testid="gallery-find-more"]').trigger('click')
+    store.galleryFiles.set('https://catalog.example/', 'loading')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('No other Mini Apps offer widgets yet')
+    store.galleryFiles.set('https://catalog.example/', null)
+    await flushPromises()
+    expect(wrapper.find('[data-testid="gallery-none-found"]').text()).toBe('No other Mini Apps offer widgets yet')
+    expect(wrapper.find('[role="status"]').element).toBe(status)
+    expect(status.contains(wrapper.find('[data-testid="gallery-none-found"]').element)).toBe(true)
+    store.galleryFiles.set('https://catalog.example/', { widgets: [DEFINITION] })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="gallery-none-found"]').exists()).toBe(false)
+  })
+
+  it('says a site could not be reached rather than that none offers widgets', async () => {
+    store.catalogScopes.mockReturnValue(['https://catalog.example/'])
+    const wrapper = render()
+    await flushPromises()
+    await wrapper.find('[data-testid="gallery-find-more"]').trigger('click')
+    store.unreachable.add('https://catalog.example/')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="gallery-unreachable"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="gallery-none-found"]').exists()).toBe(false)
+  })
+
+  it('names the widget on its Add button, and shows previews as pictures', async () => {
+    store.galleryFiles.set('https://swap.example/', { widgets: [DEFINITION] })
+    const wrapper = render()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="gallery-add-swap"]').attributes('aria-label')).toBe('Add Swap status to Home')
+    expect(wrapper.find('[data-testid="gallery-add-swap"]').text()).toBe('Add')
+    expect(wrapper.find('[data-testid="mini-app-widget-large"]').attributes('role')).toBe('img')
+  })
+
+  it('lets right-to-left Mini App text set its own direction', async () => {
+    store.galleryFiles.set('https://swap.example/', { widgets: [DEFINITION] })
+    const wrapper = render()
+    await flushPromises()
+    const section = wrapper.find('[data-testid="gallery-app-https://swap.example/"]')
+    for (const text of ['Swap', 'swap.example', 'Swap status', 'Follows your swap.'])
+      expect(section.findAll('p').filter(p => p.text() === text).map(p => p.attributes('dir'))).toEqual(['auto'])
   })
 })

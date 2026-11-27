@@ -226,4 +226,71 @@ describe('miniAppActionsSheet', () => {
     expect(action('mini-app-remove-widget-action')).toBeNull()
     expect(document.body.querySelector('[data-testid="mini-app-widget-size"]')).toBeNull()
   })
+
+  it('puts the size label above its buttons, and lets a widget menu scroll within the screen', async () => {
+    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['icon', 'small', 'medium', 'large'] } })
+    const sizeRow = action('mini-app-widget-size')!
+    expect(sizeRow.classList).toContain('flex-col')
+    expect(sizeRow.classList).not.toContain('justify-between')
+    expect(Array.from(sizeRow.children, child => child.getAttribute('role') ?? child.textContent!.trim())).toEqual(['Größe', 'group'])
+    const dialog = document.body.querySelector('[role="dialog"]')!
+    expect(dialog.classList).toContain('max-h-[calc(100dvh-var(--ion-safe-area-top)-1rem)]')
+    expect(dialog.classList).toContain('overflow-y-auto')
+  })
+
+  it('wraps the size buttons onto another line rather than past the screen\'s edge, keeping hit areas apart', async () => {
+    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['icon', 'small', 'medium', 'large'] } })
+    const group = action('mini-app-widget-size')!.querySelector('[role="group"]')!
+    expect(group.classList).toContain('flex-wrap')
+    expect(group.classList).not.toContain('rounded-full')
+    expect(group.classList).toContain('gap-y-3')
+    expect(action('mini-app-widget-size-small')!.classList).toContain('before:-inset-y-1.5')
+  })
+
+  it('leaves the plain Mini App menu\'s height and title alone', async () => {
+    await mountSheet({ app, removable: true })
+    const dialog = document.body.querySelector('[role="dialog"]')!
+    expect(Array.from(dialog.classList).filter(name => name.startsWith('max-h-') || name.startsWith('overflow-'))).toEqual([])
+    expect(dialog.querySelector('h2')!.hasAttribute('dir')).toBe(false)
+  })
+
+  it('names the widget it acts on, on screen and for screen readers', async () => {
+    await mountSheet({ app, removable: false, address: 'evm-mini-wallet.vercel.app', widget: { name: 'Bean subscription', size: 'small', sizes: ['small'] } })
+    expect(action('mini-app-widget-name')!.textContent!.trim()).toBe('Bean subscription')
+    expect(document.body.textContent).toContain('Aktionen für Bean subscription')
+    expect(document.body.textContent).not.toContain('Aktionen für EVM Mini Wallet')
+  })
+
+  it('names only the Mini App for a widget without a name of its own', async () => {
+    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['small'] } })
+    expect(action('mini-app-widget-name')).toBeNull()
+    expect(document.body.textContent).toContain('Aktionen für EVM Mini Wallet')
+  })
+
+  it('lets right-to-left names in the header set their own direction', async () => {
+    await mountSheet({ app: { ...app, name: 'مقهى لومن' }, removable: false, address: 'lumen.example', widget: { name: 'קפה', size: 'small', sizes: ['small'] } })
+    const dialog = document.body.querySelector('[role="dialog"]')!
+    const title = Array.from(dialog.querySelectorAll('h2')).find(el => el.textContent!.trim() === 'مقهى لومن')!
+    expect(title.getAttribute('dir')).toBe('auto')
+    expect(action('mini-app-widget-name')!.getAttribute('dir')).toBe('auto')
+    expect(action('mini-app-address')!.getAttribute('dir')).toBe('auto')
+  })
+
+  it('loads a widget\'s icon without cookies, and falls back to the generic icon, never to Google\'s favicon service', async () => {
+    await mountSheet({ app: { ...app, icon: 'https://evm-mini-wallet.vercel.app/icon.png' }, removable: false, widget: { size: 'small', sizes: ['small'] } })
+    const icon = document.body.querySelector<HTMLImageElement>('[role="dialog"] img')!
+    expect(icon.getAttribute('crossorigin')).toBe('anonymous')
+    icon.dispatchEvent(new Event('error'))
+    expect(icon.getAttribute('src')).toMatch(/^data:image\/svg\+xml/)
+  })
+
+  it('keeps the plain Mini App menu\'s icon and its fallback to Google\'s favicon service', async () => {
+    await mountSheet({ app: { ...app, icon: 'https://evm-mini-wallet.vercel.app/icon.png' }, removable: true })
+    const icon = document.body.querySelector<HTMLImageElement>('[role="dialog"] img')!
+    expect(icon.hasAttribute('crossorigin')).toBe(false)
+    icon.dispatchEvent(new Event('error'))
+    expect(icon.getAttribute('src')).toContain('https://t2.gstatic.com/faviconV2?')
+    icon.dispatchEvent(new Event('error'))
+    expect(icon.getAttribute('src')).toMatch(/^data:image\/svg\+xml/)
+  })
 })

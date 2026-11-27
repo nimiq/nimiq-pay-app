@@ -276,7 +276,6 @@ export type UserConfirmationRequest
       url: string
       /** From the Mini App's widget file: untrusted text. */
       widgetName: string
-      description?: string
       /** What the widget will show as its Mini App's name, unless that is only the address. */
       appName?: string
       permissions?: WidgetPermission[]

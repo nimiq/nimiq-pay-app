@@ -37,10 +37,9 @@ export async function selectLightningAsset(app: { url: string, name: string, des
   return result.value === Asset.NIM || result.value === Asset.USDT ? result.value : undefined
 }
 
-async function confirmWidgetChange(url: string, title: string, rows: string[], confirmButtonTitle: string, timeout?: number, subtitle?: string): Promise<boolean> {
+async function confirmWidgetChange(url: string, title: string, rows: string[], confirmButtonTitle: string, timeout?: number): Promise<boolean> {
   const result = await ExtendedDialog.sheet({
     title,
-    subtitle,
     headerLogo: resolveMiniAppLogo(url),
     headerLogoCornerRadius: -1,
     rows: rows.map(row => ({ title: `• ${row}` })),
@@ -387,6 +386,7 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
 
     case 'widget': {
       const host = new URL(request.url).hostname
+      // No description from the widget file: this sheet would cut it short or show it as Nimiq Pay's own words.
       return confirmWidgetChange(request.url, i18n.t('Add {name} to Home?', { name: request.widgetName }), [
         ...(request.appName ? [i18n.t('Appears as {name} on Home', { name: request.appName })] : []),
         i18n.t('Shows what {host} sends', { host }),
@@ -395,7 +395,7 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
           ? [i18n.t('Sends your addresses to {host} with every refresh', { host }), i18n.t('Cannot move funds')]
           : [i18n.t('Cannot see your balance or move funds')]),
         i18n.t('Remove it any time from its menu'),
-      ], i18n.t('Add to Home'), widgetTimeout, request.description)
+      ], i18n.t('Add to Home'), widgetTimeout)
     }
 
     case 'widgetPermissions':
