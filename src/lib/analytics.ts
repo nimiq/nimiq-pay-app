@@ -8,6 +8,7 @@ import { useDevice } from '@/composables/useDevice'
 import { redact, reportException, useLogger } from '@/composables/useLogger'
 import { isDev } from '@/lib'
 import { Asset, assetRegistry } from '@/lib/assets'
+import { safeOrigin } from '@/lib/url-safety'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
 import { Transfer } from '@/types/transactions'
@@ -334,6 +335,19 @@ export type Web3RequestType
 
 export function trackDAppOpened(url: string, name: string, source: DAppOpenSource): void {
   capture('miniapp_opened', { dapp_url: url, dapp_name: name, source })
+}
+
+// By origin only: a widget's folder can name the user, as a path can.
+export function trackWidgetAdded(scope: string, widgetId: string, source: 'gallery' | 'mini_app'): void {
+  capture('miniapp_widget_added', { dapp_origin: safeOrigin(scope, ''), widget_id: widgetId, source })
+}
+
+export function trackWidgetRemoved(scope: string, widgetId: string): void {
+  capture('miniapp_widget_removed', { dapp_origin: safeOrigin(scope, ''), widget_id: widgetId })
+}
+
+export function trackWidgetRefreshFailures(origin: string, status: string, count: number): void {
+  capture('miniapp_widget_refresh_failures', { dapp_origin: origin, status, count })
 }
 
 export function trackDAppSheetHeld(url: string, name: string, requestType: string, heldMs: number, presented: boolean): void {

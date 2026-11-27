@@ -79,6 +79,8 @@ async function handleSubmit(pin: string) {
         await promiseWithTimeout(launchMiniApp({
           url: session.url,
           title: session.title,
+          analyticsUrl: session.analyticsUrl,
+          analyticsName: session.analyticsName,
           source: 'resume',
           language: app.language,
           userFiat: app.selectedFiat,

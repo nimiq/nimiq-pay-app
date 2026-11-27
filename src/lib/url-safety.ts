@@ -141,6 +141,10 @@ export function safeHostname(url: string, fallback: string = url): string {
   }
 }
 
+export function withoutQuery(url: string): string {
+  return url.split(/[?#]/)[0]!
+}
+
 /** Best-effort origin (root URL) with a fallback for unparseable URLs. */
 export function safeOrigin(url: string, fallback: string = url): string {
   try {

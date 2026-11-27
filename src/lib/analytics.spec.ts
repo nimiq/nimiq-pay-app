@@ -18,6 +18,9 @@ import {
   trackWalletCreated,
   trackWalletEntrySelected,
   trackWalletImported,
+  trackWidgetAdded,
+  trackWidgetRefreshFailures,
+  trackWidgetRemoved,
 } from './analytics'
 
 const state = vi.hoisted(() => ({
@@ -499,5 +502,31 @@ describe('identifyUser', () => {
 
     expect(state.identify).toHaveBeenCalledWith({ distinctId: 'device-id', userProperties: { isDev: false } })
     expect(state.register).toHaveBeenCalledWith({ key: 'bundle_version', value: '2.22.1' })
+  })
+})
+
+describe('widget events', () => {
+  it('captures adds, removals and refresh failures by origin and widget id only', () => {
+    trackWidgetAdded('https://swap.example/app/', 'swap', 'gallery')
+    trackWidgetAdded('https://swap.example/', 'swap', 'mini_app')
+    trackWidgetRemoved('https://swap.example/app/', 'swap')
+    trackWidgetRefreshFailures('https://swap.example', '503', 3)
+
+    expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
+      { event: 'miniapp_widget_added', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap', source: 'gallery' } },
+      { event: 'miniapp_widget_added', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap', source: 'mini_app' } },
+      { event: 'miniapp_widget_removed', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap' } },
+      { event: 'miniapp_widget_refresh_failures', properties: { dapp_origin: 'https://swap.example', status: '503', count: 3 } },
+    ])
+  })
+
+  it('does not emit them in development mode', () => {
+    state.isDev = true
+
+    trackWidgetAdded('https://swap.example', 'swap', 'gallery')
+    trackWidgetRemoved('https://swap.example', 'swap')
+    trackWidgetRefreshFailures('https://swap.example', 'network', 1)
+
+    expect(state.capture).not.toHaveBeenCalled()
   })
 })

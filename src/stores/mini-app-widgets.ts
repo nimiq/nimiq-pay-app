@@ -23,6 +23,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useLogger } from '@/composables/useLogger'
 import { i18n } from '@/i18n/i18n-setup'
 import { isTestnet } from '@/lib'
+import { trackWidgetAdded, trackWidgetRefreshFailures, trackWidgetRemoved } from '@/lib/analytics'
 import { sha256Hex } from '@/lib/crypto'
 import { hasMiniAppSession, isMiniAppActive } from '@/lib/mini-app-active'
 import { MINI_APP_FALLBACK_ICON } from '@/lib/mini-app-icons'
@@ -31,7 +32,7 @@ import { createWidgetChain, evaluateTrigger, needsLookup } from '@/lib/mini-app-
 import { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile } from '@/lib/mini-app-widget-sources'
 import { imageIn, imagesInState, localizeDefinition, WIDGET_LIMITS, widgetScopeCandidates } from '@/lib/mini-app-widgets'
 import { SQLQuery } from '@/lib/sql-queries'
-import { safeOrigin } from '@/lib/url-safety'
+import { safeOrigin, withoutQuery } from '@/lib/url-safety'
 import { kv, useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
 import { useFeatureFlags } from '@/stores/feature-flags'
@@ -95,6 +96,8 @@ export interface WidgetView {
   appAddress?: string
   /** The catalog name or the address: a declared name never reaches the signing sheets of the launched Mini App. */
   launchTitle: string
+  /** The catalog name or the site's host: never the folder `launchTitle` can show, which can be the user's. */
+  analyticsName: string
   pendingAppName?: string
   appIcon: string
   size: WidgetSize
@@ -122,6 +125,8 @@ export interface WidgetView {
 interface ImagePin { image: WidgetImage, id: string, scope: string, token?: string, notBefore?: number }
 /** `refused`: the copies whose token got a 401 or 403, when that is what the last attempt got. */
 interface ImageFailure { count: number, retryAt: number, refused?: string[] }
+/** `day` is the local date; `counts` go by `${origin} ${status}`. */
+interface RefreshFailures { day: string, counts: Record<string, number> }
 
 interface TickOptions { chain?: WidgetChain, at?: number, force?: boolean }
 
@@ -143,6 +148,7 @@ const WIDGETS_KEY = 'miniAppWidgets'
 const RESTORED_KEY = 'miniAppWidgetsRestored'
 const IMAGE_FETCHES_KEY = 'miniAppWidgetImageFetches'
 const IMAGE_FAILURES_KEY = 'miniAppWidgetImageFailures'
+const REFRESH_FAILURES_KEY = 'miniAppWidgetRefreshFailures'
 const imageKey = (id: string) => `miniAppWidgetImage:${id}`
 // Per site: by hash alone, naming another site's image would show from the missing request whether the user has it.
 const imageId = ({ url, sha256 }: WidgetImage) => `${new URL(url).origin} ${sha256}`
@@ -376,6 +382,9 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     imageFailuresRead.value = true
     void keepImages()
   } })
+  const refreshFailuresRead = ref(false)
+  // Sent once a day, so that a failing server is seen without an event for each refresh of each phone.
+  const refreshFailures = useStorageAsync<RefreshFailures>(REFRESH_FAILURES_KEY, { day: '', counts: {} }, kv(), { writeDefaults: false, onReady: () => refreshFailuresRead.value = true })
   const widgets = computed(() => stored.value.filter(w => w.network === network))
   const canAdd = computed(() => widgets.value.length < WIDGET_LIMITS.widgetsOnHome)
   function isBlocked(scope: string): boolean {
@@ -475,7 +484,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     patch(scope, widgetId, w => ({ grants: [], stopped: [...new Set([...(w.stopped ?? []), ...(w.grants ?? [])])] }))
   }
 
-  function add(scope: string, definition: WidgetDefinition, grants: WidgetPermission[] = []): boolean {
+  /** Counted in analytics only with a `source`. */
+  function add(scope: string, definition: WidgetDefinition, grants: WidgetPermission[] = [], source?: 'gallery' | 'mini_app'): boolean {
     if (isOnHome(scope, definition.id))
       return true
     if (!canAddTo(scope))
@@ -502,6 +512,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       failures: 0,
       updatedAt: at,
     }]
+    if (source)
+      trackWidgetAdded(scope, definition.id, source)
     void keepImages()
     if (hasSiblings)
       offerName(scope, definition.appName)
@@ -602,15 +614,13 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     return file && file !== 'loading' ? { ok: true, value: { scope: found.value.scope, file } } : found
   }
 
-  const discoveryKey = (url: string) => url.split(/[?#]/)[0]!
-
   function discover(url: string): Promise<Discovered> {
     // Before the saved block list is read every site counts as blocked, but trying again soon will work.
     if (!useFeatureFlags().blockedWidgetOriginsKnown)
       return Promise.resolve({ ok: false, error: 'Nimiq Pay is still starting; try again', kind: 'unreachable' })
     if (isBlocked(url))
       return Promise.resolve({ ok: false, error: 'Widgets of this Mini App are not available', kind: 'blocked' })
-    const key = discoveryKey(url)
+    const key = withoutQuery(url)
     const cached = discoveries.get(key)
     // A Mini App's own calls search again after a network error: a blip must not drop its sign-in.
     if (cached && cached.unreachableUntil === undefined)
@@ -639,7 +649,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   function noteLaunch(url: string) {
     const folder = widgetScopeCandidates(url)[0]
     const checkedAt = folder ? checks.value[folder]?.checkedAt : undefined
-    const heldUntil = discoveries.get(discoveryKey(url))?.unreachableUntil ?? 0
+    const heldUntil = discoveries.get(withoutQuery(url))?.unreachableUntil ?? 0
     if (folder && (checkedAt === undefined || Date.now() - checkedAt >= DAY_MS) && Date.now() >= heldUntil)
       void discover(url)
   }
@@ -660,13 +670,13 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     return useMiniApps().popularDApps.find(app => stripTrailingSlash(app.url) === stripTrailingSlash(scope))
   }
 
-  function identity(widget: Pick<HomeWidget, 'scope' | 'definition'>): Pick<WidgetView, 'appName' | 'appAddress' | 'launchTitle'> {
+  function identity(widget: Pick<HomeWidget, 'scope' | 'definition'>): Pick<WidgetView, 'appName' | 'appAddress' | 'launchTitle' | 'analyticsName'> {
     const address = addressOf(widget.scope)
     const listed = catalogEntry(widget.scope)
     if (listed)
-      return { appName: listed.name, appAddress: listed.name === address ? undefined : address, launchTitle: listed.name }
+      return { appName: listed.name, appAddress: listed.name === address ? undefined : address, launchTitle: listed.name, analyticsName: listed.name }
     const declared = widget.definition.appName
-    return { appName: declared ?? address, appAddress: declared && declared !== address ? address : undefined, launchTitle: address }
+    return { appName: declared ?? address, appAddress: declared && declared !== address ? address : undefined, launchTitle: address, analyticsName: new URL(widget.scope).hostname }
   }
 
   /** The image it wants once that can be drawn, until then the one before. None at once when it wants none. */
@@ -848,7 +858,13 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
         return
       }
       // Not the error, which quotes the URL: it can be a secret, and the log can be shared.
-      logger.warn('Widget refresh failed', key, result.status ?? (result.transient ? 'unreachable' : 'refused'))
+      const status = result.status ?? (result.kind === 'unreachable' ? 'network' : result.kind)
+      logger.warn('Widget refresh failed', key, status)
+      if (refreshFailuresRead.value) {
+        const failure = `${originOf(widget.scope)} ${status}`
+        const { day, counts } = refreshFailures.value
+        refreshFailures.value = { day, counts: { ...counts, [failure]: (counts[failure] ?? 0) + 1 } }
+      }
       // Without a token there is nothing to reconnect: it may be a firewall's passing 403, and nothing would ever resume it.
       const halted = result.status === 410 ? 'gone' : widget.token && (result.status === 401 || result.status === 403) ? 'reconnect' : undefined
       if (halted) {
@@ -1122,9 +1138,11 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   // Added again, its images are tried at once; a state that only switches away from one keeps the back-off.
-  function removeWhere(matches: (w: HomeWidget) => boolean) {
+  function removeWhere(matches: (w: HomeWidget) => boolean, by: 'user' | 'file' = 'user') {
     const removed = stored.value.filter(matches)
     stored.value = stored.value.filter(w => !matches(w))
+    if (by === 'user')
+      removed.forEach(w => trackWidgetRemoved(w.scope, w.widgetId))
     const stillNamed = new Set(stored.value.flatMap(imagesOf).map(imageId))
     for (const id of removed.flatMap(imagesOf).map(imageId)) {
       if (!stillNamed.has(id))
@@ -1216,19 +1234,18 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     cacheFile(scope, result.value, at)
     const declared = new Map(result.value.widgets.map(definition => [definition.id, definition]))
     const later = new Set(result.value.later)
-    stored.value = stored.value.flatMap((w) => {
-      if (!inFolder(w))
-        return [w]
-      const definition = declared.get(w.widgetId)
+    removeWhere(w => inFolder(w) && !declared.has(w.widgetId) && !later.has(w.widgetId), 'file')
+    stored.value = stored.value.map((w) => {
+      const definition = inFolder(w) && declared.get(w.widgetId)
       if (!definition)
-        return later.has(w.widgetId) ? [w] : []
-      return [{
+        return w
+      return {
         ...w,
         definition: { ...definition, appName: w.definition.appName },
         grants: grantable(definition, w.grants),
         definitionCheckedAt: at,
         size: definition.sizes.includes(w.size) ? w.size : definition.sizes[0]!,
-      }]
+      }
     })
     // The name is the file's, the same on each of its widgets.
     const first = result.value.widgets[0]
@@ -1238,6 +1255,16 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
 
   async function step({ chain = createWidgetChain(), at = Date.now(), force = false }: TickOptions) {
     observe(at)
+    const date = new Date(at)
+    const today = `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, '0')}-${`${date.getDate()}`.padStart(2, '0')}`
+    // Only forward: a date set back would send the same counts again.
+    if (refreshFailuresRead.value && today > refreshFailures.value.day) {
+      for (const [failure, count] of Object.entries(refreshFailures.value.counts)) {
+        const [origin, status] = failure.split(' ')
+        trackWidgetRefreshFailures(origin!, status!, count)
+      }
+      refreshFailures.value = { day: today, counts: {} }
+    }
     // A forced tick skips the refresh interval, never the floors on how often the chain and a Mini App are asked.
     const checkChain = at - lastChainCheckAt >= CHAIN_CHECK_MS
     if (checkChain)

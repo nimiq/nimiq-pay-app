@@ -70,6 +70,8 @@ export interface MiniAppSessionState {
   title: string
   chainId: string
   evmRpcUrls?: Record<string, string>
+  analyticsUrl?: string
+  analyticsName?: string
 }
 
 /**
@@ -299,6 +301,8 @@ export type UserConfirmationRequest
 export interface MiniAppHostConfig {
   url: string
   title: string
+  analyticsUrl: string
+  analyticsName: string
   /**
    * Map of hex chain IDs to their JSON-RPC endpoints.
    * Used for nonce fetching, gas estimation, and transaction broadcasting.
@@ -380,6 +384,11 @@ export class MiniAppHost {
   private lightningAccessScope: string | null = null
   private lightningAccessRequest: { scope: string, promise: Promise<boolean> } | null = null
 
+  // Every event names the Mini App this way: a widget session's URL can hold the user's path and query.
+  private get analytics() {
+    return { dappUrl: this.config.analyticsUrl, dappName: this.config.analyticsName }
+  }
+
   /** Resolve the RPC URL for the given chain (or current chain if not specified) */
   private getRpcUrlForChain(chainId?: string): string | undefined {
     const chain = chainId || this.currentChainId
@@ -400,6 +409,8 @@ export class MiniAppHost {
       title: config.title,
       chainId: this.currentChainId,
       evmRpcUrls: this.evmRpcUrls,
+      analyticsUrl: config.analyticsUrl,
+      analyticsName: config.analyticsName,
     }
     this.sessionState = _activeMiniAppSession
     // eslint-disable-next-line ts/no-this-alias -- module-level registry of the active host
@@ -529,8 +540,7 @@ export class MiniAppHost {
           trackWeb3Request({
             requestType: request.action === 'add' ? 'add_chain' : 'switch_chain',
             blockchain: 'ethereum',
-            dappUrl: this.config.url,
-            dappName: this.config.title,
+            ...this.analytics,
             approved: false,
             success: false,
             chainId: request.chainId,
@@ -545,7 +555,7 @@ export class MiniAppHost {
             logger.log('[MiniAppHost] Chain added:', chainId, 'RPC:', customRpcUrl)
             // Same object as sessionState.evmRpcUrls, so the session needs no separate write.
             this.evmRpcUrls[chainId] = customRpcUrl
-            trackWeb3Request({ requestType: 'add_chain', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true, chainId })
+            trackWeb3Request({ requestType: 'add_chain', blockchain: 'ethereum', ...this.analytics, approved: true, success: true, chainId })
           }
         }
 
@@ -554,7 +564,7 @@ export class MiniAppHost {
       onUnsupportedChain: (chainId: string): void => {
         logger.log('[MiniAppHost] Unsupported chain requested:', chainId)
         this.showErrorToast(i18n.t('This network is not supported by Nimiq Pay'))
-        trackWeb3Request({ requestType: 'switch_chain', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false, chainId })
+        trackWeb3Request({ requestType: 'switch_chain', blockchain: 'ethereum', ...this.analytics, approved: false, success: false, chainId })
       },
       // The RPC of an approved custom chain is stored in requestChainApproval.
       onChainAdded: (): void => {},
@@ -568,8 +578,8 @@ export class MiniAppHost {
         // Own session only: a closing host must not write into a newer host's session.
         this.sessionState.chainId = chainId
         logger.log('[MiniAppHost] Chain changed to:', chainId)
-        trackChainSwitched(this.config.url, previousChainId, chainId)
-        trackWeb3Request({ requestType: 'switch_chain', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true, chainId })
+        trackChainSwitched(this.config.analyticsUrl, previousChainId, chainId)
+        trackWeb3Request({ requestType: 'switch_chain', blockchain: 'ethereum', ...this.analytics, approved: true, success: true, chainId })
 
         // Update the webview's RPC URL to match the new chain
         const newRpcUrl = this.getRpcUrlForChain(chainId)
@@ -916,7 +926,7 @@ export class MiniAppHost {
         .find(c => c.type === 'restrictReturnedAccounts')
         ?.value[0]
       if (cachedAddress) {
-        trackWeb3Request({ requestType: 'request_accounts', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true })
+        trackWeb3Request({ requestType: 'request_accounts', blockchain: 'ethereum', ...this.analytics, approved: true, success: true })
         return [cachedAddress]
       }
     }
@@ -931,7 +941,7 @@ export class MiniAppHost {
       network: 'ethereum',
     })
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'request_accounts', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false })
+      trackWeb3Request({ requestType: 'request_accounts', blockchain: 'ethereum', ...this.analytics, approved: false, success: false })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -945,7 +955,7 @@ export class MiniAppHost {
     }
 
     this.ensureEthAccountsPermission(ethAddress)
-    trackWeb3Request({ requestType: 'request_accounts', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true })
+    trackWeb3Request({ requestType: 'request_accounts', blockchain: 'ethereum', ...this.analytics, approved: true, success: true })
     return [ethAddress]
   }
 
@@ -991,7 +1001,7 @@ export class MiniAppHost {
       network: 'ethereum',
     })
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'sign_message', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false })
+      trackWeb3Request({ requestType: 'sign_message', blockchain: 'ethereum', ...this.analytics, approved: false, success: false })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -1008,7 +1018,7 @@ export class MiniAppHost {
     // Sign the message - for hex data, pass raw bytes; ethers.js handles personal_sign prefix
     const messageToSign = isHex ? hexToBytes(data) : data
     const signature = await ethWallet.signMessage(messageToSign)
-    trackWeb3Request({ requestType: 'sign_message', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true })
+    trackWeb3Request({ requestType: 'sign_message', blockchain: 'ethereum', ...this.analytics, approved: true, success: true })
     return signature
   }
 
@@ -1081,7 +1091,7 @@ export class MiniAppHost {
       network: 'ethereum',
     })
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'sign_typed_data', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false })
+      trackWeb3Request({ requestType: 'sign_typed_data', blockchain: 'ethereum', ...this.analytics, approved: false, success: false })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -1100,7 +1110,7 @@ export class MiniAppHost {
 
     // Sign using ethers.js signTypedData (EIP-712)
     const signature = await ethWallet.signTypedData(typedData.domain, types, typedData.message)
-    trackWeb3Request({ requestType: 'sign_typed_data', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true })
+    trackWeb3Request({ requestType: 'sign_typed_data', blockchain: 'ethereum', ...this.analytics, approved: true, success: true })
     return signature
   }
 
@@ -1362,7 +1372,7 @@ export class MiniAppHost {
     }, deadline)
 
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false, chainId: this.currentChainId, timedOut: timedOutBy(deadline), sheetWaitMs })
+      trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', ...this.analytics, approved: false, success: false, chainId: this.currentChainId, timedOut: timedOutBy(deadline), sheetWaitMs })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -1508,7 +1518,7 @@ export class MiniAppHost {
       const broadcastResult = broadcastMs !== undefined
         ? 'rpc_error'
         : (error as { cause?: { name?: string } }).cause?.name === 'TimeoutError' ? 'timeout' : 'network_error'
-      trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: false, chainId: this.currentChainId, sheetWaitMs, broadcastMs: broadcastMs ?? Date.now() - broadcastStart, broadcastResult })
+      trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', ...this.analytics, approved: true, success: false, chainId: this.currentChainId, sheetWaitMs, broadcastMs: broadcastMs ?? Date.now() - broadcastStart, broadcastResult })
       if (broadcastResult !== 'rpc_error')
         this.trackUnknownBroadcastOutcome({ txHash: signedTxHash, rpcUrl, broadcastResult })
       throw error
@@ -1523,7 +1533,7 @@ export class MiniAppHost {
       chainId: effectiveChainId,
     })
 
-    trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true, chainId: this.currentChainId, sheetWaitMs, broadcastMs, broadcastResult: 'hash' })
+    trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', ...this.analytics, approved: true, success: true, chainId: this.currentChainId, sheetWaitMs, broadcastMs, broadcastResult: 'hash' })
     return txHash
   }
 
@@ -1538,7 +1548,6 @@ export class MiniAppHost {
     rpcUrl: string
     broadcastResult: 'timeout' | 'network_error'
   }): void {
-    const { url, title } = this.config
     const chainId = this.currentChainId
 
     void (async () => {
@@ -1558,7 +1567,7 @@ export class MiniAppHost {
           const result = (response as { result?: unknown } | undefined)?.result
           // A pending tx counts: once the node knows it, a retry would pay twice.
           if (result) {
-            trackEvmBroadcastUnknownResolved({ dappUrl: url, dappName: title, chainId, broadcastResult, landed: true })
+            trackEvmBroadcastUnknownResolved({ ...this.analytics, chainId, broadcastResult, landed: true })
             return
           }
           // Only `result: null` means the node does not know the tx; an error body answers nothing.
@@ -1572,7 +1581,7 @@ export class MiniAppHost {
 
       // Without a single answer, landed: false would be a guess.
       if (answered)
-        trackEvmBroadcastUnknownResolved({ dappUrl: url, dappName: title, chainId, broadcastResult, landed: false })
+        trackEvmBroadcastUnknownResolved({ ...this.analytics, chainId, broadcastResult, landed: false })
     })()
   }
 
@@ -1739,8 +1748,8 @@ export class MiniAppHost {
     const confirmed = await this.config.requestUserConfirmation({ url, type: 'widget', ...widgets.consentFor(scope, definition) }, deadline)
     const applies = confirmed && this.mayAskAboutWidgets()
     const lateRefusal = applies ? this.addRefusal(scope) : undefined
-    const added = applies && !lateRefusal && widgets.add(scope, definition, definition.permissions ?? [])
-    trackWeb3Request({ requestType: 'widget_add', blockchain: 'host', dappUrl: this.config.url, dappName: this.config.title, approved: confirmed, success: added, timedOut: !confirmed && timedOutBy(deadline) })
+    const added = applies && !lateRefusal && widgets.add(scope, definition, definition.permissions ?? [], 'mini_app')
+    trackWeb3Request({ requestType: 'widget_add', blockchain: 'host', ...this.analytics, approved: confirmed, success: added, timedOut: !confirmed && timedOutBy(deadline) })
     if (!confirmed)
       this.noteDecline(`add:${id}`, deadline)
     if (lateRefusal)
@@ -1753,7 +1762,7 @@ export class MiniAppHost {
     if (this.declinedWidgetOffers.has(key) || !this.config.requestUserConfirmation || !this.mayAskAboutWidgets())
       return
     const confirmed = await this.config.requestUserConfirmation(request, deadline)
-    trackWeb3Request({ requestType, blockchain: 'host', dappUrl: this.config.url, dappName: this.config.title, approved: confirmed, success: confirmed, timedOut: !confirmed && timedOutBy(deadline) })
+    trackWeb3Request({ requestType, blockchain: 'host', ...this.analytics, approved: confirmed, success: confirmed, timedOut: !confirmed && timedOutBy(deadline) })
     if (!confirmed)
       this.noteDecline(key, deadline)
     else if (this.mayAskAboutWidgets())
@@ -1822,8 +1831,7 @@ export class MiniAppHost {
     const trackResult = (approved: boolean, success: boolean) => trackWeb3Request({
       requestType: 'request_device_identifier',
       blockchain: 'host',
-      dappUrl: this.config.url,
-      dappName: this.config.title,
+      ...this.analytics,
       approved,
       success,
     })
@@ -1933,13 +1941,13 @@ export class MiniAppHost {
       network: 'nimiq',
     })
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'nimiq_list_accounts', blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false })
+      trackWeb3Request({ requestType: 'nimiq_list_accounts', blockchain: 'nimiq', ...this.analytics, approved: false, success: false })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
     const accounts = nimiqAddresses()
     this.sharedNimiqAccounts = JSON.stringify(accounts)
-    trackWeb3Request({ requestType: 'nimiq_list_accounts', blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true })
+    trackWeb3Request({ requestType: 'nimiq_list_accounts', blockchain: 'nimiq', ...this.analytics, approved: true, success: true })
     return accounts
   }
 
@@ -1978,7 +1986,7 @@ export class MiniAppHost {
       network: 'nimiq',
     })
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'nimiq_sign', blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false })
+      trackWeb3Request({ requestType: 'nimiq_sign', blockchain: 'nimiq', ...this.analytics, approved: false, success: false })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -2002,7 +2010,7 @@ export class MiniAppHost {
     const hash = Nimiq.Hash.computeSha256(payload)
     const signature = localWallet.sign(hash)
 
-    trackWeb3Request({ requestType: 'nimiq_sign', blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true })
+    trackWeb3Request({ requestType: 'nimiq_sign', blockchain: 'nimiq', ...this.analytics, approved: true, success: true })
     return {
       publicKey: localWallet.publicKey.toHex(),
       signature: signature.toHex(),
@@ -2437,7 +2445,7 @@ export class MiniAppHost {
           throw error
         }).finally(async () => {
           clearTimeout(timer)
-          trackLightningPrep(this.config.url, this.config.title, stage, outcome ?? 'ok', Date.now() - startedAt, asset)
+          trackLightningPrep(this.config.analyticsUrl, this.config.analyticsName, stage, outcome ?? 'ok', Date.now() - startedAt, asset)
           await ExtendedDialog.dismissLoading().catch(error => logger.warn('Could not close the Lightning loading sheet', error))
         })
       }
@@ -2664,7 +2672,7 @@ export class MiniAppHost {
     }, deadline)
     const sheetCloseMs = Date.now() - requestStart
     if (!confirmed) {
-      trackWeb3Request({ requestType: txData.analyticsRequestType, blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false, timedOut: timedOutBy(deadline), sheetCloseMs })
+      trackWeb3Request({ requestType: txData.analyticsRequestType, blockchain: 'nimiq', ...this.analytics, approved: false, success: false, timedOut: timedOutBy(deadline), sheetCloseMs })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -2707,7 +2715,7 @@ export class MiniAppHost {
       txOutcome = result.outcome
     }
     finally {
-      trackWeb3Request({ requestType: txData.analyticsRequestType, blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: txOutcome === 'submitted', sheetCloseMs, sendMs: Date.now() - sendStart, txOutcome, exceededProviderTimeout: Date.now() - requestStart > MINI_APP_PROVIDER_TIMEOUT_MS })
+      trackWeb3Request({ requestType: txData.analyticsRequestType, blockchain: 'nimiq', ...this.analytics, approved: true, success: txOutcome === 'submitted', sheetCloseMs, sendMs: Date.now() - sendStart, txOutcome, exceededProviderTimeout: Date.now() - requestStart > MINI_APP_PROVIDER_TIMEOUT_MS })
     }
     if (result.outcome === 'rejected')
       throw new InternalError(`Failed to send payment transaction: ${result.error}`)

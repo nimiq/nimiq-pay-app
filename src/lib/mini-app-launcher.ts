@@ -15,7 +15,7 @@ import { trackDAppClosed, trackDAppOpened, trackDAppPopupClosed, trackDAppSheetH
 import { getBundleVersion } from '@/lib/app-version'
 import { requestUserConfirmation, selectLightningAsset } from '@/lib/mini-app-confirmation'
 import { getFaviconUrl } from '@/lib/site-metadata'
-import { safeHostname } from '@/lib/url-safety'
+import { safeHostname, withoutQuery } from '@/lib/url-safety'
 import { normalizeMiniAppUrl } from '@/modals/mini-app-search'
 import { Fiat } from '@/stores/app'
 import { useMiniAppWidgets } from '@/stores/mini-app-widgets'
@@ -105,6 +105,8 @@ export interface LaunchMiniAppOptions {
   userFiat?: Fiat
   /** Relaunching the Mini App hidden before a resume reload: keep its login. */
   keepCookies?: boolean
+  analyticsUrl?: string
+  analyticsName?: string
 }
 
 /**
@@ -114,7 +116,7 @@ export interface LaunchMiniAppOptions {
  */
 export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void> {
   if (openingMiniAppUrl.value !== null) {
-    logger.log('Launch suppressed; another mini-app is already opening:', openingMiniAppUrl.value)
+    logger.log('Launch suppressed; another Mini App is already opening:', withoutQuery(openingMiniAppUrl.value))
     return
   }
 
@@ -125,6 +127,8 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
   }
 
   const appTitle = options.title || safeHostname(targetUrl, 'Mini App')
+  const analyticsUrl = options.analyticsUrl ?? targetUrl
+  const analyticsName = options.analyticsName ?? appTitle
   openingMiniAppUrl.value = targetUrl
   const toast = useToast()
   const icon = options.icon ?? getFaviconUrl(targetUrl)
@@ -160,7 +164,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
       return presentation
     const arrivedAt = Date.now()
     const presented = await presentation
-    trackDAppSheetHeld(targetUrl, appTitle, requestType, Date.now() - arrivedAt, presented)
+    trackDAppSheetHeld(analyticsUrl, analyticsName, requestType, Date.now() - arrivedAt, presented)
     return presented
   }
 
@@ -194,7 +198,8 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
   // under a retry. If no webview exists, destroy the host directly — no closeEvent
   // will ever fire for it.
   const failLaunch = (reason: string) => {
-    logger.warn('Mini App launch failed:', reason, targetUrl)
+    // The log can be exported, and a query or fragment can be the user's.
+    logger.warn('Mini App launch failed:', reason, withoutQuery(targetUrl))
     clearGuard()
     toast.setToast({ message: LAUNCH_FAILED_TOAST, type: 'error' })
     void closeActiveMiniApp().catch(() => host?.destroy())
@@ -230,6 +235,8 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
     host = new MiniAppHost(InAppBrowser, {
       url: targetUrl,
       title: appTitle,
+      analyticsUrl,
+      analyticsName,
       requestUserConfirmation: async (request, deadline = Date.now() + MINI_APP_REQUEST_TIMEOUT_MS) => await awaitPresentation(request.type) && requestUserConfirmation(request, deadline),
       selectLightningAsset: async (app, deadline = Date.now() + MINI_APP_REQUEST_TIMEOUT_MS) => await awaitPresentation('lightning-asset') ? selectLightningAsset(app, deadline) : undefined,
       evmRpcUrls,
@@ -258,7 +265,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
       // A popup closing must not tear down the Mini App still open beneath it. No id
       // means the plugin had no registered webview left: treat it as the main one.
       if (id && !hostRef.isMainWebview(id)) {
-        trackDAppPopupClosed(targetUrl, appTitle)
+        trackDAppPopupClosed(analyticsUrl, analyticsName)
         return
       }
       const h = handle
@@ -268,7 +275,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
       // clearGuard is a no-op after presentation; this drops sheets still in the iOS wait.
       settlePresentation(false)
       logger.log('Mini-app webview closed, destroying host')
-      trackDAppClosed(targetUrl, appTitle, Date.now() - openedAt)
+      trackDAppClosed(analyticsUrl, analyticsName, Date.now() - openedAt)
       await hostRef.destroy()
       await ScreenOrientation.lock({ orientation: 'portrait' })
       await h.remove()
@@ -334,7 +341,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
     clearGuardWhenPresented()
     await ScreenOrientation.unlock()
 
-    trackDAppOpened(targetUrl, appTitle, options.source)
+    trackDAppOpened(analyticsUrl, analyticsName, options.source)
     useMiniApps().addRecentlyViewed({
       url: targetUrl,
       name: appTitle,
