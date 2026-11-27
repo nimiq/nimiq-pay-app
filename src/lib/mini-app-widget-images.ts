@@ -26,6 +26,9 @@ function jpegFormat(bytes: Uint8Array, view: DataView): ImageFormat | undefined 
       i++
       continue
     }
+    // Decoders read these without a length, so a length-reading sniffer would follow a different chain than they do.
+    if (marker === 0x00 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7))
+      return undefined
     if (marker >= 0xC0 && marker <= 0xCF && marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC)
       return { type: 'image/jpeg', width: view.getUint16(i + 7), height: view.getUint16(i + 5) }
     i += 2 + view.getUint16(i + 2)

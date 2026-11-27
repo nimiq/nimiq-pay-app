@@ -29,8 +29,35 @@ const STATE = JSON.stringify({ content: { value: { text: 'Done' } } })
 const answered = (bytes = PNG_BYTES) => streamed([bytes], { type: 'cors' })
 const untilAborted = (_url: string, init: RequestInit) => new Promise((_, reject) => init.signal!.addEventListener('abort', () => reject(new Error('aborted'))))
 
+let imageSize = { naturalWidth: 10, naturalHeight: 20 }
+let imageEvent = 'load'
+const loadedImages: FakeImage[] = []
+class FakeImage {
+  naturalWidth = 0
+  naturalHeight = 0
+  onload: (() => void) | null = null
+  onerror: (() => void) | null = null
+  sources: string[] = []
+  get src() {
+    return this.sources.at(-1) ?? ''
+  }
+
+  set src(value: string) {
+    this.sources.push(value)
+    loadedImages.push(this)
+    if (!value || imageEvent === 'none')
+      return
+    Object.assign(this, imageSize)
+    queueMicrotask(() => imageEvent === 'load' ? this.onload?.() : this.onerror?.())
+  }
+}
+vi.stubGlobal('Image', FakeImage)
+
 beforeEach(() => {
   fetchMock.mockReset()
+  imageSize = { naturalWidth: 10, naturalHeight: 20 }
+  imageEvent = 'load'
+  loadedImages.length = 0
 })
 
 afterEach(() => {
@@ -139,6 +166,53 @@ describe('fetchWidgetImage', () => {
     fetchMock.mockResolvedValue(answered())
     expect(await fetchWidgetImage(IMAGE, SCOPE)).toMatchObject({ ok: true, value: expect.stringMatching(/^data:image\/png;base64,iVBOR/) })
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(IMAGE.url, expect.objectContaining({ headers: { Accept: IMAGE_ACCEPT }, credentials: 'omit', cache: 'no-store', redirect: 'manual', referrerPolicy: 'no-referrer' }))
+  })
+
+  it.each([
+    ['1024 × 1024', 1024, 1024, true],
+    ['8000 × 8000', 8000, 8000, false],
+    ['10 × 1025', 10, 1025, false],
+  ])('takes a decoded size of %s only within 1024 px', async (_, naturalWidth, naturalHeight, ok) => {
+    fetchMock.mockImplementation(async () => answered())
+    imageSize = { naturalWidth, naturalHeight }
+    expect(await fetchWidgetImage(IMAGE, SCOPE)).toMatchObject(ok ? { ok } : { ok, transient: false, error: expect.stringContaining('at most 1024') })
+  })
+
+  it('refuses an image the web view cannot load, for good', async () => {
+    fetchMock.mockResolvedValue(answered())
+    imageEvent = 'error'
+    expect(await fetchWidgetImage(IMAGE, SCOPE)).toMatchObject({ ok: false, transient: false })
+  })
+
+  it('gives up on an image the web view does not answer for after a minute, and stops its load', async () => {
+    vi.useFakeTimers()
+    fetchMock.mockResolvedValue(answered())
+    imageEvent = 'none'
+    const pending = fetchWidgetImage(IMAGE, SCOPE)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await pending).toMatchObject({ ok: false, transient: true, error: expect.stringContaining('took too long') })
+    expect(loadedImages.at(-1)!.src).toBe('')
+  })
+
+  it('stops reading the size when the download is cancelled, and stops its load', async () => {
+    fetchMock.mockResolvedValue(answered())
+    imageEvent = 'none'
+    const controller = new AbortController()
+    const pending = fetchWidgetImage(IMAGE, SCOPE, undefined, controller.signal)
+    await vi.waitFor(() => expect(loadedImages).toHaveLength(1))
+    controller.abort()
+    expect(await pending).toMatchObject({ ok: false, transient: true })
+    expect(loadedImages.at(-1)!.src).toBe('')
+  })
+
+  it('reads no size once the download was cancelled during the transfer', async () => {
+    const controller = new AbortController()
+    fetchMock.mockImplementation(async () => {
+      controller.abort()
+      return answered()
+    })
+    expect(await fetchWidgetImage(IMAGE, SCOPE, undefined, controller.signal)).toMatchObject({ ok: false, transient: true })
+    expect(loadedImages).toHaveLength(0)
   })
 
   it('checks it against its hash', async () => {
