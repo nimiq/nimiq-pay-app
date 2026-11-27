@@ -157,6 +157,13 @@ describe('theHomeWidgets', () => {
     expect(store.remove).toHaveBeenCalledWith('https://swap.example/', 'swap')
   })
 
+  it('tells the menu which widget it is for', async () => {
+    store.views.value = [{ ...view('icon', 'beans'), widgetName: 'Bean subscription' }, { ...view('icon', 'cupping'), widgetName: 'Cupping session' }]
+    const wrapper = render()
+    await wrapper.findAll('[data-testid="widget-menu"]')[1]!.trigger('click')
+    expect(wrapper.findComponent({ name: 'MiniAppActionsSheet' }).props('context')).toMatchObject({ app: { name: 'Swap' }, widget: { name: 'Cupping session', size: 'icon' } })
+  })
+
   it('offers a new name in the menu, and applies it for that folder', async () => {
     store.views.value = [{ ...view('small', 'swap'), pendingAppName: 'SwapSpace' }]
     const wrapper = render()

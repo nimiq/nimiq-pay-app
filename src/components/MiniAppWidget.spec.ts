@@ -151,10 +151,13 @@ describe('miniAppWidget', () => {
     expect(wrapper.emitted('menu')).toHaveLength(1)
   })
 
-  it('cannot be opened and has no menu as a gallery preview', async () => {
+  it('is a picture with the card\'s label as a gallery preview, which cannot be opened and has no menu', async () => {
     const wrapper = render({ view: view(), preview: true })
-    expect(wrapper.find('[data-testid="widget-open"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.find('[data-testid="widget-menu"]').exists()).toBe(false)
+    expect(wrapper.attributes('role')).toBe('img')
+    expect(wrapper.attributes('aria-label')).toBe('Swap: Needs attention, Waiting for your deposit, 0.05 ETH, for about 1,234 NIM')
+    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.find('.sr-only').exists()).toBe(false)
+    expect(render({ view: view() }).attributes('role')).toBeUndefined()
   })
 
   it('writes a crypto amount\'s decimals the way the user\'s language does, keeping Nimiq Pay\'s grouping and every digit', () => {
@@ -455,7 +458,10 @@ describe('over an image', () => {
 })
 
 describe('for screen readers', () => {
-  const label = (extra: Partial<WidgetView>, preview = false) => render({ view: view(extra), preview }).find('[data-testid="widget-open"]').attributes('aria-label')
+  const label = (extra: Partial<WidgetView>, preview = false) => {
+    const wrapper = render({ view: view(extra), preview })
+    return preview ? wrapper.attributes('aria-label') : wrapper.find('[data-testid="widget-open"]').attributes('aria-label')
+  }
 
   it.each(['icon', 'small', 'medium', 'large'] as const)('hides what a %s card paints, so it is read once, but never a control', (size) => {
     const cardLabel = label({ size, staleSince: Date.now() - 60_000 })
@@ -484,8 +490,8 @@ describe('for screen readers', () => {
       .toBe('Swap: Swap status, Needs attention, Waiting for your deposit, 0.05 ETH, for about 1,234 NIM, Deposit window: 23 min, 25% done, You send: 0.05 ETH, Open to reconnect')
   })
 
-  it('leaves out what a size does not show, a row link that is read as its own button, and a widget name that repeats the Mini App\'s', () => {
-    expect(label({ size: 'small', widgetName: 'Swap' })).toBe('Swap: Needs attention, Waiting for your deposit, 0.05 ETH, for about 1,234 NIM')
+  it('leaves out what a size does not show, and a row link that is read as its own button', () => {
+    expect(label({ size: 'small' })).toBe('Swap: Needs attention, Waiting for your deposit, 0.05 ETH, for about 1,234 NIM')
     expect(label({ size: 'icon' })).toBe('Swap: Needs attention, Waiting for your deposit, 0.05 ETH, for about 1,234 NIM')
     expect(label({ size: 'medium' })).toBe('Swap: Needs attention, Waiting for your deposit, 0.05 ETH, for about 1,234 NIM, Deposit window: 23 min, 25% done')
     expect(label({ size: 'large' }, true)).toBe('Swap: Needs attention, Waiting for your deposit, 0.05 ETH, for about 1,234 NIM, Deposit window: 23 min, 25% done, You send: 0.05 ETH, Order: #12')
@@ -505,6 +511,14 @@ describe('for screen readers', () => {
       'Needs attention': 'Wartet auf dich',
     })
     expect(label({ size: 'medium', widgetName: 'Swap-Status' })).toBe('Swap-Status · Wartet auf dich · Waiting for your deposit · 0.05 ETH · for about 1,234 NIM · 23 min Deposit window · 25% erledigt (Swap)')
+  })
+
+  it('names the widget and its Mini App on the menu button, which opens a dialog', () => {
+    const menu = (extra: Partial<WidgetView>) => render({ view: view(extra) }).find('[data-testid="widget-menu"]')
+    expect(menu({ widgetName: 'Swap status' }).attributes('aria-label')).toBe('More actions for Swap status (Swap)')
+    expect(menu({ size: 'icon' }).attributes('aria-label')).toBe('More actions for Swap')
+    expect(menu({}).attributes('aria-label')).toBe('More actions for Swap')
+    expect(menu({}).attributes('aria-haspopup')).toBe('dialog')
   })
 
   it('leaves the progress bar and the › of row links to the card\'s label', () => {

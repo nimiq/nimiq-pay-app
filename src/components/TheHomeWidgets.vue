@@ -50,7 +50,7 @@ const menuContext = computed<MiniAppMenuContext | null>(() => {
     shareable: view.url !== undefined,
     reportUrl: useMiniApps().getMiniAppReportUrl(view.scope),
     removable: false,
-    widget: { size: view.size, sizes: view.sizes },
+    widget: { name: view.widgetName, size: view.size, sizes: view.sizes },
     newName: view.pendingAppName,
     sharesAddresses: view.sharesAddresses,
     newPermissions: view.pendingPermissions,

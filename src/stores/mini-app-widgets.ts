@@ -93,7 +93,7 @@ export interface WidgetView {
   key: string
   scope: string
   widgetId: string
-  /** None while its site is blocked: the name comes from the site. */
+  /** Only where it is not the Mini App's name, and none while its site is blocked: the name comes from the site. */
   widgetName?: string
   appName: string
   /** The site the widget comes from, when the name does not already say it. */
@@ -475,7 +475,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   const takenPreviews = new Map<string, string>()
   let previewRequests = new AbortController()
   const discoveries = new Map<string, Discovery>()
-  const galleryUnreachableUntil = new Map<string, number>()
+  // Reactive for the gallery, which names a site it could not reach until a file replaces the miss.
+  const galleryUnreachableUntil = reactive(new Map<string, number>())
   const inFlight = new Set<string>()
   let current: Promise<void> | undefined
   let queued: { options: TickOptions, promise: Promise<void> } | undefined
@@ -762,12 +763,14 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
 
   function toView(widget: HomeWidget, at: number, content: WidgetContent | WidgetDemo = shownContent(widget, at)): WidgetView {
     const { countdown } = content
+    const named = identity(widget)
+    const widgetName = localName(widget.definition)
     return {
       key: widgetKey(widget.scope, widget.widgetId),
       scope: widget.scope,
       widgetId: widget.widgetId,
-      widgetName: localizeDefinition(widget.definition, useApp().language).name,
-      ...identity(widget),
+      widgetName: widgetName === named.appName ? undefined : widgetName,
+      ...named,
       appIcon: useMiniApps().iconForUrl(widget.scope),
       size: widget.size,
       sizes: widget.definition.sizes,
@@ -978,9 +981,13 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     stored.value = stored.value.map(w => waiting(w) ? { ...w, definition: { ...w.definition, appName: name }, pendingAppName: undefined } : w)
   }
 
+  function localName(definition: WidgetDefinition): string {
+    return localizeDefinition(definition, useApp().language).name
+  }
+
   function widgetName(scope: string, widgetId: string): string {
     const widget = find(scope, widgetId)
-    return widget ? localizeDefinition(widget.definition, useApp().language).name : widgetId
+    return widget ? localName(widget.definition) : widgetId
   }
 
   async function downloadImage({ image, scope, token }: ImagePin, signal?: AbortSignal): Promise<FetchOutcome<string>> {
@@ -1286,8 +1293,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   /** What the consent sheet says, the same from a Mini App and the gallery. */
   function consentFor(scope: string, definition: WidgetDefinition) {
     const { appAddress, appName } = identity({ scope, definition: approvedDefinition(scope, definition) })
-    const { name, description } = localizeDefinition(definition, useApp().language)
-    return { widgetName: name, description, appName: appAddress ? appName : undefined, permissions: definition.permissions }
+    return { widgetName: localName(definition), appName: appAddress ? appName : undefined, permissions: definition.permissions }
   }
 
   async function recheckFile(scope: string, at: number) {
@@ -1454,6 +1460,16 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     observe(Date.now())
   }
 
+  // Every new attempt marks the site loading, and every file read, from any path, replaces the miss.
+  function isGalleryUnreachable(scope: string): boolean {
+    return galleryUnreachableUntil.has(scope) && !galleryFiles.has(scope)
+  }
+
+  function retryGallery(scopes: string[]): Promise<void> {
+    scopes.forEach(scope => galleryUnreachableUntil.delete(scope))
+    return loadGallery(scopes)
+  }
+
   return {
     ready,
     widgetsUnreadable,
@@ -1487,6 +1503,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     noteLaunch,
     galleryScopesFor,
     galleryFiles,
+    isGalleryUnreachable,
+    retryGallery,
     loadGallery,
     previewView,
   }

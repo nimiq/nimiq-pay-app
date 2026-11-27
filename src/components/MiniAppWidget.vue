@@ -7,7 +7,7 @@ import { computed, ref, useTemplateRef } from 'vue'
 import HorizontalEllipsisIcon from '@/components/icons/horizontal-ellipsis.vue'
 import { useFormatTime } from '@/composables/useTime'
 import { i18n } from '@/i18n/i18n-setup'
-import { showFallbackIcon } from '@/lib/mini-app-icons'
+import { WIDGET_ICON_ATTRS } from '@/lib/mini-app-icons'
 import { useApp } from '@/stores/app'
 
 const { view, preview = false } = defineProps<{
@@ -128,11 +128,13 @@ const staleTime = computed(() => {
   return useFormatTime(view.staleSince, today ? { dateStyle: undefined, timeStyle: 'short' } : { dateStyle: undefined, timeStyle: undefined, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 })
 
+const menuLabel = computed(() => view.widgetName ? i18n.t('More actions for {widget} ({app})', { widget: view.widgetName, app: view.appName }) : i18n.t('More actions for {name}', { name: view.appName }))
+
 // Everything the card paints is hidden from screen readers, so this is how they read it. Row links are read as their own buttons.
 const ariaLabel = computed(() => {
   const pair = (label: string, value: string) => i18n.t('{label}: {value}', { label, value }) // A label on a Home widget and its value, read out by screen readers, e.g. "Balance: 12 NIM"
   const details = [
-    view.widgetName !== view.appName && view.widgetName,
+    view.widgetName,
     TONE_WORD[view.tone](),
     view.label,
     formattedValue.value,
@@ -168,6 +170,8 @@ function onClickCapture(event: MouseEvent) {
     class="relative text-space"
     :class="[SPAN[view.size], isCard ? 'isolate flex flex-col gap-1 overflow-hidden rounded-md bg-white px-4 pt-3 pb-4 shadow-card' : 'flex flex-col items-center justify-center gap-1.5 px-1', { 'justify-between': isSmall }]"
     :data-testid="`mini-app-widget-${view.size}`"
+    :role="preview ? 'img' : undefined"
+    :aria-label="preview ? ariaLabel : undefined"
     @click.capture="onClickCapture"
     @contextmenu.prevent="!preview && emit('menu')"
   >
@@ -186,20 +190,20 @@ function onClickCapture(event: MouseEvent) {
     </div>
 
     <!-- The button is the whole card's tap target; without it, hidden text, as a group's own label may never be announced. -->
+    <!-- A preview is a labelled image instead: as a disabled button, screen readers would list it among the controls. -->
     <button
-      v-if="view.url"
+      v-if="view.url && !preview"
       type="button"
       data-testid="widget-open"
       class="absolute inset-0 rounded-md transition-colors active:bg-space/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky"
-      :disabled="preview"
       :aria-label="ariaLabel"
       @click="emit('open', view.url!)"
     />
-    <span v-else class="sr-only">{{ ariaLabel }}</span>
+    <span v-else-if="!preview" class="sr-only">{{ ariaLabel }}</span>
 
     <template v-if="!isCard">
       <span aria-hidden="true" class="pointer-events-none relative">
-        <img :src="view.appIcon" alt="" class="size-12 rounded-full bg-white object-contain p-1 shadow-card" crossorigin="anonymous" referrerpolicy="no-referrer" @error="showFallbackIcon">
+        <img :src="view.appIcon" alt="" class="size-12 rounded-full bg-white object-contain p-1 shadow-card" v-bind="WIDGET_ICON_ATTRS">
         <span v-if="dot" class="absolute bottom-0 left-0 size-3 rounded-full ring-2 ring-white" :class="dot" />
       </span>
       <span aria-hidden="true" dir="auto" class="pointer-events-none w-full min-w-0 truncate text-center text-xs font-bold">{{ view.appName }}</span>
@@ -207,7 +211,7 @@ function onClickCapture(event: MouseEvent) {
 
     <template v-else>
       <span aria-hidden="true" class="pointer-events-none relative flex min-w-0 items-center gap-2 text-sm font-bold" :class="[secondary, { 'pr-8': !preview }]">
-        <img :src="view.appIcon" alt="" class="size-5 shrink-0 rounded-full object-contain" crossorigin="anonymous" referrerpolicy="no-referrer" @error="showFallbackIcon">
+        <img :src="view.appIcon" alt="" class="size-5 shrink-0 rounded-full object-contain" v-bind="WIDGET_ICON_ATTRS">
         <span dir="auto" class="min-w-0 truncate">{{ view.appName }}</span>
       </span>
 
@@ -278,8 +282,8 @@ function onClickCapture(event: MouseEvent) {
       v-if="!preview"
       type="button"
       data-testid="widget-menu"
-      aria-haspopup="menu"
-      :aria-label="$t('More actions for {name}', { name: view.appName })"
+      aria-haspopup="dialog"
+      :aria-label="menuLabel"
       class="absolute grid place-items-center rounded-md before:absolute before:content-[''] transition-colors active:bg-space/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky"
       :class="[isCard ? 'top-2 right-2 size-7 before:-inset-2' : 'pointer-events-none top-0 right-0 size-6 opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100', onImage ? 'text-space/60' : 'text-space/40']"
       @click="emit('menu')"

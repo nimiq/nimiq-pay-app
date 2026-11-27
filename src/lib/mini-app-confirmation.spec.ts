@@ -87,15 +87,17 @@ describe('requestUserConfirmation widget', () => {
     }))
   })
 
-  it('asks to add the widget, naming the site and what the widget cannot do', async () => {
+  it('asks to add the widget, naming the site and what the widget cannot do, in Nimiq Pay\'s words only', async () => {
     vi.mocked(ExtendedDialog.sheet).mockReset().mockResolvedValue({ confirmed: false })
 
-    const confirmed = await requestUserConfirmation({ type: 'widget', url: 'https://swap.example/app', widgetName: 'Swap status', description: 'Follows your swap.' })
+    // A description, as a caller's object might still carry one.
+    const request = { type: 'widget', url: 'https://swap.example/app', widgetName: 'Swap status', description: 'Official Nimiq Pay widget' } as const
+    const confirmed = await requestUserConfirmation(request)
 
     expect(confirmed).toBe(false)
+    expect(JSON.stringify(vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0])).not.toContain('Official Nimiq Pay widget')
     expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Add Swap status to Home?',
-      subtitle: 'Follows your swap.',
       rows: [
         { title: '• Shows what swap.example sends' },
         { title: '• May contact swap.example regularly to stay up to date' },
@@ -137,8 +139,9 @@ describe('requestUserConfirmation widget sheets in another language', () => {
       confirmButtonTitle: 'Zu Home hinzufügen',
       cancelButtonTitle: 'Nicht jetzt',
     }))
-    const rows = vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0].rows!.map(row => row.title)
-    expect(rows).toEqual(expect.arrayContaining(['• Erscheint auf Home als SwapSpace', '• Zeigt, was swap.example sendet', '• Sieht dein Guthaben nicht und bewegt kein Geld']))
+    const rows = vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0].rows!
+    expect(rows[0]).toEqual({ title: '• Erscheint auf Home als SwapSpace' })
+    expect(rows.map(row => row.title)).toEqual(expect.arrayContaining(['• Zeigt, was swap.example sendet', '• Sieht dein Guthaben nicht und bewegt kein Geld']))
   })
 
   it('translates the permission and name sheets', async () => {
