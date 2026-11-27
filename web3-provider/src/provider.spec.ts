@@ -111,6 +111,14 @@ describe('window.nimiqPay.widgets', () => {
     }
     expect(window.nimiqPay!.widgets).toBeUndefined()
   })
+
+  it('says which widget format it reads, and keeps it read-only', () => {
+    const widgets = window.nimiqPay!.widgets!
+    expect(widgets.version).toBe(1)
+    expect(() => {
+      (widgets as { version: number }).version = 2
+    }).toThrow(TypeError)
+  })
 })
 
 afterEach(() => {

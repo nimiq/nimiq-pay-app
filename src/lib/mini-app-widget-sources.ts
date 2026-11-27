@@ -2,24 +2,28 @@ import type { ParseResult, WidgetFile, WidgetImage, WidgetRefresh, WidgetState }
 import type { NetworkMode } from '@/lib/network'
 import { isDev } from '@/lib'
 import { readWidgetImage } from '@/lib/mini-app-widget-images'
-import { isAllowedWidgetOrigin, parseWidgetFile, parseWidgetState, WIDGET_FILE_NAME, WIDGET_LIMITS, widgetFileUrl, widgetScopeCandidates } from '@/lib/mini-app-widgets'
+import { isAllowedWidgetOrigin, parseWidgetFile, parseWidgetState, WIDGET_FILE_NAME, WIDGET_FORMAT, WIDGET_LIMITS, widgetFileUrl, widgetScopeCandidates } from '@/lib/mini-app-widgets'
 
-export type FetchOutcome<T> = { ok: true, value: T } | { ok: false, error: string, transient: boolean, status?: number, retryAfterMs?: number }
+/** `invalid`: the answer was JSON the parser refused. `refused`: any other answer that is not one, from a 404 to a redirect. */
+export type FetchOutcome<T> = { ok: true, value: T } | { ok: false, error: string, transient: boolean, kind: 'unreachable' | 'invalid' | 'refused', status?: number, retryAfterMs?: number }
 
 const DEADLINE_MS = 15_000
+// The widget format this Nimiq Pay reads, on every file and refresh request: a Mini App serves a later format only to a Nimiq Pay that reads it.
+const FORMAT = { nimiqPayWidgets: String(WIDGET_FORMAT) }
 // 1 MB takes that long at about 140 kbit/s.
 const IMAGE_DEADLINE_MS = 60_000
 
 function transientError(error: string): FetchOutcome<never> {
-  return { ok: false, error, transient: true }
+  return { ok: false, error, transient: true, kind: 'unreachable' }
 }
 
-function definiteError(error: string): FetchOutcome<never> {
-  return { ok: false, error, transient: false }
+function definiteError(error: string, kind: 'invalid' | 'refused' = 'refused'): FetchOutcome<never> {
+  return { ok: false, error, transient: false, kind }
 }
 
 function statusError(url: string, status: number, retryAfterMs?: number): FetchOutcome<never> {
-  return { ok: false, error: `${url} ${status === 404 ? 'not found' : `answered ${status}`}`, transient: status >= 500 || status === 429, status, retryAfterMs }
+  const transient = status >= 500 || status === 429
+  return { ok: false, error: `${url} ${status === 404 ? 'not found' : `answered ${status}`}`, transient, kind: transient ? 'unreachable' : 'refused', status, retryAfterMs }
 }
 
 function retryAfterMs(value: string | null, now: number): number | undefined {
@@ -32,7 +36,7 @@ function retryAfterMs(value: string | null, now: number): number | undefined {
 function identityHeaders({ token, accounts }: { token?: string, accounts?: string[] }): Record<string, string> {
   return {
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(accounts?.length ? { 'Nimiq-Pay-Accounts': accounts.join(', ') } : {}),
+    ...(accounts?.length ? { 'Nimiq-Pay-Addresses': accounts.join(', ') } : {}),
   }
 }
 
@@ -46,6 +50,15 @@ function queryKey(part: string): string {
   }
 }
 
+// Not URLSearchParams, which would re-encode the Mini App's own parameters: the guide keeps them as written.
+function withOurQuery(url: URL, ours: Record<string, string>): string {
+  url.hash = ''
+  const [path, rawQuery] = url.href.split(/\?(.*)/s)
+  const kept = url.href.includes('?') ? rawQuery!.split('&').filter(part => !Object.hasOwn(ours, queryKey(part))) : []
+  const query = kept.join('&')
+  return `${path}?${query ? `${query}&` : ''}${Object.entries(ours).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&')}`
+}
+
 export async function fetchWidgetFile(scope: string, now = Date.now()): Promise<FetchOutcome<WidgetFile>> {
   let origin: string
   try {
@@ -56,7 +69,11 @@ export async function fetchWidgetFile(scope: string, now = Date.now()): Promise<
   }
   if (!isAllowedWidgetOrigin(origin, isDev))
     return definiteError(`${origin} cannot serve widgets`)
-  return fetchJson(widgetFileUrl(scope), { Accept: 'application/json' }, WIDGET_LIMITS.fileBytes, now, json => parseWidgetFile(json, { origin, base: scope, now, allowInsecure: isDev }))
+  const file = widgetFileUrl(scope)
+  const href = withOurQuery(new URL(file), FORMAT)
+  const result = await fetchJson(href, { Accept: 'application/json' }, WIDGET_LIMITS.fileBytes, now, json => parseWidgetFile(json, { origin, base: scope, now, allowInsecure: isDev }))
+  // A Mini App reads these: they name its file, not the query Nimiq Pay added.
+  return result.ok ? result : { ...result, error: result.error.replace(href, () => file) }
 }
 
 /** A URL a widget of this folder may be served from, for a request carrying nothing of the user's beyond what its caller adds. */
@@ -91,6 +108,7 @@ export async function findWidgetFile(url: string, now = Date.now()): Promise<Fet
   if (!scopes.length)
     return definiteError(`${url} cannot serve widgets`)
   const misses: string[] = []
+  let invalid = false
   for (const scope of scopes) {
     const result = await fetchWidgetFile(scope, now)
     if (result.ok)
@@ -98,8 +116,9 @@ export async function findWidgetFile(url: string, now = Date.now()): Promise<Fet
     if (result.transient)
       return result
     misses.push(`${scope} (${result.error})`)
+    invalid ||= result.kind === 'invalid'
   }
-  return definiteError(`no valid ${WIDGET_FILE_NAME} in ${misses.join(', ')}`)
+  return definiteError(`no valid ${WIDGET_FILE_NAME} in ${misses.join(', ')}`, invalid ? 'invalid' : 'refused')
 }
 
 export async function fetchWidgetRefresh(
@@ -113,14 +132,7 @@ export async function fetchWidgetRefresh(
   if (!place)
     return definiteError(`${refresh.url} cannot answer refreshes for ${scope}`)
   const { origin, target } = place
-
-  target.hash = ''
-  const [path, rawQuery] = target.href.split(/\?(.*)/s)
-  const kept = target.href.includes('?') ? rawQuery!.split('&').filter(part => !['lang', 'network'].includes(queryKey(part))) : []
-  const ours = `lang=${encodeURIComponent(params.lang)}&network=${encodeURIComponent(params.network)}`
-  const query = kept.join('&')
-  const href = `${path}?${query ? `${query}&` : ''}${ours}`
-
+  const href = withOurQuery(target, { lang: params.lang, network: params.network, ...FORMAT })
   return fetchJson(href, identityHeaders(identity), WIDGET_LIMITS.stateBytes, now, json => parseWidgetState(json, { origin, base: scope, now, allowInsecure: isDev }))
 }
 
@@ -136,7 +148,7 @@ async function fetchJson<T>(href: string, headers: Record<string, string>, maxBy
     return definiteError(`${href} is not JSON`)
   }
   const parsed = parse(json)
-  return parsed.ok ? parsed : { ...parsed, transient: false }
+  return parsed.ok ? parsed : definiteError(parsed.error, 'invalid')
 }
 
 /** For every widget request. CapacitorHttp would read a body whole before any limit, share the web views' cookies and, in debug builds, log the headers. */

@@ -14,7 +14,7 @@ This page is the reference for Mini App authors. The code is the authority if th
 
 ## 2. The widget file
 
-Serve a `nimiq-pay-widgets.json` file next to your Mini App. It lists up to 6 widgets (an empty list is valid, see below) and is at most 32 KB; Nimiq Pay stops the download there, as it does for images. The file and images may be served compressed in any encoding the web view decodes, and the limits count the bytes as decoded. Nimiq Pay gives the request 15 seconds. The file must not redirect, not even within your own origin.
+Serve a `nimiq-pay-widgets.json` file next to your Mini App. Nimiq Pay asks for it as `nimiq-pay-widgets.json?nimiqPayWidgets=1`, the widget format it reads (section 7); a static file can ignore the query. It lists up to 6 widgets (an empty list is valid, see below) and is at most 32 KB; Nimiq Pay stops the download there, as it does for images. The file and images may be served compressed in any encoding the web view decodes, and the limits count the bytes as decoded. Nimiq Pay gives the request 15 seconds. The file must not redirect, not even within your own origin.
 
 **CORS.** Nimiq Pay fetches the widget file, images and refresh answers from its web view, without cookies, and refuses any redirect. Send `Access-Control-Allow-Origin` (`*` works) on every answer, errors such as a 404 included. Without it Nimiq Pay cannot read the answer, whatever its status, and counts it as a network error. The widget file and images are asked for with only an `Accept` header, so no preflight comes first. A token or the user's addresses add one: see `sendToken` below and section 5. Your widgets' icon loads without cookies too: your logo in the Nimiq Mini Apps catalog, or else the icon your site declares (`apple-touch-icon`, then the largest `<link rel="icon">`, then `/favicon.ico`). Send the header on it as well, on every answer and not only when the request carries an `Origin` (or add `Vary: Origin`), or your widgets show a generic globe.
 
@@ -28,18 +28,18 @@ Serve a `nimiq-pay-widgets.json` file next to your Mini App. It lists up to 6 wi
 
 | Field | Meaning |
 | --- | --- |
-| `v` | Always `1`. |
+| `v` | `1`, the format this page describes (section 7). |
 | `name` | Optional. Your Mini App's name, shown on your widgets instead of your site's address; the address stays in each widget's menu and in the gallery. At most 24 characters (longer text is cut, an emoji counts once), not translated. A Mini App in the Nimiq Pay catalog shows its catalog name instead. Once a widget is on Home, a new name needs the user's approval (see below). Like every text, a `name` that is not a non-empty string makes the file invalid. |
 | `widgets[].id` | Lower-case letters, digits and dashes, not starting with a dash, at most 32 characters, unique in the file. |
 | `widgets[].name` | Shown in the gallery and the consent sheet. At most 32 characters (longer text is cut). |
 | `widgets[].description` | Optional, at most 120 characters. |
-| `widgets[].sizes` | Non-empty subset of `icon`, `small`, `medium`, `large`. The first is the default. |
+| `widgets[].sizes` | Non-empty list of `icon`, `small`, `medium`, `large`. The first is the default. A Nimiq Pay that doesn't know a size drops it, so its default is the first size it knows, and leaves out a widget with no size it knows (section 3). |
 | `widgets[].content` | The widget's *resting state*: what it shows when nothing else was sent, and its preview in the gallery (section 3). |
 | `widgets[].demo` | Optional. What the gallery shows instead of the resting state, so people see the widget at its best before adding it. Never shown on Home. See below. |
 | `widgets[].images` | Optional images a background can use by key (see below). |
 | `widgets[].permissions` | Optional list of what the widget asks to send with its refreshes. Today only `"addresses"`; others are dropped. See below. |
 | `widgets[].refresh` | Optional `{ "url", "every" }` so the resting state updates from your server (section 5). |
-| `widgets[].translations` | Optional, keyed by two-letter language (`"es"`). Each entry may repeat `name`, `description`, `content` and `demo`. Nimiq Pay picks the user's language and falls back to the top-level fields. |
+| `widgets[].translations` | Optional, keyed by two-letter language (`"es"`); other keys, such as `"pt-BR"`, are ignored. Each entry may repeat `name`, `description`, `content` and `demo`. Nimiq Pay picks the user's language and falls back to the top-level fields. |
 
 Live states you send are not translated by this field: send them in your current language. Refresh URLs get the user's language as `lang`.
 
@@ -81,14 +81,14 @@ background: { image: { url: '/w/order.png', sha256: '<64 hex characters>', sendT
 
 - **These images go with their token**, as does everything else linked to it (see `setToken` in section 4). A different token downloads them again, and the card has no such image until then.
 
-**Permissions.** With `"permissions": ["addresses"]`, the user's addresses (what `listAccounts` and `eth_requestAccounts` would give you, read at each request) go out with each refresh in a `Nimiq-Pay-Accounts` header, comma-separated, once the user has granted it. Nimiq Pay asks when the widget is added, from your Mini App or the gallery; saying no adds nothing. Adding the permission to a file later grants nothing: the widget's menu offers it, and Nimiq Pay also asks when your Mini App calls `add` for that widget. Nothing is sent until the user allows it. The user can stop sharing from the widget's menu, and removing the widget ends it. Once stopped, the menu offers to share again, but neither the menu's updates nor your `add` call ask about it. Your endpoint must answer the CORS preflight with `Access-Control-Allow-Headers: Nimiq-Pay-Accounts`. Without a grant, the widget works as usual without the header.
+**Permissions.** With `"permissions": ["addresses"]`, the user's addresses (what `listAccounts` and `eth_requestAccounts` would give you, read at each request) go out with each refresh in a `Nimiq-Pay-Addresses` header, comma-separated, once the user has granted it. Nimiq Pay asks when the widget is added, from your Mini App or the gallery; saying no adds nothing. Adding the permission to a file later grants nothing: the widget's menu offers it, and Nimiq Pay also asks when your Mini App calls `add` for that widget. Nothing is sent until the user allows it. The user can stop sharing from the widget's menu, and removing the widget ends it. Once stopped, the menu offers to share again, but neither the menu's updates nor your `add` call ask about it. Your endpoint must answer the CORS preflight with `Access-Control-Allow-Headers: Nimiq-Pay-Addresses`. Without a grant, the widget works as usual without the header.
 
 **Re-reading and withdrawal.**
 
 - Nimiq Pay reads the file when the gallery opens, and when your Mini App opens unless the folder it opened in was checked in the last day (then on your Mini App's first widget call instead), and keeps the result until Nimiq Pay is restarted or re-checks that folder. After a network error, a missing CORS header included, it asks again on your Mini App's next widget call, and on a launch or in the gallery 10 minutes later. For widgets that are already on Home it re-checks the file, once for all of a folder's widgets, while Home is on screen once the last check is an hour old, and on pull to refresh once it is a minute old.
 - An edit to the file therefore reaches a widget on Home up to an hour later, or when the user next looks at Home if that is later, or at once when they pull to refresh, not when they reopen the Mini App. To see an edit at once while testing, pull to refresh; with none of that folder's widgets on Home, or after `add` or `update` found no valid file, restart Nimiq Pay instead. The gallery and `add` use the re-checked file too; a widget added from a copy read over an hour ago is re-checked at the next check, which runs while Home is on screen.
 - **A new `name` waits for approval.** Once the re-check finds it, all your widgets in that folder keep the name the user approved until they accept the new one from a widget's menu, or your Mini App calls `add` for a widget on Home, which asks them once while the Mini App stays open. Dropping `name`, or setting it to your address, applies at once, since that only shows your address. Everything else in the file, images included, applies with the re-check; only a new permission also waits (see above).
-- A widget is removed from Home only when a valid file no longer declares it. An empty list, `{ "v": 1, "widgets": [] }`, withdraws every widget of that folder; `add` then fails with "declares no widget".
+- A widget is removed from Home only when a valid file no longer declares it. An empty list, `{ "v": 1, "widgets": [] }`, withdraws every widget of that folder; `add` then rejects with `NO_SUCH_WIDGET`.
 - A missing or broken file (404, invalid, a network or server error) keeps the widgets on Home as they are.
 - **Do not move the file to another folder** once users have added widgets: those widgets stay tied to the old folder, so your Mini App can no longer update them, give them a token or remove them (the user still can, from the "⋯" menu). It can still clear them, as a clear goes by your site. Adding the widget again adds a second widget from the new folder, and the old one stays.
 - The gallery lists the Mini Apps the user has opened. A button there, "Find widgets from more Mini Apps", also asks the Nimiq Pay catalog's sites, a few at a time, so a catalog Mini App's widgets can be added without opening it. For a catalog Mini App, the file must be in the folder of its catalog URL. A Mini App outside the catalog shows up once the user has opened it.
@@ -135,7 +135,7 @@ interface WidgetContent {
   info?: string // the line under the value, at most 40 characters
   tone?: 'neutral' | 'positive' | 'attention' | 'negative' // default 'neutral'
   progress?: number // 0 to 1, a bar on medium and large
-  countdown?: { label: string, until: number } // a time in ms; see the rules below
+  countdown?: { label: string, until: number } // a time in ms, in states only; see the rules below
     | { label: string, untilNimiqHeight: number } // a Nimiq block height (one block per second)
   rows?: { label: string, value: WidgetValue, path?: string }[] // at most 3, large only
   chart?: { kind: 'line' | 'bars', points: number[] } // 2 to 48 points, large only
@@ -163,13 +163,24 @@ type WidgetValue
 - Chart points are finite numbers within plus or minus 1e15.
 - Nimiq addresses must have a valid checksum. Transaction hashes are 64 hex digits (Nimiq) or `0x` plus 64 (Polygon).
 - A `path` (also on a row) that is not a string refuses the state. A `path` that leaves your site's origin, is not https, carries a user name or password, or does not parse is dropped: the tap then opens the widget's folder.
-- Times (`until`, `at`, `since`, `expiresAt`) must be within 30 days of now. Unknown fields are dropped.
+- Times (`until`, `at`, `since`, `expiresAt`) must be within 30 days of now.
+- The widget file's content, and its translations, cannot count down to a fixed time: `until` is refused there, as the file would be refused once that time is more than 30 days away. Count down to `untilNimiqHeight`, or send the time in a state.
 - A `countdown` with `until` makes Nimiq Pay refresh once when it reaches 0, but only for a state that has a `refresh`. A countdown with `untilNimiqHeight` does not.
 - A `path` keeps its URL fragment (`#...`), so a hash-routed Mini App opens at the right route; only the fragment of `refresh.url` is dropped. Relative URLs in states you push and in refresh answers resolve against the folder where the file was found.
 
+**What Nimiq Pay doesn't know yet.** A later Nimiq Pay may add values, and an older one still reads your file. So, in files, pushed states and refresh answers alike, a value this Nimiq Pay doesn't know is left out where nothing is lost:
+
+- a size it doesn't know is dropped; a widget with no size it knows is left out of the file, and the rest of the file stays valid;
+- a tone it doesn't know is `neutral`;
+- a chart kind it doesn't know means no chart, and a background kind it doesn't know means no background;
+- a translation key that isn't a two-letter code is dropped;
+- unknown fields are ignored, and unknown permissions dropped.
+
+Still refused: a `v` other than `1`, a trigger or a value kind it doesn't know, and a known field of the wrong type or shape (a size or tone that is not a string, for example).
+
 ## 4. `window.nimiqPay.widgets`
 
-Nimiq Pay injects this object into your Mini App's top frame (frames your page embeds do not get it). Versions of Nimiq Pay without widgets do not have it, so check first. Having it does not prove your widgets can be added: while Nimiq blocks them (section 5), `add` rejects with `Widgets of this Mini App are not available`, `update` and `setToken` answer `false`, `remove` does nothing and `list` answers `[]`; only the two calls that clear work. Handle a failed `add` too.
+Nimiq Pay injects this object into your Mini App's top frame (frames your page embeds do not get it). Versions of Nimiq Pay without widgets do not have it, so check first. Having it does not prove your widgets can be added: while Nimiq blocks them (section 5), `add` rejects with `WIDGETS_BLOCKED`, `update` and `setToken` answer `false`, `remove` does nothing and `list` answers `[]`; only the two calls that clear work. Handle a failed `add` too.
 
 ```js
 if (window.nimiqPay?.widgets) {
@@ -179,12 +190,13 @@ if (window.nimiqPay?.widgets) {
 
 | Call | Does |
 | --- | --- |
-| `add(id)` | Asks the user (a native sheet: "Add Swap status to Home?"). Resolves `true` if the widget is on Home afterwards, `false` if the user said no. Rejects when the file cannot be read or declares no such widget, when your Mini App already has 6 widgets on Home, or when Home already holds 10. |
-| `update(id, state)` | Replaces the widget's state. No prompt, and only for a widget already on Home. Resolves `true` when applied, `false` when it was not (not on Home, the request was refused, or the widget file could not be found). Rejects with `Invalid widget state: <field>: <problem>` when the state is invalid; the widget keeps its last good state. |
+| `add(id)` | Asks the user (a native sheet: "Add Swap status to Home?"). Resolves `true` if the widget is on Home afterwards, `false` if the user said no. Rejects when the file cannot be read or declares no such widget, when your Mini App already has 6 widgets on Home, or when Home already holds 10 (see "When a call fails" below). |
+| `update(id, state)` | Replaces the widget's state. No prompt, and only for a widget already on Home. Resolves `true` when applied, `false` when it was not (not on Home, Nimiq blocks the widget, or the widget file could not be found). Rejects with `INVALID_STATE` when the state is missing or invalid, its message naming the field (`Invalid widget state: <field>: <problem>`); the widget keeps its last good state. `update(id)` without a state clears nothing. |
 | `update(id, null)` | Clears the widget back to its resting state and keeps its token (see "Clearing a widget" below). |
-| `setToken(id, token)` | Stores a token for this widget, sent as `Authorization: Bearer <token>` with its refreshes and with its images marked `sendToken`, and resumes refreshes paused by a 401 or 403. At most 2048 visible ASCII characters; `null` clears the widget and its token. A different token clears what was linked to the one before (both below the table). Resolves `true` once stored, `false` when not applied or not stored. Nothing reads it back. |
+| `setToken(id, token)` | Stores a token for this widget, sent as `Authorization: Bearer <token>` with its refreshes and with its images marked `sendToken`, and resumes refreshes paused by a 401 or 403. At most 2048 visible ASCII characters, or it rejects with `INVALID_TOKEN`; `null` clears the widget and its token. A different token clears what was linked to the one before (both below the table). Resolves `true` once stored, `false` when not applied or not stored. Nothing reads it back. |
 | `remove(id)` | Removes the widget from Home. |
 | `list()` | The ids of your Mini App's widgets that are on Home. |
+| `version` | The widget format this Nimiq Pay reads, `1` here (section 7). |
 
 **Clearing a widget.** Any widget can be cleared, whether you ever set a token or not:
 
@@ -199,13 +211,13 @@ Both work without a network or a widget file, while Nimiq blocks the widget, and
 
 ```js
 // On sign-out, before you open a popup or leave your site
-const cleared = await Promise.all(['points', 'order'].map(id => widgets.setToken(id, null)))
+const cleared = await Promise.all(['points', 'order'].map(id => widgets.setToken(id, null).catch(() => false)))
 if (cleared.includes(false)) {
   // try again, and don't push anyone else's state before every answer is true
 }
 ```
 
-They answer `false` where requests are refused, clearing nothing (end of this section), or when it could not be stored or the stored widgets could not be read.
+They reject with `WIDGETS_UNAVAILABLE_HERE` where requests are refused (end of this section), clearing nothing, and answer `false` when it could not be stored or the stored widgets could not be read.
 
 **What goes with a token.** `setToken` with a different token clears as above what was linked to the one before: the state, its images and the images fetched with that token. A first token, or the same one again, clears nothing: what was pushed without a token stays until you clear it. So:
 
@@ -216,7 +228,36 @@ When your widget will appear under a name rather than your address (your `name`,
 
 A sheet replaces any sheet of your Mini App still on screen, which then answers as if declined, so ask for one thing at a time. Widget offers are the exception among themselves: a second `add` shows its sheet once the first is answered. Each sheet closes unanswered two minutes after the call that asked for it, time waiting included; an `add` whose sheet closed that way, or never showed, answers `false` but may ask again.
 
-Only your page on the origin your Mini App was opened at reaches Nimiq Pay (on Android System WebView versions without web message listeners, frames inside it can too). While the in-app browser shows another origin, and after it comes back until your page has fired `load`, Nimiq Pay neither hears calls nor answers them, so a call made then rejects when the provider gives up after 155 seconds: a sign-out page you return to from another site should clear only after `load`. A clear accepted before your page left still lands. A popup's own calls are never answered. While a popup your page opened is open, your page's calls are refused and fail quietly: `add` rejects, `update` and `setToken` answer `false`, `remove` does nothing and `list` answers `[]`. `update`, `setToken` and `remove` apply in the order you made them.
+Only your page on the origin your Mini App was opened at reaches Nimiq Pay (on Android System WebView versions without web message listeners, frames inside it can too). While the in-app browser shows another origin, and after it comes back until your page has fired `load`, Nimiq Pay neither hears calls nor answers them, so a call made then rejects when the provider gives up after 155 seconds: a sign-out page you return to from another site should clear only after `load`. A clear accepted before your page left still lands. A popup's own calls are never answered. While a popup your page opened is open, your page's calls are refused: `add`, `update`, `setToken` and `remove` reject with `WIDGETS_UNAVAILABLE_HERE`, clears included, and `list` answers `[]`. `update`, `setToken` and `remove` apply in the order you made them.
+
+**When a call fails.** A call rejects with a plain object, not an `Error`: `{ code, message, type }`. Branch on `type`, never on `message`: messages are for you to read, and can change.
+
+```js
+try {
+  await window.nimiqPay.widgets.add('swap')
+}
+catch (error) {
+  if (error.type === 'HOME_FULL') {
+    // tell the user to make room on Home
+  }
+}
+```
+
+| `type` | When |
+| --- | --- |
+| `WIDGETS_UNAVAILABLE_HERE` | the page can't change widgets now (a popup is open, or the bridge is closed to it) |
+| `NO_WIDGET_FILE` | no widget file was found for the page |
+| `WIDGET_FILE_UNREACHABLE` | the widget file couldn't be fetched (network, CORS, server error), or Nimiq Pay is still starting: try again later |
+| `INVALID_WIDGET_FILE` | a widget file was found but refused |
+| `WIDGETS_BLOCKED` | Nimiq has blocked this site's widgets |
+| `NO_SUCH_WIDGET` | the file declares no widget with that id |
+| `HOME_FULL` | Home already holds 10 widgets |
+| `MINI_APP_LIMIT` | this Mini App already has 6 widgets on Home |
+| `INVALID_STATE` | the state is missing or invalid |
+| `INVALID_TOKEN` | the token isn't null or a valid token |
+| `INVALID_REQUEST` | the id isn't a widget id |
+
+A failure inside Nimiq Pay itself rejects with `INTERNAL_ERROR`.
 
 ## 5. Keeping a widget current
 
@@ -231,16 +272,16 @@ interface WidgetState {
 type Trigger
   = | { at: number } // a time (ms)
     | { nimiqTx: string, status: 'confirmed' | 'failed' } // a Nimiq transaction hash
-    | { nimiqPayment: { to: string, minValue: string, since: number } } // NIM amount, `since` in ms
+    | { nimiqPayment: { to: string, minValue: number, since: number } } // `minValue` in luna, `since` in ms
     | { nimiqHeight: number } // a Nimiq block height
     | { polygonTx: string, status: 'confirmed' | 'failed' } // a Polygon transaction hash
 ```
 
 **Path 1: while the Mini App is open.** Call `update` whenever your own state changes.
 
-**Path 2: after it closes, without a server.** Nimiq Pay follows `next`. The first trigger that fires wins and its `state` replaces the current one (`null` returns to the resting state); that state may carry its own `next`. A `nimiqPayment` fires on one transaction to `to` that is executed successfully, has a value of at least `minValue` NIM (rounded up to the next luna) and a timestamp of `since` or later, found among the address's newest 25 transactions. Split payments do not add up, and on a busy address an older payment can fall out of that window. Chain triggers use Nimiq Pay's own Nimiq client and Polygon connection, and nothing they look up goes back to your Mini App.
+**Path 2: after it closes, without a server.** Nimiq Pay follows `next`. The first trigger that fires wins and its `state` replaces the current one (`null` returns to the resting state); that state may carry its own `next`. A `nimiqPayment` fires on one transaction to `to` that is executed successfully, has a value of at least `minValue` and a timestamp of `since` or later, found among the address's newest 25 transactions. `minValue` is a whole number of luna (100000 luna are 1 NIM), the unit `sendBasicTransaction`'s `value` takes; a string, such as `"10.5"`, is refused. Split payments do not add up, and on a busy address an older payment can fall out of that window. Chain triggers use Nimiq Pay's own Nimiq client and Polygon connection, and nothing they look up goes back to your Mini App.
 
-**Path 3: after it closes, with a server.** Nimiq Pay calls `refresh.url`, no more often than `every` seconds (clamped to 60 s through 24 h), apart from pull to refresh on Home, the one refresh when an `until` countdown ends, the first fetch as soon as Home shows after a widget with a resting-state `refresh` is added, and one fetch when it gets a new token, within your site's budget. Pull to refresh and the countdown refresh still wait until a minute has passed since the last request or clear, and a countdown that ended before a clear brings no refresh. The answer is a state: JSON `null` returns the widget to its resting state, and an answer without `refresh` stops the polling. Nimiq Pay adds `lang` and `network` (`mainnet` or `testnet`) to the query, replacing any you wrote yourself, and keeps the rest of your query exactly as written. It sends nothing else: no cookies, no wallet data.
+**Path 3: after it closes, with a server.** Nimiq Pay calls `refresh.url`, no more often than `every` seconds (clamped to 60 s through 24 h), apart from pull to refresh on Home, the one refresh when an `until` countdown ends, the first fetch as soon as Home shows after a widget with a resting-state `refresh` is added, and one fetch when it gets a new token, within your site's budget. Pull to refresh and the countdown refresh still wait until a minute has passed since the last request or clear, and a countdown that ended before a clear brings no refresh. The answer is a state: JSON `null` returns the widget to its resting state, and an answer without `refresh` stops the polling. Nimiq Pay adds `lang`, `network` (`mainnet` or `testnet`) and `nimiqPayWidgets` (the widget format it reads, section 7) to the query, replacing any you wrote yourself, and keeps the rest of your query exactly as written. It sends nothing else: no cookies, and no wallet data apart from the `Nimiq-Pay-Addresses` header of a widget the user let share their addresses (section 2).
 
 The refresh endpoint must:
 
@@ -248,7 +289,7 @@ The refresh endpoint must:
 - answer HTTP 200 (204, 304 and a redirect count as failures);
 - answer within 15 seconds and with at most 8 KB;
 - be https on your site's origin, with no credentials in the URL; and
-- identify what to show by something in the URL (for example `?id=XyZ`) or a token set with `setToken`, since there are no cookies. A token makes the browser send a CORS preflight first, so answer `OPTIONS` with `Access-Control-Allow-Headers: Authorization`.
+- identify what to show by something in the URL (for example `?id=XyZ`) or a token set with `setToken`, since there are no cookies. A token or the addresses header makes the browser send a CORS preflight first, so answer `OPTIONS` with `Access-Control-Allow-Headers: Authorization, Nimiq-Pay-Addresses`.
 
 What an error answer does:
 
@@ -308,7 +349,7 @@ All widgets of your Mini App share one refresh budget (section 6), so more widge
 | Times | within 30 days of now |
 | Network timeouts | Widget file and refresh: 15 s. Each image: 60 s |
 
-A state that breaks a rule (a wrong type, two kinds in one value, too many rows, a bad `refresh.url`, a `path` that is not a string, an empty text) is refused whole and `update` rejects with the field named, so you can find the problem:
+A state that breaks a rule (a wrong type, two kinds in one value, too many rows, a bad `refresh.url`, a `path` that is not a string, an empty text) is refused whole and `update` rejects with `INVALID_STATE`, its message naming the field, so you can find the problem:
 
 ```text
 Invalid widget state: state.refresh.url: must stay on https://swap.example over https, without credentials
@@ -316,9 +357,18 @@ Invalid widget state: state.content.value: expected only one of text, amount
 Invalid widget state: state.content.rows: at most 3 rows
 ```
 
-An invalid widget file keeps the Mini App out of the gallery, and `add` rejects with a message that names the problem.
+An invalid widget file keeps the Mini App out of the gallery, and `add` rejects with `INVALID_WIDGET_FILE` and a message that names the problem. An answer that is not JSON, a syntax error in your file included, counts as no file: `add` rejects with `NO_WIDGET_FILE`, and its message says which folder's answer was not JSON.
 
-## 7. Examples
+## 7. Versions
+
+Nimiq Pay updates do not reach every phone at once, so an older Nimiq Pay keeps reading your file and states long after a newer one ships.
+
+- **Every request says which format it reads.** The widget file and every refresh are asked for with `nimiqPayWidgets=1` in the query, replacing any value your URL had, as `lang` and `network` are. It is a query parameter, not a header, so the plain requests stay free of a CORS preflight. A request without it comes from a Nimiq Pay that reads version 1.
+- **States you push carry no request, so check `window.nimiqPay.widgets.version`** (a number, `1` here) before you push a state that uses a later format.
+- **Additions keep `v: 1`.** A later Nimiq Pay may add what an older one can drop or default (section 3 lists how): a new size, tone, chart or background kind, a field, a translation key. Your file stays `v: 1`, and an older Nimiq Pay shows what it knows. Keep at least one size an older Nimiq Pay knows in each widget: there, a widget with none is left out of the file, so it can't be added, and one already on Home stays as that Nimiq Pay last read it.
+- **A change an older Nimiq Pay would misread bumps `v`.** Serve a file of that version, or a refresh answer that uses the change, only to requests whose `nimiqPayWidgets` is that version or higher; answer the others in the version they name.
+
+## 8. Examples
 
 **Swap status, with all three paths.** The widget file is the one in section 2. When a swap starts, the Mini App pushes its state; the deadline is a trigger, and a server answer keeps it current after the Mini App closes. Times must be within 30 days of now, so build them from the clock:
 
@@ -354,7 +404,7 @@ Response.json({
 }, { headers: { 'Access-Control-Allow-Origin': '*' } })
 ```
 
-## 8. Trying it
+## 9. Trying it
 
 The demo Mini App in `mini-app-sdk/dapp` ships a widget (`lab`) in `public/nimiq-pay-widgets.json` and a Widgets tab. Open the demo in a Nimiq Pay build with widgets (a demo served over plain http or from a LAN IP address works only in development builds of Nimiq Pay). Its dev server sends `Access-Control-Allow-Origin` (`server.cors: true` in its `vite.config.ts`); any other host you serve it from must send the header too (section 2). `cors: true` opens the whole dev server to every site, so a production host should send the header only on the widget file, images and refresh answers. Then either:
 

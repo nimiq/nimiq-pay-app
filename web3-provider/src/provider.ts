@@ -287,6 +287,8 @@ window.nimiqPay = Object.freeze({
   ...(window === window.top
     ? {
         widgets: Object.freeze({
+          // The widget format this Nimiq Pay reads: WIDGET_FORMAT in src/lib/mini-app-widgets.ts, which its requests carry as `nimiqPayWidgets`.
+          version: 1,
           add: (id: string): Promise<boolean> => birpc.handleRequest({ network: 'host', name: 'widgets.add', params: { id } }) as Promise<boolean>,
           update: (id: string, state: Record<string, unknown> | null): Promise<boolean> => birpc.handleRequest({ network: 'host', name: 'widgets.update', params: { id, state } }) as Promise<boolean>,
           setToken: (id: string, token: string | null): Promise<boolean> => birpc.handleRequest({ network: 'host', name: 'widgets.setToken', params: { id, token } }) as Promise<boolean>,
