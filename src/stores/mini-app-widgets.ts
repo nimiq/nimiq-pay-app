@@ -152,6 +152,7 @@ const IMAGE_FETCHES_KEY = 'miniAppWidgetImageFetches'
 const IMAGE_FAILURES_KEY = 'miniAppWidgetImageFailures'
 const REFRESH_FAILURES_KEY = 'miniAppWidgetRefreshFailures'
 const imageKey = (id: string) => `miniAppWidgetImage:${id}`
+const imageRetryMs = (count: number) => Math.min(MAX_IMAGE_RETRY_MS, IMAGE_RETRY_MS * 2 ** (count - 1))
 // Per site: by hash alone, naming another site's image would show from the missing request whether the user has it.
 const imageId = ({ url, sha256 }: WidgetImage) => `${new URL(url).origin} ${sha256}`
 // What is kept and drawn. A token's copies are its own, so that they go with it.
@@ -195,11 +196,12 @@ function waitingPermissions(widget: HomeWidget): WidgetPermission[] {
 
 function withinBudgets(log: Record<string, number[]>, origin: string, at: number, budgets: readonly { windowMs: number, max: number }[]): boolean {
   const times = log[origin] ?? []
-  return budgets.every(({ windowMs, max }) => times.filter(time => at - time < windowMs).length < max)
+  // One ahead of the clock was made before it was set back, and would count until the clock caught up.
+  return budgets.every(({ windowMs, max }) => times.filter(time => time <= at && at - time < windowMs).length < max)
 }
 
 function withFetch(log: Record<string, number[]>, origin: string, at: number): Record<string, number[]> {
-  const recent = Object.entries(log).map(([key, times]) => [key, times.filter(time => at - time < DAY_MS)] as const)
+  const recent = Object.entries(log).map(([key, times]) => [key, times.filter(time => time <= at && at - time < DAY_MS)] as const)
   const kept = Object.fromEntries(recent.filter(([, times]) => times.length))
   return { ...kept, [origin]: [...(kept[origin] ?? []), at] }
 }
@@ -243,10 +245,14 @@ function byLongestWaiting(list: HomeWidget[]): HomeWidget[] {
   return [...list].sort((a, b) => (a.refreshDueAt ?? 0) - (b.refreshDueAt ?? 0))
 }
 
+// `jitter`, from 0 to 1, is random, so devices do not all ask a server at the same moment.
+function restingWait(every: number, jitter: number): number {
+  return (every + jitter * WIDGET_LIMITS.refreshJitterS) * 1000
+}
+
 function dueAt(state: WidgetState | undefined, definition: WidgetDefinition, at: number): number | undefined {
   const refresh = refreshOf(state, definition)
-  // Random, so devices do not all ask a server at the same moment.
-  return refresh ? at + refresh.every * 1000 + Math.random() * WIDGET_LIMITS.refreshJitterS * 1000 : undefined
+  return refresh ? at + restingWait(refresh.every, Math.random()) : undefined
 }
 
 export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
@@ -701,6 +707,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   function noteLaunch(url: string) {
+    healClock(Date.now())
     const folder = widgetScopeCandidates(url)[0]
     const checkedAt = folder ? checks.value[folder]?.checkedAt : undefined
     const heldUntil = discoveries.get(withoutQuery(url))?.unreachableUntil ?? 0
@@ -1164,7 +1171,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     const count = (imageFailures.value[key]?.count ?? 0) + 1
     const recent = Object.entries(imageFailures.value).filter(([, { retryAt }]) => at - retryAt < DAY_MS)
     // Whatever fails: a deploy can put the file online before its image, which then fails its hash.
-    imageFailures.value = { ...Object.fromEntries(recent), [key]: { count, retryAt: at + Math.min(MAX_IMAGE_RETRY_MS, IMAGE_RETRY_MS * 2 ** (count - 1)) } }
+    imageFailures.value = { ...Object.fromEntries(recent), [key]: { count, retryAt: at + imageRetryMs(count) } }
   }
 
   function setFailure(key: string, failure: ImageFailure | undefined) {
@@ -1308,6 +1315,36 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       offerName(scope, first.appName)
   }
 
+  // Times stored before the clock was set back would hold what they time until it caught up: no event is after now, and no wait ends later than a correct clock sets it.
+  function healClock(at: number) {
+    lastChainCheckAt = Math.min(lastChainCheckAt, at)
+    for (const [key, { unreachableUntil }] of discoveries) {
+      if ((unreachableUntil ?? 0) > at + UNREACHABLE_MS)
+        discoveries.delete(key)
+    }
+    for (const [scope, until] of galleryUnreachableUntil) {
+      if (until > at + UNREACHABLE_MS)
+        galleryUnreachableUntil.delete(scope)
+    }
+    // A miss is searched again; a found folder stays in the gallery until its next search.
+    if (Object.values(checks.value).some(({ checkedAt }) => checkedAt > at))
+      checks.value = Object.fromEntries(Object.entries(checks.value).flatMap(([folder, check]) => check.checkedAt <= at ? [[folder, check]] : check.scope ? [[folder, { ...check, checkedAt: 0 }]] : []))
+    // No answer makes an image wait longer than a day: such a failure waits its own back-off from now.
+    const ahead = Object.entries(imageFailures.value).filter(([, { retryAt }]) => retryAt > at + DAY_MS)
+    if (ahead.length)
+      imageFailures.value = { ...imageFailures.value, ...Object.fromEntries(ahead.map(([key, failure]) => [key, { ...failure, retryAt: at + imageRetryMs(failure.count) }])) }
+    const healed = stored.value.map((w) => {
+      const every = refreshOf(shownState(w, at), w.definition)?.every ?? 0
+      // A server's wait counts up to a day.
+      const retryNotBefore = w.retryNotBefore && w.retryNotBefore > at + DAY_MS ? undefined : w.retryNotBefore
+      const latest = Math.max(at + (w.failures ? MAX_BACKOFF_MS : restingWait(every, 1)), retryNotBefore ?? 0)
+      const times = { definitionCheckedAt: Math.min(w.definitionCheckedAt, at), lastAttemptAt: w.lastAttemptAt && Math.min(w.lastAttemptAt, at), retryNotBefore, refreshDueAt: w.refreshDueAt && Math.min(w.refreshDueAt, latest) }
+      return (Object.keys(times) as (keyof typeof times)[]).every(key => times[key] === w[key]) ? w : { ...w, ...times }
+    })
+    if (healed.some((w, i) => w !== stored.value[i]))
+      stored.value = healed
+  }
+
   async function step({ chain = createWidgetChain(), at = Date.now(), force = false }: TickOptions) {
     void useFeatureFlags().reloadFlags()
     observe(at)
@@ -1321,6 +1358,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       }
       refreshFailures.value = { day: today, counts: {} }
     }
+    healClock(at)
     // A forced tick skips the refresh interval, never the floors on how often the chain and a Mini App are asked.
     const checkChain = at - lastChainCheckAt >= CHAIN_CHECK_MS
     if (checkChain)
@@ -1387,6 +1425,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
 
   async function loadGallery(scopes: string[]) {
     const at = Date.now()
+    healClock(at)
     const waiting = scopes.filter(scope => !galleryFiles.has(scope) && at >= (galleryUnreachableUntil.get(scope) ?? 0))
     waiting.forEach(scope => galleryFiles.set(scope, 'loading'))
     await inTurns(waiting, async (scope) => {
