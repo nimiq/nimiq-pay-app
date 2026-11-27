@@ -19,12 +19,6 @@ export interface WidgetChain {
 
 const LOOKUP_TIMEOUT_MS = 15_000
 
-function lunaRoundedUp(nim: string): number {
-  const [whole = '0', fraction = ''] = nim.split('.')
-  const luna = BigInt(whole + fraction.padEnd(5, '0').slice(0, 5))
-  return Number(/[1-9]/.test(fraction.slice(5)) ? luna + 1n : luna)
-}
-
 export function needsLookup(trigger: WidgetTrigger): boolean {
   return 'nimiqTx' in trigger || 'nimiqPayment' in trigger || 'polygonTx' in trigger
 }
@@ -47,7 +41,10 @@ export async function evaluateTrigger(trigger: WidgetTrigger, chain: WidgetChain
       return status === undefined ? undefined : status === trigger.status
     }
     const { to, minValue, since } = trigger.nimiqPayment
-    return await chain.nimiqReceived(to, lunaRoundedUp(minValue), since)
+    // A state stored by a build that read NIM strings would compare its NIM as luna.
+    if (typeof minValue !== 'number')
+      return false
+    return await chain.nimiqReceived(to, minValue, since)
   }
   catch {
     return undefined

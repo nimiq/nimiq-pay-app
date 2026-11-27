@@ -60,24 +60,31 @@ describe('evaluateTrigger', () => {
     expect(await evaluateTrigger({ nimiqTx: 'a'.repeat(64), status: 'confirmed' }, fakeChain({ nimiqTransaction: async () => 'confirmed' }), NOW)).toBe(true)
     expect(await evaluateTrigger({ nimiqTx: 'a'.repeat(64), status: 'failed' }, fakeChain({ nimiqTransaction: async () => 'confirmed' }), NOW)).toBe(false)
     const nimiqReceived = vi.fn(async () => true)
-    expect(await evaluateTrigger({ nimiqPayment: { to: ADDRESS, minValue: '10.5', since: NOW } }, fakeChain({ nimiqReceived }), NOW)).toBe(true)
+    expect(await evaluateTrigger({ nimiqPayment: { to: ADDRESS, minValue: 1050000, since: NOW } }, fakeChain({ nimiqReceived }), NOW)).toBe(true)
     expect(nimiqReceived).toHaveBeenCalledWith(ADDRESS, 1050000, NOW)
   })
 
-  it('rounds a payment minimum up to the next luna', async () => {
+  it('chain: payment trigger compares luna', async () => {
+    network.client = {}
+    const trigger = { nimiqPayment: { to: ADDRESS, minValue: 1050000, since: NOW } }
+    const received = (value: number) => {
+      signer.getTransactionsForAddress.mockResolvedValue([{ recipient: ADDRESS, value, timestamp: NOW, executionResult: true }])
+      return evaluateTrigger(trigger, createWidgetChain(), NOW)
+    }
+    expect(await received(1050000)).toBe(true)
+    expect(await received(1049999)).toBe(false)
+  })
+
+  it('never fires a payment trigger stored with a NIM string by an older build', async () => {
     const nimiqReceived = vi.fn(async () => true)
-    const chain = fakeChain({ nimiqReceived })
-    await evaluateTrigger({ nimiqPayment: { to: ADDRESS, minValue: '10.000001', since: NOW } }, chain, NOW)
-    expect(nimiqReceived).toHaveBeenLastCalledWith(ADDRESS, 1000001, NOW)
-    await evaluateTrigger({ nimiqPayment: { to: ADDRESS, minValue: '0.000001', since: NOW } }, chain, NOW)
-    expect(nimiqReceived).toHaveBeenLastCalledWith(ADDRESS, 1, NOW)
-    await evaluateTrigger({ nimiqPayment: { to: ADDRESS, minValue: '12.5', since: NOW } }, chain, NOW)
-    expect(nimiqReceived).toHaveBeenLastCalledWith(ADDRESS, 1250000, NOW)
+    const trigger = { nimiqPayment: { to: ADDRESS, minValue: '10.5', since: NOW } } as unknown as Parameters<typeof evaluateTrigger>[0]
+    expect(await evaluateTrigger(trigger, fakeChain({ nimiqReceived }), NOW)).toBe(false)
+    expect(nimiqReceived).not.toHaveBeenCalled()
   })
 
   it('says unknown, not false, when a lookup has no answer or throws', async () => {
     const hash = 'a'.repeat(64)
-    const payment = { nimiqPayment: { to: ADDRESS, minValue: '1', since: NOW } }
+    const payment = { nimiqPayment: { to: ADDRESS, minValue: 1, since: NOW } }
     const fails = () => Promise.reject(new Error('peer gone'))
     expect(await evaluateTrigger({ nimiqTx: hash, status: 'confirmed' }, fakeChain({ nimiqTransaction: async () => undefined }), NOW)).toBeUndefined()
     expect(await evaluateTrigger({ nimiqTx: hash, status: 'confirmed' }, fakeChain({ nimiqTransaction: fails }), NOW)).toBeUndefined()
@@ -92,7 +99,7 @@ describe('evaluateTrigger', () => {
     const hash = 'a'.repeat(64)
     expect(await evaluateTrigger({ nimiqTx: hash, status: 'confirmed' }, fakeChain(), NOW)).toBe(false)
     expect(await evaluateTrigger({ polygonTx: hash, status: 'confirmed' }, fakeChain(), NOW)).toBe(false)
-    expect(await evaluateTrigger({ nimiqPayment: { to: ADDRESS, minValue: '1', since: NOW } }, fakeChain(), NOW)).toBe(false)
+    expect(await evaluateTrigger({ nimiqPayment: { to: ADDRESS, minValue: 1, since: NOW } }, fakeChain(), NOW)).toBe(false)
     expect(await evaluateTrigger({ nimiqHeight: 2000 }, fakeChain(), NOW)).toBe(false)
   })
 })

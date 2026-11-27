@@ -79,8 +79,10 @@ interface FolderCheck {
   checkedAt: number
 }
 
+type Discovered = { ok: true, value: { scope: string, file: WidgetFile } } | { ok: false, error: string, kind: 'none' | 'unreachable' | 'invalid' | 'blocked' }
+
 interface Discovery {
-  found: Promise<FetchOutcome<{ scope: string, file: WidgetFile }>>
+  found: Promise<Discovered>
   unreachableUntil?: number
 }
 
@@ -593,7 +595,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   /** A search keeps its folder for the session, while a re-check can have replaced that folder's file. */
-  function withLatestFile(found: FetchOutcome<{ scope: string, file: WidgetFile }>): FetchOutcome<{ scope: string, file: WidgetFile }> {
+  function withLatestFile(found: Discovered): Discovered {
     if (!found.ok)
       return found
     const file = galleryFiles.get(found.value.scope)
@@ -602,18 +604,21 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
 
   const discoveryKey = (url: string) => url.split(/[?#]/)[0]!
 
-  function discover(url: string): Promise<FetchOutcome<{ scope: string, file: WidgetFile }>> {
+  function discover(url: string): Promise<Discovered> {
+    // Before the saved block list is read every site counts as blocked, but trying again soon will work.
+    if (!useFeatureFlags().blockedWidgetOriginsKnown)
+      return Promise.resolve({ ok: false, error: 'Nimiq Pay is still starting; try again', kind: 'unreachable' })
     if (isBlocked(url))
-      return Promise.resolve({ ok: false, error: 'Widgets of this Mini App are not available', transient: false })
+      return Promise.resolve({ ok: false, error: 'Widgets of this Mini App are not available', kind: 'blocked' })
     const key = discoveryKey(url)
     const cached = discoveries.get(key)
     // A Mini App's own calls search again after a network error: a blip must not drop its sign-in.
     if (cached && cached.unreachableUntil === undefined)
       return cached.found.then(withLatestFile)
-    const discovery: Discovery = { found: findWidgetFile(key).then((result) => {
+    const discovery: Discovery = { found: findWidgetFile(key).then((result): Discovered => {
       if (!result.ok && result.transient) {
         discovery.unreachableUntil = Date.now() + UNREACHABLE_MS
-        return result
+        return { ok: false, error: result.error, kind: 'unreachable' }
       }
       const folder = widgetScopeCandidates(key)[0]
       if (folder) {
@@ -622,8 +627,9 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
         // Old misses are dropped, so the record does not grow with every site ever opened; they would be searched again anyway.
         checks.value = Object.fromEntries(entries.filter(([, check]) => check.scope !== null || at - check.checkedAt < DAY_MS))
       }
-      if (result.ok)
-        cacheFile(result.value.scope, result.value.file, Date.now())
+      if (!result.ok)
+        return { ok: false, error: result.error, kind: result.kind === 'invalid' ? 'invalid' : 'none' }
+      cacheFile(result.value.scope, result.value.file, Date.now())
       return result
     }) }
     discoveries.set(key, discovery)
@@ -897,11 +903,11 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
 
   async function downloadImage({ image, scope, token }: ImagePin, signal?: AbortSignal): Promise<FetchOutcome<string>> {
     if (isBlocked(scope))
-      return { ok: false, error: 'widgets of this site are blocked', transient: true }
+      return { ok: false, error: 'widgets of this site are blocked', transient: true, kind: 'unreachable' }
     const result = await fetchWidgetImage(image, scope, token, signal)
     // Not the error, which quotes the URL: it can be a secret, and the log can be shared.
     if (!result.ok)
-      logger.warn('Could not download a widget image', originOf(scope), result.status ?? (result.transient ? 'unreachable' : 'refused'))
+      logger.warn('Could not download a widget image', originOf(scope), result.status ?? result.kind)
     return result
   }
 
@@ -1209,12 +1215,13 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       return
     cacheFile(scope, result.value, at)
     const declared = new Map(result.value.widgets.map(definition => [definition.id, definition]))
+    const later = new Set(result.value.later)
     stored.value = stored.value.flatMap((w) => {
       if (!inFolder(w))
         return [w]
       const definition = declared.get(w.widgetId)
       if (!definition)
-        return []
+        return later.has(w.widgetId) ? [w] : []
       return [{
         ...w,
         definition: { ...definition, appName: w.definition.appName },

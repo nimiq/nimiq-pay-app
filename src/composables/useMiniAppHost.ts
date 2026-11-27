@@ -4,7 +4,7 @@ import type { BirpcReturn } from 'birpc'
 import type { ChainApprovalRequest, NativeFunctions, RequestParams, WebviewFunctions } from '../../web3-provider/src/birpc-types'
 import type { Web3RequestType } from '@/lib/analytics'
 import type { PaymentRequestData } from '@/lib/flows/steps.types'
-import type { WidgetFile, WidgetPermission } from '@/lib/mini-app-widgets'
+import type { WidgetErrorType, WidgetFile, WidgetPermission } from '@/lib/mini-app-widgets'
 import type { PartialSendTxArgs, PartialStakingTxArgs, PartialUserTxArgs, StakingData, TransactionSendResult } from '@/types/transactions'
 import { Toast } from '@capacitor/toast'
 import { InAppBrowser } from '@capgo/capacitor-inappbrowser'
@@ -283,6 +283,8 @@ export interface MiniAppHostConfig {
   selectLightningAsset?: (app: { url: string, name: string, description?: string }, deadline?: number) => Promise<Asset | undefined>
 }
 
+const NO_FILE_ERRORS = { none: 'NO_WIDGET_FILE', unreachable: 'WIDGET_FILE_UNREACHABLE', invalid: 'INVALID_WIDGET_FILE', blocked: 'WIDGETS_BLOCKED' } as const
+
 function widgetIdParam(params: unknown): string {
   const id = (params as { id?: unknown } | null | undefined)?.id
   if (typeof id !== 'string' || !WIDGET_ID_RE.test(id))
@@ -431,18 +433,20 @@ export class MiniAppHost {
           }
         }
         catch (error) {
+          const isWidgetRequest = params.network === 'host' && typeof params.name === 'string' && params.name.startsWith('widgets.')
           // Fullscreen and widget errors are for the Mini App's developer, not the user.
-          const isSilentRequest = params.network === 'host' && (params.name === 'setFullscreen' || params.name === 'getFullscreen' || (typeof params.name === 'string' && params.name.startsWith('widgets.')))
+          const isSilentRequest = isWidgetRequest || (params.network === 'host' && (params.name === 'setFullscreen' || params.name === 'getFullscreen'))
+          const isTyped = params.network === 'nimiq' || isWidgetRequest
           if (error instanceof MiniAppError) {
             if (!isSilentRequest && !(error instanceof PermissionDeniedError) && !(error instanceof UnknownRequestError)) {
               this.showErrorToast(error.message)
             }
-            throw this.createRpcError(this.errorCode(error), error.message, params.network === 'nimiq' ? error.type : undefined, params.network === 'nimiq' ? error.data : undefined)
+            throw this.createRpcError(this.errorCode(error), error.message, isTyped ? error.type : undefined, params.network === 'nimiq' ? error.data : undefined)
           }
           const message = `An unknown error occurred: ${(error as Error).message}`
           if (!isSilentRequest)
             this.showErrorToast(message)
-          throw this.createRpcError(-32603, message, params.network === 'nimiq' ? 'INTERNAL_ERROR' : undefined)
+          throw this.createRpcError(-32603, message, isTyped ? 'INTERNAL_ERROR' : undefined)
         }
       },
       requestChainApproval: async (request: ChainApprovalRequest): Promise<boolean> => {
@@ -638,7 +642,7 @@ export class MiniAppHost {
       return USER_REJECTED_REQUEST_CODE
     if (error instanceof UnknownRequestError)
       return 4200
-    if (error instanceof InvalidRequestError)
+    if (error instanceof InvalidRequestError || error instanceof WidgetRequestError)
       return -32602
     if (error instanceof InvalidTransactionError || error instanceof DuplicateLightningPaymentError)
       return -32602
@@ -1519,8 +1523,7 @@ export class MiniAppHost {
         return this.setWidgetToken(message.params)
       case 'widgets.remove': {
         const id = widgetIdParam(message.params)
-        if (!this.canChangeWidgets())
-          return
+        this.requireWidgetChanges()
         const url = this.sessionUrl
         return this.inArrivalOrder(async () => {
           const found = await useMiniAppWidgets().discover(url)
@@ -1544,10 +1547,14 @@ export class MiniAppHost {
     return this.bridgeGate.open && this.popupIds.size === 0
   }
 
+  private requireWidgetChanges() {
+    if (!this.canChangeWidgets())
+      throw new WidgetRequestError('WIDGETS_UNAVAILABLE_HERE', 'This page cannot change Home widgets')
+  }
+
   private addWidget(params: unknown): Promise<boolean> {
     const id = widgetIdParam(params)
-    if (!this.canChangeWidgets())
-      return Promise.reject(new InvalidRequestError('This page cannot change Home widgets'))
+    this.requireWidgetChanges()
     const pending = this.pendingWidgetAdds.get(id)
     if (pending)
       return pending
@@ -1561,7 +1568,7 @@ export class MiniAppHost {
     // Keyed by the folder the widget file sits in, so two Mini Apps of one site stay apart.
     const found = await useMiniAppWidgets().discover(this.sessionUrl)
     if (!found.ok)
-      throw new InvalidRequestError(found.error)
+      throw new WidgetRequestError(NO_FILE_ERRORS[found.kind], found.error)
     const { scope, file } = found.value
     const sheet = this.widgetSheets.then(() => this.askAboutWidget(scope, file, id, deadline))
     this.widgetSheets = sheet.then(() => {}, () => {})
@@ -1571,6 +1578,18 @@ export class MiniAppHost {
   /** Answers can outlast the session: nothing is asked or applied for a Mini App no longer open. */
   private mayAskAboutWidgets(): boolean {
     return !this.destroyed && this.canChangeWidgets()
+  }
+
+  /** Asked again once the sheet is answered: a block or another add can land while it is open. */
+  private addRefusal(scope: string): WidgetRequestError | undefined {
+    const widgets = useMiniAppWidgets()
+    if (widgets.isBlocked(scope))
+      return new WidgetRequestError('WIDGETS_BLOCKED', 'Widgets of this Mini App are not available')
+    if (widgets.canAddTo(scope))
+      return undefined
+    return widgets.canAdd
+      ? new WidgetRequestError('MINI_APP_LIMIT', `This Mini App already has ${WIDGET_LIMITS.widgetsPerMiniApp} widgets on Home`)
+      : new WidgetRequestError('HOME_FULL', `Home already holds ${WIDGET_LIMITS.widgetsOnHome} widgets`)
   }
 
   private async askAboutWidget(scope: string, file: WidgetFile, id: string, deadline: number): Promise<boolean> {
@@ -1592,18 +1611,22 @@ export class MiniAppHost {
     if (this.declinedWidgetOffers.has(`add:${id}`))
       return false
     if (!definition)
-      throw new InvalidRequestError(`${widgetFileUrl(scope)} declares no widget "${id}"`)
-    if (!widgets.canAddTo(scope))
-      throw new InvalidRequestError(widgets.canAdd ? `This Mini App already has ${WIDGET_LIMITS.widgetsPerMiniApp} widgets on Home` : `Home already holds ${WIDGET_LIMITS.widgetsOnHome} widgets`)
+      throw new WidgetRequestError('NO_SUCH_WIDGET', `${widgetFileUrl(scope)} declares no widget "${id}"`)
+    const refusal = this.addRefusal(scope)
+    if (refusal)
+      throw refusal
     if (!this.config.requestUserConfirmation)
       throw new InternalError('Confirmation handler not provided')
     const confirmed = await this.config.requestUserConfirmation({ url, type: 'widget', ...widgets.consentFor(scope, definition) }, deadline)
-    trackWeb3Request({ requestType: 'widget_add', blockchain: 'host', dappUrl: this.config.url, dappName: this.config.title, approved: confirmed, success: confirmed, timedOut: !confirmed && timedOutBy(deadline) })
-    if (!confirmed) {
+    const applies = confirmed && this.mayAskAboutWidgets()
+    const lateRefusal = applies ? this.addRefusal(scope) : undefined
+    const added = applies && !lateRefusal && widgets.add(scope, definition, definition.permissions ?? [])
+    trackWeb3Request({ requestType: 'widget_add', blockchain: 'host', dappUrl: this.config.url, dappName: this.config.title, approved: confirmed, success: added, timedOut: !confirmed && timedOutBy(deadline) })
+    if (!confirmed)
       this.noteDecline(`add:${id}`, deadline)
-      return false
-    }
-    return this.mayAskAboutWidgets() && widgets.add(scope, definition, definition.permissions ?? [])
+    if (lateRefusal)
+      throw lateRefusal
+    return added
   }
 
   /** A change the file made waits for the user. This is where a Mini App can ask, once per session. */
@@ -1627,9 +1650,8 @@ export class MiniAppHost {
     const id = widgetIdParam(params)
     const token = (params as { token?: unknown }).token
     if (token !== null && (typeof token !== 'string' || token.length > WIDGET_LIMITS.tokenLength || !/^[\x21-\x7E]+$/.test(token)))
-      throw new InvalidRequestError(`token must be null or at most ${WIDGET_LIMITS.tokenLength} visible ASCII characters`)
-    if (!this.canChangeWidgets())
-      return false
+      throw new WidgetRequestError('INVALID_TOKEN', `token must be null or at most ${WIDGET_LIMITS.tokenLength} visible ASCII characters`)
+    this.requireWidgetChanges()
     const url = this.sessionUrl
     return this.inArrivalOrder(async () => {
       const widgets = useMiniAppWidgets()
@@ -1650,10 +1672,12 @@ export class MiniAppHost {
 
   private async updateWidget(params: unknown): Promise<boolean> {
     const id = widgetIdParam(params)
-    if (!this.canChangeWidgets())
-      return false
+    const raw = (params as { state?: unknown }).state
+    // A plain-JS call that forgets the state would otherwise clear the widget on the whole site.
+    if (!Object.hasOwn(params as object, 'state') || typeof raw !== 'object')
+      throw new WidgetRequestError('INVALID_STATE', 'Invalid widget state: state: expected an object or null')
+    this.requireWidgetChanges()
     const url = this.sessionUrl
-    const raw = (params as { state?: unknown }).state ?? null
     return this.inArrivalOrder(async () => {
       const widgets = useMiniAppWidgets()
       // As setToken(id, null): by the site and what is stored, and after closing too.
@@ -1665,7 +1689,7 @@ export class MiniAppHost {
       const { scope } = found.value
       const parsed = parseWidgetState(raw, { origin: new URL(scope).origin, base: scope, now: Date.now(), allowInsecure: isDev })
       if (!parsed.ok)
-        throw new InvalidRequestError(`Invalid widget state: ${parsed.error}`)
+        throw new WidgetRequestError('INVALID_STATE', `Invalid widget state: ${parsed.error}`)
       return widgets.update(scope, id, parsed.value)
     })
   }
@@ -2563,6 +2587,12 @@ class InternalError extends MiniAppError {
 
 class InvalidRequestError extends MiniAppError {
   readonly type = 'INVALID_REQUEST'
+}
+
+class WidgetRequestError extends MiniAppError {
+  constructor(readonly type: WidgetErrorType, message: string) {
+    super(message)
+  }
 }
 
 export class PermissionDeniedError extends MiniAppError {
