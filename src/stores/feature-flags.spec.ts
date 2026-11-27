@@ -1,20 +1,23 @@
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { useFeatureFlags } from './feature-flags'
+import { isWidgetOriginBlocked, useFeatureFlags } from './feature-flags'
 
 const posthog = vi.hoisted(() => ({
   getFeatureFlag: vi.fn(),
   getFeatureFlagPayload: vi.fn(),
   isFeatureEnabled: vi.fn(),
+  reloadFeatureFlags: vi.fn(async () => undefined),
 }))
 
 vi.mock('@capawesome/capacitor-posthog', () => ({ Posthog: posthog }))
 const preferences = vi.hoisted(() => ({ get: vi.fn(async () => ({ value: null as string | null })), set: vi.fn(async () => undefined) }))
 vi.mock('@capacitor/preferences', () => ({ Preferences: preferences }))
-vi.mock('@/composables/useLogger', () => ({ useLogger: () => ({ log: vi.fn(), error: vi.fn() }) }))
+const logger = vi.hoisted(() => ({ log: vi.fn(), warn: vi.fn(), error: vi.fn() }))
+vi.mock('@/composables/useLogger', () => ({ useLogger: () => logger }))
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (message: string) => message } }))
-vi.mock('@/lib', () => ({ isTestnet: true }))
+const lib = vi.hoisted(() => ({ isTestnet: true, isMiniAppsEnabled: true }))
+vi.mock('@/lib', () => lib)
 
 describe('maintenance flag for USDT', () => {
   beforeEach(() => {
@@ -136,6 +139,7 @@ describe('blocked widget origins', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    lib.isMiniAppsEnabled = true
     posthog.getFeatureFlag.mockResolvedValue({ value: null })
     posthog.getFeatureFlagPayload.mockResolvedValue({ value: null })
     posthog.isFeatureEnabled.mockResolvedValue({ enabled: false })
@@ -155,6 +159,7 @@ describe('blocked widget origins', () => {
     const flags = useFeatureFlags()
     await flushPromises()
     expect(flags.blockedWidgetOrigins).toEqual([])
+    expect(logger.warn).not.toHaveBeenCalled()
   })
 
   it.each([
@@ -171,6 +176,7 @@ describe('blocked widget origins', () => {
     ['a list', '{blockedOrigins=[https://Bad.Example/app/, *]}', ['https://bad.example', '*']],
     ['an empty list', '{blockedOrigins=[]}', []],
     ['other keys', '{note=incident 12, blockedOrigins=[https://bad.example]}', ['https://bad.example']],
+    ['a subdomain entry', '{blockedOrigins=[*.Evil.Example, *]}', ['*.evil.example', '*']],
   ])('reads %s from the text Android hands over for an object payload', async (_name, value, expected) => {
     payload(value)
     const flags = useFeatureFlags()
@@ -179,10 +185,93 @@ describe('blocked widget origins', () => {
   })
 
   it('normalises them, keeping *', async () => {
-    payload({ blockedOrigins: ['https://Bad.Example/app/', '*'] })
+    payload({ blockedOrigins: ['https://Bad.Example/app/', 'https://Other.Example.:443/x', '*.Evil.Example..', '*'] })
     const flags = useFeatureFlags()
     await flushPromises()
-    expect(flags.blockedWidgetOrigins).toEqual(['https://bad.example', '*'])
+    expect(flags.blockedWidgetOrigins).toEqual(['https://bad.example', 'https://other.example', '*.evil.example', '*'])
+  })
+
+  it('blocks a host and all its subdomains with a *. entry, on any scheme and port', () => {
+    const entries = ['*.evil.example']
+    expect(['https://evil.example', 'https://a.b.evil.example:8443', 'http://x.evil.example', 'https://x.evil.example.', 'https://x.evil.example..'].map(origin => isWidgetOriginBlocked(origin, entries))).toEqual([true, true, true, true, true])
+    expect(['https://notevil.example', 'https://evil.example.com', 'not a site'].map(origin => isWidgetOriginBlocked(origin, entries))).toEqual([false, false, false])
+  })
+
+  it('blocks exact origins only on their scheme and port, and every site with *', () => {
+    const entries = ['https://bad.example']
+    expect(['https://bad.example', 'http://bad.example', 'https://bad.example:8443', 'https://a.bad.example'].map(origin => isWidgetOriginBlocked(origin, entries))).toEqual([true, false, false, false])
+    // The URL parser keeps a trailing dot, the same host in DNS.
+    expect(['https://bad.example.', 'https://bad.example..', new URL('https://bad.example.:443/app').origin, 'https://bad.example.:8443'].map(origin => isWidgetOriginBlocked(origin, entries))).toEqual([true, true, true, false])
+    expect(isWidgetOriginBlocked('https://bad.example.:8443', ['https://bad.example:8443'])).toBe(true)
+    expect(isWidgetOriginBlocked('https://any.example', ['*'])).toBe(true)
+  })
+
+  it('takes any URL of the site, a widget\'s folder among them', () => {
+    expect(['https://bad.example/app/', 'https://bad.example./app/?x=1#y', 'https://a.evil.example/app/'].map(url => isWidgetOriginBlocked(url, ['https://bad.example', '*.evil.example']))).toEqual([true, true, true])
+    expect(isWidgetOriginBlocked('https://good.example/app/', ['https://bad.example', '*.evil.example'])).toBe(false)
+  })
+
+  it.each([
+    [['*.', 'https://ok.example']],
+    [['*.exa mple']],
+    [['*.evil.example/app']],
+    [['*.evil.example:8443']],
+    // The URL parser accepts these hosts, but no site has them, so such a list would only lift blocks.
+    [['*.*']],
+    [['*.*.evil.example']],
+    [['*.evil..example']],
+    [['https://*.evil.example']],
+    [['https://evil..example']],
+    [['https://.evil.example']],
+  ])('keeps the last list and logs once for %j', async (entries) => {
+    payload({ blockedOrigins: ['https://bad.example'] })
+    const flags = useFeatureFlags()
+    await flushPromises()
+    payload({ blockedOrigins: entries })
+    await flags.refreshBlockedWidgetOrigins()
+    expect(flags.blockedWidgetOrigins).toEqual(['https://bad.example'])
+    expect(logger.warn).toHaveBeenCalledOnce()
+    expect(logger.warn).toHaveBeenCalledWith('The blocked widget origins hold an invalid entry; keeping the last list')
+  })
+
+  it.each([
+    [{ blockedOrigins: 'https://evil.example' }],
+    [{ blockedOrigins: null }],
+    ['{"blockedOrigins": "https://evil.example"}'],
+    ['{"blockedOrigins": ["https://evil.example",]}'],
+    ['{blockedOrigins=https://evil.example}'],
+  ])('keeps the last list and logs once for %j, which names a list but holds none', async (value) => {
+    payload({ blockedOrigins: ['https://bad.example'] })
+    const flags = useFeatureFlags()
+    await flushPromises()
+    payload(value)
+    await flags.refreshBlockedWidgetOrigins()
+    await flags.refreshBlockedWidgetOrigins()
+    expect(flags.blockedWidgetOrigins).toEqual(['https://bad.example'])
+    expect(logger.warn).toHaveBeenCalledExactlyOnceWith('The blocked widget origins hold an invalid entry; keeping the last list')
+  })
+
+  it.each([[null], [{}], [{ note: 'incident 12' }], ['{note=incident 12}']])('logs no refused list for %j, which names none', async (value) => {
+    payload(value)
+    const flags = useFeatureFlags()
+    await flushPromises()
+    await flags.refreshBlockedWidgetOrigins()
+    expect(flags.blockedWidgetOrigins).toEqual([])
+    expect(logger.warn).not.toHaveBeenCalled()
+  })
+
+  it('logs a refused list once, not on every read, and again for another one', async () => {
+    const flags = useFeatureFlags()
+    await flushPromises()
+    payload({ blockedOrigins: ['bad.example'] })
+    await flags.refreshBlockedWidgetOrigins()
+    await flags.refreshBlockedWidgetOrigins()
+    await flags.refreshBlockedWidgetOrigins()
+    expect(logger.warn).toHaveBeenCalledOnce()
+    payload('{"blockedOrigins":["*.exa mple"]}')
+    await flags.refreshBlockedWidgetOrigins()
+    await flags.refreshBlockedWidgetOrigins()
+    expect(logger.warn).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the last list when PostHog cannot answer', async () => {
@@ -237,11 +326,11 @@ describe('blocked widget origins', () => {
   })
 
   it('starts from the saved list while PostHog has no answer, also after a restart', async () => {
-    preferences.get.mockResolvedValue({ value: JSON.stringify({ blockedOrigins: ['https://bad.example'] }) })
+    preferences.get.mockResolvedValue({ value: JSON.stringify({ blockedOrigins: ['https://bad.example', '*.evil.example'] }) })
     const flags = useFeatureFlags()
     await flushPromises()
     expect(preferences.get).toHaveBeenCalledWith({ key: 'blockedWidgetOrigins' })
-    expect(flags.blockedWidgetOrigins).toEqual(['https://bad.example'])
+    expect(flags.blockedWidgetOrigins).toEqual(['https://bad.example', '*.evil.example'])
   })
 
   it('lets an answer from PostHog win over a saved list read after it', async () => {
@@ -368,5 +457,127 @@ describe('blocked widget origins', () => {
     const flags = useFeatureFlags()
     await flushPromises()
     expect(flags.blockedWidgetOrigins).toEqual(['https://bad.example'])
+  })
+
+  describe('reloading the flags', () => {
+    beforeEach(() => {
+      vi.useFakeTimers()
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    // PostHog's reload resolves once its request has started, so the new list only reaches the cache later.
+    function payloadChangingAt(at: number) {
+      posthog.getFeatureFlagPayload.mockImplementation(async ({ key }: { key: string }) => ({ value: key === 'mini-app-widgets' ? { blockedOrigins: [performance.now() < at ? 'https://old.example' : 'https://new.example'] } : null }))
+    }
+
+    it('applies a change that the SDK\'s own fetch at a cold start brings within 30 s, without fetching the flags again', async () => {
+      payloadChangingAt(performance.now() + 10_000)
+      const flags = useFeatureFlags()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(flags.blockedWidgetOrigins).toEqual(['https://old.example'])
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(flags.blockedWidgetOrigins).toEqual(['https://new.example'])
+      expect(posthog.reloadFeatureFlags).not.toHaveBeenCalled()
+    })
+
+    it('applies a change that lands after a resume\'s reload within 30 s, also soon after start', async () => {
+      payloadChangingAt(Number.POSITIVE_INFINITY)
+      const flags = useFeatureFlags()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(performance.now()).toBe(60_000)
+      payloadChangingAt(performance.now() + 10_000)
+      flags.reloadFlags({ force: true })
+      expect(posthog.reloadFeatureFlags).toHaveBeenCalledOnce()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(flags.blockedWidgetOrigins).toEqual(['https://old.example'])
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(flags.blockedWidgetOrigins).toEqual(['https://new.example'])
+    })
+
+    it('reads every flag after a resume\'s reload, and again 5 s and 30 s later', async () => {
+      const flags = useFeatureFlags()
+      await vi.advanceTimersByTimeAsync(60_000)
+      const at = performance.now() + 10_000
+      posthog.getFeatureFlag.mockImplementation(async () => ({ value: performance.now() >= at }))
+      posthog.getFeatureFlagPayload.mockImplementation(async ({ key }: { key: string }) => ({ value: key === 'usdt-maintenance' && performance.now() >= at ? 'Back soon' : null }))
+      flags.reloadFlags({ force: true })
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect([flags.isUsdtMaintenanceActive, flags.isCryptocityPointsEnabled]).toEqual([false, false])
+      await vi.advanceTimersByTimeAsync(25_000)
+      expect([flags.isUsdtMaintenanceActive, flags.usdtMaintenanceNotice, flags.isCryptocityPointsEnabled]).toEqual([true, 'Back soon', true])
+    })
+
+    it('sets no timers once the store is disposed', async () => {
+      const flags = useFeatureFlags()
+      flags.$dispose()
+      await vi.advanceTimersByTimeAsync(0)
+      flags.reloadFlags({ force: true })
+      expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('asks PostHog once per forced reload, and resolves once PostHog has', async () => {
+      const flags = useFeatureFlags()
+      await vi.advanceTimersByTimeAsync(0)
+      const reload = Promise.withResolvers<undefined>()
+      posthog.reloadFeatureFlags.mockReturnValueOnce(reload.promise)
+      let reloaded = false
+      void flags.reloadFlags({ force: true }).then(() => reloaded = true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(reloaded).toBe(false)
+      reload.resolve(undefined)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(reloaded).toBe(true)
+      expect(posthog.reloadFeatureFlags).toHaveBeenCalledOnce()
+    })
+
+    it('neither reloads nor reads again at a cold start without Mini Apps', async () => {
+      lib.isMiniAppsEnabled = false
+      useFeatureFlags()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(posthog.reloadFeatureFlags).not.toHaveBeenCalled()
+      expect(posthog.getFeatureFlagPayload.mock.calls.filter(([{ key }]) => key === 'mini-app-widgets')).toHaveLength(1)
+    })
+
+    it('still reads the list again when the reload fails', async () => {
+      const flags = useFeatureFlags()
+      await vi.advanceTimersByTimeAsync(60_000)
+      posthog.reloadFeatureFlags.mockRejectedValueOnce(new Error('offline'))
+      payloadChangingAt(performance.now() + 10_000)
+      flags.reloadFlags({ force: true })
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(flags.blockedWidgetOrigins).toEqual(['https://new.example'])
+    })
+
+    it('refetches at most every 15 minutes while Home is visible, the first time 15 minutes after start, and never while it is hidden', async () => {
+      const flags = useFeatureFlags()
+      await vi.advanceTimersByTimeAsync(0)
+      // Home ticks every 15 s for an hour, then is hidden for an hour.
+      for (let tick = 1; tick < 60; tick++) {
+        await vi.advanceTimersByTimeAsync(15_000)
+        flags.reloadFlags()
+      }
+      expect(posthog.reloadFeatureFlags).not.toHaveBeenCalled()
+      for (let tick = 60; tick <= 240; tick++) {
+        await vi.advanceTimersByTimeAsync(15_000)
+        flags.reloadFlags()
+      }
+      expect(posthog.reloadFeatureFlags).toHaveBeenCalledTimes(4)
+      await vi.advanceTimersByTimeAsync(60 * 60_000)
+      expect(posthog.reloadFeatureFlags).toHaveBeenCalledTimes(4)
+    })
+
+    it('refetches within 15 minutes after the clock is moved back', async () => {
+      const flags = useFeatureFlags()
+      await vi.advanceTimersByTimeAsync(60_000)
+      vi.setSystemTime(Date.now() - 2 * 60 * 60_000)
+      for (let tick = 0; tick < 60; tick++) {
+        await vi.advanceTimersByTimeAsync(15_000)
+        flags.reloadFlags()
+      }
+      expect(posthog.reloadFeatureFlags).toHaveBeenCalledOnce()
+    })
   })
 })

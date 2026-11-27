@@ -2,9 +2,10 @@ import type { WidgetDefinition } from '@/lib/mini-app-widgets'
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { confirm, recents, setToast, store, trackWidgetAdded } = await vi.hoisted(async () => {
+const { confirm, flags, recents, setToast, store, trackWidgetAdded } = await vi.hoisted(async () => {
   const { reactive, ref } = await import('vue')
   return {
+    flags: { refreshBlockedWidgetOrigins: vi.fn() },
     recents: ref<Array<{ url: string, name: string, icon: string }>>([]),
     confirm: vi.fn(),
     setToast: vi.fn(),
@@ -27,6 +28,7 @@ const { confirm, recents, setToast, store, trackWidgetAdded } = await vi.hoisted
 })
 
 vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => store }))
+vi.mock('@/stores/feature-flags', () => ({ useFeatureFlags: () => flags }))
 vi.mock('@/stores/mini-apps', () => ({ useMiniApps: () => ({ recentlyViewedDApps: recents }) }))
 vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en' }) }))
 vi.mock('@/composables/useToast', () => ({ useToast: () => ({ setToast }) }))
@@ -61,6 +63,16 @@ describe('miniAppWidgetGallery', () => {
     expect(store.galleryScopesFor).toHaveBeenCalledWith(['https://swap.example', 'https://none.example'])
     expect(store.loadGallery).toHaveBeenCalledTimes(1)
     expect(store.loadGallery).toHaveBeenCalledWith(['https://swap.example/', 'https://swap.example/app/', 'https://none.example/'])
+  })
+
+  it('reads the block list each time it opens', async () => {
+    render()
+    expect(flags.refreshBlockedWidgetOrigins).toHaveBeenCalledTimes(1)
+    const wrapper = render(false)
+    await wrapper.setProps({ active: true })
+    await wrapper.setProps({ active: false })
+    await wrapper.setProps({ active: true })
+    expect(flags.refreshBlockedWidgetOrigins).toHaveBeenCalledTimes(3)
   })
 
   it('previews each declared widget with its sizes in the user\'s language, and hides apps without a file', async () => {

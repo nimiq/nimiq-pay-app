@@ -35,7 +35,7 @@ import { SQLQuery } from '@/lib/sql-queries'
 import { safeOrigin, withoutQuery } from '@/lib/url-safety'
 import { kv, useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
-import { useFeatureFlags } from '@/stores/feature-flags'
+import { isWidgetOriginBlocked, useFeatureFlags } from '@/stores/feature-flags'
 import { stripTrailingSlash, useMiniApps } from '@/stores/mini-apps'
 import { useNimiqNetwork } from '@/stores/nimiq-network'
 
@@ -391,8 +391,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     const flags = useFeatureFlags()
     if (!flags.blockedWidgetOriginsKnown)
       return true
-    const blocked = flags.blockedWidgetOrigins
-    return blocked.includes('*') || blocked.includes(safeOrigin(scope))
+    return isWidgetOriginBlocked(scope, flags.blockedWidgetOrigins)
   }
   const running = computed(() => widgets.value.filter(w => !isBlocked(w.scope) && w.halted !== 'gone'))
 
@@ -1254,6 +1253,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   async function step({ chain = createWidgetChain(), at = Date.now(), force = false }: TickOptions) {
+    void useFeatureFlags().reloadFlags()
     observe(at)
     const date = new Date(at)
     const today = `${date.getFullYear()}-${`${date.getMonth() + 1}`.padStart(2, '0')}-${`${date.getDate()}`.padStart(2, '0')}`
