@@ -99,7 +99,36 @@ export async function fetchWidgetImage(image: WidgetImage, scope: string, token?
   if (!answer.ok)
     return answer
   const read = readWidgetImage(answer.value, image.sha256)
-  return read.ok ? read : definiteError(`${image.url}: ${read.error}`)
+  if (!read.ok)
+    return definiteError(`${image.url}: ${read.error}`)
+  if (signal?.aborted)
+    return transientError(`${image.url} was cancelled`)
+  // The size the web view reports, which a crafted JPEG can make differ from the one in its header; an unattached Image reads it without decoding the pixels.
+  return new Promise((resolve) => {
+    const img = new Image()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    function onAbort() {
+      finish(transientError(`${image.url} was cancelled`))
+    }
+    function finish(outcome: FetchOutcome<string>) {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', onAbort)
+      img.onload = img.onerror = null
+      // A hostile image would go on loading after the answer.
+      img.src = ''
+      resolve(outcome)
+    }
+    timer = setTimeout(() => finish(transientError(`${image.url} took too long to load`)), IMAGE_DEADLINE_MS)
+    signal?.addEventListener('abort', onAbort)
+    img.onerror = () => finish(definiteError(`${image.url}: the image cannot be loaded`))
+    img.onload = () => {
+      const { naturalWidth: width, naturalHeight: height } = img
+      finish(width > WIDGET_LIMITS.imagePixels || height > WIDGET_LIMITS.imagePixels
+        ? definiteError(`${image.url}: the image is ${width} × ${height}, at most ${WIDGET_LIMITS.imagePixels} × ${WIDGET_LIMITS.imagePixels} is allowed`)
+        : { ok: true, value: read.value })
+    }
+    img.src = read.value
+  })
 }
 
 /** Only a definite miss moves up a folder: after a network error the search stops, so a parent folder's file is never taken for this Mini App's. */
