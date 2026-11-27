@@ -14,6 +14,16 @@ msgstr ""
 msgid "{count} of {total} remaining."
 msgstr ""
 
+#. A label on a Home widget and its value, read out by screen readers, e.g. "Balance: 12 NIM"
+#: src/components/MiniAppWidget.vue:133
+msgid "{label}: {value}"
+msgstr ""
+
+#. Joins what screen readers read for a Home widget, one part at a time: {list} is the parts so far, {item} the next one
+#: src/components/MiniAppWidget.vue:145
+msgid "{list}, {item}"
+msgstr ""
+
 #: src/modals/HtlcHistoryCheckModal.vue:21
 msgid "{minutes} min left at most"
 msgstr ""
@@ -29,6 +39,16 @@ msgstr ""
 
 #: src/components/competition/CompetitionAppDetail.vue:71
 msgid "{name} screenshot {number}"
+msgstr ""
+
+#. What screen readers read for a Home widget: the Mini App's name, then the widget's details
+#: src/components/MiniAppWidget.vue:145
+msgid "{name}: {details}"
+msgstr ""
+
+#. How far a Home widget's progress bar has got, read out by screen readers, e.g. "40% done"
+#: src/components/MiniAppWidget.vue:141
+msgid "{percent} done"
 msgstr ""
 
 #: src/components/NimAddressInput.vue:25
@@ -827,6 +847,11 @@ msgstr ""
 msgid "GoCrypto refused connecting"
 msgstr ""
 
+#. Status of a Home widget, read out by screen readers
+#: src/components/MiniAppWidget.vue:29
+msgid "Good"
+msgstr ""
+
 #: src/components/OnBoardingScreen.vue:23
 #: src/components/TheHomeAmounts.vue:64
 msgid "Got it"
@@ -1223,8 +1248,13 @@ msgstr ""
 msgid "Minimum NIM Decimals"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:113
+#: src/components/MiniAppWidget.vue:118
 msgid "More actions for {name}"
+msgstr ""
+
+#. Status of a Home widget, read out by screen readers
+#: src/components/MiniAppWidget.vue:29
+msgid "Needs attention"
 msgstr ""
 
 #: src/components/PaymentPreview.vue:89
@@ -1305,7 +1335,7 @@ msgstr ""
 msgid "No entries in this cycle yet"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:817
+#: src/stores/mini-app-widgets.ts:821
 msgid "No longer available"
 msgstr ""
 
@@ -1371,7 +1401,7 @@ msgstr ""
 msgid "Not a pending payment request"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:798
+#: src/stores/mini-app-widgets.ts:801
 msgid "Not available"
 msgstr ""
 
@@ -1379,7 +1409,8 @@ msgstr ""
 msgid "Not now"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:104
+#: src/components/MiniAppWidget.vue:109
+#: src/components/MiniAppWidget.vue:143
 msgid "Not updated since {time}"
 msgstr ""
 
@@ -1419,7 +1450,8 @@ msgstr ""
 msgid "Open this mini app?"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:101
+#: src/components/MiniAppWidget.vue:106
+#: src/components/MiniAppWidget.vue:143
 msgid "Open to reconnect"
 msgstr ""
 
@@ -1666,6 +1698,11 @@ msgstr ""
 
 #: src/modals/DisclaimerModal.vue:17
 msgid "Privacy Policy"
+msgstr ""
+
+#. Status of a Home widget, read out by screen readers
+#: src/components/MiniAppWidget.vue:29
+msgid "Problem"
 msgstr ""
 
 #: src/views/MainView.vue:175
