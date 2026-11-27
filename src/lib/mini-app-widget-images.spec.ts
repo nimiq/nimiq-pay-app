@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import jsSHA from 'jssha'
 import { describe, expect, it } from 'vitest'
 import { readWidgetImage } from './mini-app-widget-images'
@@ -39,6 +41,8 @@ function lossless(w: number, h: number) {
 }
 const extended = (w: number, h: number) => webp('VP8X', [0, 0, 0, 0, (w - 1) & 255, (w - 1) >> 8, 0, (h - 1) & 255, (h - 1) >> 8, 0])
 
+const fixture = (name: string) => new Uint8Array(readFileSync(join(__dirname, '__fixtures__', name)))
+
 function read(bytes: Uint8Array, hash = sha256(bytes)) {
   return readWidgetImage(bytes, hash)
 }
@@ -70,6 +74,25 @@ describe('readWidgetImage', () => {
     const plain = jpeg(10, 20)
     const padded = Uint8Array.from([...plain.slice(0, 8), 0xFF, 0xFF, ...plain.slice(8)])
     expect(read(padded).ok).toBe(true)
+  })
+
+  it('refuses a JPEG whose real frame is larger than its first', () => {
+    expect(read(fixture('crafted-8000.jpg'))).toMatchObject({ ok: false })
+  })
+
+  it.each([
+    ['a TEM marker', 0x01],
+    ['a restart marker', 0xD3],
+    ['a stuffed zero', 0x00],
+  ])('refuses a JPEG with %s before its frame', (_name, marker) => {
+    const frame = (w: number, h: number) => [0xFF, 0xC0, 0, 11, 8, h >> 8, h & 255, w >> 8, w & 255, 1, 1, 0x11, 0]
+    const big = frame(8000, 8000)
+    // Decoders skip the marker alone and take the big frame; read with a length, it would skip to the small one.
+    expect(read(Uint8Array.from([0xFF, 0xD8, 0xFF, marker, 0, 2 + big.length, ...big, ...frame(16, 16)])).ok).toBe(false)
+  })
+
+  it.each(['progressive.jpg', 'exif.jpg', 'photo.jpg'])('accepts the real JPEG %s', (name) => {
+    expect(read(fixture(name))).toMatchObject({ ok: true, value: expect.stringMatching(/^data:image\/jpeg;base64,/) })
   })
 
   it('refuses bytes that are not what the file pinned', () => {
