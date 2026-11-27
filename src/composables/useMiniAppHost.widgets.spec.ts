@@ -23,7 +23,7 @@ const { logged, createBirpc, posthog, toastShow, trackWeb3Request, trackWidgetAd
     isOnHome: vi.fn(() => false),
     addRefusal: vi.fn((): string | undefined => undefined),
     setToken: vi.fn(() => true),
-    consentFor: vi.fn((_scope: string, definition: { name: string, description?: string, permissions?: string[] }) => ({ widgetName: definition.name, description: definition.description, appName: undefined, permissions: definition.permissions })),
+    consentFor: vi.fn((_scope: string, definition: { name: string, permissions?: string[] }) => ({ widgetName: definition.name, appName: undefined, permissions: definition.permissions })),
     missingPermissions: vi.fn((): string[] => []),
     widgetName: vi.fn(() => 'Swap status'),
     grantPermissions: vi.fn(),
@@ -131,7 +131,7 @@ describe('widgets.add', () => {
     const { confirm, request } = createHost()
     await expect(request('widgets.add', { id: 'swap' })).resolves.toBe(true)
     expect(widgets.discover).toHaveBeenCalledWith('https://Swap.Example/app')
-    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'widget', widgetName: 'Swap status', description: 'Follows your swap.', url: 'https://Swap.Example/app' }), expect.any(Number))
+    expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'widget', widgetName: 'Swap status', url: 'https://Swap.Example/app' }), expect.any(Number))
     expect(widgets.add).toHaveBeenCalledWith(SCOPE, DEFINITION, [], 'mini_app')
     expect(trackWeb3Request).toHaveBeenCalledWith(expect.objectContaining({ requestType: 'widget_add', approved: true }))
   })

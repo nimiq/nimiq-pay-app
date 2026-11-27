@@ -31,8 +31,8 @@ Serve a `nimiq-pay-widgets.json` file next to your Mini App. Nimiq Pay asks for 
 | `v` | `1`, the format this page describes (section 7). |
 | `name` | Optional. Your Mini App's name, shown on your widgets instead of your site's address; the address stays in each widget's menu and in the gallery. At most 24 characters (longer text is cut, an emoji counts once), not translated. A Mini App in the Nimiq Pay catalog shows its catalog name instead. Once a widget is on Home, a new name needs the user's approval (see below). Like every text, a `name` that is not a non-empty string makes the file invalid. |
 | `widgets[].id` | Lower-case letters, digits and dashes, not starting with a dash, at most 32 characters, unique in the file. |
-| `widgets[].name` | Shown in the gallery and the consent sheet. At most 32 characters (longer text is cut). |
-| `widgets[].description` | Optional, at most 120 characters. |
+| `widgets[].name` | Shown in the gallery, the consent sheet and the widget's menu. At most 32 characters (longer text is cut). |
+| `widgets[].description` | Optional, at most 120 characters. Shown in the gallery, never in the consent sheet. |
 | `widgets[].sizes` | Non-empty list of `icon`, `small`, `medium`, `large`. The first is the default. A Nimiq Pay that doesn't know a size drops it, so its default is the first size it knows, and leaves out a widget with no size it knows (section 3). |
 | `widgets[].content` | The widget's *resting state*: what it shows when nothing else was sent, and its preview in the gallery (section 3). |
 | `widgets[].demo` | Optional. What the gallery shows instead of the resting state, so people see the widget at its best before adding it. Never shown on Home. See below. |
