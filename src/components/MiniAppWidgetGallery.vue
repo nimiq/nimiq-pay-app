@@ -78,7 +78,7 @@ async function add(scope: string, definition: WidgetDefinition) {
     if (!confirmed)
       return
   }
-  if (!widgets.add(scope, definition, permissions)) {
+  if (!widgets.add(scope, definition, permissions, 'gallery')) {
     toast.setToast({
       message: widgets.canAdd
         ? i18n.t('A Mini App can have at most {count} widgets on Home', { count: WIDGET_LIMITS.widgetsPerMiniApp })

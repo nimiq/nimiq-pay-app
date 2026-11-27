@@ -25,6 +25,7 @@ function view(extra: Partial<WidgetView> = {}): WidgetView {
     chart: { kind: 'line', points: [1, 3, 2] },
     url: 'https://swap.example/?swap=abc',
     launchTitle: 'Swap',
+    analyticsName: 'Swap',
     ...extra,
   }
 }

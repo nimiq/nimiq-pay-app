@@ -14,7 +14,7 @@ const state = vi.hoisted(() => ({
   decrypt: vi.fn(),
   launchMiniApp: vi.fn(async () => {}),
   replace: vi.fn(async () => {}),
-  session: undefined as { url: string, title: string } | undefined,
+  session: undefined as { url: string, title: string, analyticsUrl?: string, analyticsName?: string } | undefined,
   logger: { error: vi.fn(), log: vi.fn(), warn: vi.fn(), sendReport: vi.fn() },
 }))
 
@@ -212,6 +212,16 @@ describe('pinView', () => {
     expect(state.launchMiniApp).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://app.example', keepCookies: true }))
     expect(state.handleDeepLink).not.toHaveBeenCalled()
     expect(state.trackDeepLinkReplayedAfterUnlock).not.toHaveBeenCalled()
+  })
+
+  it('relaunches a hidden widget session under the site it reported', async () => {
+    state.decrypt.mockResolvedValue(undefined)
+    state.session = { url: 'https://swap.example/users/alice/?swap=XyZ', title: 'swap.example/users/alice', analyticsUrl: 'https://swap.example/', analyticsName: 'swap.example' }
+    await mountPinView()
+
+    await typePin()
+
+    expect(state.launchMiniApp).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://swap.example/users/alice/?swap=XyZ', title: 'swap.example/users/alice', analyticsUrl: 'https://swap.example/', analyticsName: 'swap.example', source: 'resume' }))
   })
 
   it('clears the loading spinner when the same error repeats', async () => {

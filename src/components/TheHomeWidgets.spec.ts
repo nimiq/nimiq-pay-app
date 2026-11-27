@@ -27,7 +27,7 @@ vi.mock('@/composables/useModal', () => ({ Modal: { MiniApps: 'MiniApps' }, useM
 const { default: TheHomeWidgets } = await import('./TheHomeWidgets.vue')
 
 function view(size: WidgetView['size'], widgetId: string = size): WidgetView {
-  return { key: `https://swap.example/#${widgetId}`, scope: 'https://swap.example/', widgetId, appName: 'Swap', appIcon: '', size, sizes: ['small', 'medium'], value: { text: 'Start a swap' }, tone: 'neutral', rows: [], url: 'https://swap.example/?swap=1', appAddress: 'swap.example', launchTitle: 'Swap' }
+  return { key: `https://swap.example/#${widgetId}`, scope: 'https://swap.example/', widgetId, appName: 'Swap', appIcon: '', size, sizes: ['small', 'medium'], value: { text: 'Start a swap' }, tone: 'neutral', rows: [], url: 'https://swap.example/?swap=1', appAddress: 'swap.example', launchTitle: 'Swap', analyticsName: 'Swap' }
 }
 
 const mounted: Array<{ unmount: () => void }> = []
@@ -125,10 +125,10 @@ describe('theHomeWidgets', () => {
     expect(launchMiniApp).toHaveBeenCalledWith(expect.objectContaining({ title: 'swap.example' }))
   })
 
-  it('opens the Mini App at the widget URL', async () => {
-    store.views.value = [view('small')]
+  it('opens the Mini App at the widget URL, and reports only its site, also for a folder of one user', async () => {
+    store.views.value = [{ ...view('small'), scope: 'https://example.com/users/alice/', url: 'https://example.com/users/alice/orders?id=1', launchTitle: 'example.com/users/alice', analyticsName: 'example.com' }]
     await render().find('[data-testid="widget-open"]').trigger('click')
-    expect(launchMiniApp).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://swap.example/?swap=1', title: 'Swap', source: 'home_widget' }))
+    expect(launchMiniApp).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://example.com/users/alice/orders?id=1', title: 'example.com/users/alice', source: 'home_widget', analyticsUrl: 'https://example.com/', analyticsName: 'example.com' }))
   })
 
   it('changes the size and removes the widget from its menu', async () => {

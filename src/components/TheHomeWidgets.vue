@@ -71,7 +71,8 @@ function openGallery(source: 'home_widgets' | 'home_widgets_empty') {
 
 function open(view: WidgetView, url: string) {
   const app = useApp()
-  void launchMiniApp({ url, title: view.launchTitle, source: 'home_widget', icon: view.appIcon, language: app.language, userFiat: app.selectedFiat })
+  // A widget's folder, path and query can be the user's: analytics get only its site.
+  void launchMiniApp({ url, title: view.launchTitle, source: 'home_widget', icon: view.appIcon, language: app.language, userFiat: app.selectedFiat, analyticsUrl: `${new URL(view.scope).origin}/`, analyticsName: view.analyticsName })
 }
 </script>
 

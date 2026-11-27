@@ -1,6 +1,7 @@
 import type { MiniAppSessionState } from '@/composables/useMiniAppHost'
 import { InAppBrowser } from '@capgo/capacitor-inappbrowser'
 import { useLogger } from '@/composables/useLogger'
+import { withoutQuery } from '@/lib/url-safety'
 
 const logger = useLogger('MiniAppSession')
 
@@ -21,7 +22,8 @@ export function saveSession(state: MiniAppSessionState): void {
     hiddenAt: Date.now(),
   }
   sessionStorage.setItem(SESSION_KEY, JSON.stringify(data))
-  logger.log('Session saved:', data)
+  // Named fields only: the analytics URL of a launch from elsewhere is its whole URL too.
+  logger.log('Session saved:', { url: withoutQuery(data.url), title: data.title, chainId: data.chainId, hiddenAt: data.hiddenAt })
 }
 
 export function getSession(): PersistedSession | null {
