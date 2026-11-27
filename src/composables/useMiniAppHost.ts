@@ -25,7 +25,7 @@ import { parseWidgetState, WIDGET_ID_RE, WIDGET_LIMITS, widgetFileUrl } from '@/
 import { polygonUsdtConfig } from '@/lib/polygon/config'
 import { SQLQuery } from '@/lib/sql-queries'
 import { safeOrigin } from '@/lib/url-safety'
-import { sleep } from '@/lib/utils'
+import { promiseWithTimeout, sleep } from '@/lib/utils'
 import { nimiqAddresses } from '@/lib/wallet-addresses'
 import { useConn } from '@/stores/conn'
 import { useFeatureFlags } from '@/stores/feature-flags'
@@ -1693,6 +1693,8 @@ export class MiniAppHost {
 
   private async requestWidgetAdd(id: string): Promise<boolean> {
     const deadline = Date.now() + MINI_APP_REQUEST_TIMEOUT_MS
+    // PostHog's cache can hold a newer block than the last read, and an add must not wait for Home to read it, nor long for this read.
+    await promiseWithTimeout(useFeatureFlags().refreshBlockedWidgetOrigins(), 2_000).catch(() => {})
     // Keyed by the folder the widget file sits in, so two Mini Apps of one site stay apart.
     const found = await useMiniAppWidgets().discover(this.sessionUrl)
     if (!found.ok)

@@ -11,7 +11,7 @@ import { WIDGET_LIMITS } from '@/lib/mini-app-widgets'
 
 const flags = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
-  return reactive({ blockedWidgetOrigins: [] as string[], blockedWidgetOriginsKnown: true, refreshBlockedWidgetOrigins: () => {} })
+  return reactive({ blockedWidgetOrigins: [] as string[], blockedWidgetOriginsKnown: true, refreshBlockedWidgetOrigins: () => {}, reloadFlags: () => {} })
 })
 const app = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
@@ -82,7 +82,7 @@ vi.mock('@/stores/mini-apps', () => ({
   useMiniApps: () => miniApps,
 }))
 vi.mock('@/stores/nimiq-network', () => ({ useNimiqNetwork: () => nimiqNetwork }))
-vi.mock('@/stores/feature-flags', () => ({ useFeatureFlags: () => flags }))
+vi.mock('@/stores/feature-flags', async original => ({ isWidgetOriginBlocked: (await original<typeof import('./feature-flags')>()).isWidgetOriginBlocked, useFeatureFlags: () => flags }))
 const account = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
   return reactive({ key: 'account-a' })
@@ -3157,6 +3157,29 @@ describe('the remote kill switch', () => {
     flags.blockedWidgetOrigins = ['*']
     expect(store.isBlocked(SCOPE)).toBe(true)
   })
+
+  it('blocks a site also when its host is written with a trailing dot', async () => {
+    const store = await setup()
+    flags.blockedWidgetOrigins = ['https://swap.example']
+    expect(store.isBlocked('https://swap.example./app/')).toBe(true)
+    expect(store.isBlocked('https://swap.example../app/')).toBe(true)
+  })
+
+  it('blocks a site and its subdomains with a *. entry', async () => {
+    const store = await setup()
+    flags.blockedWidgetOrigins = ['*.swap.example']
+    expect([SCOPE, 'https://u123.swap.example/app/', 'https://u123.swap.example./', 'https://notswap.example/'].map(scope => store.isBlocked(scope))).toEqual([true, true, true, false])
+  })
+
+  it('asks for fresh flags on every tick', async () => {
+    const store = await setup()
+    const reload = vi.spyOn(flags, 'reloadFlags')
+    await store.tick({ chain: fakeChain(), at: NOW })
+    await store.tick({ chain: fakeChain(), at: NOW + 15_000 })
+    expect(reload).toHaveBeenCalledTimes(2)
+    expect(reload).toHaveBeenLastCalledWith()
+    reload.mockRestore()
+  })
 })
 
 describe('where widgets are stored', () => {
@@ -3444,6 +3467,8 @@ describe('discovery and gallery', () => {
     const store = await setup()
     flags.blockedWidgetOrigins = ['https://swap.example']
     expect(await store.discover('https://swap.example/app')).toMatchObject({ ok: false, kind: 'blocked' })
+    flags.blockedWidgetOrigins = ['*.swap.example']
+    expect(await store.discover('https://u123.swap.example:8443/app')).toMatchObject({ ok: false, kind: 'blocked' })
     expect(findWidgetFile).not.toHaveBeenCalled()
   })
 
