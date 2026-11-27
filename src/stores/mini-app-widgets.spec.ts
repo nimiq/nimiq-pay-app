@@ -264,6 +264,16 @@ describe('adding, updating, removing', () => {
     expect(store.views[2]).toMatchObject({ appAddress: undefined, launchTitle: 'plain.example' })
   })
 
+  it('names the widget in the user\'s language, and not at all while its site is blocked', async () => {
+    const store = await setup()
+    store.add(SCOPE, definition({ translations: { de: { name: 'Swap-Status' } } }))
+    expect(store.views[0]!.widgetName).toBe('Swap status')
+    app.language = 'de'
+    expect(store.views[0]!.widgetName).toBe('Swap-Status')
+    flags.blockedWidgetOrigins = ['https://swap.example']
+    expect(store.views[0]!.widgetName).toBeUndefined()
+  })
+
   it('names a widget\'s Mini App for analytics by its catalog name, or else by its site\'s host, never by its folder', async () => {
     const store = await setup()
     store.add('https://example.com/users/alice/', definition({ appName: 'Alice' }))

@@ -93,6 +93,8 @@ export interface WidgetView {
   key: string
   scope: string
   widgetId: string
+  /** None while its site is blocked: the name comes from the site. */
+  widgetName?: string
   appName: string
   /** The site the widget comes from, when the name does not already say it. */
   appAddress?: string
@@ -764,6 +766,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       key: widgetKey(widget.scope, widget.widgetId),
       scope: widget.scope,
       widgetId: widget.widgetId,
+      widgetName: localizeDefinition(widget.definition, useApp().language).name,
       ...identity(widget),
       appIcon: useMiniApps().iconForUrl(widget.scope),
       size: widget.size,
@@ -800,6 +803,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     const icon = widget.size === 'icon'
     return {
       ...toView(widget, at, { value: { text: icon ? launchTitle : notAvailable }, tone: 'neutral', rows: [] }),
+      widgetName: undefined,
       appName: icon ? notAvailable : launchTitle,
       appAddress: !icon && appAddress === launchTitle ? undefined : appAddress,
       appIcon: MINI_APP_FALLBACK_ICON,
