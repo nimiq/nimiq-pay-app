@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { WidgetDefinition, WidgetSize } from '@/lib/mini-app-widgets'
+import type { WidgetRefusal } from '@/stores/mini-app-widgets'
 import { IonSkeletonText } from '@ionic/vue'
 import { storeToRefs } from 'pinia'
 import { computed, onUnmounted, ref, watch } from 'vue'
@@ -48,8 +49,14 @@ watch([() => active, scopes], async ([isActive, list]) => {
 
 const isLoading = computed(() => scopes.value.some(scope => widgets.galleryFiles.get(scope) === 'loading'))
 
-// Literal calls, so the i18n extraction finds every size name.
+// Literal calls, so the i18n extraction finds every size name and refusal.
 const sizeLabels = computed<Record<WidgetSize, string>>(() => ({ icon: i18n.t('Icon'), small: i18n.t('Small'), medium: i18n.t('Medium'), large: i18n.t('Large') }))
+const refusals = computed<Record<WidgetRefusal, string>>(() => ({
+  blocked: i18n.t('Widgets of this Mini App are not available'),
+  unreadable: i18n.t('Home widgets cannot be changed right now. Please try again later.'),
+  home_full: i18n.t('Home holds at most {count} widgets', { count: WIDGET_LIMITS.widgetsOnHome }),
+  mini_app_limit: i18n.t('A Mini App can have at most {count} widgets on Home', { count: WIDGET_LIMITS.widgetsPerMiniApp }),
+}))
 
 const sections = computed(() => scopes.value.flatMap((scope) => {
   const file = widgets.galleryFiles.get(scope)
@@ -76,7 +83,7 @@ let asking = false
 
 async function add(scope: string, definition: WidgetDefinition) {
   const permissions = definition.permissions ?? []
-  if (permissions.length && widgets.canAddTo(scope)) {
+  if (permissions.length && !widgets.addRefusal(scope)) {
     if (asking)
       return
     asking = true
@@ -84,14 +91,9 @@ async function add(scope: string, definition: WidgetDefinition) {
     if (!confirmed)
       return
   }
-  if (!widgets.add(scope, definition, permissions, 'gallery')) {
-    toast.setToast({
-      message: widgets.canAdd
-        ? i18n.t('A Mini App can have at most {count} widgets on Home', { count: WIDGET_LIMITS.widgetsPerMiniApp })
-        : i18n.t('Home holds at most {count} widgets', { count: WIDGET_LIMITS.widgetsOnHome }),
-      type: 'error',
-    })
-  }
+  const refusal = widgets.add(scope, definition, permissions, 'gallery')
+  if (refusal)
+    toast.setToast({ message: refusals.value[refusal], type: 'error' })
 }
 </script>
 

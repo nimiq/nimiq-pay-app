@@ -1,6 +1,7 @@
 import type { WidgetView } from '@/stores/mini-app-widgets'
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 
 const visibility = await vi.hoisted(async () => (await import('vue')).ref<'visible' | 'hidden'>('visible'))
 const { background, confirm, launchMiniApp, showModal, store, visible } = await vi.hoisted(async () => {
@@ -11,7 +12,7 @@ const { background, confirm, launchMiniApp, showModal, store, visible } = await 
     showModal: vi.fn(),
     visible: ref(true),
     background: ref(false),
-    store: { ready: ref(true), views: ref<WidgetView[]>([]), tick: vi.fn(), approveName: vi.fn(), revokePermissions: vi.fn(), grantPermissions: vi.fn(), askablePermissions: vi.fn(() => ['addresses']), widgetName: vi.fn(() => 'Swap status'), setSize: vi.fn(), remove: vi.fn() },
+    store: { ready: ref(true), views: ref<WidgetView[]>([]), tick: vi.fn(), readAgain: vi.fn(), approveName: vi.fn(), revokePermissions: vi.fn(), grantPermissions: vi.fn(), askablePermissions: vi.fn(() => ['addresses']), widgetName: vi.fn(() => 'Swap status'), setSize: vi.fn(), remove: vi.fn() },
   }
 })
 
@@ -64,6 +65,18 @@ describe('theHomeWidgets', () => {
   it('waits for the stored widgets before offering the gallery', () => {
     store.ready.value = false
     expect(render().find('[data-testid="home-widgets-add-empty"]').exists()).toBe(false)
+  })
+
+  it('asks for the stored widgets again each time Home shows', async () => {
+    visible.value = false
+    render()
+    visible.value = true
+    await nextTick()
+    background.value = true
+    await nextTick()
+    background.value = false
+    await nextTick()
+    expect(store.readAgain).toHaveBeenCalledTimes(2)
   })
 
   it('lays widgets out by size', () => {

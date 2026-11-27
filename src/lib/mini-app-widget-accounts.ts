@@ -1,8 +1,11 @@
 import type { WidgetDefinition, WidgetPermission, WidgetSize } from '@/lib/mini-app-widgets'
 import type { NetworkMode } from '@/lib/network'
-import { SecureStorage, StorageError, StorageErrorType } from '@aparajita/capacitor-secure-storage'
+import { KeychainAccess, SecureStorage, StorageError, StorageErrorType } from '@aparajita/capacitor-secure-storage'
+import { Preferences } from '@capacitor/preferences'
 import { until } from '@vueuse/core'
+import { useLogger } from '@/composables/useLogger'
 import { sha256Hex } from '@/lib/crypto'
+import { bytesToHex } from '@/lib/ethereum/hex-utils'
 import { promiseWithTimeout } from '@/lib/utils'
 import { useLocalWallet } from '@/stores/local-wallet'
 
@@ -21,7 +24,19 @@ export interface SavedWidget {
   gone?: true
 }
 
+export interface SavedCopy {
+  install: string
+  widgets: SavedWidget[]
+}
+
+const logger = useLogger('MiniAppWidgetAccounts')
+
 const WAIT_MS = 5_000
+// In Preferences, which deleting the app clears: on iOS the keychain keeps the saved copies.
+const INSTALL_KEY = 'miniAppWidgetsInstall'
+// Also in Preferences: set once this install saved an account's copy, it counts the starts in a row that then read none.
+const missesKey = (key: string) => `${key}:misses`
+const MISSES_TO_GIVE_UP = 3
 
 export function widgetAccountKey(address: string): string {
   // Hashed, as the keys of the store can be listed.
@@ -39,15 +54,52 @@ export async function accountKey(): Promise<string> {
   return currentAccountKey()!
 }
 
-/** None for an entry that can never be read; fails when it cannot be read now. */
-export async function readSavedWidgets(key: string): Promise<unknown[]> {
+/** Made the first time it is asked for. Fails unless it is kept, as a copy saved with an id the next start doesn't have is deleted. */
+export async function installId(): Promise<string> {
+  const { value } = await promiseWithTimeout(Preferences.get({ key: INSTALL_KEY }), WAIT_MS)
+  if (value)
+    return value
+  // Not randomUUID, which needs a secure context and iOS 15.4.
+  const id = bytesToHex(crypto.getRandomValues(new Uint8Array(16)), false)
+  await promiseWithTimeout(Preferences.set({ key: INSTALL_KEY, value: id }), WAIT_MS)
+  return id
+}
+
+/** None for an entry that can never be read, or one from before this install, which is deleted; fails when it cannot be read now. */
+export async function readSavedWidgets(key: string, install: string): Promise<unknown[]> {
+  let data
   try {
-    const data = await promiseWithTimeout(SecureStorage.get(key, false, false), WAIT_MS)
-    return Array.isArray(data) ? data : []
+    data = await promiseWithTimeout(SecureStorage.get(key, false, false), WAIT_MS)
   }
   catch (error) {
     if (error instanceof StorageError && error.code === StorageErrorType.invalidData)
       return []
     throw error
   }
+  // iOS answers a failed read with nothing, as if there were no copy: where this install saved one, the read failed, until the third start in a row.
+  if (data == null) {
+    const { value } = await promiseWithTimeout(Preferences.get({ key: missesKey(key) }), WAIT_MS)
+    if (value == null)
+      return []
+    const misses = Number(value) + 1
+    if (misses < MISSES_TO_GIVE_UP) {
+      await promiseWithTimeout(Preferences.set({ key: missesKey(key), value: String(misses) }), WAIT_MS)
+      throw new Error(`Found no saved widgets where this install saved them, ${misses} starts in a row`)
+    }
+    logger.warn('Found no saved widgets three starts in a row where this install saved them; starting without them')
+    await promiseWithTimeout(Preferences.remove({ key: missesKey(key) }), WAIT_MS)
+    return []
+  }
+  const copy = data as Partial<SavedCopy>
+  if (copy.install === install)
+    return Array.isArray(copy.widgets) ? copy.widgets : []
+  // A reinstall starts empty: the copy would bring back widgets and their address grants. A bare list is from test builds before the install was saved.
+  await promiseWithTimeout(SecureStorage.remove(key, false), WAIT_MS)
+  return []
+}
+
+/** Saved on this device only, and noted, so that a later read finding nothing is known to have failed. */
+export async function saveWidgetCopy(key: string, copy: SavedCopy): Promise<void> {
+  await SecureStorage.set(key, { ...copy }, false, false, KeychainAccess.whenUnlockedThisDeviceOnly)
+  await promiseWithTimeout(Preferences.set({ key: missesKey(key), value: '0' }), WAIT_MS)
 }
