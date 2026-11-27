@@ -21,9 +21,7 @@ const { logged, createBirpc, posthog, toastShow, trackWeb3Request, trackWidgetAd
   widgets: {
     discover: vi.fn(),
     isOnHome: vi.fn(() => false),
-    isBlocked: vi.fn(() => false),
-    canAdd: true,
-    canAddTo: vi.fn(() => true),
+    addRefusal: vi.fn((): string | undefined => undefined),
     setToken: vi.fn(() => true),
     consentFor: vi.fn((_scope: string, definition: { name: string, description?: string, permissions?: string[] }) => ({ widgetName: definition.name, description: definition.description, appName: undefined, permissions: definition.permissions })),
     missingPermissions: vi.fn((): string[] => []),
@@ -31,9 +29,9 @@ const { logged, createBirpc, posthog, toastShow, trackWeb3Request, trackWidgetAd
     grantPermissions: vi.fn(),
     pendingName: vi.fn((): { to: string, address: string } | undefined => undefined),
     approveName: vi.fn(),
-    add: vi.fn(() => true),
+    add: vi.fn((): string | undefined => undefined),
     update: vi.fn(() => true),
-    remove: vi.fn(),
+    remove: vi.fn((): string | undefined => undefined),
     listForScope: vi.fn(() => ['swap']),
   },
 }))
@@ -114,9 +112,9 @@ beforeEach(() => {
   setActivePinia(createPinia())
   posthog.getFeatureFlagPayload.mockResolvedValue({ value: null })
   widgets.isOnHome.mockReturnValue(false)
-  widgets.isBlocked.mockReturnValue(false)
-  widgets.canAdd = true
-  widgets.canAddTo.mockReturnValue(true)
+  widgets.addRefusal.mockReturnValue(undefined)
+  widgets.add.mockReturnValue(undefined)
+  widgets.remove.mockReturnValue(undefined)
   widgets.pendingName.mockReturnValue(undefined)
   widgets.missingPermissions.mockReturnValue([])
   widgets.discover.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [DEFINITION] } } })
@@ -322,29 +320,18 @@ describe('widgets.add', () => {
     }
   })
 
-  it.each<[string, string, () => void]>([
-    ['its site was blocked', 'WIDGETS_BLOCKED', () => widgets.isBlocked.mockReturnValue(true)],
-    ['Home filled up', 'HOME_FULL', () => {
-      widgets.canAdd = false
-    }],
-  ])('refuses a widget when %s while the sheet was open', async (_, type, meanwhile) => {
+  it.each([
+    ['its site was blocked', 'blocked', 'WIDGETS_BLOCKED'],
+    ['Home filled up', 'home_full', 'HOME_FULL'],
+  ])('refuses a widget when %s while the sheet was open, as the add says', async (_, refusal, type) => {
     const sheet = held()
     const { confirm, request } = createHost()
     confirm.mockReturnValueOnce(sheet.promise)
     const call = request('widgets.add', { id: 'swap' })
     await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
-    meanwhile()
-    widgets.canAddTo.mockReturnValue(false)
+    widgets.add.mockReturnValue(refusal)
     sheet.answer(true)
     await expect(call).rejects.toEqual({ code: -32602, message: expect.any(String), type })
-    expect(widgets.add).not.toHaveBeenCalled()
-    expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', approved: true, success: false }))
-  })
-
-  it('reports the add\'s own result as the request\'s success', async () => {
-    widgets.add.mockReturnValueOnce(false)
-    const { request } = createHost()
-    await expect(request('widgets.add', { id: 'swap' })).resolves.toBe(false)
     expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', approved: true, success: false }))
   })
 
@@ -402,16 +389,23 @@ describe('widgets.add', () => {
   })
 
   it('fails when the Mini App has all the widgets it may have on Home', async () => {
-    widgets.canAddTo.mockReturnValue(false)
+    widgets.addRefusal.mockReturnValue('mini_app_limit')
     const { request } = createHost()
     await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ message: expect.stringContaining('This Mini App already has 6 widgets') })
   })
 
   it('fails when Home is full', async () => {
-    widgets.canAdd = false
-    widgets.canAddTo.mockReturnValue(false)
+    widgets.addRefusal.mockReturnValue('home_full')
     const { request } = createHost()
     await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ message: expect.stringContaining('10 widgets') })
+  })
+
+  it('fails as unavailable, asking nothing, while Home\'s widgets cannot be read', async () => {
+    widgets.addRefusal.mockReturnValue('unreadable')
+    const { confirm, request } = createHost()
+    await expect(request('widgets.add', { id: 'swap' })).rejects.toEqual({ code: -32602, message: 'Home widgets can\'t be changed right now', type: 'WIDGETS_UNAVAILABLE_HERE' })
+    expect(confirm).not.toHaveBeenCalled()
+    expect(widgets.add).not.toHaveBeenCalled()
   })
 })
 
@@ -610,6 +604,12 @@ describe('widgets.update, remove and list', () => {
     expect(widgets.discover).not.toHaveBeenCalled()
   })
 
+  it('fails as unavailable on remove while Home\'s widgets cannot be read', async () => {
+    widgets.remove.mockReturnValue('unreadable')
+    const { request } = createHost()
+    await expect(request('widgets.remove', { id: 'swap' })).rejects.toEqual({ code: -32602, message: 'Home widgets can\'t be changed right now', type: 'WIDGETS_UNAVAILABLE_HERE' })
+  })
+
   it('does nothing on remove when the Mini App has no widget file', async () => {
     widgets.discover.mockResolvedValue({ ok: false, error: 'no valid file', kind: 'none' })
     const { request } = createHost()
@@ -642,12 +642,11 @@ describe('rejections carry a type', () => {
     ['WIDGETS_BLOCKED', finds('blocked')],
     ['NO_SUCH_WIDGET', host => add(host, 'nope')],
     ['HOME_FULL', (host) => {
-      widgets.canAdd = false
-      widgets.canAddTo.mockReturnValue(false)
+      widgets.addRefusal.mockReturnValue('home_full')
       return add(host)
     }],
     ['MINI_APP_LIMIT', (host) => {
-      widgets.canAddTo.mockReturnValue(false)
+      widgets.addRefusal.mockReturnValue('mini_app_limit')
       return add(host)
     }],
     ['INVALID_STATE', ({ request }) => request('widgets.update', { id: 'swap', state: { content: { value: { text: 'x' }, path: 42 } } })],

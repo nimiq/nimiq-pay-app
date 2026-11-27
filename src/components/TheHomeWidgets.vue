@@ -21,7 +21,13 @@ const { ready, views } = storeToRefs(widgets)
 const { isAppInBackground, isHomeVisible } = storeToRefs(useLocks())
 const { showModal } = useModal()
 const documentVisibility = useDocumentVisibility()
-const isActive = computed(() => views.value.length > 0 && isHomeVisible.value && !isAppInBackground.value && documentVisibility.value === 'visible')
+const isShown = computed(() => isHomeVisible.value && !isAppInBackground.value && documentVisibility.value === 'visible')
+const isActive = computed(() => views.value.length > 0 && isShown.value)
+
+watch(isShown, (shown) => {
+  if (shown)
+    void widgets.readAgain()
+})
 
 watch(isActive, (active) => {
   if (active)
