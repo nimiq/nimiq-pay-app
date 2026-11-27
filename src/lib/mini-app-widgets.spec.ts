@@ -63,9 +63,9 @@ describe('parseWidgetFile', () => {
     expect(parseWidgetFile({ v: 1, widgets: [] }, ctx)).toEqual({ ok: true, value: { widgets: [] } })
   })
 
-  it('refuses unknown sizes and ids that are not lower-case slugs', () => {
-    expectError(parseWidgetFile(file({ sizes: ['huge'] }), ctx), 'widgets[0].sizes[0]')
+  it('refuses ids that are not lower-case slugs, and sizes that are not strings', () => {
     expectError(parseWidgetFile(file({ id: 'Swap Status' }), ctx), 'widgets[0].id')
+    expectError(parseWidgetFile(file({ sizes: [42] }), ctx), 'widgets[0].sizes[0]')
   })
 
   it('drops unknown fields', () => {
@@ -85,9 +85,83 @@ describe('parseWidgetFile', () => {
     expect(localizeDefinition(def, 'de').content.value).toEqual({ text: 'Swap starten' })
     expect(localizeDefinition(def, 'fr').name).toBe('Swap status')
   })
+})
 
-  it('refuses a translation key that is not a language code', () => {
-    expectError(parseWidgetFile(file({ translations: { german: { name: 'x' } } }), ctx), 'two-letter language code')
+describe('what a later Nimiq Pay may add', () => {
+  const parsed = (raw: unknown) => {
+    const result = parseWidgetFile(raw, ctx)
+    if (!result.ok)
+      throw new Error(result.error)
+    return result.value.widgets
+  }
+  const shown = (contentExtra: Record<string, unknown>) => {
+    const result = parseWidgetState(state({}, contentExtra), ctx)
+    if (!result.ok)
+      throw new Error(result.error)
+    return result.value!.content
+  }
+
+  it('lenient: drops unknown sizes', () => {
+    expect(parsed(file({ sizes: ['medium', 'huge'] }))[0]!.sizes).toEqual(['medium'])
+  })
+
+  it('lenient: leaves out a widget with no known size', () => {
+    const widget = file().widgets[0]
+    const unknown = { ...widget, id: 'a', sizes: ['huge'], content: { value: { gauge: 0.5 } } }
+    expect(parsed({ v: 1, widgets: [unknown, { ...widget, id: 'b', sizes: ['small'] }] }).map(w => w.id)).toEqual(['b'])
+    expect(parseWidgetFile({ v: 1, widgets: [unknown, { ...widget, id: 'b', sizes: ['small'] }] }, ctx)).toMatchObject({ ok: true, value: { later: ['a'] } })
+    expect(parseWidgetFile(file(), ctx)).not.toHaveProperty('value.later')
+    expectError(parseWidgetFile({ v: 1, widgets: [unknown, { ...widget, id: 'a', sizes: ['small'] }] }, ctx), 'declared twice')
+    expectError(parseWidgetFile(file({ sizes: [] }), ctx), 'file.widgets[0].sizes')
+  })
+
+  it('lenient: unknown tone is neutral', () => {
+    expect(parsed(file({ content: { ...content, tone: 'violet' } }))[0]!.content.tone).toBe('neutral')
+    expect(shown({ tone: 'violet' }).tone).toBe('neutral')
+    expectError(parseWidgetState(state({}, { tone: 3 }), ctx), 'state.content.tone')
+  })
+
+  it('lenient: unknown chart kind means no chart', () => {
+    const result = parseWidgetState(state({}, { chart: { kind: 'pie', points: [1, 2] } }), ctx)
+    expect(result.ok).toBe(true)
+    expect(result.ok && result.value!.content).not.toHaveProperty('chart')
+    expect(shown({ chart: { kind: 'pie', slices: [{ share: 1 }] } })).not.toHaveProperty('chart')
+    expectError(parseWidgetState(state({}, { chart: { kind: 'line', points: [1] } }), ctx), 'state.content.chart.points')
+    expectError(parseWidgetState(state({}, { chart: { points: [1, 2] } }), ctx), 'state.content.chart.kind')
+  })
+
+  it('lenient: unknown background kind means no background', () => {
+    const gradient = { gradient: ['#000', '#fff'] }
+    expect(parsed(file({ content: { ...content, background: gradient } }))[0]!.content).not.toHaveProperty('background')
+    expect(shown({ background: gradient })).not.toHaveProperty('background')
+    expect(shown({ background: { chart: { kind: 'pie', points: [1, 2] } } })).not.toHaveProperty('background')
+  })
+
+  it('lenient: drops translation keys that are not two-letter codes', () => {
+    const translations = { 'pt-BR': { name: 42 }, 'de': { name: 'Swap-Status' } }
+    expect(parsed(file({ translations }))[0]!.translations).toEqual({ de: { name: 'Swap-Status' } })
+  })
+
+  it('still refuses v 2, an unknown trigger and an unknown value kind', () => {
+    expectError(parseWidgetFile({ ...file(), v: 2 }, ctx), 'file.v')
+    expectError(parseWidgetState(state({ next: [{ on: { ethereumTx: `0x${'a'.repeat(64)}`, status: 'confirmed' }, state: null }] }), ctx), 'state.next[0].on')
+    expectError(parseWidgetState(state({}, { value: { gauge: 0.5 } }), ctx), 'state.content.value')
+  })
+
+  it('refuses a fixed countdown in file content', () => {
+    const countdown = { label: 'Ends', until: NOW + 3600_000 }
+    expectError(parseWidgetFile(file({ content: { ...content, countdown } }), ctx), 'file.widgets[0].content.countdown')
+    expectError(parseWidgetFile(file({ translations: { de: { content: { ...content, countdown } } } }), ctx), 'file.widgets[0].translations.de.content.countdown')
+    expect(parsed(file({ content: { ...content, countdown: { label: 'Ends', untilNimiqHeight: 5000 } } }))[0]!.content.countdown).toEqual({ label: 'Ends', untilNimiqHeight: 5000 })
+    expect(shown({ countdown }).countdown).toEqual(countdown)
+  })
+
+  it('minValue is a number of luna', () => {
+    const payment = (minValue: unknown) => parseWidgetState(state({ next: [{ on: { nimiqPayment: { to: ADDRESS, minValue, since: NOW } }, state: null }] }), ctx)
+    const read = payment(1050000)
+    expect(read.ok && read.value!.next[0]!.on).toEqual({ nimiqPayment: { to: ADDRESS, minValue: 1050000, since: NOW } })
+    for (const minValue of ['10.5', 0, -1, 1.5, 2 ** 53])
+      expectError(payment(minValue), 'state.next[0].on.nimiqPayment.minValue')
   })
 })
 
@@ -169,9 +243,9 @@ describe('a widget\'s images and backgrounds', () => {
     expectError(parseWidgetFile(file({ images: { hero: { ...image, sendToken } } }), ctx), 'file.widgets[0].images.hero.sendToken')
   })
 
-  it('refuses a background that is both, or neither', () => {
+  it('refuses a background that is both, or an image key that could not be declared', () => {
     expectError(parseWidgetFile(file({ content: { value: { text: 'x' }, background: { image: 'hero', chart: { kind: 'bars', points: [1, 2] } } } }), ctx), 'file.widgets[0].content.background')
-    expectError(parseWidgetFile(file({ content: { value: { text: 'x' }, background: {} } }), ctx), 'file.widgets[0].content.background')
+    expectError(parseWidgetFile(file({ content: { value: { text: 'x' }, background: { image: 'Hero Image' } } }), ctx), 'file.widgets[0].content.background')
   })
 })
 
@@ -270,7 +344,7 @@ describe('parseWidgetState', () => {
   })
 
   it('pins the file prefix, http only when insecure is allowed, and unparseable inputs', () => {
-    expectError(parseWidgetFile(file({ sizes: ['huge'] }), ctx), 'file.widgets[0].sizes[0]')
+    expectError(parseWidgetFile(file({ sizes: [42] }), ctx), 'file.widgets[0].sizes[0]')
     const dev = { ...ctx, origin: 'http://192.168.1.4:5174', base: 'http://192.168.1.4:5174/', allowInsecure: true }
     const ok = parseWidgetState(state({}, { path: 'http://192.168.1.4:5174/x' }), dev)
     expect(ok.ok && ok.value!.content.path).toBe('http://192.168.1.4:5174/x')
@@ -317,7 +391,7 @@ describe('parseWidgetState', () => {
       { on: { at: NOW + 1000 }, state: null },
       { on: { nimiqHeight: 100 }, state: null },
       { on: { nimiqTx: 'A'.repeat(64), status: 'confirmed' }, state: null },
-      { on: { nimiqPayment: { to: ADDRESS.replace(/ /g, ''), minValue: '10', since: NOW } }, state: null },
+      { on: { nimiqPayment: { to: ADDRESS.replace(/ /g, ''), minValue: 1000000, since: NOW } }, state: null },
       { on: { polygonTx: `0x${'B'.repeat(64)}`, status: 'failed' }, state: null },
     ]
     const result = parseWidgetState(state({ next }), ctx)
@@ -328,7 +402,7 @@ describe('parseWidgetState', () => {
       { at: NOW + 1000 },
       { nimiqHeight: 100 },
       { nimiqTx: 'a'.repeat(64), status: 'confirmed' },
-      { nimiqPayment: { to: ADDRESS, minValue: '10', since: NOW } },
+      { nimiqPayment: { to: ADDRESS, minValue: 1000000, since: NOW } },
       { polygonTx: `0x${'b'.repeat(64)}`, status: 'failed' },
     ])
   })
@@ -363,7 +437,7 @@ describe('parseWidgetState', () => {
   })
 
   it('refuses a Nimiq address whose checksum does not match', () => {
-    const nimiqPayment = { to: ADDRESS.replace('NQ07', 'NQ08'), minValue: '1', since: NOW }
+    const nimiqPayment = { to: ADDRESS.replace('NQ07', 'NQ08'), minValue: 100000, since: NOW }
     expectError(parseWidgetState(state({ next: [{ on: { nimiqPayment }, state: null }] }), ctx), 'state.next[0].on.nimiqPayment.to')
   })
 
@@ -495,11 +569,6 @@ describe('ambiguous input', () => {
 
   it('refuses chart points too large for the renderer', () => {
     expectError(parseWidgetState(state({}, { chart: { kind: 'line', points: [1, 1e308] } }), ctx), '2 to 48 numbers')
-  })
-
-  it('bounds the language key echoed in an error', () => {
-    const result = parseWidgetFile(file({ translations: { [`x${'y'.repeat(500)}`]: { name: 'x' } } }), ctx)
-    expect(result.ok ? '' : result.error.length).toBeLessThan(200)
   })
 })
 

@@ -41,7 +41,7 @@ describe('fetchWidgetFile', () => {
   it('fetches the file in the folder without cookies, cache, referrer or redirects, asking only for JSON, and parses it against that folder', async () => {
     fetchMock.mockResolvedValueOnce(streamed([JSON.stringify(FILE)]))
     const result = await fetchWidgetFile('https://name.github.io/my-app/', NOW)
-    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('https://name.github.io/my-app/nimiq-pay-widgets.json', expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('https://name.github.io/my-app/nimiq-pay-widgets.json?nimiqPayWidgets=1', expect.objectContaining({
       headers: { Accept: 'application/json' },
       credentials: 'omit',
       redirect: 'manual',
@@ -59,7 +59,7 @@ describe('fetchWidgetFile', () => {
 
   it('treats an HTML page as an invalid file, not a transient error', async () => {
     fetchMock.mockResolvedValueOnce(streamed(['<!doctype html><html></html>']))
-    expect(await fetchWidgetFile(SCOPE, NOW)).toEqual({ ok: false, error: expect.stringContaining('not JSON'), transient: false })
+    expect(await fetchWidgetFile(SCOPE, NOW)).toEqual({ ok: false, error: expect.stringContaining('not JSON'), transient: false, kind: 'refused' })
   })
 
   it('marks network errors (a missing CORS header among them), 5xx and 429 as transient and 404 as not', async () => {
@@ -252,10 +252,10 @@ describe('what a refresh tells the store', () => {
     expect(fetchMock.mock.calls[1]![1].headers).toEqual({})
   })
 
-  it('sends addresses in their own header only when there are any', async () => {
+  it('sends Nimiq-Pay-Addresses only when there are any', async () => {
     fetchMock.mockResolvedValue(streamed([STATE]))
     await fetchWidgetRefresh(REFRESH, PARAMS, SCOPE, NOW, { accounts: ['NQ07 AAAA', '0xabc'] })
-    expect(fetchMock.mock.calls[0]![1].headers).toEqual({ 'Nimiq-Pay-Accounts': 'NQ07 AAAA, 0xabc' })
+    expect(fetchMock.mock.calls[0]![1].headers).toEqual({ 'Nimiq-Pay-Addresses': 'NQ07 AAAA, 0xabc' })
     expect(fetchMock.mock.calls[0]![0]).not.toContain('AAAA')
     fetchMock.mockResolvedValue(streamed([STATE]))
     await fetchWidgetRefresh(REFRESH, PARAMS, SCOPE, NOW, { accounts: [] })
@@ -289,9 +289,9 @@ describe('findWidgetFile', () => {
     fetchMock.mockResolvedValueOnce(file(FILE))
     const result = await findWidgetFile('https://name.github.io/my-app/orders/12?tab=open#top', NOW)
     expect(fetchMock.mock.calls.map(c => c[0])).toEqual([
-      'https://name.github.io/my-app/orders/12/nimiq-pay-widgets.json',
-      'https://name.github.io/my-app/orders/nimiq-pay-widgets.json',
-      'https://name.github.io/my-app/nimiq-pay-widgets.json',
+      'https://name.github.io/my-app/orders/12/nimiq-pay-widgets.json?nimiqPayWidgets=1',
+      'https://name.github.io/my-app/orders/nimiq-pay-widgets.json?nimiqPayWidgets=1',
+      'https://name.github.io/my-app/nimiq-pay-widgets.json?nimiqPayWidgets=1',
     ])
     expect(result.ok && result.value.scope).toBe('https://name.github.io/my-app/')
   })
@@ -344,21 +344,36 @@ describe('findWidgetFile', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('names a folder with a $ in it as it is', async () => {
+    fetchMock.mockImplementation(async () => notFound())
+    expect(await fetchWidgetFile('https://name.github.io/a$&b$\'/', NOW)).toMatchObject({ error: 'https://name.github.io/a$&b$\'/nimiq-pay-widgets.json not found' })
+  })
+
   it('names every folder it looked in when none has a file', async () => {
     fetchMock.mockImplementation(async () => notFound())
     const result = await findWidgetFile('https://name.github.io/my-app/', NOW)
-    expect(result).toEqual({ ok: false, error: 'no valid nimiq-pay-widgets.json in https://name.github.io/my-app/ (https://name.github.io/my-app/nimiq-pay-widgets.json not found), https://name.github.io/ (https://name.github.io/nimiq-pay-widgets.json not found)', transient: false })
+    expect(result).toEqual({ ok: false, error: 'no valid nimiq-pay-widgets.json in https://name.github.io/my-app/ (https://name.github.io/my-app/nimiq-pay-widgets.json not found), https://name.github.io/ (https://name.github.io/nimiq-pay-widgets.json not found)', transient: false, kind: 'refused' })
   })
 
-  it('names why a folder\'s file was refused', async () => {
-    fetchMock.mockResolvedValueOnce(file({ v: 1, widgets: [{ id: 'swap', name: 'Swap', sizes: ['huge'], content: { value: { text: 'x' } } }] }))
+  it('names why a folder\'s file was refused, and marks the search as having found one', async () => {
+    fetchMock.mockResolvedValueOnce(file({ v: 1, widgets: [{ id: 'swap', name: 'Swap', sizes: [42], content: { value: { text: 'x' } } }] }))
     fetchMock.mockResolvedValueOnce(notFound())
     const result = await findWidgetFile('https://name.github.io/my-app/', NOW)
-    expect(result).toMatchObject({ ok: false, transient: false, error: expect.stringMatching(/^no valid nimiq-pay-widgets\.json in https:\/\/name\.github\.io\/my-app\/ \(.+\), https:\/\/name\.github\.io\/ \(.+ not found\)$/) })
+    expect(result).toMatchObject({ ok: false, transient: false, kind: 'invalid', error: expect.stringMatching(/^no valid nimiq-pay-widgets\.json in https:\/\/name\.github\.io\/my-app\/ \(.+sizes\[0\].+\), https:\/\/name\.github\.io\/ \(.+ not found\)$/) })
+  })
+
+  it.each([
+    ['an app\'s HTML', () => streamed(['<!doctype html><html></html>'])],
+    ['a file over 32 KB', () => streamed(['x'.repeat(33 * 1024)])],
+    ['a redirect', () => streamed([], { status: 0, type: 'opaqueredirect' })],
+  ])('finds no file, rather than a refused one, in %s', async (_, nearest) => {
+    fetchMock.mockResolvedValueOnce(nearest())
+    fetchMock.mockResolvedValueOnce(notFound())
+    expect(await findWidgetFile('https://name.github.io/my-app/', NOW)).toMatchObject({ ok: false, kind: 'refused' })
   })
 
   it('says so when the URL has no candidates', async () => {
-    expect(await findWidgetFile('ftp://swap.example/', NOW)).toEqual({ ok: false, error: 'ftp://swap.example/ cannot serve widgets', transient: false })
+    expect(await findWidgetFile('ftp://swap.example/', NOW)).toEqual({ ok: false, error: 'ftp://swap.example/ cannot serve widgets', transient: false, kind: 'refused' })
   })
 })
 
@@ -366,7 +381,7 @@ describe('fetchWidgetRefresh', () => {
   it('uses the WebView fetch without cookies or redirects and parses against the widget\'s folder', async () => {
     fetchMock.mockResolvedValueOnce(streamed([JSON.stringify({ content: { value: { text: 'Done' }, path: 'status' } })]))
     const result = await fetchWidgetRefresh({ url: 'https://swap.example/api/widget/swap?id=X', every: 60 }, { lang: 'de', network: 'mainnet' }, SCOPE, NOW)
-    expect(fetchMock).toHaveBeenCalledWith('https://swap.example/api/widget/swap?id=X&lang=de&network=mainnet', expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith('https://swap.example/api/widget/swap?id=X&lang=de&network=mainnet&nimiqPayWidgets=1', expect.objectContaining({
       credentials: 'omit',
       redirect: 'manual',
       cache: 'no-store',
@@ -378,21 +393,21 @@ describe('fetchWidgetRefresh', () => {
   it('keeps the query byte for byte, drops the fragment and starts one when there is none', async () => {
     fetchMock.mockResolvedValue(streamed([STATE]))
     await fetchWidgetRefresh({ url: 'https://swap.example/w?a=~b&flag#frag', every: 60 }, PARAMS, SCOPE, NOW)
-    expect(fetchMock.mock.calls[0]![0]).toBe('https://swap.example/w?a=~b&flag&lang=en&network=mainnet')
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://swap.example/w?a=~b&flag&lang=en&network=mainnet&nimiqPayWidgets=1')
     fetchMock.mockResolvedValue(streamed([STATE]))
     await fetchWidgetRefresh({ url: 'https://swap.example/w#frag', every: 60 }, PARAMS, SCOPE, NOW)
-    expect(fetchMock.mock.calls[1]![0]).toBe('https://swap.example/w?lang=en&network=mainnet')
+    expect(fetchMock.mock.calls[1]![0]).toBe('https://swap.example/w?lang=en&network=mainnet&nimiqPayWidgets=1')
     for (const [i, url] of ['https://swap.example/w?', 'https://swap.example/w?#frag'].entries()) {
       fetchMock.mockResolvedValue(streamed([STATE]))
       await fetchWidgetRefresh({ url, every: 60 }, PARAMS, SCOPE, NOW)
-      expect(fetchMock.mock.calls[2 + i]![0]).toBe('https://swap.example/w?lang=en&network=mainnet')
+      expect(fetchMock.mock.calls[2 + i]![0]).toBe('https://swap.example/w?lang=en&network=mainnet&nimiqPayWidgets=1')
     }
   })
 
-  it('drops the Mini App\'s own lang and network so the server reads Nimiq Pay\'s', async () => {
+  it('drops the Mini App\'s own lang, network and nimiqPayWidgets so the server reads Nimiq Pay\'s', async () => {
     fetchMock.mockResolvedValue(streamed([STATE]))
-    await fetchWidgetRefresh({ url: 'https://swap.example/w?a=~b&lang=fr&%6Eetwork=testnet&langx=1&flag&network', every: 60 }, { lang: 'de', network: 'mainnet' }, SCOPE, NOW)
-    expect(fetchMock.mock.calls[0]![0]).toBe('https://swap.example/w?a=~b&langx=1&flag&lang=de&network=mainnet')
+    await fetchWidgetRefresh({ url: 'https://swap.example/w?a=~b&lang=fr&%6Eetwork=testnet&nimiqPayWidgets=9&langx=1&flag&network', every: 60 }, { lang: 'de', network: 'mainnet' }, SCOPE, NOW)
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://swap.example/w?a=~b&langx=1&flag&lang=de&network=mainnet&nimiqPayWidgets=1')
   })
 
   it('accepts null as "back to the resting state"', async () => {
@@ -435,6 +450,23 @@ describe('fetchWidgetRefresh', () => {
     expect(await fetchWidgetRefresh(REFRESH, PARAMS, SCOPE, NOW)).toMatchObject({ ok: false, transient: true })
     fetchMock.mockResolvedValueOnce(streamed([], { status: 404 }))
     expect(await fetchWidgetRefresh(REFRESH, PARAMS, SCOPE, NOW)).toMatchObject({ ok: false, transient: false })
+  })
+
+  it.each([
+    ['unreachable', 'offline', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['unreachable', 'a 503', async () => streamed([], { status: 503 })],
+    ['refused', 'a 404', async () => streamed([], { status: 404 })],
+    ['refused', 'a redirect', async () => ({ status: 0, type: 'opaqueredirect', body: null })],
+    ['refused', 'an answer over 8 KB', async () => streamed(['x'.repeat(9000)])],
+    ['refused', 'HTML', async () => streamed(['<html>'])],
+    ['invalid', 'a state it refuses', async () => streamed([JSON.stringify({ content: {} })])],
+  ])('says the failure is %s for %s', async (kind, _, answer) => {
+    fetchMock.mockImplementationOnce(answer)
+    expect(await fetchWidgetRefresh(REFRESH, PARAMS, SCOPE, NOW)).toMatchObject({ ok: false, kind })
+  })
+
+  it('says an answer from off its origin is refused', async () => {
+    expect(await fetchWidgetRefresh({ url: 'https://evil.example/w', every: 60 }, PARAMS, SCOPE, NOW)).toMatchObject({ ok: false, kind: 'refused' })
   })
 
   it('aborts the request exactly at 15 s and reports a transient error', async () => {

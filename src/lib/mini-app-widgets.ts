@@ -3,6 +3,8 @@
 import { ValidationUtils } from '@nimiq/utils/validation-utils'
 
 export const WIDGET_FILE_NAME = 'nimiq-pay-widgets.json'
+// Mirrored in web3-provider/src/provider.ts.
+export const WIDGET_FORMAT = 1
 
 export const WIDGET_SIZES = ['icon', 'small', 'medium', 'large'] as const
 export const WIDGET_PERMISSIONS = ['addresses'] as const
@@ -93,7 +95,8 @@ export type WidgetTrigger
   = | { at: number }
     | { nimiqHeight: number }
     | { nimiqTx: string, status: 'confirmed' | 'failed' }
-    | { nimiqPayment: { to: string, minValue: string, since: number } }
+    /** `minValue` in luna. */
+    | { nimiqPayment: { to: string, minValue: number, since: number } }
     | { polygonTx: string, status: 'confirmed' | 'failed' }
 
 export interface WidgetRefresh {
@@ -140,9 +143,14 @@ export interface WidgetDefinition {
 
 export interface WidgetFile {
   widgets: WidgetDefinition[]
+  /** Widgets left out for having no size this Nimiq Pay knows: one on Home stays as last read. */
+  later?: string[]
 }
 
 export type ParseResult<T> = { ok: true, value: T } | { ok: false, error: string }
+
+/** What a widget call's rejection says in `type`, besides the bridge's own types. Mirrored in web3-provider/src/window.d.ts. */
+export type WidgetErrorType = 'WIDGETS_UNAVAILABLE_HERE' | 'NO_WIDGET_FILE' | 'WIDGET_FILE_UNREACHABLE' | 'INVALID_WIDGET_FILE' | 'WIDGETS_BLOCKED' | 'NO_SUCH_WIDGET' | 'HOME_FULL' | 'MINI_APP_LIMIT' | 'INVALID_STATE' | 'INVALID_TOKEN'
 
 export interface ParseContext {
   /** Lower-case, as `URL.origin` gives it; URLs may not leave it. */
@@ -220,6 +228,13 @@ function oneOf<T extends string>(raw: unknown, options: readonly T[], path: stri
   return raw as T
 }
 
+// A value this version does not know may be one a later Nimiq Pay added, so it is left out; a value of the wrong type is still refused.
+function known<T extends string>(raw: unknown, options: readonly T[], path: string): T | undefined {
+  if (typeof raw !== 'string')
+    fail(path, `expected one of ${options.join(', ')}`)
+  return (options as readonly string[]).includes(raw) ? raw as T : undefined
+}
+
 function time(raw: unknown, ctx: ParseContext, path: string): number {
   if (typeof raw !== 'number' || !Number.isFinite(raw))
     fail(path, 'expected a timestamp in milliseconds')
@@ -231,6 +246,12 @@ function time(raw: unknown, ctx: ParseContext, path: string): number {
 function height(raw: unknown, path: string): number {
   if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw <= 0)
     fail(path, 'expected a positive block height')
+  return raw
+}
+
+function luna(raw: unknown, path: string): number {
+  if (typeof raw !== 'number' || !Number.isSafeInteger(raw) || raw <= 0)
+    fail(path, 'expected a whole number of luna, such as 100000 for 1 NIM')
   return raw
 }
 
@@ -341,21 +362,27 @@ function value(raw: unknown, path: string): WidgetValue {
   return { text: text(r.text, L.valueText, `${path}.text`) }
 }
 
-function chart(raw: unknown, path: string): WidgetChart {
+function chart(raw: unknown, path: string): WidgetChart | undefined {
   const r = record(raw, path)
-  const kind = oneOf(r.kind, ['line', 'bars'] as const, `${path}.kind`)
+  const kind = known(r.kind, ['line', 'bars'] as const, `${path}.kind`)
+  if (!kind)
+    return undefined
   const points = list(r.points, `${path}.points`)
   if (points.length < 2 || points.length > L.chartPoints || !points.every(p => typeof p === 'number' && Number.isFinite(p) && Math.abs(p) <= MAX_CHART_VALUE))
     fail(`${path}.points`, `expected 2 to ${L.chartPoints} numbers, each at most 1e15`)
   return { kind, points: points as number[] }
 }
 
-function background(raw: unknown, ctx: ParseContext, path: string, inlineImages: boolean): WidgetBackground {
+function background(raw: unknown, ctx: ParseContext, path: string, inState: boolean): WidgetBackground | undefined {
   const r = record(raw, path)
   atMostOne(r, ['image', 'chart'], path)
-  if (r.chart !== undefined)
-    return { chart: chart(r.chart, `${path}.chart`) }
-  if (inlineImages && isRecord(r.image))
+  if (r.chart !== undefined) {
+    const drawn = chart(r.chart, `${path}.chart`)
+    return drawn ? { chart: drawn } : undefined
+  }
+  if (r.image === undefined)
+    return undefined
+  if (inState && isRecord(r.image))
     return { image: imageSource(r.image, ctx, `${path}.image`) }
   if (typeof r.image !== 'string' || !WIDGET_ID_RE.test(r.image))
     fail(path, 'expected an image\'s key or a chart')
@@ -384,11 +411,11 @@ function imageSource(raw: unknown, ctx: ParseContext, path: string): WidgetImage
   return result
 }
 
-function content(raw: unknown, ctx: ParseContext, path: string, inlineImages = false): WidgetContent {
+function content(raw: unknown, ctx: ParseContext, path: string, inState = false): WidgetContent {
   const r = record(raw, path)
   const result: WidgetContent = {
     value: value(r.value, `${path}.value`),
-    tone: r.tone === undefined ? 'neutral' : oneOf(r.tone, TONES, `${path}.tone`),
+    tone: r.tone === undefined ? 'neutral' : known(r.tone, TONES, `${path}.tone`) ?? 'neutral',
     rows: [],
   }
   if (r.label !== undefined)
@@ -404,6 +431,9 @@ function content(raw: unknown, ctx: ParseContext, path: string, inlineImages = f
     const countdown = record(r.countdown, `${path}.countdown`)
     atMostOne(countdown, ['until', 'untilNimiqHeight'], `${path}.countdown`)
     const label = text(countdown.label, L.label, `${path}.countdown.label`)
+    // A time written in a file goes past the 30-day window, and the file is refused from then on.
+    if (countdown.untilNimiqHeight === undefined && !inState)
+      fail(`${path}.countdown.until`, 'a widget file counts down to untilNimiqHeight; put a fixed time in a state')
     result.countdown = countdown.untilNimiqHeight !== undefined
       ? { label, untilNimiqHeight: height(countdown.untilNimiqHeight, `${path}.countdown.untilNimiqHeight`) }
       : { label, until: time(countdown.until, ctx, `${path}.countdown.until`) }
@@ -423,10 +453,12 @@ function content(raw: unknown, ctx: ParseContext, path: string, inlineImages = f
       }
     })
   }
-  if (r.chart !== undefined)
-    result.chart = chart(r.chart, `${path}.chart`)
-  if (r.background !== undefined)
-    result.background = background(r.background, ctx, `${path}.background`, inlineImages)
+  const drawn = r.chart === undefined ? undefined : chart(r.chart, `${path}.chart`)
+  if (drawn)
+    result.chart = drawn
+  const behind = r.background === undefined ? undefined : background(r.background, ctx, `${path}.background`, inState)
+  if (behind)
+    result.background = behind
   const link = r.path !== undefined ? linkOnOrigin(r.path, ctx, `${path}.path`) : undefined
   if (link)
     result.path = link
@@ -471,7 +503,7 @@ function trigger(raw: unknown, ctx: ParseContext, path: string): WidgetTrigger {
     return {
       nimiqPayment: {
         to: nimiqAddress(payment.to, `${path}.nimiqPayment.to`),
-        minValue: amount(payment.minValue, `${path}.nimiqPayment.minValue`),
+        minValue: luna(payment.minValue, `${path}.nimiqPayment.minValue`),
         since: time(payment.since, ctx, `${path}.nimiqPayment.since`),
       },
     }
@@ -554,15 +586,16 @@ export function imagesInState({ content, next }: WidgetState): WidgetImage[] {
 export function parseWidgetFile(raw: unknown, ctx: ParseContext): ParseResult<WidgetFile> {
   return attempt(() => {
     const r = record(raw, 'file')
-    if (r.v !== 1)
-      fail('file.v', 'expected 1')
+    if (r.v !== WIDGET_FORMAT)
+      fail('file.v', `expected ${WIDGET_FORMAT}`)
     const widgets = list(r.widgets, 'file.widgets')
     if (widgets.length > L.widgetsPerFile)
       fail('file.widgets', `at most ${L.widgetsPerFile} widgets`)
     const appName = r.name === undefined ? undefined : text(r.name, L.appName, 'file.name')
     const ids = new Set<string>()
-    return {
-      widgets: widgets.map((raw, i) => {
+    const later: string[] = []
+    const parsed: WidgetFile = {
+      widgets: widgets.flatMap((raw, i) => {
         const path = `file.widgets[${i}]`
         const w = record(raw, path)
         if (typeof w.id !== 'string' || !WIDGET_ID_RE.test(w.id))
@@ -570,13 +603,19 @@ export function parseWidgetFile(raw: unknown, ctx: ParseContext): ParseResult<Wi
         if (ids.has(w.id))
           fail(`${path}.id`, 'is declared twice')
         ids.add(w.id)
-        const sizes = list(w.sizes, `${path}.sizes`)
-        if (!sizes.length)
+        const listed = list(w.sizes, `${path}.sizes`)
+        if (!listed.length)
           fail(`${path}.sizes`, 'expected at least one size')
+        const sizes = [...new Set(listed.map((s, j) => known(s, WIDGET_SIZES, `${path}.sizes[${j}]`)))].filter(size => size !== undefined)
+        // Only a later Nimiq Pay can draw it, and the rest of it may be written for that version too.
+        if (!sizes.length) {
+          later.push(w.id)
+          return []
+        }
         const definition: WidgetDefinition = {
           id: w.id,
           name: text(w.name, L.name, `${path}.name`),
-          sizes: [...new Set(sizes.map((s, j) => oneOf(s, WIDGET_SIZES, `${path}.sizes[${j}]`)))],
+          sizes,
           content: content(w.content, ctx, `${path}.content`),
           translations: {},
         }
@@ -595,7 +634,7 @@ export function parseWidgetFile(raw: unknown, ctx: ParseContext): ParseResult<Wi
         if (w.translations !== undefined) {
           for (const [language, raw] of Object.entries(record(w.translations, `${path}.translations`))) {
             if (!LANGUAGE_RE.test(language))
-              fail(`${path}.translations`, `${JSON.stringify(language.slice(0, 16))} is not a two-letter language code`)
+              continue
             const entryPath = `${path}.translations.${language}`
             const entry = record(raw, entryPath)
             definition.translations[language] = {
@@ -606,9 +645,10 @@ export function parseWidgetFile(raw: unknown, ctx: ParseContext): ParseResult<Wi
             }
           }
         }
-        return definition
+        return [definition]
       }),
     }
+    return later.length ? { ...parsed, later } : parsed
   })
 }
 

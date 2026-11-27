@@ -17,6 +17,7 @@ const { logged, createBirpc, toastShow, trackWeb3Request, widgets } = vi.hoisted
   widgets: {
     discover: vi.fn(),
     isOnHome: vi.fn(() => false),
+    isBlocked: vi.fn(() => false),
     canAdd: true,
     canAddTo: vi.fn(() => true),
     setToken: vi.fn(() => true),
@@ -103,6 +104,7 @@ function createHost(confirm = vi.fn().mockResolvedValue(true)) {
 beforeEach(() => {
   vi.clearAllMocks()
   widgets.isOnHome.mockReturnValue(false)
+  widgets.isBlocked.mockReturnValue(false)
   widgets.canAdd = true
   widgets.canAddTo.mockReturnValue(true)
   widgets.pendingName.mockReturnValue(undefined)
@@ -170,7 +172,7 @@ describe('widgets.add', () => {
   })
 
   it('fails with the folders it looked in when there is no widget file, without a toast', async () => {
-    widgets.discover.mockResolvedValue({ ok: false, error: 'no valid nimiq-pay-widgets.json in https://swap.example/app/, https://swap.example/', transient: false })
+    widgets.discover.mockResolvedValue({ ok: false, error: 'no valid nimiq-pay-widgets.json in https://swap.example/app/, https://swap.example/', kind: 'none' })
     const { confirm, request } = createHost()
     await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ message: expect.stringContaining('no valid nimiq-pay-widgets.json') })
     expect(confirm).not.toHaveBeenCalled()
@@ -180,6 +182,12 @@ describe('widgets.add', () => {
   it('fails for an id the file does not declare', async () => {
     const { request } = createHost()
     await expect(request('widgets.add', { id: 'nope' })).rejects.toMatchObject({ message: 'https://swap.example/app/nimiq-pay-widgets.json declares no widget "nope"' })
+  })
+
+  it('fails for a widget only a later Nimiq Pay can draw', async () => {
+    widgets.discover.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [], later: ['swap'] } } })
+    const { request } = createHost()
+    await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ type: 'NO_SUCH_WIDGET' })
   })
 
   it('tells the sheet the name the widget will show under, and none when that is only the address', async () => {
@@ -268,6 +276,41 @@ describe('widgets.add', () => {
     first.answer(true)
     await call.catch(() => {})
     expect(widgets.add).not.toHaveBeenCalled()
+    expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', approved: true, success: false }))
+  })
+
+  it('refuses a widget whose site was blocked while the sheet was open', async () => {
+    const sheet = held()
+    const { confirm, request } = createHost()
+    confirm.mockReturnValueOnce(sheet.promise)
+    const call = request('widgets.add', { id: 'swap' })
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    widgets.isBlocked.mockReturnValue(true)
+    widgets.canAddTo.mockReturnValue(false)
+    sheet.answer(true)
+    await expect(call).rejects.toEqual({ code: -32602, message: expect.any(String), type: 'WIDGETS_BLOCKED' })
+    expect(widgets.add).not.toHaveBeenCalled()
+    expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', approved: true, success: false }))
+  })
+
+  it('refuses a widget when Home filled up while the sheet was open', async () => {
+    const sheet = held()
+    const { confirm, request } = createHost()
+    confirm.mockReturnValueOnce(sheet.promise)
+    const call = request('widgets.add', { id: 'swap' })
+    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
+    widgets.canAdd = false
+    widgets.canAddTo.mockReturnValue(false)
+    sheet.answer(true)
+    await expect(call).rejects.toMatchObject({ type: 'HOME_FULL' })
+    expect(widgets.add).not.toHaveBeenCalled()
+  })
+
+  it('reports the add\'s own result as the request\'s success', async () => {
+    widgets.add.mockReturnValueOnce(false)
+    const { request } = createHost()
+    await expect(request('widgets.add', { id: 'swap' })).resolves.toBe(false)
+    expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', approved: true, success: false }))
   })
 
   it('asks nothing about images, and leaves the Mini App in front, when it calls add for a widget on Home', async () => {
@@ -451,14 +494,15 @@ describe('widgets.update, remove and list', () => {
     expect(widgets.update).toHaveBeenCalledWith(SCOPE, 'swap', expect.objectContaining({ content: expect.objectContaining({ value: { text: 'Done' }, path: 'https://swap.example/app/status' }) }))
   })
 
-  it('treats a missing state as "back to the resting state"', async () => {
+  it('refuses an update without a state, and keeps the one stored', async () => {
     const { request } = createHost()
-    await request('widgets.update', { id: 'swap' })
-    expect(widgets.update).toHaveBeenCalledWith(SITE, 'swap', null)
+    for (const params of [{ id: 'swap' }, { id: 'swap', state: undefined }])
+      await expect(request('widgets.update', params)).rejects.toEqual({ code: -32602, message: 'Invalid widget state: state: expected an object or null', type: 'INVALID_STATE' })
+    expect(widgets.update).not.toHaveBeenCalled()
   })
 
   it('answers false and an empty list when the Mini App has no widget file', async () => {
-    widgets.discover.mockResolvedValue({ ok: false, error: 'no valid file', transient: false })
+    widgets.discover.mockResolvedValue({ ok: false, error: 'no valid file', kind: 'none' })
     const { request } = createHost()
     await expect(request('widgets.update', { id: 'swap', state: { content: { value: { text: 'Done' } } } })).resolves.toBe(false)
     await expect(request('widgets.list')).resolves.toEqual([])
@@ -496,7 +540,7 @@ describe('widgets.update, remove and list', () => {
   })
 
   it('does nothing on remove when the Mini App has no widget file', async () => {
-    widgets.discover.mockResolvedValue({ ok: false, error: 'no valid file', transient: false })
+    widgets.discover.mockResolvedValue({ ok: false, error: 'no valid file', kind: 'none' })
     const { request } = createHost()
     await expect(request('widgets.remove', { id: 'swap' })).resolves.toBeUndefined()
     expect(widgets.remove).not.toHaveBeenCalled()
@@ -505,6 +549,42 @@ describe('widgets.update, remove and list', () => {
   it('does not throw on a non-string request name', async () => {
     const { rawRequest } = createHost()
     await expect(rawRequest({ network: 'host', name: 42 as never })).rejects.toMatchObject({ message: expect.stringContaining('Unknown host message name') })
+  })
+})
+
+describe('rejections carry a type', () => {
+  type Host = ReturnType<typeof createHost>
+  const add = (host: Host, id = 'swap') => host.request('widgets.add', { id })
+  const finds = (kind: string) => (host: Host) => {
+    widgets.discover.mockResolvedValue({ ok: false, error: `${kind} search`, kind })
+    return add(host)
+  }
+
+  it.each<[string, (host: Host) => Promise<unknown>]>([
+    ['WIDGETS_UNAVAILABLE_HERE', async (host) => {
+      await host.openPopup('popup')
+      return add(host)
+    }],
+    ['NO_WIDGET_FILE', finds('none')],
+    ['WIDGET_FILE_UNREACHABLE', finds('unreachable')],
+    ['INVALID_WIDGET_FILE', finds('invalid')],
+    ['WIDGETS_BLOCKED', finds('blocked')],
+    ['NO_SUCH_WIDGET', host => add(host, 'nope')],
+    ['HOME_FULL', (host) => {
+      widgets.canAdd = false
+      widgets.canAddTo.mockReturnValue(false)
+      return add(host)
+    }],
+    ['MINI_APP_LIMIT', (host) => {
+      widgets.canAddTo.mockReturnValue(false)
+      return add(host)
+    }],
+    ['INVALID_STATE', ({ request }) => request('widgets.update', { id: 'swap', state: { content: { value: { text: 'x' }, path: 42 } } })],
+    ['INVALID_TOKEN', ({ request }) => request('widgets.setToken', { id: 'swap', token: 'has space' })],
+    ['INVALID_REQUEST', ({ request }) => request('widgets.remove', { id: 'Not An Id' })],
+  ])('%s', async (type, call) => {
+    await expect(call(createHost())).rejects.toEqual({ code: -32602, message: expect.any(String), type })
+    expect(widgets.add).not.toHaveBeenCalled()
   })
 })
 
@@ -665,10 +745,11 @@ describe('popups', () => {
 
 async function expectRefused(request: (name: string, params?: unknown) => Promise<unknown>) {
   const calls = { add: widgets.add.mock.calls.length, setToken: widgets.setToken.mock.calls.length, update: widgets.update.mock.calls.length, remove: widgets.remove.mock.calls.length, list: widgets.listForScope.mock.calls.length }
-  await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ message: 'This page cannot change Home widgets' })
-  await expect(request('widgets.update', { id: 'swap', state: null })).resolves.toBe(false)
-  await expect(request('widgets.setToken', { id: 'swap', token: null })).resolves.toBe(false)
-  await expect(request('widgets.remove', { id: 'swap' })).resolves.toBeUndefined()
+  const unavailable = { code: -32602, message: 'This page cannot change Home widgets', type: 'WIDGETS_UNAVAILABLE_HERE' }
+  await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject(unavailable)
+  await expect(request('widgets.update', { id: 'swap', state: null })).rejects.toMatchObject(unavailable)
+  await expect(request('widgets.setToken', { id: 'swap', token: null })).rejects.toMatchObject(unavailable)
+  await expect(request('widgets.remove', { id: 'swap' })).rejects.toMatchObject(unavailable)
   await expect(request('widgets.list')).resolves.toEqual([])
   expect(widgets.setToken.mock.calls.length).toBe(calls.setToken)
   expect(widgets.add.mock.calls.length).toBe(calls.add)

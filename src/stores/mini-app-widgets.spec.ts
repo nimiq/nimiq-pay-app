@@ -353,7 +353,7 @@ describe('tick', () => {
     const store = await setup()
     store.add(SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { next: [
-      { on: { nimiqPayment: { to: ADDRESS, minValue: '1', since: NOW - 3600_000 } }, state: live('Paid') },
+      { on: { nimiqPayment: { to: ADDRESS, minValue: 100000, since: NOW - 3600_000 } }, state: live('Paid') },
       { on: { at: NOW - 1 }, state: live('Expired') },
     ] }))
     await store.tick({ chain: fakeChain({ nimiqReceived: async () => undefined }), at: NOW })
@@ -3265,6 +3265,15 @@ describe('a re-check of a widget file', () => {
     expect(fetchWidgetFile).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps a widget whose entry only a later Nimiq Pay can draw, with the definition it last read', async () => {
+    const store = await setup()
+    store.add(SCOPE, definition({ id: 'a' }))
+    store.add(SCOPE, definition({ id: 'b' }))
+    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [], later: ['a'] } })
+    await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
+    expect(store.widgets.map(w => [w.widgetId, w.definition.name, w.definitionCheckedAt])).toEqual([['a', definition().name, NOW + 3600_000]])
+  })
+
   it('replaces the copy the gallery and add use', async () => {
     const store = await setup()
     findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [definition()] } } })
@@ -3302,6 +3311,30 @@ describe('a re-check of a widget file', () => {
 })
 
 describe('discovery and gallery', () => {
+  it.each([
+    ['none', { ok: false, error: 'no valid nimiq-pay-widgets.json in https://swap.example/', transient: false, kind: 'refused' }],
+    ['unreachable', { ok: false, error: 'could not reach https://swap.example/nimiq-pay-widgets.json', transient: true, kind: 'unreachable' }],
+    ['invalid', { ok: false, error: 'no valid nimiq-pay-widgets.json in https://swap.example/ (file.v: expected 1)', transient: false, kind: 'invalid' }],
+  ])('says why it found no file: %s', async (kind, search) => {
+    const store = await setup()
+    findWidgetFile.mockResolvedValue(search)
+    expect(await store.discover('https://swap.example/app')).toEqual({ ok: false, error: search.error, kind })
+  })
+
+  it('says a blocked site\'s widgets are blocked, without searching', async () => {
+    const store = await setup()
+    flags.blockedWidgetOrigins = ['https://swap.example']
+    expect(await store.discover('https://swap.example/app')).toMatchObject({ ok: false, kind: 'blocked' })
+    expect(findWidgetFile).not.toHaveBeenCalled()
+  })
+
+  it('says to try again, without searching, while the saved block list is not known yet', async () => {
+    const store = await setup()
+    flags.blockedWidgetOriginsKnown = false
+    expect(await store.discover('https://swap.example/app')).toEqual({ ok: false, error: expect.any(String), kind: 'unreachable' })
+    expect(findWidgetFile).not.toHaveBeenCalled()
+  })
+
   it('discovers a Mini App\'s scope once per session and offers it to the gallery', async () => {
     const store = await setup()
     findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SUBFOLDER, file: { widgets: [definition()] } } })
