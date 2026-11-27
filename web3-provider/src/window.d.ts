@@ -27,7 +27,7 @@ type NimiqPayNetwork = 'mainnet' | 'testnet'
 /** Mirrors `WidgetErrorType` in src/lib/mini-app-widgets.ts — keep values in sync. */
 type NimiqPayWidgetErrorType = 'WIDGETS_UNAVAILABLE_HERE' | 'NO_WIDGET_FILE' | 'WIDGET_FILE_UNREACHABLE' | 'INVALID_WIDGET_FILE' | 'WIDGETS_BLOCKED' | 'NO_SUCH_WIDGET' | 'HOME_FULL' | 'MINI_APP_LIMIT' | 'INVALID_STATE' | 'INVALID_TOKEN'
 
-/** What a widget call rejects with: a plain object, not an `Error`. Branch on `type`, never on `message`. */
+/** What a widget call rejects with, unless the provider times out after 155 s (an `Error` without `type`): a plain object, not an `Error`. Branch on `type`, never on `message`. */
 export interface NimiqPayWidgetError {
   code: number
   message: string
@@ -73,7 +73,7 @@ export declare global {
       requestDeviceIdentifier: (options: { reason: string }) => Promise<string>
       /**
        * Home screen widgets declared in the Mini App's `nimiq-pay-widgets.json`. Nimiq Pay draws them;
-       * the Mini App only sends states. Only in the top frame. Calls reject with a `NimiqPayWidgetError`.
+       * the Mini App only sends states. Only in the top frame. Calls reject with a `NimiqPayWidgetError`, or with an `Error` without `type` when the provider times out.
        * See docs/MINI-APP-WIDGETS.md in the Nimiq Pay repo.
        */
       readonly widgets?: {

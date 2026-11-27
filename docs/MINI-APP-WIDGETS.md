@@ -18,9 +18,9 @@ Serve a `nimiq-pay-widgets.json` file next to your Mini App. Nimiq Pay asks for 
 
 **CORS.** Nimiq Pay fetches the widget file, images and refresh answers from its web view, without cookies, and refuses any redirect. Send `Access-Control-Allow-Origin` (`*` works) on every answer, errors such as a 404 included. Without it Nimiq Pay cannot read the answer, whatever its status, and counts it as a network error. The widget file and images are asked for with only an `Accept` header, so no preflight comes first. A token or the user's addresses add one: see `sendToken` below and section 5. Your widgets' icon loads without cookies too: your logo in the Nimiq Mini Apps catalog, or else the icon your site declares (`apple-touch-icon`, then the largest `<link rel="icon">`, then `/favicon.ico`). Send the header on it as well, on every answer and not only when the request carries an `Origin` (or add `Vary: Origin`), or your widgets show a generic globe.
 
-**Where it may live.** Prefer your Mini App's own folder. Nimiq Pay reads the path of the first page your Mini App loads on the origin it was opened at as a folder (a launch redirected to another origin, `www.` included, gets no `window.nimiqPay` there), then tries its two nearest parent folders, then the site root, and the first valid file wins. For example `/a/b/c/d` tries `/a/b/c/d/`, `/a/b/c/`, `/a/b/` and `/` (the deeper parents are skipped), and `/my-app/index.html` tries `/my-app/index.html/`, `/my-app/` and `/`. A network error, a timeout, a 5xx answer or a 429 stops the search, so a parent folder's file is never taken for your Mini App when your own folder could not be reached. A 404 without `Access-Control-Allow-Origin` (see CORS above) counts as a network error, so in a nearer folder it stops the search before it reaches your file: send the header for every path that ends in `/nimiq-pay-widgets.json`, not only where your file is. Anything else that gives no valid file moves the search up a folder: any other answer than 200 (a 404, for example), a file over 32 KB, a redirect, a body that is not JSON, or an invalid file. The folder where the file was found is the widget's *scope*, and two Mini Apps on one site stay apart by scope.
+**Where it may live.** Prefer your Mini App's own folder. Nimiq Pay reads the path of the first page your Mini App loads on the origin it was opened at as a folder (a launch redirected to another origin, `www.` included, gets no `window.nimiqPay` there), then tries its two nearest parent folders, then the site root, and the first valid file wins. For example `/a/b/c/d` tries `/a/b/c/d/`, `/a/b/c/`, `/a/b/` and `/` (the deeper parents are skipped), and `/my-app/index.html` tries `/my-app/index.html/`, `/my-app/` and `/`. A network error, a timeout, a 5xx answer or a 429 stops the search, so a parent folder's file is never taken for your Mini App when your own folder could not be reached. A 404 without `Access-Control-Allow-Origin` (see CORS above) counts as a network error, so in a nearer folder it stops the search before it reaches your file: send the header for every path that ends in `/nimiq-pay-widgets.json`, not only where your file is. Anything else that gives no valid file moves the search up a folder: any other answer than 200 (a 404, for example), a file over 32 KB, a redirect, a body that is not JSON, or an invalid file. The folder where the file was found is the widget's *scope*. Scope keeps the widgets of two Mini Apps on one origin apart, but they share the origin's limits and budgets (section 6) and its clears (section 4), and scope doesn't protect them from each other: a page in one folder can act for another folder's widgets, as pages of one origin can already script each other and read each other's storage. Put Mini Apps that must not trust each other on different origins.
 
-**Relative URLs** in the file (for example `"path": "./"`) resolve against the folder where the file was found. `path` and `refresh.url` may point anywhere on your site's origin and never off it. Everything must be https; plain http and IP or local hosts only work in development builds of Nimiq Pay.
+**Relative URLs** in the file (for example `"path": "./"`) resolve against the folder where the file was found. `path` and `refresh.url` may point anywhere on your site's origin and never off it. Everything must be https; plain http and IP or local hosts only work in development builds of Nimiq Pay (section 9).
 
 **Keep each `path` (also on a row) in the widget's folder or at most two levels below it.** A tap opens your Mini App at that page, and the folder search above starts from it: for a widget in `/my-app/`, `/my-app/orders/12` still finds `/my-app/nimiq-pay-widgets.json`, but `/my-app/orders/12/receipt` does not, so the Mini App opened from the widget could not update it.
 
@@ -41,28 +41,28 @@ Serve a `nimiq-pay-widgets.json` file next to your Mini App. Nimiq Pay asks for 
 | `widgets[].refresh` | Optional `{ "url", "every" }` so the resting state updates from your server (section 5). |
 | `widgets[].translations` | Optional, keyed by two-letter language (`"es"`); other keys, such as `"pt-BR"`, are ignored. Each entry may repeat `name`, `description`, `content` and `demo`. Nimiq Pay picks the user's language and falls back to the top-level fields. |
 
-Live states you send are not translated by this field: send them in your current language. Refresh URLs get the user's language as `lang`.
+Nimiq Pay's languages today are `en`, `de`, `es`, `fr` and `pt`, so only these translation keys are shown; a later Nimiq Pay may add more. Live states you send are not translated by this field: send them in your current language. Refresh URLs get the user's language as `lang`, today one of those five.
 
-**The demo.** A resting state often says little ("No swap in progress"). A `demo` shows the widget in use. It has the same fields and rules as `content`, and an invalid one makes the file invalid. It is only a picture of the widget: a widget that is added starts on its resting state, and triggers, an expiry or a refresh in a demo are dropped. The gallery shows it in the widget's default size, so make sure that size shows what you want to show off. A countdown is written as seconds, because a time in a file would go stale, and it holds still in the gallery; `until` and `untilNimiqHeight` are refused here:
+**The demo.** A resting state often says little ("No active swap"). A `demo` shows the widget in use. It has the same fields and rules as `content`, and an invalid one makes the file invalid. It is only a picture of the widget: a widget that is added starts on its resting state, and triggers, an expiry or a refresh in a demo are dropped. The gallery shows it in the widget's default size, so make sure that size shows what you want to show off. A countdown is written as seconds, because a time in a file would go stale, and it holds still in the gallery; `until` and `untilNimiqHeight` are refused here:
 
 ```json
 "demo": {
-  "label": "Waiting for your deposit",
+  "label": "Waiting for ETH",
   "value": { "amount": "0.05", "currency": "ETH" },
-  "info": "for about 1,234 NIM",
+  "info": "for 1,234 NIM",
   "tone": "attention",
   "progress": 0.1,
   "countdown": { "label": "Deposit window", "in": 1740 }
 }
 ```
 
-**Backgrounds.** `content.background`, also in states and demos, is `{ "image": "<key>" }` or `{ "chart": … }` (a chart as in `content.chart`); a state can also carry the image itself. Icon-sized cards draw none. Screen readers skip it, so it must not carry anything the text doesn't say. Images sit under a white scrim of 70%, charts are drawn faintly in the text colour. Declare images in the widget:
+**Backgrounds.** `content.background`, also in states and demos, is `{ "image": "<key>" }` or `{ "chart": … }` (a chart as in `content.chart`); a state can also carry the image itself. Icon-sized cards draw none. Screen readers skip it, so it must not carry anything the text doesn't say. Images sit under a white scrim of 85%, charts are drawn faintly in the text colour. An image is scaled to cover the whole card and centred, and what doesn't fit the card's shape is cut off (as CSS `object-fit: cover` does). Cards have no fixed shape: a `small` card is about square, while `medium` and `large` span Home's width and grow with their content, so a medium card is two to four times as wide as it is tall, depending on what it shows, and a large one with rows or a chart is closer to square. Keep what matters in the middle of the image. Declare images in the widget, each under a key that follows the rules of a widget id (lower-case letters, digits and dashes, not starting with a dash, at most 32 characters):
 
 ```json
 "images": { "hero": { "url": "art/hero.webp", "sha256": "<64 hex characters>" } }
 ```
 
-At most 8 per widget, each a PNG, JPEG or WebP (checked from its bytes; no SVG or GIF) of at most 1 MB (Nimiq Pay stops the download there and gives each image 60 seconds) and 1024 × 1024 pixels, on your own origin. Like the widget file, images need the CORS header above and must not redirect. A state you push, a refresh answer and their `next` states can carry an image instead of a key, for example one for this user, at most 4 such image objects in a state and its later states together, told apart by their hash (keys of the file's images don't count). The widget file takes keys only.
+Any other key in `images`, or a `background.image` text that breaks these rules, makes the whole file invalid (in a state, the state is refused). `sha256` is the SHA-256 of the image file, in hex (`shasum -a 256 art/hero.webp`). At most 8 per widget, each a PNG, JPEG or WebP (checked from its bytes; no SVG or GIF) of at most 1 MB (Nimiq Pay stops the download there and gives each image 60 seconds) and 1024 × 1024 pixels, on your own origin. Like the widget file, images need the CORS header above and must not redirect. A state you push, a refresh answer and their `next` states can carry an image instead of a key, for example one for this user, at most 4 such image objects in a state and its later states together, told apart by their hash (keys of the file's images don't count). The widget file takes keys only.
 
 ```js
 background: { image: { url: '/w/7f3c9a.png', sha256: '<64 hex characters>' } }
@@ -73,7 +73,7 @@ background: { image: { url: '/w/7f3c9a.png', sha256: '<64 hex characters>' } }
 - **While an image is not ready, the card keeps the one it showed before**, or stays plain if it had none or your Mini App cleared the widget (section 4). Content without a background, or with a key the widget doesn't have, is plain at once. An image the device cannot draw leaves the card plain.
 - **A failed download is retried** after 5 minutes, then 10, 20 and so on up to every 6 hours, also when the image did not match its hash or its answer had no `Access-Control-Allow-Origin` (see CORS above). `Retry-After` on an image is honoured, up to 24 hours, if the answer exposes it with `Access-Control-Expose-Headers: Retry-After`. The images of your widgets on Home share your site's budget (section 6), in which every attempt counts; at most 3 of them download at once (6 across all sites), and what cards show is downloaded first. Gallery previews download outside the budget, up to 6 at once.
 - Nimiq Pay checks each image against its hash and keeps it in its encrypted database while a widget uses it; it never loads one from your site to draw it. Image and widget file requests never carry the user's addresses or any cookie, and none they answer is kept. The gallery downloads what its previews draw without storing it; a widget the user adds from the gallery keeps the preview's copy.
-- **An image meant for one user: send the token with it.** Add `sendToken: true` to the image, in the file or in a state, and Nimiq Pay fetches it with the token that widget got from `setToken`, as `Authorization: Bearer <token>`; without that field an image request never carries a token. The token makes the browser send a preflight first: answer the `OPTIONS` request with `Access-Control-Allow-Origin: *` and `Access-Control-Allow-Headers: Authorization`. Until the widget has a token, while its refreshes are paused by a 401 or 403, or while your server asked them to wait with `Retry-After`, nothing is requested and the card keeps the image it had (never one of an earlier token); after a 410 nothing is requested and the card shows "No longer available" without an image. Like every image, it is fetched once no Mini App is open, so of the states and tokens you send while yours is open only the last ones count; use a token that is still valid after your Mini App closes. After a 401 or 403 a different token doesn't wait for the back-off; after any other failure it does. A 401 or 403 on an image is a failed download and doesn't pause refreshes, so a widget without a refresh doesn't show "Open to reconnect" for it. Gallery previews leave these images out, as there is no token before a widget is added. Answer every per-user image with `Cache-Control: no-store`, with a token or without, so no cache on the way keeps it for someone else; without a token, also give it a URL nobody can guess.
+- **An image meant for one user: send the token with it.** Add `sendToken: true` to the image, in the file or in a state, and Nimiq Pay fetches it with the token that widget got from `setToken`, as `Authorization: Bearer <token>`; without that field an image request never carries a token. The token makes the browser send a preflight first: answer the `OPTIONS` request with a 2xx status, `Access-Control-Allow-Origin: *` and `Access-Control-Allow-Headers: Authorization`. Until the widget has a token, while its refreshes are paused by a 401 or 403, or while your server asked them to wait with `Retry-After`, nothing is requested and the card keeps the image it had (never one of an earlier token); after a 410 nothing is requested and the card shows "No longer available" without an image. Like every image, it is fetched once no Mini App is open, so of the states and tokens you send while yours is open only the last ones count; use a token that is still valid after your Mini App closes. After a 401 or 403 a different token doesn't wait for the back-off; after any other failure it does. A 401 or 403 on an image is a failed download and doesn't pause refreshes, so a widget without a refresh doesn't show "Open to reconnect" for it. Gallery previews leave these images out, as there is no token before a widget is added. Answer every per-user image with `Cache-Control: no-store`, with a token or without, so no cache on the way keeps it for someone else; without a token, also give it a URL nobody can guess.
 
 ```js
 background: { image: { url: '/w/order.png', sha256: '<64 hex characters>', sendToken: true } }
@@ -81,7 +81,9 @@ background: { image: { url: '/w/order.png', sha256: '<64 hex characters>', sendT
 
 - **These images go with their token**, as does everything else linked to it (see `setToken` in section 4). A different token downloads them again, and the card has no such image until then.
 
-**Permissions.** With `"permissions": ["addresses"]`, the user's addresses (what `listAccounts` and `eth_requestAccounts` would give you, read at each request) go out with each refresh in a `Nimiq-Pay-Addresses` header, comma-separated, once the user has granted it. Nimiq Pay asks when the widget is added, from your Mini App or the gallery; saying no adds nothing. Adding the permission to a file later grants nothing: the widget's menu offers it, and Nimiq Pay also asks when your Mini App calls `add` for that widget. Nothing is sent until the user allows it. The user can stop sharing from the widget's menu, and removing the widget ends it. Once stopped, the menu offers to share again, but neither the menu's updates nor your `add` call ask about it. Your endpoint must answer the CORS preflight with `Access-Control-Allow-Headers: Nimiq-Pay-Addresses`. Without a grant, the widget works as usual without the header.
+**Permissions.** With `"permissions": ["addresses"]`, the user's addresses (what `listAccounts` and `eth_requestAccounts` would give you, read at each request) go out with each refresh in a `Nimiq-Pay-Addresses` header once the user has granted it. Nimiq Pay asks when the widget is added, from your Mini App or the gallery; saying no adds nothing. Adding the permission to a file later grants nothing: the widget's menu offers it, and Nimiq Pay also asks when your Mini App calls `add` for that widget. Nothing is sent until the user allows it. The user can stop sharing from the widget's menu, and removing the widget ends it. Once stopped, the menu offers to share again, but neither the menu's updates nor your `add` call ask about it. Your endpoint must answer the CORS preflight with a 2xx status and `Access-Control-Allow-Headers: Nimiq-Pay-Addresses` (section 5). Without a grant, the widget works as usual without the header.
+
+The header joins the addresses with a comma and a space: the Nimiq addresses in the order and spaced form `listAccounts` gives (`NQ07 0000 …`), then, if the wallet has one, the EVM address `eth_requestAccounts` gives, last (compare it without regard to case). It is a claim, not proof of ownership: anyone can send any header to your server. Show only what is public or harmless for an address, or combine it with a token your Mini App set (section 4).
 
 **Re-reading and withdrawal.**
 
@@ -103,7 +105,7 @@ A widget file for a swap Mini App served at the site root:
     "name": "Swap status",
     "description": "Follows your current swap, or starts a new one.",
     "sizes": ["small", "medium", "large"],
-    "content": { "label": "No swap in progress", "value": { "text": "Start a swap" }, "info": "Any coin, any network", "path": "./" }
+    "content": { "label": "No active swap", "value": { "text": "Start a swap" }, "info": "From any coin", "path": "./" }
   }]
 }
 ```
@@ -139,6 +141,9 @@ interface WidgetContent {
     | { label: string, untilNimiqHeight: number } // a Nimiq block height (one block per second)
   rows?: { label: string, value: WidgetValue, path?: string }[] // at most 3, large only
   chart?: { kind: 'line' | 'bars', points: number[] } // 2 to 48 points, large only
+  background?: { image: string } // a key of the widget's images; no background on icons (section 2)
+    | { image: { url: string, sha256: string, sendToken?: boolean } } // the image itself, in states only
+    | { chart: { kind: 'line' | 'bars', points: number[] } } // drawn faintly behind the text
   path?: string // where a tap opens the Mini App
 }
 
@@ -146,6 +151,8 @@ type WidgetValue
   = | { text: string } // at most 28 characters
     | { amount: string, currency: string } // "0.05" + "ETH", shown in the user's language ("0,05 ETH"); ISO 4217 codes (EUR, USD) format as money
 ```
+
+**How amounts are shown.** An `amount` whose `currency` is an ISO 4217 code is formatted as money in the user's language and rounded to that currency's usual decimals (`€5.00`, `¥1,235`); a non-zero amount below its smallest unit keeps up to three significant digits instead of showing as zero (`€0.00421`). A web view without `Intl.supportedValuesOf` formats only USD, EUR, CRC and GMD as money. Any other code, such as NIM, ETH or USDT, follows the number, rounded half up to at most 2 decimals from 1,000, 4 from 1 and 8 below 1 (18 below 0.00000001), without trailing zeros, with the user's decimal separator and, from 10,000, a thin space between thousands (`12 345.68 USDT`, `1234.57 NIM`, `0.12345679 ETH`). An amount too long for its card is shown smaller, and as a last resort cut with an ellipsis.
 
 **What each size shows.**
 
@@ -155,6 +162,16 @@ type WidgetValue
 | `small` | Label, value and info. |
 | `medium` | The same, plus the countdown on the right and the progress bar. |
 | `large` | The same, plus the rows (each can link with its own `path`) or the chart. When a state has both rows and a chart, the rows win. |
+
+**How much text a card shows.** The lengths in section 6 are what the parser keeps, not what a card shows: text longer than its line ends in an ellipsis. Measured in Nimiq Pay's font on a 360 dp wide screen, a common phone width, with ordinary English text (wide letters fit fewer):
+
+| Part | Small card | Medium and large cards |
+| --- | --- | --- |
+| Label, info | one line of about 18 characters, about 16 for a label next to the tone's dot | one line that holds the whole label and info |
+| Text value | two lines of about 12 characters | one line of about 24 characters, fewer next to a countdown |
+| Amount | a smaller font from about 9 characters with its currency, and smaller again as its number grows; sooner next to the tone's dot | the small card's steps next to a countdown; otherwise full size, smaller only for a number of over 16 characters |
+
+An amount's number is never broken across lines: only the currency moves to a second line, and a number that still doesn't fit ends in an ellipsis. A 320 dp screen shows about a sixth less, a 411 dp one about a fifth more. Put what matters first in each text, and check your strings in every size your widget offers. The examples on this page fit a small card at 360 dp.
 
 **Rules the parser enforces.**
 
@@ -190,10 +207,10 @@ if (window.nimiqPay?.widgets) {
 
 | Call | Does |
 | --- | --- |
-| `add(id)` | Asks the user (a native sheet: "Add Swap status to Home?"). Resolves `true` if the widget is on Home afterwards, `false` if the user said no. Rejects when the file cannot be read or declares no such widget, when your Mini App already has 6 widgets on Home, or when Home already holds 10 (see "When a call fails" below). |
+| `add(id)` | Asks the user (a native sheet: "Add Swap status to Home?"). Resolves `true` if the widget is on Home afterwards, `false` if the user said no. Rejects when the file cannot be read or declares no such widget, when your site already has 6 widgets on Home (all its Mini Apps together), or when Home already holds 10 (see "When a call fails" below). |
 | `update(id, state)` | Replaces the widget's state. No prompt, and only for a widget already on Home. Resolves `true` when applied, `false` when it was not (not on Home, Nimiq blocks the widget, or the widget file could not be found). Rejects with `INVALID_STATE` when the state is missing or invalid, its message naming the field (`Invalid widget state: <field>: <problem>`); the widget keeps its last good state. `update(id)` without a state clears nothing. |
 | `update(id, null)` | Clears the widget back to its resting state and keeps its token (see "Clearing a widget" below). |
-| `setToken(id, token)` | Stores a token for this widget, sent as `Authorization: Bearer <token>` with its refreshes and with its images marked `sendToken`, and resumes refreshes paused by a 401 or 403. At most 2048 visible ASCII characters, or it rejects with `INVALID_TOKEN`; `null` clears the widget and its token. A different token clears what was linked to the one before (both below the table). Resolves `true` once stored, `false` when not applied or not stored. Nothing reads it back. |
+| `setToken(id, token)` | Stores a token for this widget, sent as `Authorization: Bearer <token>` with its refreshes and with its images marked `sendToken`, and resumes refreshes paused by a 401 or 403. 1 to 2048 visible ASCII characters (`!` to `~`, so no spaces), or it rejects with `INVALID_TOKEN` and stores nothing; `null` clears the widget and its token. A different token clears what was linked to the one before (both below the table). Resolves `true` once stored, `false` when not applied or not stored. Nothing reads it back. |
 | `remove(id)` | Removes the widget from Home. |
 | `list()` | The ids of your Mini App's widgets that are on Home. |
 | `version` | The widget format this Nimiq Pay reads, `1` here (section 7). |
@@ -230,7 +247,7 @@ A sheet replaces any sheet of your Mini App still on screen, which then answers 
 
 Only your page on the origin your Mini App was opened at reaches Nimiq Pay (on Android System WebView versions without web message listeners, frames inside it can too). While the in-app browser shows another origin, and after it comes back until your page has fired `load`, Nimiq Pay neither hears calls nor answers them, so a call made then rejects when the provider gives up after 155 seconds: a sign-out page you return to from another site should clear only after `load`. A clear accepted before your page left still lands. A popup's own calls are never answered. While a popup your page opened is open, your page's calls are refused: `add`, `update`, `setToken` and `remove` reject with `WIDGETS_UNAVAILABLE_HERE`, clears included, and `list` answers `[]`. `update`, `setToken` and `remove` apply in the order you made them.
 
-**When a call fails.** A call rejects with a plain object, not an `Error`: `{ code, message, type }`. Branch on `type`, never on `message`: messages are for you to read, and can change.
+**When a call fails.** A call rejects with a plain object, not an `Error`: `{ code, message, type }`. Branch on `type`, never on `message`: messages are for you to read, and can change. The one exception is the provider's own timeout: a call Nimiq Pay never answered (see above) rejects after 155 seconds with an `Error` that has neither `type` nor `code`. Both have a `message` to log.
 
 ```js
 try {
@@ -252,7 +269,7 @@ catch (error) {
 | `WIDGETS_BLOCKED` | Nimiq has blocked this site's widgets |
 | `NO_SUCH_WIDGET` | the file declares no widget with that id |
 | `HOME_FULL` | Home already holds 10 widgets |
-| `MINI_APP_LIMIT` | this Mini App already has 6 widgets on Home |
+| `MINI_APP_LIMIT` | your site already has 6 widgets on Home, all its Mini Apps together |
 | `INVALID_STATE` | the state is missing or invalid |
 | `INVALID_TOKEN` | the token isn't null or a valid token |
 | `INVALID_REQUEST` | the id isn't a widget id |
@@ -281,7 +298,7 @@ type Trigger
 
 **Path 2: after it closes, without a server.** Nimiq Pay follows `next`. The first trigger that fires wins and its `state` replaces the current one (`null` returns to the resting state); that state may carry its own `next`. A `nimiqPayment` fires on one transaction to `to` that is executed successfully, has a value of at least `minValue` and a timestamp of `since` or later, found among the address's newest 25 transactions. `minValue` is a whole number of luna (100000 luna are 1 NIM), the unit `sendBasicTransaction`'s `value` takes; a string, such as `"10.5"`, is refused. Split payments do not add up, and on a busy address an older payment can fall out of that window. Chain triggers use Nimiq Pay's own Nimiq client and Polygon connection, and nothing they look up goes back to your Mini App.
 
-**Path 3: after it closes, with a server.** Nimiq Pay calls `refresh.url`, no more often than `every` seconds (clamped to 60 s through 24 h), apart from pull to refresh on Home, the one refresh when an `until` countdown ends, the first fetch as soon as Home shows after a widget with a resting-state `refresh` is added, and one fetch when it gets a new token, within your site's budget. Pull to refresh and the countdown refresh still wait until a minute has passed since the last request or clear, and a countdown that ended before a clear brings no refresh. The answer is a state: JSON `null` returns the widget to its resting state, and an answer without `refresh` stops the polling. Nimiq Pay adds `lang`, `network` (`mainnet` or `testnet`) and `nimiqPayWidgets` (the widget format it reads, section 7) to the query, replacing any you wrote yourself, and keeps the rest of your query exactly as written. It sends nothing else: no cookies, and no wallet data apart from the `Nimiq-Pay-Addresses` header of a widget the user let share their addresses (section 2).
+**Path 3: after it closes, with a server.** Nimiq Pay calls `refresh.url` again `every` seconds after each answer it accepts (clamped to 60 s through 24 h; a failed refresh is retried as described below), apart from pull to refresh on Home, the one refresh when an `until` countdown ends, the first fetch as soon as Home shows after a widget with a resting-state `refresh` is added, and one fetch when it gets a new token, within your site's budget. Pull to refresh and the countdown refresh still wait until a minute has passed since the last request or clear, and a countdown that ended before a clear brings no refresh. The answer is a state: JSON `null` returns the widget to its resting state, and an answer without `refresh` stops the polling. Nimiq Pay adds `lang`, `network` (`mainnet` or `testnet`) and `nimiqPayWidgets` (the widget format it reads, section 7) to the query, replacing any you wrote yourself, and keeps the rest of your query exactly as written. It sends no cookies, and only two headers of its own: `Authorization: Bearer <token>` once your Mini App set a token (section 4), and `Nimiq-Pay-Addresses` for a widget the user let share their addresses (section 2).
 
 The refresh endpoint must:
 
@@ -289,7 +306,7 @@ The refresh endpoint must:
 - answer HTTP 200 (204, 304 and a redirect count as failures);
 - answer within 15 seconds and with at most 8 KB;
 - be https on your site's origin, with no credentials in the URL; and
-- identify what to show by something in the URL (for example `?id=XyZ`) or a token set with `setToken`, since there are no cookies. A token or the addresses header makes the browser send a CORS preflight first, so answer `OPTIONS` with `Access-Control-Allow-Headers: Authorization, Nimiq-Pay-Addresses`.
+- identify what to show by something in the URL (for example `?id=XyZ`) or a token set with `setToken`, since there are no cookies. A token or the addresses header makes the browser send a CORS preflight first, so answer `OPTIONS` with a 2xx status (200 or 204), `Access-Control-Allow-Origin` and `Access-Control-Allow-Headers: Authorization, Nimiq-Pay-Addresses`. Any other status, a 404 or 405 for example, makes every request with a token or the addresses fail.
 
 What an error answer does:
 
@@ -297,23 +314,28 @@ What an error answer does:
 | --- | --- |
 | 401, 403 | For a widget with a token: keeps the content, adds "Open to reconnect" (except on icons), and pauses refreshes until your Mini App calls `setToken` or `update` (with a different token, push the state again: see section 4). Without a token: an ordinary failure, with the back-off below |
 | 410 | Shows "No longer available", stops refreshing and lookups until your Mini App calls `setToken` or `update`. The user can remove it from the menu |
+| 200 that is not JSON, is over 8 KB or is not a valid state | A failure, with the back-off below; the card keeps its last state. Nothing tells your server why: to find out, push the same state with `update`, whose rejection names the field |
 | 429, 503 and others | A failure, with the back-off below. With `Retry-After` (seconds or a date, at most a day counts, and `Access-Control-Expose-Headers: Retry-After` so that it can be read), the next try waits at least that long |
 
-A minimal endpoint (Cloudflare Worker style):
+A minimal endpoint (Cloudflare Worker style). It answers the preflight that a token or the addresses header brings:
 
 ```js
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Nimiq-Pay-Addresses' }
+
 export default {
   async fetch(request) {
+    if (request.method === 'OPTIONS')
+      return new Response(null, { status: 204, headers: CORS })
     const url = new URL(request.url)
     const state = await stateFor(url.searchParams.get('id'), url.searchParams.get('lang'))
     return Response.json(state, {
-      headers: { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' },
+      headers: { ...CORS, 'Cache-Control': 'no-store' },
     })
   },
 }
 ```
 
-All widgets of your Mini App share one refresh budget (section 6), so more widgets do not buy more requests. A refresh over budget waits until the budget allows it. Each is due up to 30 seconds after its interval, at random, so that devices do not all ask at once. Your first refresh after an add or after the user logs back in, and pull to refresh, do not wait, though they count. A failing refresh keeps the last state; the interval doubles per failure up to 30 minutes, and after three failures the card adds "Not updated since 14:05". Pull to refresh on Home refreshes widgets and re-checks their files right away, but each at most once a minute.
+All widgets of your site share one refresh budget (section 6), whichever Mini App they belong to, so more widgets do not buy more requests. A refresh over budget waits until the budget allows it. Each is due up to 30 seconds after its interval, at random, so that devices do not all ask at once. Your first refresh after an add or after the user logs back in, and pull to refresh, do not wait, though they count. A failing refresh keeps the last state and is retried after twice its interval, then four times, doubling with each failure, but never more than 30 minutes after the failure, so a long interval is retried sooner than its interval while it fails. A `Retry-After` can push a retry later, up to a day. After three failures the card adds "Not updated since 14:05". Pull to refresh on Home refreshes widgets and re-checks their files right away, but each at most once a minute.
 
 **Rules.**
 
@@ -330,17 +352,18 @@ All widgets of your Mini App share one refresh budget (section 6), so more widge
 | --- | --- |
 | Widgets in one file | 6 |
 | Widgets on Home, all Mini Apps | 10 |
-| Widgets on Home, one Mini App (all its folders) | 6 |
-| Label, value text, info, row label (longer text is cut, not refused) | 24, 28, 40, 20 characters |
+| Widgets on Home, one site (all its folders) | 6 |
+| Label, value text, info, row label (longer text is cut, not refused; a card may show less, section 3) | 24, 28, 40, 20 characters |
 | Countdown label | 24 characters |
 | Widget name, description | 32, 120 characters |
 | State size, widget file size | 8 KB, 32 KB |
+| Token (`setToken`) | 1 to 2048 visible ASCII characters |
 | Rows | 3 |
 | Chart points | 2 to 48 |
 | Triggers per state, depth of `next` | 8, 3 levels |
 | Chain lookups per check, all widgets | 10 |
-| Chain lookups per check, one Mini App | 8 |
-| Refreshes, one Mini App (all its widgets) | 30 per hour, 60 per 3 hours, 180 per 24 hours |
+| Chain lookups per check, one site | 8 |
+| Refreshes, one site (all its widgets) | 30 per hour, 60 per 3 hours, 180 per 24 hours |
 | Images in a widget file | 8 per widget |
 | Images a state carries, its later states' included | 4 different |
 | One image | 1 MB (1,048,576 bytes), 1024 × 1024 pixels |
@@ -377,9 +400,9 @@ const deadline = Date.now() + 30 * 60_000
 
 await window.nimiqPay.widgets.update('swap', {
   content: {
-    label: 'Waiting for your deposit',
+    label: 'Waiting for ETH',
     value: { amount: '0.05', currency: 'ETH' },
-    info: 'for about 1,234 NIM',
+    info: 'for 1,234 NIM',
     tone: 'attention',
     countdown: { label: 'Deposit by', until: deadline },
     path: '/?swap=XyZ',
@@ -406,7 +429,17 @@ Response.json({
 
 ## 9. Trying it
 
-The demo Mini App in `mini-app-sdk/dapp` ships a widget (`lab`) in `public/nimiq-pay-widgets.json` and a Widgets tab. Open the demo in a Nimiq Pay build with widgets (a demo served over plain http or from a LAN IP address works only in development builds of Nimiq Pay). Its dev server sends `Access-Control-Allow-Origin` (`server.cors: true` in its `vite.config.ts`); any other host you serve it from must send the header too (section 2). `cors: true` opens the whole dev server to every site, so a production host should send the header only on the widget file, images and refresh answers. Then either:
+**A development build.** To test with your Mini App served from your own computer, run a development build of Nimiq Pay: the app served by its Vite dev server, with live reload. Only such a build accepts plain http and IP or local hosts, such as `http://localhost:5174` or `http://192.168.1.20:5174`. From a clone of this repository set up as its README describes (with submodules):
+
+```sh
+cp .env.example .env   # sets VITE_ENABLE_MINI_APPS=true; without it Nimiq Pay has no Mini Apps
+pnpm install
+pnpm dev:android       # or pnpm dev:ios; needs Android Studio or Xcode
+```
+
+A build made with `vite build`, such as a debug build from Android Studio or Xcode, is not a development build. A development build runs on testnet unless you switch it in its dev menu (the floating button at the bottom right), so its refreshes carry `network=testnet` and its chain triggers look on testnet.
+
+**The demo.** The demo Mini App in `mini-app-sdk/dapp` ships a widget (`lab`) in `public/nimiq-pay-widgets.json` and a Widgets tab. Start it with `pnpm install` and `pnpm dev` in that folder: it serves on port 5174 of every network address of your computer. Open it from the Mini Apps search of a development build, at your computer's network address (`http://192.168.1.20:5174/`), or on an Android emulator at `http://localhost:5174/` after `adb reverse tcp:5174 tcp:5174`. Its dev server sends `Access-Control-Allow-Origin` (`server.cors: true` in its `vite.config.ts`); any other host you serve it from must send the header too (section 2). `cors: true` opens the whole dev server to every site; a production host can limit the header to every path that ends in `/nimiq-pay-widgets.json` (404s and SPA fallback pages included), your images, your refresh answers and your icon. Then either:
 
 - open the Mini Apps modal, tap Widgets at the top and add them from the gallery (it lists the Mini Apps you have opened), or
 - use the demo's Widgets tab: it adds the widget, pushes a scheduled state that turns green after two minutes, a bar chart, a chain trigger that sends 0.00001 NIM to yourself and watches that transaction (for up to 30 minutes), a button that calls `remove`, and a deliberately invalid state to see the error message. The buttons that need your account stay disabled until the demo's provider is ready.
