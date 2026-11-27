@@ -1,6 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { defineComponent, ref } from 'vue'
+import { defineComponent, ref, watch } from 'vue'
 import { DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID } from '@/lib/app-resume'
 
 const listeners = vi.hoisted(() => new Map<string, (...args: any[]) => unknown>())
@@ -12,6 +12,8 @@ const isAppInBackground = ref(false)
 const refreshFromDb = vi.fn()
 const updateTransactionHistory = vi.fn()
 const minimizeApp = vi.hoisted(() => vi.fn())
+const reloadFlags = vi.fn()
+const reloadsPage = vi.hoisted(() => vi.fn(() => false))
 const canGoBack = vi.fn(() => false)
 const topModal = vi.fn()
 const topAlert = vi.fn()
@@ -55,18 +57,24 @@ vi.mock('@/composables/useApi', () => ({
   useRemoteSignerApi: () => ({ getStatus: vi.fn().mockResolvedValue({ hasError: true }) }),
 }))
 vi.mock('@/lib/analytics', () => ({ trackCurrentAppOpen: vi.fn() }))
+vi.mock('@/lib/app-resume', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/app-resume')>(),
+  shouldReloadAppAfterBackground: reloadsPage,
+}))
 vi.mock('@/lib/deep-link', () => ({ handleDeepLink }))
 vi.mock('@/lib/index', () => ({ isDev: false }))
 vi.mock('@/lib/mock-mode', () => ({ isMockEnabled: false }))
 vi.mock('@/stores/conn', () => ({ useConn: () => ({ dbExists: platform.dbExists }) }))
 vi.mock('@/stores/app', () => ({ useApp: () => ({ reopenMiniAppWebviewAfterResume: ref(false) }) }))
 vi.mock('@/stores/feature-flags', () => ({
-  useFeatureFlags: () => ({ refreshUsdtMaintenance: vi.fn(), refreshCryptocityPoints: vi.fn() }),
+  useFeatureFlags: () => ({ refreshUsdtMaintenance: vi.fn(), refreshCryptocityPoints: vi.fn(), reloadFlags }),
 }))
 vi.mock('@/stores/locks', () => ({ useLocks: () => ({ isAppStarting, isAppInBackground }) }))
 vi.mock('@/stores/nimiq-network', () => ({ useNimiqNetwork: () => ({ height: ref(0), reconnect: vi.fn() }) }))
 vi.mock('@/stores/transactions', () => ({ useTransactions: () => ({ refreshFromDb }) }))
 vi.mock('@/stores/sync', () => ({ useSync: () => ({ updateTransactionHistory }) }))
+vi.mock('@/composables/useMiniAppHost', () => ({ closeActiveMiniApp: vi.fn(async () => undefined), getActiveMiniAppSession: () => undefined, hideActiveMiniApp: vi.fn() }))
+vi.mock('@/composables/useMiniAppSession', () => ({ clearSession: vi.fn(async () => undefined), saveSession: vi.fn() }))
 
 beforeEach(() => {
   Object.assign(platform, { isWeb: true, hasPin: true, dbExists: false })
@@ -104,6 +112,53 @@ describe('app resume', () => {
 
     expect(refreshFromDb).toHaveBeenCalledOnce()
     expect(updateTransactionHistory).toHaveBeenCalledOnce()
+  })
+})
+
+describe('feature flags on resume', () => {
+  beforeEach(async () => {
+    listeners.clear()
+    reloadFlags.mockReset()
+    reloadsPage.mockReturnValue(false)
+    sessionStorage.clear()
+    decrypted.value = true
+    isAppStarting.value = false
+    isAppInBackground.value = true
+    refreshFromDb.mockReset().mockReturnValue(new Promise(() => {}))
+    mount((await import('./App.vue')).default)
+    await flushPromises()
+  })
+
+  it('reloads the flags before Home sees the app in front, as Home\'s tick would reload them first', async () => {
+    let reloadsWhenInFront = -1
+    watch(isAppInBackground, (background) => {
+      if (!background)
+        reloadsWhenInFront = reloadFlags.mock.calls.length
+    })
+    void listeners.get('resume')!()
+    await flushPromises()
+    expect(reloadsWhenInFront).toBe(1)
+    expect(reloadFlags).toHaveBeenCalledExactlyOnceWith({ force: true })
+  })
+
+  it('reloads nothing while the app is still starting', async () => {
+    isAppStarting.value = true
+    void listeners.get('resume')!()
+    await flushPromises()
+    expect(reloadFlags).not.toHaveBeenCalled()
+  })
+
+  it('has the page a long background reloads make the flag reload that resume skipped', async () => {
+    reloadsPage.mockReturnValue(true)
+    await listeners.get('resume')!()
+    await flushPromises()
+    expect(reloadFlags).not.toHaveBeenCalled()
+    mount((await import('./App.vue')).default)
+    await flushPromises()
+    expect(reloadFlags).toHaveBeenCalledExactlyOnceWith({ force: true })
+    mount((await import('./App.vue')).default)
+    await flushPromises()
+    expect(reloadFlags).toHaveBeenCalledOnce()
   })
 })
 

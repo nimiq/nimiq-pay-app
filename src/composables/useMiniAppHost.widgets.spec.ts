@@ -1,10 +1,13 @@
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { isWidgetOriginBlocked, useFeatureFlags } from '@/stores/feature-flags'
 import { useRemoteSigner } from '@/stores/remote-signer'
 import { getActiveMiniAppSession, MiniAppHost } from './useMiniAppHost'
 
-const { logged, createBirpc, toastShow, trackWeb3Request, trackWidgetAdded, widgets } = vi.hoisted(() => ({
+const { logged, createBirpc, posthog, toastShow, trackWeb3Request, trackWidgetAdded, widgets } = vi.hoisted(() => ({
   logged: vi.fn(),
+  posthog: { getFeatureFlag: vi.fn(async () => ({ value: null })), getFeatureFlagPayload: vi.fn(async (_flag: { key: string }): Promise<{ value: unknown }> => ({ value: null })), reloadFeatureFlags: vi.fn(async () => undefined) },
   createBirpc: vi.fn(() => ({
     $close: vi.fn(),
     onChainAdded: { asEvent: vi.fn() },
@@ -36,6 +39,8 @@ const { logged, createBirpc, toastShow, trackWeb3Request, trackWidgetAdded, widg
 }))
 
 vi.mock('@capacitor/toast', () => ({ Toast: { show: toastShow } }))
+vi.mock('@capawesome/capacitor-posthog', () => ({ Posthog: posthog }))
+vi.mock('@capacitor/preferences', () => ({ Preferences: { get: async () => ({ value: null }), set: async () => undefined } }))
 vi.mock('birpc', () => ({ createBirpc }))
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (m: string) => m } }))
 vi.mock('@/lib/analytics', () => ({ trackChainSwitched: vi.fn(), trackWeb3Request, trackWidgetAdded }))
@@ -106,6 +111,8 @@ function createHost(confirm = vi.fn().mockResolvedValue(true), launch: { url?: s
 
 beforeEach(() => {
   vi.clearAllMocks()
+  setActivePinia(createPinia())
+  posthog.getFeatureFlagPayload.mockResolvedValue({ value: null })
   widgets.isOnHome.mockReturnValue(false)
   widgets.isBlocked.mockReturnValue(false)
   widgets.canAdd = true
@@ -114,6 +121,11 @@ beforeEach(() => {
   widgets.missingPermissions.mockReturnValue([])
   widgets.discover.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [DEFINITION] } } })
   vi.mocked(useRemoteSigner).mockReturnValue({ remoteAddress: undefined } as never)
+})
+
+// Every add reads the block list, which starts the flags store and its timers.
+afterEach(() => {
+  useFeatureFlags().$dispose()
 })
 
 describe('widgets.add', () => {
@@ -282,31 +294,51 @@ describe('widgets.add', () => {
     expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', approved: true, success: false }))
   })
 
-  it('refuses a widget whose site was blocked while the sheet was open', async () => {
-    const sheet = held()
+  it('reads the block list PostHog has cached before searching, so a new block refuses an add without waiting for Home', async () => {
+    const flags = useFeatureFlags()
+    await flushPromises()
+    widgets.discover.mockImplementation(async (url: string) => isWidgetOriginBlocked(url, flags.blockedWidgetOrigins)
+      ? { ok: false, error: 'Widgets of this Mini App are not available', kind: 'blocked' }
+      : found)
+    posthog.getFeatureFlagPayload.mockImplementation(async ({ key }) => ({ value: key === 'mini-app-widgets' ? { blockedOrigins: ['https://swap.example'] } : null }))
     const { confirm, request } = createHost()
-    confirm.mockReturnValueOnce(sheet.promise)
-    const call = request('widgets.add', { id: 'swap' })
-    await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
-    widgets.isBlocked.mockReturnValue(true)
-    widgets.canAddTo.mockReturnValue(false)
-    sheet.answer(true)
-    await expect(call).rejects.toEqual({ code: -32602, message: expect.any(String), type: 'WIDGETS_BLOCKED' })
-    expect(widgets.add).not.toHaveBeenCalled()
-    expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', approved: true, success: false }))
+    await expect(request('widgets.add', { id: 'swap' })).rejects.toEqual({ code: -32602, message: expect.any(String), type: 'WIDGETS_BLOCKED' })
+    expect(confirm).not.toHaveBeenCalled()
   })
 
-  it('refuses a widget when Home filled up while the sheet was open', async () => {
+  it('searches with the block list it has when PostHog\'s cache does not answer within 2 s', async () => {
+    vi.useFakeTimers()
+    try {
+      posthog.getFeatureFlagPayload.mockImplementation(() => new Promise(() => {}))
+      const { request } = createHost()
+      const adding = request('widgets.add', { id: 'swap' })
+      await vi.advanceTimersByTimeAsync(1_999)
+      expect(widgets.discover).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      await expect(adding).resolves.toBe(true)
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each<[string, string, () => void]>([
+    ['its site was blocked', 'WIDGETS_BLOCKED', () => widgets.isBlocked.mockReturnValue(true)],
+    ['Home filled up', 'HOME_FULL', () => {
+      widgets.canAdd = false
+    }],
+  ])('refuses a widget when %s while the sheet was open', async (_, type, meanwhile) => {
     const sheet = held()
     const { confirm, request } = createHost()
     confirm.mockReturnValueOnce(sheet.promise)
     const call = request('widgets.add', { id: 'swap' })
     await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
-    widgets.canAdd = false
+    meanwhile()
     widgets.canAddTo.mockReturnValue(false)
     sheet.answer(true)
-    await expect(call).rejects.toMatchObject({ type: 'HOME_FULL' })
+    await expect(call).rejects.toEqual({ code: -32602, message: expect.any(String), type })
     expect(widgets.add).not.toHaveBeenCalled()
+    expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', approved: true, success: false }))
   })
 
   it('reports the add\'s own result as the request\'s success', async () => {

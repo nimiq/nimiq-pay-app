@@ -12,6 +12,7 @@ import { showFallbackIcon } from '@/lib/mini-app-icons'
 import { localizeDefinition, WIDGET_GRID_CLASS, WIDGET_LIMITS, WIDGET_SIZES } from '@/lib/mini-app-widgets'
 import { safeOrigin } from '@/lib/url-safety'
 import { useApp } from '@/stores/app'
+import { useFeatureFlags } from '@/stores/feature-flags'
 import { useMiniAppWidgets } from '@/stores/mini-app-widgets'
 import { useMiniApps } from '@/stores/mini-apps'
 
@@ -29,6 +30,11 @@ const catalog = computed(() => widgets.catalogScopes())
 const recentScopes = computed(() => widgets.galleryScopesFor([...new Set(recentlyViewedDApps.value.map(dapp => safeOrigin(dapp.url, '')).filter(Boolean))]))
 const scopes = computed(() => lookedInCatalog.value ? [...new Set([...recentScopes.value, ...catalog.value])] : recentScopes.value)
 const canLookInCatalog = computed(() => !lookedInCatalog.value && catalog.value.some(scope => !recentScopes.value.includes(scope)))
+
+watch(() => active, (isActive) => {
+  if (isActive)
+    void useFeatureFlags().refreshBlockedWidgetOrigins()
+}, { immediate: true })
 
 watch([() => active, scopes], async ([isActive, list]) => {
   if (!isActive) {
