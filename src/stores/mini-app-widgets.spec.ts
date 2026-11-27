@@ -1022,6 +1022,189 @@ describe('what a refresh server answers', () => {
   })
 })
 
+describe('clock moved back', () => {
+  const YEAR = 365 * 24 * 3600_000
+  const refresh = { url: `${SCOPE}w`, every: 60 }
+  const drawn = { kind: 'image', src: `data:image/png;base64,${HASH}` }
+  const pictured = (extra: Partial<WidgetDefinition> = {}) => definition({ images: { hero: { url: `${SCOPE}hero.png`, sha256: HASH } }, content: { value: { text: 'x' }, tone: 'neutral', rows: [], background: { image: 'hero' } }, ...extra })
+  const settle = async () => {
+    for (let i = 0; i < 4; i++)
+      await flushPromises()
+  }
+  const tickAt = async (store: Awaited<ReturnType<typeof setup>>, at: number, force = false) => {
+    vi.setSystemTime(at)
+    await store.tick({ chain: fakeChain(), at, force })
+    await settle()
+  }
+
+  beforeEach(() => {
+    fetchWidgetImage.mockReset()
+    fetchWidgetImage.mockImplementation(async (image: { sha256: string }) => ({ ok: true, value: `data:image/png;base64,${image.sha256}` }))
+    fetchWidgetRefresh.mockResolvedValue({ ok: true, value: null })
+  })
+
+  it('refreshes resume after the clock goes back a year', async () => {
+    vi.setSystemTime(NOW + YEAR)
+    const store = await setup()
+    fetchWidgetImage.mockResolvedValue({ ok: false, error: 'offline', transient: true })
+    store.add(SCOPE, pictured({ refresh }))
+    await tickAt(store, NOW + YEAR)
+    expect(fetchWidgetRefresh).toHaveBeenCalledTimes(1)
+    expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
+    fetchWidgetRefresh.mockClear()
+    fetchWidgetFile.mockClear()
+    fetchWidgetImage.mockClear()
+    fetchWidgetImage.mockResolvedValue({ ok: true, value: drawn.src })
+    await tickAt(store, NOW)
+    await tickAt(store, NOW + 15 * 60_000)
+    expect(fetchWidgetRefresh).toHaveBeenCalled()
+    for (let at = NOW + 30 * 60_000; at <= NOW + 2 * 3600_000; at += 15 * 60_000)
+      await tickAt(store, at)
+    expect(fetchWidgetFile).toHaveBeenCalled()
+    expect(fetchWidgetImage).toHaveBeenCalled()
+    expect(store.views[0]!.background).toEqual(drawn)
+  })
+
+  describe('a widget a server asked to wait while the clock was ahead', () => {
+    beforeEach(() => {
+      memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'swap'), definition: definition({ refresh }), failures: 1, lastAttemptAt: NOW + YEAR, refreshDueAt: NOW + YEAR + 120_000, retryNotBefore: NOW + YEAR + 120_000 }]))
+    })
+
+    it('refreshes within 30 min of the correction', async () => {
+      const store = await setup()
+      await tickAt(store, NOW)
+      await tickAt(store, NOW + 15 * 60_000)
+      expect(fetchWidgetRefresh).not.toHaveBeenCalled()
+      await tickAt(store, NOW + 30 * 60_000)
+      expect(fetchWidgetRefresh).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  it.each([
+    ['a server asked to wait', { failures: 1, lastAttemptAt: NOW + YEAR, refreshDueAt: NOW + YEAR + 120_000, retryNotBefore: NOW + YEAR + 120_000 }],
+    ['all went well', { definitionCheckedAt: NOW + YEAR, refreshDueAt: NOW + YEAR + 60_000, lastAttemptAt: NOW + YEAR }],
+  ])('takes a pull to refresh a minute after the clock goes back, when %s', async (_, times) => {
+    memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'swap'), definition: definition({ refresh }), ...times }]))
+    const store = await setup()
+    await tickAt(store, NOW)
+    expect(fetchWidgetRefresh).not.toHaveBeenCalled()
+    await tickAt(store, NOW + 61_000, true)
+    expect(fetchWidgetRefresh).toHaveBeenCalledTimes(1)
+  })
+
+  it('budget entries from the future do not count', async () => {
+    const ahead = Array.from({ length: 200 }).fill(NOW + YEAR)
+    memory.set('miniAppWidgetFetches', JSON.stringify({ 'https://swap.example': ahead }))
+    memory.set('miniAppWidgetImageFetches', JSON.stringify({ 'https://swap.example': ahead }))
+    memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'swap'), definition: pictured({ refresh }), refreshDueAt: NOW, lastAttemptAt: NOW - 3600_000 }]))
+    const store = await setup()
+    await tickAt(store, NOW)
+    expect(fetchWidgetRefresh).toHaveBeenCalledTimes(1)
+    expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
+    expect(JSON.parse(memory.get('miniAppWidgetFetches')!)).toEqual({ 'https://swap.example': [NOW] })
+    expect(JSON.parse(memory.get('miniAppWidgetImageFetches')!)).toEqual({ 'https://swap.example': [NOW] })
+  })
+
+  it('no widget becomes due every tick', async () => {
+    const store = await setup()
+    const failing = 'https://failing.example/'
+    fetchWidgetRefresh.mockImplementation(async (_refresh: unknown, _query: unknown, scope: string) => scope === failing ? { ok: false, error: 'down', transient: true, status: 503 } : { ok: true, value: null })
+    store.add(SCOPE, definition({ refresh }))
+    store.add(failing, definition({ refresh }))
+    for (let i = 0; i < 40; i++)
+      await tickAt(store, NOW + i * 15_000)
+    const asked = (scope: string) => fetchWidgetRefresh.mock.calls.filter(([, , from]) => from === scope).length
+    expect(asked(SCOPE)).toBe(10)
+    expect(asked(failing)).toBe(3)
+  })
+
+  it('leaves alone the waits a correct clock wrote', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.999)
+    const store = await setup()
+    const waiting = 'https://waiting.example/'
+    fetchWidgetRefresh.mockImplementation(async (_refresh: unknown, _query: unknown, scope: string) => scope === waiting ? { ok: false, error: 'busy', transient: true, status: 503, retryAfterMs: 24 * 3600_000 } : { ok: true, value: null })
+    fetchWidgetImage.mockResolvedValue({ ok: false, error: 'busy', transient: true, status: 503, retryAfterMs: 20 * 3600_000 })
+    store.add(SCOPE, pictured({ refresh: { ...refresh, every: 24 * 3600 } }))
+    store.add(waiting, definition({ refresh }))
+    await tickAt(store, NOW)
+    const due = store.widgets.map(w => [w.refreshDueAt, w.retryNotBefore])
+    await tickAt(store, NOW + 15_000)
+    expect(store.widgets.map(w => [w.refreshDueAt, w.retryNotBefore])).toEqual(due)
+    fetchWidgetImage.mockClear()
+    await tickAt(store, NOW + 20 * 3600_000 - 60_000)
+    expect(fetchWidgetImage).not.toHaveBeenCalled()
+    await tickAt(store, NOW + 20 * 3600_000)
+    expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
+  })
+
+  it('checks chain triggers again within 30 s when the clock goes back during a run', async () => {
+    vi.setSystemTime(NOW + YEAR)
+    const store = await setup()
+    const nimiqTransaction = vi.fn(async () => 'pending' as const)
+    const tickWithChain = async (at: number) => {
+      vi.setSystemTime(at)
+      await store.tick({ chain: fakeChain({ nimiqTransaction }), at })
+    }
+    store.add(SCOPE, definition())
+    store.update(SCOPE, 'swap', live('Waiting', { next: triggers(1, 1) }))
+    await tickWithChain(NOW + YEAR)
+    expect(nimiqTransaction).toHaveBeenCalledTimes(1)
+    await tickWithChain(NOW)
+    expect(nimiqTransaction).toHaveBeenCalledTimes(1)
+    await tickWithChain(NOW + 30_000)
+    expect(nimiqTransaction).toHaveBeenCalledTimes(2)
+  })
+
+  it('searches again at launch for a folder last searched after where the clock now is', async () => {
+    const url = 'https://none.example/app'
+    findWidgetFile.mockResolvedValue({ ok: false, error: 'none', transient: false, kind: 'refused' })
+    vi.setSystemTime(NOW + YEAR)
+    ;(await setup()).noteLaunch(url)
+    await settle()
+    vi.setSystemTime(NOW)
+    ;(await setup()).noteLaunch(url)
+    await settle()
+    expect(findWidgetFile).toHaveBeenCalledTimes(2)
+    expect(JSON.parse(memory.get('miniAppWidgetChecks')!)).toEqual({ 'https://none.example/app/': { scope: null, checkedAt: NOW } })
+  })
+
+  it('searches again at launch and in the gallery once the clock went back past a network error', async () => {
+    const store = await setup()
+    findWidgetFile.mockResolvedValue({ ok: false, error: 'offline', transient: true, kind: 'unreachable' })
+    fetchWidgetFile.mockResolvedValue({ ok: false, error: 'offline', transient: true, kind: 'unreachable' })
+    vi.setSystemTime(NOW + YEAR)
+    store.noteLaunch(`${SCOPE}app`)
+    await store.loadGallery([SCOPE])
+    vi.setSystemTime(NOW + 60_000)
+    store.noteLaunch(`${SCOPE}app`)
+    await store.loadGallery([SCOPE])
+    await settle()
+    expect(findWidgetFile).toHaveBeenCalledTimes(2)
+    expect(fetchWidgetFile).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the longer wait of a shown state over its file\'s', async () => {
+    const store = await setup()
+    store.add(SCOPE, definition({ refresh }))
+    await tickAt(store, NOW)
+    await store.update(SCOPE, 'swap', live('Waiting', { refresh: { url: `${SCOPE}w`, every: 3600 } }))
+    fetchWidgetRefresh.mockClear()
+    for (let at = NOW + 15_000; at < NOW + 3600_000; at += 5 * 60_000)
+      await tickAt(store, at)
+    expect(fetchWidgetRefresh).not.toHaveBeenCalled()
+  })
+
+  it('writes the widgets on no tick of a correct clock that changes nothing', async () => {
+    const store = await setup()
+    store.add(SCOPE, pictured({ refresh: { ...refresh, every: 24 * 3600 } }))
+    await tickAt(store, NOW)
+    const writes = vi.spyOn(memory, 'set')
+    for (let at = NOW + 15_000; at < NOW + 30 * 60_000; at += 15_000)
+      await tickAt(store, at)
+    expect(writes.mock.calls.filter(([key]) => key === 'miniAppWidgets')).toEqual([])
+  })
+})
+
 describe('permissions', () => {
   const sharing = definition({ permissions: ['addresses'], refresh: { url: `${SCOPE}w`, every: 60 } })
   const refreshOnce = async (store: Awaited<ReturnType<typeof setup>>, at = NOW) => {
