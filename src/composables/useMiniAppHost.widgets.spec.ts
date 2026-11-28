@@ -19,8 +19,11 @@ const { logged, createBirpc, posthog, toastShow, trackWeb3Request, trackWidgetAd
   trackWeb3Request: vi.fn(),
   trackWidgetAdded: vi.fn(),
   widgets: {
+    active: true,
+    ready: true,
+    widgetsUnreadable: false,
     discover: vi.fn(),
-    isOnHome: vi.fn(() => false),
+    isOnHome: vi.fn((_scope: string, _id: string) => false),
     addRefusal: vi.fn((): string | undefined => undefined),
     setToken: vi.fn(() => true),
     consentFor: vi.fn((_scope: string, definition: { name: string, permissions?: string[] }) => ({ widgetName: definition.name, appName: undefined, permissions: definition.permissions })),
@@ -32,6 +35,8 @@ const { logged, createBirpc, posthog, toastShow, trackWeb3Request, trackWidgetAd
     add: vi.fn((): string | undefined => undefined),
     update: vi.fn(() => true),
     remove: vi.fn((): string | undefined => undefined),
+    removeForOrigin: vi.fn((): string | undefined => undefined),
+    saveWidgets: vi.fn(async () => true),
     listForScope: vi.fn(() => ['swap']),
   },
 }))
@@ -115,6 +120,11 @@ beforeEach(() => {
   widgets.addRefusal.mockReturnValue(undefined)
   widgets.add.mockReturnValue(undefined)
   widgets.remove.mockReturnValue(undefined)
+  widgets.removeForOrigin.mockReturnValue(undefined)
+  widgets.saveWidgets.mockResolvedValue(true)
+  widgets.active = true
+  widgets.ready = true
+  widgets.widgetsUnreadable = false
   widgets.pendingName.mockReturnValue(undefined)
   widgets.missingPermissions.mockReturnValue([])
   widgets.discover.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [DEFINITION] } } })
@@ -388,10 +398,10 @@ describe('widgets.add', () => {
     }
   })
 
-  it('fails when the Mini App has all the widgets it may have on Home', async () => {
+  it('fails when the Mini App\'s site has all the widgets it may have on Home', async () => {
     widgets.addRefusal.mockReturnValue('mini_app_limit')
     const { request } = createHost()
-    await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ message: expect.stringContaining('This Mini App already has 6 widgets') })
+    await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ message: 'This site already has 6 widgets on Home' })
   })
 
   it('fails when Home is full', async () => {
@@ -478,7 +488,6 @@ describe('widgets.setToken', () => {
     it.each([
       ['widgets.setToken', { id: 'swap', token: 'a' }],
       ['widgets.update', { id: 'swap', state: { content: { value: { text: 'Of A' } } } }],
-      ['widgets.remove', { id: 'swap' }],
     ])('applies no %s whose search ends after the Mini App closed', async (name, params) => {
       const answer = slowSearch()
       const { host, request } = createHost()
@@ -489,7 +498,18 @@ describe('widgets.setToken', () => {
       await call
       expect(widgets.setToken).not.toHaveBeenCalled()
       expect(widgets.update).not.toHaveBeenCalled()
-      expect(widgets.remove).not.toHaveBeenCalled()
+    })
+
+    it('lands a remove as the Mini App closes, as a clear does', async () => {
+      slowSearch()
+      const { host, request } = createHost()
+      void request('widgets.update', { id: 'swap', state: { content: { value: { text: 'Of A' } } } })
+      void request('widgets.remove', { id: 'swap' })
+      await flushPromises()
+      expect(widgets.removeForOrigin).not.toHaveBeenCalled()
+      await host.destroy()
+      await flushPromises()
+      expect(widgets.removeForOrigin).toHaveBeenCalledExactlyOnceWith(SITE, 'swap')
     })
 
     describe.each([
@@ -583,12 +603,33 @@ describe('widgets.update, remove and list', () => {
     expect(toastShow).not.toHaveBeenCalled()
   })
 
-  it('removes and lists only this Mini App\'s widgets', async () => {
+  it('lists only this Mini App\'s widgets', async () => {
     const { request } = createHost()
-    await request('widgets.remove', { id: 'swap' })
-    expect(widgets.remove).toHaveBeenCalledWith(SCOPE, 'swap')
     await expect(request('widgets.list')).resolves.toEqual(['swap'])
     expect(widgets.listForScope).toHaveBeenCalledWith(SCOPE)
+  })
+
+  it('removes an id by the site, as the clears do, so neither the network, a missing file nor a block stops it', async () => {
+    widgets.discover.mockResolvedValue({ ok: false, error: 'offline', transient: true, kind: 'unreachable' })
+    const { request } = createHost()
+    await expect(request('widgets.remove', { id: 'swap' })).resolves.toBe(true)
+    expect(widgets.removeForOrigin).toHaveBeenCalledExactlyOnceWith(SITE, 'swap')
+    expect(widgets.remove).not.toHaveBeenCalled()
+    expect(widgets.discover).not.toHaveBeenCalled()
+  })
+
+  it('answers remove once the removal is stored, and false when it could not be, as the clears do', async () => {
+    const stored = Promise.withResolvers<boolean>()
+    widgets.saveWidgets.mockReturnValueOnce(stored.promise)
+    const { request } = createHost()
+    let answer: unknown
+    void request('widgets.remove', { id: 'swap' }).then(value => answer = value)
+    await flushPromises()
+    expect(widgets.removeForOrigin).toHaveBeenCalledExactlyOnceWith(SITE, 'swap')
+    expect(answer).toBeUndefined()
+    stored.resolve(false)
+    await flushPromises()
+    expect(answer).toBe(false)
   })
 
   it('refuses a missing id', async () => {
@@ -605,16 +646,18 @@ describe('widgets.update, remove and list', () => {
   })
 
   it('fails as unavailable on remove while Home\'s widgets cannot be read', async () => {
-    widgets.remove.mockReturnValue('unreadable')
+    widgets.ready = false
+    widgets.widgetsUnreadable = true
+    widgets.removeForOrigin.mockReturnValue('unreadable')
     const { request } = createHost()
     await expect(request('widgets.remove', { id: 'swap' })).rejects.toEqual({ code: -32602, message: 'Home widgets can\'t be changed right now', type: 'WIDGETS_UNAVAILABLE_HERE' })
   })
 
-  it('does nothing on remove when the Mini App has no widget file', async () => {
-    widgets.discover.mockResolvedValue({ ok: false, error: 'no valid file', kind: 'none' })
+  it('answers false on remove and removes nothing before Home\'s widgets are first read, as the clears do', async () => {
+    widgets.ready = false
     const { request } = createHost()
-    await expect(request('widgets.remove', { id: 'swap' })).resolves.toBeUndefined()
-    expect(widgets.remove).not.toHaveBeenCalled()
+    await expect(request('widgets.remove', { id: 'swap' })).resolves.toBe(false)
+    expect(widgets.removeForOrigin).not.toHaveBeenCalled()
   })
 
   it('does not throw on a non-string request name', async () => {
@@ -655,6 +698,170 @@ describe('rejections carry a type', () => {
   ])('%s', async (type, call) => {
     await expect(call(createHost())).rejects.toEqual({ code: -32602, message: expect.any(String), type })
     expect(widgets.add).not.toHaveBeenCalled()
+  })
+})
+
+describe('while widgets are off', () => {
+  const STATE = { content: { value: { text: 'Done' } } }
+
+  beforeEach(() => {
+    widgets.active = false
+  })
+
+  it.each<[string, unknown]>([
+    ['widgets.add', { id: 'swap' }],
+    ['widgets.list', undefined],
+    ['widgets.update', { id: 'swap', state: STATE }],
+    ['widgets.setToken', { id: 'swap', token: 'x' }],
+  ])('refuses %s with WIDGETS_DISABLED, searching for no file and asking nothing', async (name, params) => {
+    const { confirm, request } = createHost()
+    await expect(request(name, params)).rejects.toEqual({ code: -32602, message: expect.any(String), type: 'WIDGETS_DISABLED' })
+    expect(widgets.discover).not.toHaveBeenCalled()
+    expect(confirm).not.toHaveBeenCalled()
+    expect(widgets.update).not.toHaveBeenCalled()
+    expect(widgets.setToken).not.toHaveBeenCalled()
+    expect(toastShow).not.toHaveBeenCalled()
+  })
+
+  it('still clears and removes, by the site and without the network, so a sign-out still lands', async () => {
+    const { request } = createHost()
+    await expect(request('widgets.update', { id: 'swap', state: null })).resolves.toBe(true)
+    expect(widgets.update).toHaveBeenCalledWith(SITE, 'swap', null)
+    await expect(request('widgets.setToken', { id: 'swap', token: null })).resolves.toBe(true)
+    expect(widgets.setToken).toHaveBeenCalledWith(SITE, 'swap', null)
+    await expect(request('widgets.remove', { id: 'swap' })).resolves.toBe(true)
+    expect(widgets.removeForOrigin).toHaveBeenCalledWith(SITE, 'swap')
+    expect(widgets.remove).not.toHaveBeenCalled()
+    expect(widgets.discover).not.toHaveBeenCalled()
+  })
+
+  it('fails as unavailable on remove while Home\'s widgets cannot be read', async () => {
+    widgets.ready = false
+    widgets.widgetsUnreadable = true
+    widgets.removeForOrigin.mockReturnValue('unreadable')
+    const { request } = createHost()
+    await expect(request('widgets.remove', { id: 'swap' })).rejects.toMatchObject({ type: 'WIDGETS_UNAVAILABLE_HERE' })
+  })
+
+  it('refuses an add at once, without waiting for the block list', async () => {
+    const { request } = createHost()
+    await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ type: 'WIDGETS_DISABLED' })
+    expect(posthog.getFeatureFlagPayload).not.toHaveBeenCalled()
+  })
+})
+
+describe('when widgets turn off', () => {
+  function hostWithOpenSheet() {
+    const sheet = Promise.withResolvers<boolean>()
+    const host = createHost()
+    host.confirm.mockReturnValueOnce(sheet.promise).mockResolvedValue(true)
+    return { host, sheet }
+  }
+
+  it('refuses an add when widgets are turned off during its read of the block list', async () => {
+    posthog.getFeatureFlagPayload.mockImplementation(async () => {
+      widgets.active = false
+      return { value: null }
+    })
+    const { confirm, request } = createHost()
+    await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ type: 'WIDGETS_DISABLED' })
+    expect(widgets.discover).not.toHaveBeenCalled()
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  describe.each([
+    ['answers', found],
+    ['is stopped', { ok: false, error: 'Widgets of this Mini App are not available', kind: 'blocked' }],
+  ])('during the file search, which then %s', (_, result) => {
+    it.each<[string, unknown]>([
+      ['widgets.add', { id: 'swap' }],
+      ['widgets.list', undefined],
+      ['widgets.update', { id: 'swap', state: { content: { value: { text: 'Done' } } } }],
+      ['widgets.setToken', { id: 'swap', token: 'x' }],
+    ])('refuses %s with WIDGETS_DISABLED, storing and asking nothing', async (name, params) => {
+      const search = Promise.withResolvers<unknown>()
+      widgets.discover.mockReturnValueOnce(search.promise)
+      const { confirm, request } = createHost()
+      const call = request(name, params)
+      await vi.waitFor(() => expect(widgets.discover).toHaveBeenCalled())
+      widgets.active = false
+      search.resolve(result)
+      await expect(call).rejects.toMatchObject({ type: 'WIDGETS_DISABLED' })
+      expect(widgets.update).not.toHaveBeenCalled()
+      expect(widgets.setToken).not.toHaveBeenCalled()
+      expect(widgets.listForScope).not.toHaveBeenCalled()
+      expect(confirm).not.toHaveBeenCalled()
+    })
+  })
+
+  it('asks and applies nothing for an add on Home queued behind an open sheet', async () => {
+    widgets.discover.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [{ ...DEFINITION, id: 'new' }, { ...DEFINITION, id: 'home', permissions: ['addresses'] }] } } })
+    widgets.isOnHome.mockImplementation((_scope: string, id: string) => id === 'home')
+    widgets.missingPermissions.mockReturnValue(['addresses'])
+    widgets.add.mockImplementation(() => widgets.active ? undefined : 'disabled')
+    const { host, sheet } = hostWithOpenSheet()
+    const first = host.request('widgets.add', { id: 'new' })
+    await vi.waitFor(() => expect(host.confirm).toHaveBeenCalledTimes(1))
+    const queued = host.request('widgets.add', { id: 'home' })
+    await vi.waitFor(() => expect(widgets.discover).toHaveBeenCalledTimes(2))
+    widgets.active = false
+    sheet.resolve(true)
+    await expect(first).rejects.toMatchObject({ type: 'WIDGETS_DISABLED' })
+    await expect(queued).rejects.toMatchObject({ type: 'WIDGETS_DISABLED' })
+    expect(host.confirm).toHaveBeenCalledTimes(1)
+    expect(widgets.grantPermissions).not.toHaveBeenCalled()
+  })
+
+  it('applies no answer and asks nothing more while a widget\'s sheet is open', async () => {
+    widgets.isOnHome.mockReturnValue(true)
+    widgets.pendingName.mockReturnValue({ to: 'New', address: 'swap.example/app' })
+    widgets.missingPermissions.mockReturnValue(['addresses'])
+    const { host, sheet } = hostWithOpenSheet()
+    const call = host.request('widgets.add', { id: 'swap' })
+    await vi.waitFor(() => expect(host.confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'widgetName' }), expect.any(Number)))
+    widgets.active = false
+    sheet.resolve(true)
+    await call.catch(() => {})
+    expect(widgets.approveName).not.toHaveBeenCalled()
+    expect(host.confirm).toHaveBeenCalledTimes(1)
+    expect(widgets.grantPermissions).not.toHaveBeenCalled()
+  })
+})
+
+describe('logging widget calls', () => {
+  // Starting the flags store logs its Polygon RPC too.
+  const widgetLines = () => logged.mock.calls.filter(args => /widget/i.test(args.join(' ')))
+
+  it('logs the refusal once per session while off, not each time a Mini App pushes a state again', async () => {
+    widgets.active = false
+    const state = { content: { value: { text: 'Done' } } }
+    const { request } = createHost()
+    logged.mockClear()
+    for (let i = 0; i < 20; i++)
+      await request('widgets.update', { id: 'swap', state }).catch(() => {})
+    await request('widgets.add', { id: 'swap' }).catch(() => {})
+    await request('widgets.update', { id: 'swap', state: null })
+    expect(widgetLines().map(args => args.join(' '))).toEqual([expect.stringContaining('WIDGETS_DISABLED'), expect.stringContaining('widgets.update')])
+    const again = createHost()
+    logged.mockClear()
+    await again.request('widgets.update', { id: 'swap', state }).catch(() => {})
+    expect(widgetLines()).toHaveLength(1)
+  })
+
+  it('logs every answered call, and each kind of refusal once per session', async () => {
+    const { request } = createHost()
+    logged.mockClear()
+    for (let i = 0; i < 5; i++)
+      await request('widgets.update', { id: 'swap', state: { content: { value: { text: 'x' }, path: 42 } } }).catch(() => {})
+    await request('widgets.setToken', { id: 'swap', token: 'has space' }).catch(() => {})
+    await request('widgets.list')
+    await request('widgets.list')
+    expect(widgetLines().map(args => args.join(' '))).toEqual([
+      expect.stringContaining('INVALID_STATE'),
+      expect.stringContaining('INVALID_TOKEN'),
+      expect.stringContaining('widgets.list'),
+      expect.stringContaining('widgets.list'),
+    ])
   })
 })
 
@@ -814,7 +1021,7 @@ describe('popups', () => {
 })
 
 async function expectRefused(request: (name: string, params?: unknown) => Promise<unknown>) {
-  const calls = { add: widgets.add.mock.calls.length, setToken: widgets.setToken.mock.calls.length, update: widgets.update.mock.calls.length, remove: widgets.remove.mock.calls.length, list: widgets.listForScope.mock.calls.length }
+  const calls = { add: widgets.add.mock.calls.length, setToken: widgets.setToken.mock.calls.length, update: widgets.update.mock.calls.length, remove: widgets.removeForOrigin.mock.calls.length, list: widgets.listForScope.mock.calls.length }
   const unavailable = { code: -32602, message: 'This page cannot change Home widgets', type: 'WIDGETS_UNAVAILABLE_HERE' }
   await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject(unavailable)
   await expect(request('widgets.update', { id: 'swap', state: null })).rejects.toMatchObject(unavailable)
@@ -824,7 +1031,7 @@ async function expectRefused(request: (name: string, params?: unknown) => Promis
   expect(widgets.setToken.mock.calls.length).toBe(calls.setToken)
   expect(widgets.add.mock.calls.length).toBe(calls.add)
   expect(widgets.update.mock.calls.length).toBe(calls.update)
-  expect(widgets.remove.mock.calls.length).toBe(calls.remove)
+  expect(widgets.removeForOrigin.mock.calls.length).toBe(calls.remove)
   expect(widgets.listForScope.mock.calls.length).toBe(calls.list)
 }
 

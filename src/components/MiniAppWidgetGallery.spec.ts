@@ -266,6 +266,7 @@ describe('miniAppWidgetGallery', () => {
   })
 
   it.each([
+    ['disabled', 'Widgets are paused for now.'],
     ['blocked', 'Widgets of this Mini App are not available'],
     ['unreadable', 'Home widgets cannot be changed right now. Please try again later.'],
     ['home_full', `Home holds at most ${WIDGET_LIMITS.widgetsOnHome} widgets`],

@@ -418,6 +418,17 @@ describe('findWidgetFile', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('asks no parent folder once told to stop, as widgets can be turned off during a search', async () => {
+    let goOn = true
+    fetchMock.mockImplementationOnce(async () => {
+      goOn = false
+      return notFound()
+    })
+    fetchMock.mockResolvedValueOnce(file(FILE))
+    expect(await findWidgetFile('https://name.github.io/my-app/', NOW, () => goOn)).toMatchObject({ ok: false, transient: true })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('names a folder with a $ in it as it is', async () => {
     fetchMock.mockImplementation(async () => notFound())
     expect(await fetchWidgetFile('https://name.github.io/a$&b$\'/', NOW)).toMatchObject({ error: 'https://name.github.io/a$&b$\'/nimiq-pay-widgets.json not found' })

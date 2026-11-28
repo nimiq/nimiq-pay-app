@@ -450,6 +450,25 @@ describe('blocked widget origins', () => {
     expect(flags.blockedWidgetOrigins).toEqual(['https://new.example'])
   })
 
+  it('switches widgets off for everyone with *, and only once the list is known', async () => {
+    const saved = Promise.withResolvers<{ value: string | null }>()
+    preferences.get.mockReturnValue(saved.promise)
+    posthog.getFeatureFlagPayload.mockReturnValue(new Promise(() => {}))
+    const flags = useFeatureFlags()
+    await flushPromises()
+    expect(flags.blockedWidgetOriginsKnown).toBe(false)
+    expect(flags.widgetsSwitchedOff).toBe(false)
+    saved.resolve({ value: JSON.stringify({ blockedOrigins: ['*'] }) })
+    await flushPromises()
+    expect(flags.widgetsSwitchedOff).toBe(true)
+    payload({ blockedOrigins: ['https://a.example'] })
+    await flags.refreshBlockedWidgetOrigins()
+    expect(flags.widgetsSwitchedOff).toBe(false)
+    payload({ blockedOrigins: [] })
+    await flags.refreshBlockedWidgetOrigins()
+    expect(flags.widgetsSwitchedOff).toBe(false)
+  })
+
   it('keeps working when the saved list cannot be read or written', async () => {
     preferences.get.mockRejectedValue(new Error('storage'))
     preferences.set.mockRejectedValue(new Error('storage'))

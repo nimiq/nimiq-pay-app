@@ -142,6 +142,8 @@ export const useFeatureFlags = defineStore('featureFlags', () => {
   void savedBlockWait.finally(() => {
     blockedWidgetOriginsKnown.value = true
   })
+  // "*" turns widgets off for everyone, as the user's toggle does; false until the list is known, so Settings never flashes "paused".
+  const widgetsSwitchedOff = computed(() => blockedWidgetOriginsKnown.value && blockedWidgetOrigins.value.includes('*'))
   let savingBlock: Promise<void> = savedBlockWait
   let refusedBlock: string | undefined
   async function refreshBlockedWidgetOrigins() {
@@ -242,6 +244,7 @@ export const useFeatureFlags = defineStore('featureFlags', () => {
     refreshCryptocityPoints,
     blockedWidgetOrigins,
     blockedWidgetOriginsKnown,
+    widgetsSwitchedOff,
     refreshBlockedWidgetOrigins,
     reloadFlags,
     polygonRpcUrl,

@@ -92,7 +92,7 @@ The header joins the addresses with a comma and a space: the Nimiq addresses in 
 - **A new `name` waits for approval.** Once the re-check finds it, all your widgets in that folder keep the name the user approved until they accept the new one from a widget's menu, or your Mini App calls `add` for a widget on Home, which asks them once while the Mini App stays open. Dropping `name`, or setting it to your address, applies at once, since that only shows your address. Everything else in the file, images included, applies with the re-check; only a new permission also waits (see above).
 - A widget is removed from Home only when a valid file no longer declares it. An empty list, `{ "v": 1, "widgets": [] }`, withdraws every widget of that folder; `add` then rejects with `NO_SUCH_WIDGET`.
 - A missing or broken file (404, invalid, a network or server error) keeps the widgets on Home as they are.
-- **Do not move the file to another folder** once users have added widgets: those widgets stay tied to the old folder, so your Mini App can no longer update them, give them a token or remove them (the user still can, from the "⋯" menu). It can still clear them, as a clear goes by your site. Adding the widget again adds a second widget from the new folder, and the old one stays.
+- **Do not move the file to another folder** once users have added widgets: those widgets stay tied to the old folder, so your Mini App can no longer update them or give them a token. It can still clear and remove them, as those go by your site. Adding the widget again adds a second widget from the new folder, and the old one stays.
 - The gallery lists the Mini Apps the user has opened. A button there, "Find widgets from more Mini Apps", also asks the Nimiq Pay catalog's sites, a few at a time, so a catalog Mini App's widgets can be added without opening it. For a catalog Mini App, the file must be in the folder of its catalog URL. A Mini App outside the catalog shows up once the user has opened it.
 
 A widget file for a swap Mini App served at the site root:
@@ -197,7 +197,9 @@ Still refused: a `v` other than `1`, a trigger or a value kind it doesn't know, 
 
 ## 4. `window.nimiqPay.widgets`
 
-Nimiq Pay injects this object into your Mini App's top frame (frames your page embeds do not get it). Versions of Nimiq Pay without widgets do not have it, so check first. Having it does not prove your widgets can be added: while Nimiq blocks them (section 5), `add` rejects with `WIDGETS_BLOCKED`, `update` and `setToken` answer `false`, `remove` does nothing and `list` answers `[]`; only the two calls that clear work. Handle a failed `add` too.
+Nimiq Pay injects this object into your Mini App's top frame (frames your page embeds do not get it). Versions of Nimiq Pay without widgets do not have it, so check first. Having it does not prove your widgets can be added: widgets can be turned off (below), and while Nimiq blocks your site's widgets (section 5), `add` rejects with `WIDGETS_BLOCKED`, `update` and `setToken` answer `false` and `list` answers `[]`; only the two calls that clear, and `remove`, work. Handle a failed `add` too.
+
+**Turned off by default.** Widgets are off until the user turns on "Home screen widgets" in Nimiq Pay's Settings, under Experimental, and Nimiq can turn them off for everyone. While they are off, Home and Discover show no widgets and no gallery, and `add`, `list`, `update(id, state)` and `setToken(id, token)` reject with `WIDGETS_DISABLED`, without asking the user or contacting your site. `update(id, null)`, `setToken(id, null)` and `remove(id)` still apply, so a sign-out still clears what is stored. The user's widgets stay stored, hidden, and come back when widgets are on again. Nimiq Pay tells your Mini App nothing when the setting changes: try again the next time it opens.
 
 ```js
 if (window.nimiqPay?.widgets) {
@@ -211,7 +213,7 @@ if (window.nimiqPay?.widgets) {
 | `update(id, state)` | Replaces the widget's state. No prompt, and only for a widget already on Home. Resolves `true` when applied, `false` when it was not (not on Home, Nimiq blocks the widget, or the widget file could not be found). Rejects with `INVALID_STATE` when the state is missing or invalid, its message naming the field (`Invalid widget state: <field>: <problem>`); the widget keeps its last good state. `update(id)` without a state clears nothing. |
 | `update(id, null)` | Clears the widget back to its resting state and keeps its token (see "Clearing a widget" below). |
 | `setToken(id, token)` | Stores a token for this widget, sent as `Authorization: Bearer <token>` with its refreshes and with its images marked `sendToken`, and resumes refreshes paused by a 401 or 403. 1 to 2048 visible ASCII characters (`!` to `~`, so no spaces), or it rejects with `INVALID_TOKEN` and stores nothing; `null` clears the widget and its token. A different token clears what was linked to the one before (both below the table). Resolves `true` once stored, `false` when not applied or not stored. Nothing reads it back. |
-| `remove(id)` | Removes the widget from Home. |
+| `remove(id)` | Removes the widget from Home, as the clears go (below). Resolves `true` once its removal is stored. |
 | `list()` | The ids of your Mini App's widgets that are on Home. |
 | `version` | The widget format this Nimiq Pay reads, `1` here (section 7). |
 
@@ -222,9 +224,9 @@ if (window.nimiqPay?.widgets) {
 
 Either takes the state with its texts, rows and later states, the images it showed and any answer still under way off the card at once, also while your Mini App is open. The widget stays on Home as your widget file describes it, with that file's content and plain images, its size and what the user allowed. Neither refreshes at once; a later refresh from your widget file still runs, with the user's addresses if they allowed that.
 
-**For both, an id is per site:** every widget with that id on your origin is cleared, whichever folder it was added from, so a moved Mini App or a page in another folder can still sign someone out. Give the widgets of different Mini Apps on one origin different ids.
+**For both, and for `remove(id)`, an id is per site:** every widget with that id on your origin is cleared or removed, whichever folder it was added from, so a moved Mini App or a page in another folder can still sign someone out. Mini Apps that share a site should not share widget ids.
 
-Both work without a network or a widget file, while Nimiq blocks the widget, and when your Mini App closes right after the call. They answer `true` once the cleared widget is stored, also when none with that id is on Home, so you can clear every id of your file without `list()`. Its stored images are deleted right after, or when Nimiq Pay next starts.
+All three work without a network or a widget file, while Nimiq blocks the widget or widgets are off, and when your Mini App closes right after the call. Until Nimiq Pay has read Home's widgets, a moment after it starts, all three answer `false` and change nothing. Then all three answer `true` once the change is stored, also when none with that id is on Home, so you can clear every id of your file without `list()`. A cleared or removed widget's stored images are deleted right after, or when Nimiq Pay next starts.
 
 ```js
 // On sign-out, before you open a popup or leave your site
@@ -234,7 +236,7 @@ if (cleared.includes(false)) {
 }
 ```
 
-They reject with `WIDGETS_UNAVAILABLE_HERE` where requests are refused (end of this section), clearing nothing, and answer `false` when it could not be stored or the stored widgets could not be read.
+All three reject with `WIDGETS_UNAVAILABLE_HERE` where requests are refused (end of this section), changing nothing. All three also answer `false` when the change could not be stored, and the clears when the stored widgets could not be read; in that last case `remove(id)` rejects with `WIDGETS_UNAVAILABLE_HERE`.
 
 **What goes with a token.** `setToken` with a different token clears as above what was linked to the one before: the state, its images and the images fetched with that token. A first token, or the same one again, clears nothing: what was pushed without a token stays until you clear it. So:
 
@@ -262,6 +264,7 @@ catch (error) {
 
 | `type` | When |
 | --- | --- |
+| `WIDGETS_DISABLED` | widgets are off in this Nimiq Pay: the user has not turned them on, or Nimiq turned them off for everyone (see "Turned off by default" above) |
 | `WIDGETS_UNAVAILABLE_HERE` | the page can't change widgets now (a popup is open, or the bridge is closed to it), or `add` and `remove` while Nimiq Pay can't read Home's widgets: try again later |
 | `NO_WIDGET_FILE` | no widget file was found for the page |
 | `WIDGET_FILE_UNREACHABLE` | the widget file couldn't be fetched (network, CORS, server error), or Nimiq Pay is still starting: try again later |
@@ -345,6 +348,7 @@ All widgets of your site share one refresh budget (section 6), whichever Mini Ap
 - Nimiq Pay checks triggers and refreshes only while Home is on screen and Nimiq Pay is in the foreground; chain lookups at most every 30 seconds, at most 10 per check across all widgets. Checks rotate across widgets so each gets a turn, and a state with lookup triggers is checked only when all of its lookups fit in what is left.
 - A lookup that fails never fires a trigger.
 - Nimiq can block a Mini App's widgets remotely, if one misbehaves. They then show only "Not available" under a generic icon, open nothing and make no requests, and SDK calls fail as section 4 describes until the block is lifted. Nimiq Pay keeps the last block it received, also offline and across restarts. The user can still remove them.
+- Nimiq can also turn widgets off for everyone (section 4).
 
 ## 6. Limits and what is refused
 
@@ -436,6 +440,8 @@ cp .env.example .env   # sets VITE_ENABLE_MINI_APPS=true; without it Nimiq Pay h
 pnpm install
 pnpm dev:android       # or pnpm dev:ios; needs Android Studio or Xcode
 ```
+
+Widgets are off in every build until you turn on "Home screen widgets" in Settings, under Experimental (section 4).
 
 A build made with `vite build`, such as a debug build from Android Studio or Xcode, is not a development build. A development build runs on testnet unless you switch it in its dev menu (the floating button at the bottom right), so its refreshes carry `network=testnet` and its chain triggers look on testnet.
 

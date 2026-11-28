@@ -88,7 +88,9 @@ Testnet endpoints are used when the app runs on testnet.
 
 ## Blocking Mini App widgets
 
-The PostHog flag `mini-app-widgets` can block the widgets of chosen sites, or of every site (`src/stores/feature-flags.ts`). A blocked site's cards on Home read "Not available" and stop contacting the site, the gallery leaves the site out, and the Mini App can no longer add widgets or send them new content. Users can still remove the cards.
+Widgets are off on a phone until its user turns on "Home screen widgets" in Settings > Experimental (`widgetsEnabled` in `src/stores/app.ts`, kept on the device across logouts).
+
+The PostHog flag `mini-app-widgets` can block the widgets of chosen sites, or turn widgets off for everyone (`src/stores/feature-flags.ts`). A blocked site's cards on Home read "Not available" and stop contacting the site, the gallery leaves the site out, and the Mini App can no longer add widgets or send them new content. Users can still remove the cards.
 
 Set the flag up once: enabled for 100% of users, with the JSON payload `{"blockedOrigins": []}`. Each entry in `blockedOrigins` is one of:
 
@@ -96,13 +98,13 @@ Set the flag up once: enabled for 100% of users, with the JSON payload `{"blocke
 |---|---|
 | `https://evil.example` | That origin only: same scheme, host and port, also written with a trailing dot (`https://evil.example.`). Not `http://evil.example`, `https://evil.example:8443` or `https://app.evil.example`. A path is ignored, so `https://name.github.io` blocks every Pages site of that user. |
 | `*.evil.example` | `evil.example` and every subdomain, on any scheme and port, also written with a trailing dot. A host name only: no scheme, port or path, and international names in their `xn--` form. |
-| `*` | Every site. |
+| `*` | Every site, as the emergency switch: widgets are off for everyone, exactly as when a user turns them off. Cards, the "Add widgets" pill, the Widgets button and the gallery disappear, nothing is refreshed or downloaded, and Mini Apps' calls reject with `WIDGETS_DISABLED`, except the clears and `remove`. Nothing is deleted: users get their widgets back once it is lifted. The Experimental toggle stays visible but disabled, with "Widgets are paused for now." |
 
 Case does not matter.
 
 What is easy to get wrong:
 
-- **Lift a block by publishing the list without that entry, or `[]`.** Phones save the last list they received and keep it offline and across restarts. Turning the flag off, deleting it or rolling it out to less than 100% lifts nothing: a phone that gets no list keeps its saved one.
+- **Lift a block by publishing the list without that entry, or `[]`.** `["*"]` is lifted the same way, with `[]`. Phones save the last list they received and keep it offline and across restarts. Turning the flag off, deleting it or rolling it out to less than 100% lifts nothing: a phone that gets no list keeps its saved one.
 - **One bad entry makes phones ignore the whole new list.** They keep the previous list and log "The blocked widget origins hold an invalid entry; keeping the last list", once for each such list, in the phone's own log only: nothing reaches PostHog. A typo in a new block therefore blocks nothing new.
 - **Check every change on a test device.** Keep a widget of the site on Home, publish, reopen the app, and see the card change within 30 s.
 
@@ -110,10 +112,10 @@ PostHog's SDK fetches the flags at a cold start, and the app fetches them again 
 
 - within about 30 s of its next cold start or resume;
 - within about 15 minutes while it stays on Home with widgets;
-- only at its next cold start or resume if it has no widgets on Home;
+- only at its next cold start or resume if it shows no widgets on Home, also when widgets are turned off or `*` is in effect: lifting `["*"]` reaches each phone only as it next starts or resumes;
 - never if it cannot reach PostHog, for example behind a DNS or ad blocker. It keeps its saved list, and a fresh install that never reached PostHog blocks nothing.
 
-The flag stops sites, not a fault in Nimiq Pay's own code. To stop a bad bundle from reaching more phones, set `enabled: false` in R2's `channels/production.json` (see [Recovery](../README.md#recovery)). Bundles already downloaded or installed stay.
+The flag stops sites, and with `*` Nimiq Pay's own widget code too, but no fault elsewhere in Nimiq Pay. To stop a bad bundle from reaching more phones, set `enabled: false` in R2's `channels/production.json` (see [Recovery](../README.md#recovery)). Bundles already downloaded or installed stay.
 
 ## What works in a build from source
 

@@ -150,7 +150,7 @@ export interface WidgetFile {
 export type ParseResult<T> = { ok: true, value: T } | { ok: false, error: string }
 
 /** What a widget call's rejection says in `type`, besides the bridge's own types. Mirrored in web3-provider/src/window.d.ts. */
-export type WidgetErrorType = 'WIDGETS_UNAVAILABLE_HERE' | 'NO_WIDGET_FILE' | 'WIDGET_FILE_UNREACHABLE' | 'INVALID_WIDGET_FILE' | 'WIDGETS_BLOCKED' | 'NO_SUCH_WIDGET' | 'HOME_FULL' | 'MINI_APP_LIMIT' | 'INVALID_STATE' | 'INVALID_TOKEN'
+export type WidgetErrorType = 'WIDGETS_DISABLED' | 'WIDGETS_UNAVAILABLE_HERE' | 'NO_WIDGET_FILE' | 'WIDGET_FILE_UNREACHABLE' | 'INVALID_WIDGET_FILE' | 'WIDGETS_BLOCKED' | 'NO_SUCH_WIDGET' | 'HOME_FULL' | 'MINI_APP_LIMIT' | 'INVALID_STATE' | 'INVALID_TOKEN'
 
 export interface ParseContext {
   /** Lower-case, as `URL.origin` gives it; URLs may not leave it. */

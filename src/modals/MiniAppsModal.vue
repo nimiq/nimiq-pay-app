@@ -56,7 +56,8 @@ const { closeModal } = useModal()
 async function removeRecent(url: string, name: string) {
   store.removeRecentlyViewed(url)
   const origin = safeOrigin(url)
-  const count = widgets.listForOrigin(origin).length
+  // Off, its widgets stay, hidden, and nothing about them is asked.
+  const count = widgets.active ? widgets.listForOrigin(origin).length : 0
   if (!count)
     return
   // Asked, never assumed: a widget can stay on Home after its Mini App leaves Recently Viewed.
@@ -198,6 +199,13 @@ function openCompetitionApp(app: CompetitionMiniApp) {
 }
 
 const backClosesGallery = shallowRef(props.initialStep === 'widgets')
+// Off, there is no gallery to open on, and the switch for everyone can land while it is open.
+watch(() => widgets.active, (active) => {
+  if (!active && flowStep.value === 'widgets') {
+    backClosesGallery.value = false
+    flowStep.value = 'apps'
+  }
+}, { immediate: true })
 
 function backInMiniAppsFlow() {
   if (flowStep.value === 'widgets' && backClosesGallery.value) {
@@ -262,6 +270,7 @@ async function openCompetitionExternal(url: string) {
                 Discover
               </p>
               <button
+                v-if="widgets.active"
                 type="button"
                 data-testid="mini-apps-widgets-button"
                 class="relative rounded-full bg-space/[0.06] px-3 py-1.5 before:absolute before:inset-x-0 before:top-0 before:-bottom-3 before:content-[''] text-sm font-bold text-space transition-colors active:bg-space/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky"
@@ -477,7 +486,7 @@ async function openCompetitionExternal(url: string) {
           :aria-hidden="flowStep !== 'widgets'"
           :inert="flowStep !== 'widgets'"
         >
-          <MiniAppWidgetGallery :active="flowStep === 'widgets'" @browse="backClosesGallery = false; flowStep = 'apps'" />
+          <MiniAppWidgetGallery v-if="widgets.active" :active="flowStep === 'widgets'" @browse="backClosesGallery = false; flowStep = 'apps'" />
         </section>
       </motion.div>
     </div>
