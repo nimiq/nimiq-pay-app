@@ -346,6 +346,10 @@ export function trackWidgetRemoved(scope: string, widgetId: string): void {
   capture('miniapp_widget_removed', { dapp_origin: safeOrigin(scope, ''), widget_id: widgetId })
 }
 
+export function trackWidgetsSetting(enabled: boolean): void {
+  capture('miniapp_widgets_setting', { enabled })
+}
+
 export function trackWidgetRefreshFailures(origin: string, status: string, count: number): void {
   capture('miniapp_widget_refresh_failures', { dapp_origin: origin, status, count })
 }

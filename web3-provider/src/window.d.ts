@@ -25,7 +25,7 @@ type NimiqPayFiat = 'USD' | 'EUR' | 'CRC' | 'GMD'
 type NimiqPayNetwork = 'mainnet' | 'testnet'
 
 /** Mirrors `WidgetErrorType` in src/lib/mini-app-widgets.ts — keep values in sync. */
-type NimiqPayWidgetErrorType = 'WIDGETS_UNAVAILABLE_HERE' | 'NO_WIDGET_FILE' | 'WIDGET_FILE_UNREACHABLE' | 'INVALID_WIDGET_FILE' | 'WIDGETS_BLOCKED' | 'NO_SUCH_WIDGET' | 'HOME_FULL' | 'MINI_APP_LIMIT' | 'INVALID_STATE' | 'INVALID_TOKEN'
+type NimiqPayWidgetErrorType = 'WIDGETS_DISABLED' | 'WIDGETS_UNAVAILABLE_HERE' | 'NO_WIDGET_FILE' | 'WIDGET_FILE_UNREACHABLE' | 'INVALID_WIDGET_FILE' | 'WIDGETS_BLOCKED' | 'NO_SUCH_WIDGET' | 'HOME_FULL' | 'MINI_APP_LIMIT' | 'INVALID_STATE' | 'INVALID_TOKEN'
 
 /** What a widget call rejects with, unless the provider times out after 155 s (an `Error` without `type`): a plain object, not an `Error`. Branch on `type`, never on `message`. */
 export interface NimiqPayWidgetError {
@@ -85,7 +85,8 @@ export declare global {
         update: (id: string, state: Record<string, unknown> | null) => Promise<boolean>
         /** Sent as a bearer token with this widget's refreshes and images; a different one clears what was linked to the one before. null clears as update(id, null) does, and the token with what came with it. True once stored. */
         setToken: (id: string, token: string | null) => Promise<boolean>
-        remove: (id: string) => Promise<void>
+        /** Removes the widget with this id from Home on the whole site, as update(id, null) clears. True once the removal is stored, also when none is on Home; false, as the clears, while Nimiq Pay is still reading Home's widgets at start or when the removal could not be stored. Rejects (`WIDGETS_UNAVAILABLE_HERE`) while a popup is open or Home's widgets can't be read. */
+        remove: (id: string) => Promise<boolean>
         /** Ids of this Mini App's widgets on Home. */
         list: () => Promise<string[]>
       }

@@ -321,10 +321,11 @@ export interface MiniAppHostConfig {
 
 const NO_FILE_ERRORS = { none: 'NO_WIDGET_FILE', unreachable: 'WIDGET_FILE_UNREACHABLE', invalid: 'INVALID_WIDGET_FILE', blocked: 'WIDGETS_BLOCKED' } as const
 const REFUSAL_ERRORS: Record<WidgetRefusal, [WidgetErrorType, string]> = {
+  disabled: ['WIDGETS_DISABLED', 'Home widgets are turned off in Nimiq Pay'],
   blocked: ['WIDGETS_BLOCKED', 'Widgets of this Mini App are not available'],
   unreadable: ['WIDGETS_UNAVAILABLE_HERE', 'Home widgets can\'t be changed right now'],
   home_full: ['HOME_FULL', `Home already holds ${WIDGET_LIMITS.widgetsOnHome} widgets`],
-  mini_app_limit: ['MINI_APP_LIMIT', `This Mini App already has ${WIDGET_LIMITS.widgetsPerMiniApp} widgets on Home`],
+  mini_app_limit: ['MINI_APP_LIMIT', `This site already has ${WIDGET_LIMITS.widgetsPerMiniApp} widgets on Home`],
 }
 
 function widgetIdParam(params: unknown): string {
@@ -378,6 +379,8 @@ export class MiniAppHost {
   private widgetSheets: Promise<void> = Promise.resolve()
   private readonly pendingWidgetAdds = new Map<string, Promise<boolean>>()
   private widgetWrites: Promise<unknown> = Promise.resolve()
+  /** Logged once per session: a Mini App can repeat a refused call every few seconds, widgets on or off. */
+  private readonly loggedWidgetRefusals = new Set<string>()
   private markClosed!: () => void
 
   private readonly closed = new Promise<void>((resolve) => {
@@ -487,8 +490,10 @@ export class MiniAppHost {
         if (this.destroyed)
           throw new InternalError('Host is destroyed')
 
-        // Names only: the logs can be exported, and a host call can carry a token.
-        logger.log('[MiniAppHost] handleRequest:', params.network, params.name)
+        const isWidgetRequest = params.network === 'host' && typeof params.name === 'string' && params.name.startsWith('widgets.')
+        // Names only: the logs can be exported, and a host call can carry a token. A widget call is logged once answered.
+        if (!isWidgetRequest)
+          logger.log('[MiniAppHost] handleRequest:', params.network, params.name)
 
         try {
           switch (params.network) {
@@ -496,14 +501,22 @@ export class MiniAppHost {
               return await this._handleNimiqMessage(params)
             case 'ethereum':
               return await this._handleEthereumMessage(params)
-            case 'host':
-              return await this._handleHostMessage(params)
+            case 'host': {
+              const answer = await this._handleHostMessage(params)
+              if (isWidgetRequest)
+                logger.log('[MiniAppHost] handleRequest:', params.network, params.name)
+              return answer
+            }
             default:
               throw new UnknownRequestError(`Unknown network: ${params.network}`)
           }
         }
         catch (error) {
-          const isWidgetRequest = params.network === 'host' && typeof params.name === 'string' && params.name.startsWith('widgets.')
+          const type = error instanceof MiniAppError ? error.type : 'INTERNAL_ERROR'
+          if (isWidgetRequest && !this.loggedWidgetRefusals.has(type)) {
+            this.loggedWidgetRefusals.add(type)
+            logger.log('[MiniAppHost] handleRequest:', params.network, params.name, `refused with ${type}; later ${type} refusals are not logged in this session`)
+          }
           // Fullscreen and widget errors are for the Mini App's developer, not the user.
           const isSilentRequest = isWidgetRequest || (params.network === 'host' && (params.name === 'setFullscreen' || params.name === 'getFullscreen'))
           const isTyped = params.network === 'nimiq' || isWidgetRequest
@@ -1658,18 +1671,23 @@ export class MiniAppHost {
       case 'widgets.remove': {
         const id = widgetIdParam(message.params)
         this.requireWidgetChanges()
-        const url = this.sessionUrl
+        // As the clears: by the site and what is stored, also offline, while blocked or off, and after closing, and false until the list is first read.
         return this.inArrivalOrder(async () => {
-          const found = await useMiniAppWidgets().discover(url)
-          const refusal = found.ok && !this.destroyed ? useMiniAppWidgets().remove(found.value.scope, id) : undefined
+          const widgets = useMiniAppWidgets()
+          if (!widgets.ready && !widgets.widgetsUnreadable)
+            return false
+          const refusal = widgets.removeForOrigin(this.origin, id)
           if (refusal)
             throw new WidgetRequestError(...REFUSAL_ERRORS[refusal])
+          return widgets.saveWidgets()
         })
       }
       case 'widgets.list': {
         if (!this.canChangeWidgets())
           return []
+        this.requireWidgetsOn()
         const found = await useMiniAppWidgets().discover(this.sessionUrl)
+        this.requireWidgetsOn()
         return found.ok ? useMiniAppWidgets().listForScope(found.value.scope) : []
       }
       default:
@@ -1687,9 +1705,16 @@ export class MiniAppHost {
       throw new WidgetRequestError('WIDGETS_UNAVAILABLE_HERE', 'This page cannot change Home widgets')
   }
 
+  /** Called before the block list is read and right before a file search, so that nothing reaches the network while widgets are off, and right after it, as they can be turned off during it. */
+  private requireWidgetsOn() {
+    if (!useMiniAppWidgets().active)
+      throw new WidgetRequestError(...REFUSAL_ERRORS.disabled)
+  }
+
   private addWidget(params: unknown): Promise<boolean> {
     const id = widgetIdParam(params)
     this.requireWidgetChanges()
+    this.requireWidgetsOn()
     const pending = this.pendingWidgetAdds.get(id)
     if (pending)
       return pending
@@ -1702,8 +1727,11 @@ export class MiniAppHost {
     const deadline = Date.now() + MINI_APP_REQUEST_TIMEOUT_MS
     // PostHog's cache can hold a newer block than the last read, and an add must not wait for Home to read it, nor long for this read.
     await promiseWithTimeout(useFeatureFlags().refreshBlockedWidgetOrigins(), 2_000).catch(() => {})
+    // Again: this read can bring the switch for everyone.
+    this.requireWidgetsOn()
     // Keyed by the folder the widget file sits in, so two Mini Apps of one site stay apart.
     const found = await useMiniAppWidgets().discover(this.sessionUrl)
+    this.requireWidgetsOn()
     if (!found.ok)
       throw new WidgetRequestError(NO_FILE_ERRORS[found.kind], found.error)
     const { scope, file } = found.value
@@ -1718,6 +1746,8 @@ export class MiniAppHost {
   }
 
   private async askAboutWidget(scope: string, file: WidgetFile, id: string, deadline: number): Promise<boolean> {
+    // Again here: widgets can be turned off while this ask waits behind another sheet.
+    this.requireWidgetsOn()
     const widgets = useMiniAppWidgets()
     if (!this.mayAskAboutWidgets())
       return false
@@ -1757,13 +1787,15 @@ export class MiniAppHost {
 
   /** A change the file made waits for the user. This is where a Mini App can ask, once per session. */
   private async offerWidgetChange(key: string, requestType: Web3RequestType, request: UserConfirmationRequest, apply: () => void, deadline: number) {
-    if (this.declinedWidgetOffers.has(key) || !this.config.requestUserConfirmation || !this.mayAskAboutWidgets())
+    // Widgets can be turned off during the sheet before this one, or during this one.
+    const mayOffer = () => this.mayAskAboutWidgets() && useMiniAppWidgets().active
+    if (this.declinedWidgetOffers.has(key) || !this.config.requestUserConfirmation || !mayOffer())
       return
     const confirmed = await this.config.requestUserConfirmation(request, deadline)
     trackWeb3Request({ requestType, blockchain: 'host', ...this.analytics, approved: confirmed, success: confirmed, timedOut: !confirmed && timedOutBy(deadline) })
     if (!confirmed)
       this.noteDecline(key, deadline)
-    else if (this.mayAskAboutWidgets())
+    else if (mayOffer())
       apply()
   }
 
@@ -1784,7 +1816,9 @@ export class MiniAppHost {
       // A clear goes by the site and what is stored, and lands after closing too: a sign-out must not need the network or be lost.
       if (token === null)
         return widgets.setToken(this.origin, id, null)
+      this.requireWidgetsOn()
       const found = await widgets.discover(url)
+      this.requireWidgetsOn()
       return found.ok && !this.destroyed && widgets.setToken(found.value.scope, id, token as string)
     })
   }
@@ -1809,7 +1843,9 @@ export class MiniAppHost {
       // As setToken(id, null): by the site and what is stored, and after closing too.
       if (raw === null)
         return widgets.update(this.origin, id, null)
+      this.requireWidgetsOn()
       const found = await widgets.discover(url)
+      this.requireWidgetsOn()
       if (!found.ok || this.destroyed)
         return false
       const { scope } = found.value

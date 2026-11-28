@@ -167,7 +167,7 @@ async function handleRefresh(event: CustomEvent) {
   logger.log('Manual refresh triggered')
   const homeWidgets = isMiniAppsEnabled ? useMiniAppWidgets() : undefined
   // A forced widget check with no widgets on Home would still record a chain check and delay the first widget's lookups.
-  const widgetWork = homeWidgets?.widgets.length
+  const widgetWork = homeWidgets?.active && homeWidgets.widgets.length
     ? homeWidgets.tick({ force: true }).catch(err => logger.error('Refresh widgets failed', err))
     : Promise.resolve()
   // Detached so the spinner can be capped while sync finishes. The `.catch` keeps this promise

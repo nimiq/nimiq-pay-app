@@ -227,7 +227,15 @@ const { closeModal, dialogConfirm, listForOrigin, removeForOrigin } = vi.hoisted
   listForOrigin: vi.fn((): string[] => []),
   removeForOrigin: vi.fn(),
 }))
-vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => ({ noteLaunch: vi.fn(), listForOrigin, removeForOrigin }) }))
+const widgetsState = await vi.hoisted(async () => (await import('vue')).reactive({ active: true }))
+vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => ({
+  get active() {
+    return widgetsState.active
+  },
+  noteLaunch: vi.fn(),
+  listForOrigin,
+  removeForOrigin,
+}) }))
 vi.mock('capacitor-extended-dialog', () => ({ ExtendedDialog: { confirm: dialogConfirm } }))
 
 vi.mock('@/stores/conn', () => ({
@@ -379,6 +387,7 @@ describe('mini apps modal', () => {
     listForOrigin.mockReset()
     listForOrigin.mockReturnValue([])
     removeForOrigin.mockReset()
+    widgetsState.active = true
     trackFeatureOpened.mockReset()
     trackDAppOpened.mockReset()
     isDevState.value = false
@@ -929,6 +938,47 @@ describe('mini apps modal', () => {
     await wrapper.find('[data-testid="competition-flow-back"]').trigger('click')
     expect(closeModal).not.toHaveBeenCalled()
     expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('false')
+  })
+
+  it('shows no Widgets button while widgets are off, and opens on the apps when asked for the gallery', async () => {
+    widgetsState.active = false
+    const wrapper = mountModal(MiniAppsModal, { initialStep: 'widgets' })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="mini-apps-widgets-button"]').exists()).toBe(false)
+    expect(wrapper.findComponent({ name: 'MiniAppWidgetGallery' }).exists()).toBe(false)
+    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('false')
+    expect(wrapper.find('[data-testid="competition-flow-back"]').exists()).toBe(false)
+  })
+
+  it('leaves the gallery for the apps when widgets are switched off while it is open', async () => {
+    const wrapper = mountModal(MiniAppsModal, { initialStep: 'widgets' })
+    await flushPromises()
+
+    widgetsState.active = false
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('false')
+    expect(wrapper.findComponent({ name: 'MiniAppWidgetGallery' }).exists()).toBe(false)
+
+    widgetsState.active = true
+    await flushPromises()
+    await wrapper.find('[data-testid="mini-apps-widgets-button"]').trigger('click')
+    await wrapper.find('[data-testid="competition-flow-back"]').trigger('click')
+    expect(closeModal).not.toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('false')
+  })
+
+  it('asks nothing about widgets and keeps them when a Mini App leaves Recently Viewed while widgets are off', async () => {
+    widgetsState.active = false
+    listForOrigin.mockReturnValue(['swap'])
+    const wrapper = mountModal()
+    await flushPromises()
+
+    await removeFromRecentlyViewed(wrapper, 'https://swap.example', 'Swap')
+
+    expect(dialogConfirm).not.toHaveBeenCalled()
+    expect(removeForOrigin).not.toHaveBeenCalled()
   })
 
   it('does not ask when the Mini App has no widgets on Home', async () => {

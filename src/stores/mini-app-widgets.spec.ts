@@ -11,11 +11,17 @@ import { WIDGET_LIMITS } from '@/lib/mini-app-widgets'
 
 const flags = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
-  return reactive({ blockedWidgetOrigins: [] as string[], blockedWidgetOriginsKnown: true, refreshBlockedWidgetOrigins: () => {}, reloadFlags: () => {} })
+  return reactive({
+    blockedWidgetOrigins: [] as string[],
+    blockedWidgetOriginsKnown: true,
+    widgetsSwitchedOff: false,
+    refreshBlockedWidgetOrigins: () => {},
+    reloadFlags: () => {},
+  })
 })
 const app = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
-  return reactive({ language: 'en' })
+  return reactive({ language: 'en', widgetsEnabled: true })
 })
 const logged = vi.hoisted(() => vi.fn())
 const loggedError = vi.hoisted(() => vi.fn())
@@ -211,12 +217,14 @@ beforeEach(() => {
   memory.clear()
   flags.blockedWidgetOrigins = []
   flags.blockedWidgetOriginsKnown = true
+  flags.widgetsSwitchedOff = false
   nimiqNetwork.height = 1000
   storedRead.imageFetches = storedRead.images = storedRead.imageSaves = Promise.resolve()
   storedRead.attemptSaves = Promise.resolve()
   storedRead.reads = []
   storedRead.failingRead = storedRead.failingWrite = ''
   app.language = 'en'
+  app.widgetsEnabled = true
   logged.mockClear()
   loggedError.mockClear()
   isMiniAppActive.value = false
@@ -3397,6 +3405,14 @@ describe('the remote kill switch', () => {
     expect(store.isBlocked(SCOPE)).toBe(true)
   })
 
+  it('blocks every widget while the user has widgets off, as * does', async () => {
+    const store = await setup()
+    app.widgetsEnabled = false
+    expect(store.isBlocked(SCOPE)).toBe(true)
+    app.widgetsEnabled = true
+    expect(store.isBlocked(SCOPE)).toBe(false)
+  })
+
   it('blocks a site also when its host is written with a trailing dot', async () => {
     const store = await setup()
     flags.blockedWidgetOrigins = ['https://swap.example']
@@ -3418,6 +3434,320 @@ describe('the remote kill switch', () => {
     expect(reload).toHaveBeenCalledTimes(2)
     expect(reload).toHaveBeenLastCalledWith()
     reload.mockRestore()
+  })
+})
+
+describe('turned off', () => {
+  const pictured = definition({
+    images: { hero: { url: `${SCOPE}hero.png`, sha256: HASH } },
+    content: { value: { text: 'x' }, tone: 'neutral', rows: [], background: { image: 'hero' } },
+    refresh: { url: `${SCOPE}w`, every: 60 },
+  })
+  const settle = async () => {
+    for (let i = 0; i < 3; i++)
+      await flushPromises()
+  }
+
+  beforeEach(() => {
+    fetchWidgetImage.mockReset()
+    fetchWidgetImage.mockImplementation(async (image: { sha256: string }) => ({ ok: true, value: `data:image/png;base64,${image.sha256}` }))
+    fetchWidgetRefresh.mockResolvedValue({ ok: true, value: null })
+  })
+
+  // Due for a refresh, a chain lookup, an image download and a re-check of its file.
+  async function storedWhileOff() {
+    memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'swap'), definition: pictured, definitionCheckedAt: NOW - 2 * 3600_000, refreshDueAt: NOW, state: live('Waiting', { refresh: { url: `${SCOPE}w`, every: 60 }, next: triggers(1, 1) }) }]))
+    app.widgetsEnabled = false
+    const store = await setup()
+    await settle()
+    return store
+  }
+
+  it('reaches nothing while off: no refresh, chain lookup, file search, image or flag fetch', async () => {
+    findWidgetFile.mockResolvedValue({ ok: false, error: 'none', transient: false, kind: 'refused' })
+    const reload = vi.spyOn(flags, 'reloadFlags')
+    const nimiqTransaction = vi.fn(async () => 'pending' as const)
+    const store = await storedWhileOff()
+    const chain = fakeChain({ nimiqTransaction })
+    for (let i = 0; i < 40; i++)
+      await store.tick({ chain, at: NOW + i * 15_000 })
+    store.noteLaunch(`${SCOPE}app`)
+    await store.tick({ chain, at: NOW + 3 * 3600_000, force: true })
+    await store.loadGallery([SCOPE])
+    await settle()
+    expect(store.active).toBe(false)
+    expect(store.widgets).toHaveLength(1)
+    expect(fetchWidgetRefresh).not.toHaveBeenCalled()
+    expect(fetchWidgetFile).not.toHaveBeenCalled()
+    expect(findWidgetFile).not.toHaveBeenCalled()
+    expect(nimiqTransaction).not.toHaveBeenCalled()
+    expect(fetchWidgetImage).not.toHaveBeenCalled()
+    expect(reload).not.toHaveBeenCalled()
+    reload.mockRestore()
+  })
+
+  it('keeps the widgets while off and brings them back when turned on', async () => {
+    const store = await storedWhileOff()
+    const before = JSON.parse(JSON.stringify(store.widgets))
+    await store.tick({ chain: fakeChain(), at: NOW, force: true })
+    await settle()
+    expect(store.widgets).toEqual(before)
+    app.widgetsEnabled = true
+    expect(store.active).toBe(true)
+    expect(store.widgets).toEqual(before)
+    expect(store.views).toHaveLength(1)
+    await store.tick({ chain: fakeChain(), at: NOW })
+    await settle()
+    expect(fetchWidgetRefresh).toHaveBeenCalledTimes(1)
+    expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
+  })
+
+  it('is off for everyone while Nimiq switches widgets off, and on again once that is lifted', async () => {
+    const store = await setup()
+    store.add(SCOPE, definition())
+    flags.widgetsSwitchedOff = true
+    expect(store.active).toBe(false)
+    expect(store.widgets).toHaveLength(1)
+    flags.widgetsSwitchedOff = false
+    expect(store.active).toBe(true)
+  })
+
+  it('refuses adding with disabled before any other reason', async () => {
+    const store = await setup()
+    for (let i = 0; i < 10; i++)
+      store.add(`https://app${i}.example/`, definition())
+    flags.blockedWidgetOrigins = ['https://swap.example']
+    app.widgetsEnabled = false
+    expect(store.addRefusal(SCOPE)).toBe('disabled')
+    expect(store.add('https://eleven.example/', definition())).toBe('disabled')
+    expect(store.widgets).toHaveLength(10)
+  })
+
+  it('downloads no gallery preview once off, also for a file read before', async () => {
+    const store = await setup()
+    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [pictured] } })
+    await store.loadGallery([SCOPE])
+    app.widgetsEnabled = false
+    await store.loadPreviewImages([SCOPE])
+    expect(fetchWidgetImage).not.toHaveBeenCalled()
+    expect(store.previewView(SCOPE, pictured).background).toBeUndefined()
+  })
+
+  it('searches a folder opened while off only once widgets are on, so the gallery offers it', async () => {
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SUBFOLDER, file: { widgets: [definition()] } } })
+    app.widgetsEnabled = false
+    const store = await setup()
+    store.noteLaunch(`${SUBFOLDER}orders`)
+    await settle()
+    expect(findWidgetFile).not.toHaveBeenCalled()
+    app.widgetsEnabled = true
+    await settle()
+    expect(findWidgetFile).toHaveBeenCalledExactlyOnceWith(`${SUBFOLDER}orders/`, expect.any(Number), expect.any(Function))
+    expect(store.galleryScopesFor(['https://name.github.io'])).toEqual([SUBFOLDER, 'https://name.github.io/'])
+    await store.loadGallery([SUBFOLDER])
+    expect(findWidgetFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a folder opened while off across restarts, and searches it once a launch while it cannot be reached', async () => {
+    app.widgetsEnabled = false
+    const off = await setup()
+    off.noteLaunch(`${SUBFOLDER}orders`)
+    await settle()
+    off.$dispose()
+    findWidgetFile.mockResolvedValue({ ok: false, error: 'offline', transient: true, kind: 'unreachable' })
+    app.widgetsEnabled = true
+    const store = await setup()
+    await store.loadGallery([])
+    await settle()
+    expect(findWidgetFile).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(NOW + 600_000)
+    await store.loadGallery([])
+    await settle()
+    expect(findWidgetFile).toHaveBeenCalledTimes(1)
+    store.$dispose()
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SUBFOLDER, file: { widgets: [definition()] } } })
+    const next = await setup()
+    await next.loadGallery([])
+    await settle()
+    expect(findWidgetFile).toHaveBeenCalledTimes(2)
+    expect(next.galleryScopesFor(['https://name.github.io'])).toEqual([SUBFOLDER, 'https://name.github.io/'])
+  })
+
+  it('searches the folders opened while off a few at a time, however often a search starts', async () => {
+    app.widgetsEnabled = false
+    const store = await setup()
+    for (let i = 0; i < 8; i++)
+      store.noteLaunch(`https://app${i}.example/`)
+    await settle()
+    const searches = Array.from({ length: 8 }, () => deferred<object>())
+    findWidgetFile.mockImplementation(() => searches[findWidgetFile.mock.calls.length - 1]!.promise)
+    app.widgetsEnabled = true
+    await settle()
+    void store.loadGallery([])
+    void store.loadGallery([])
+    await settle()
+    expect(findWidgetFile).toHaveBeenCalledTimes(6)
+    searches[0]!.resolve({ ok: false, error: 'none', transient: false, kind: 'refused' })
+    await settle()
+    expect(findWidgetFile).toHaveBeenCalledTimes(7)
+    searches.forEach(search => search.resolve({ ok: false, error: 'none', transient: false, kind: 'refused' }))
+    await settle()
+    expect(findWidgetFile).toHaveBeenCalledTimes(8)
+  })
+
+  it('forgets a folder opened while off a month before widgets are on, without searching it', async () => {
+    findWidgetFile.mockResolvedValue({ ok: false, error: 'none', transient: false, kind: 'refused' })
+    app.widgetsEnabled = false
+    const store = await setup()
+    store.noteLaunch(`${SUBFOLDER}orders`)
+    await settle()
+    vi.setSystemTime(NOW + 31 * 24 * 3600_000)
+    app.widgetsEnabled = true
+    await settle()
+    expect(findWidgetFile).not.toHaveBeenCalled()
+    expect(JSON.parse(memory.get('miniAppWidgetChecks') ?? '{}')).toEqual({})
+  })
+
+  it('forgets a folder opened while off a month later once on too, when it could never be reached', async () => {
+    app.widgetsEnabled = false
+    const store = await setup()
+    store.noteLaunch(`${SUBFOLDER}orders`)
+    await settle()
+    findWidgetFile.mockResolvedValue({ ok: false, error: 'offline', transient: true, kind: 'unreachable' })
+    app.widgetsEnabled = true
+    await settle()
+    expect(findWidgetFile).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(NOW + 31 * 24 * 3600_000)
+    findWidgetFile.mockResolvedValue({ ok: false, error: 'none', transient: false, kind: 'refused' })
+    store.noteLaunch('https://other.example/app')
+    await settle()
+    expect(Object.keys(JSON.parse(memory.get('miniAppWidgetChecks') ?? '{}'))).toEqual(['https://other.example/app/'])
+  })
+
+  it('forgets a folder opened while off after a month, and keeps one the clock went back on', async () => {
+    findWidgetFile.mockResolvedValue({ ok: false, error: 'none', transient: false, kind: 'refused' })
+    app.widgetsEnabled = false
+    const store = await setup()
+    store.noteLaunch(`${SUBFOLDER}orders`)
+    vi.setSystemTime(NOW + 31 * 24 * 3600_000)
+    store.noteLaunch('https://other.example/app')
+    await settle()
+    expect(Object.keys(JSON.parse(memory.get('miniAppWidgetChecks') ?? '{}'))).toEqual(['https://other.example/app/'])
+    vi.setSystemTime(NOW)
+    app.widgetsEnabled = true
+    await settle()
+    expect(findWidgetFile).toHaveBeenCalledExactlyOnceWith('https://other.example/app/', expect.any(Number), expect.any(Function))
+  })
+
+  describe.each([
+    ['the user', (on: boolean) => {
+      app.widgetsEnabled = on
+    }],
+    ['Nimiq for everyone', (on: boolean) => {
+      flags.blockedWidgetOrigins = on ? [] : ['*']
+      flags.widgetsSwitchedOff = !on
+    }],
+  ])('turned off by %s while work runs', (_, turn) => {
+    it.each(['confirmed', 'pending'] as const)('looks nothing more up and changes no state after a lookup that answers %s', async (answer) => {
+      const store = await setup()
+      store.add('https://one.example/', definition())
+      store.update('https://one.example/', 'swap', live('One', { next: [{ on: { nimiqTx: HASH, status: 'confirmed' }, state: live('Paid') }, ...triggers(1, 2)] }))
+      store.add('https://two.example/', definition())
+      store.update('https://two.example/', 'swap', live('Two', { next: triggers(1, 3) }))
+      const lookup = deferred<typeof answer>()
+      const nimiqTransaction = vi.fn(() => lookup.promise)
+      const running = store.tick({ chain: fakeChain({ nimiqTransaction }), at: NOW })
+      await vi.waitFor(() => expect(nimiqTransaction).toHaveBeenCalled())
+      turn(false)
+      lookup.resolve(answer)
+      await running
+      expect(nimiqTransaction).toHaveBeenCalledTimes(1)
+      expect(store.widgets.map(w => w.state?.content.label)).toEqual(['One', 'Two'])
+    })
+
+    it('applies no refresh answer or file re-read that comes after', async () => {
+      memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'swap'), definition: pictured, definitionCheckedAt: NOW - 2 * 3600_000, refreshDueAt: NOW, state: live('Waiting', { refresh: { url: `${SCOPE}w`, every: 60 } }) }]))
+      const store = await setup()
+      const refreshed = deferred<{ ok: true, value: WidgetState }>()
+      const reread = deferred<{ ok: true, value: { widgets: WidgetDefinition[] } }>()
+      fetchWidgetRefresh.mockReturnValue(refreshed.promise)
+      fetchWidgetFile.mockReturnValue(reread.promise)
+      const running = store.tick({ chain: fakeChain(), at: NOW })
+      await vi.waitFor(() => expect(fetchWidgetFile).toHaveBeenCalled())
+      turn(false)
+      refreshed.resolve({ ok: true, value: live('Answer') })
+      reread.resolve({ ok: true, value: { widgets: [] } })
+      await running
+      expect(store.widgets).toHaveLength(1)
+      expect(store.widgets[0]).toMatchObject({ state: { content: { label: 'Waiting' } }, failures: 0 })
+      expect(store.widgets[0]!.lastAttemptAt).toBeUndefined()
+    })
+
+    it('stores no image whose download ends after, and downloads it again once on', async () => {
+      const store = await setup()
+      const download = deferred<{ ok: true, value: string }>()
+      fetchWidgetImage.mockReturnValueOnce(download.promise)
+      store.add(SCOPE, pictured)
+      await vi.waitFor(() => expect(fetchWidgetImage).toHaveBeenCalledOnce())
+      turn(false)
+      download.resolve({ ok: true, value: `data:image/png;base64,${HASH}` })
+      await settle()
+      expect([...memory.keys()].filter(key => key.startsWith('miniAppWidgetImage:'))).toEqual([])
+      expect(memory.get('miniAppWidgetImageFailures') ?? '{}').not.toContain(HASH)
+      turn(true)
+      await store.tick({ chain: fakeChain(), at: NOW })
+      await settle()
+      expect(fetchWidgetImage).toHaveBeenCalledTimes(2)
+      expect([...memory.keys()].filter(key => key.startsWith('miniAppWidgetImage:'))).toHaveLength(1)
+    })
+
+    it('still lands a Mini App\'s clears and its removal', async () => {
+      const store = await setup()
+      store.add(SCOPE, definition())
+      store.add('https://two.example/', definition())
+      store.update(SCOPE, 'swap', live('Signed in'))
+      await store.setToken(SCOPE, 'swap', 'secret')
+      turn(false)
+      expect(await store.update(SCOPE, 'swap', null)).toBe(true)
+      expect(await store.setToken(SCOPE, 'swap', null)).toBe(true)
+      expect(store.widgets[0]).toMatchObject({ state: undefined, token: undefined })
+      expect(store.removeForOrigin('https://two.example', 'swap')).toBeUndefined()
+      expect(store.widgets.map(w => w.scope)).toEqual([SCOPE])
+    })
+
+    it('searches no parent folder and keeps nothing of the search, so it starts again once on', async () => {
+      const store = await setup()
+      const nearest = deferred<void>()
+      const asked: boolean[] = []
+      findWidgetFile.mockImplementationOnce(async (_url: string, _now: number, mayGoOn: () => boolean) => {
+        await nearest.promise
+        asked.push(mayGoOn())
+        return { ok: false, error: 'stopped', transient: true, kind: 'unreachable' }
+      })
+      const found = store.discover(`${SUBFOLDER}orders`)
+      turn(false)
+      nearest.resolve()
+      expect(await found).toMatchObject({ ok: false, kind: 'blocked' })
+      expect(asked).toEqual([false])
+      expect(memory.get('miniAppWidgetChecks')).toBeUndefined()
+      turn(true)
+      findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SUBFOLDER, file: { widgets: [definition()] } } })
+      store.noteLaunch(`${SUBFOLDER}orders`)
+      await settle()
+      expect(findWidgetFile).toHaveBeenCalledTimes(2)
+      expect(store.galleryScopesFor(['https://name.github.io'])).toEqual([SUBFOLDER, 'https://name.github.io/'])
+    })
+  })
+
+  it('removes an id from every folder of a site without its file, as a Mini App\'s removal does while off', async () => {
+    const store = await setup()
+    store.add(SUBFOLDER, definition())
+    store.add('https://name.github.io/other/', definition())
+    store.add(SUBFOLDER, definition({ id: 'kept' }))
+    app.widgetsEnabled = false
+    expect(store.removeForOrigin('https://name.github.io', 'swap')).toBeUndefined()
+    expect(store.widgets.map(w => w.widgetId)).toEqual(['kept'])
+    expect(findWidgetFile).not.toHaveBeenCalled()
   })
 })
 
@@ -3771,7 +4101,7 @@ describe('discovery and gallery', () => {
     expect(findWidgetFile).not.toHaveBeenCalled()
     vi.setSystemTime(NOW + 24 * 3600_000)
     store.noteLaunch('https://swap.example/?swap=abc')
-    expect(findWidgetFile).toHaveBeenCalledWith('https://swap.example/')
+    expect(findWidgetFile).toHaveBeenCalledWith('https://swap.example/', expect.any(Number), expect.any(Function))
   })
 
   it('does not let a known root hide a Mini App in a subfolder', async () => {
@@ -3780,7 +4110,7 @@ describe('discovery and gallery', () => {
     const store = await setup()
     store.noteLaunch('https://name.github.io/my-app/')
     await flushPromises()
-    expect(findWidgetFile).toHaveBeenCalledWith('https://name.github.io/my-app/')
+    expect(findWidgetFile).toHaveBeenCalledWith('https://name.github.io/my-app/', expect.any(Number), expect.any(Function))
     expect(store.galleryScopesFor(['https://name.github.io'])).toEqual([SUBFOLDER, 'https://name.github.io/'])
   })
 

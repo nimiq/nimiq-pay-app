@@ -21,6 +21,7 @@ import {
   trackWidgetAdded,
   trackWidgetRefreshFailures,
   trackWidgetRemoved,
+  trackWidgetsSetting,
 } from './analytics'
 
 const state = vi.hoisted(() => ({
@@ -517,6 +518,16 @@ describe('widget events', () => {
       { event: 'miniapp_widget_added', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap', source: 'mini_app' } },
       { event: 'miniapp_widget_removed', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap' } },
       { event: 'miniapp_widget_refresh_failures', properties: { dapp_origin: 'https://swap.example', status: '503', count: 3 } },
+    ])
+  })
+
+  it('captures the user turning widgets on or off', () => {
+    trackWidgetsSetting(true)
+    trackWidgetsSetting(false)
+
+    expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
+      { event: 'miniapp_widgets_setting', properties: { enabled: true } },
+      { event: 'miniapp_widgets_setting', properties: { enabled: false } },
     ])
   })
 

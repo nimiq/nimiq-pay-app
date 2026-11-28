@@ -28,7 +28,7 @@ msgstr ""
 msgid "{minutes} min left at most"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:66
+#: src/modals/MiniAppsModal.vue:67
 msgid "{name} has a widget on Home. You can also remove it later from its menu. | {name} has {count} widgets on Home. You can also remove them later from each widget's menu."
 msgstr ""
 
@@ -55,7 +55,7 @@ msgstr ""
 msgid "0x..."
 msgstr ""
 
-#: src/components/MiniAppWidgetGallery.vue:66
+#: src/components/MiniAppWidgetGallery.vue:68
 msgid "A Mini App can have at most {count} widgets on Home"
 msgstr ""
 
@@ -79,8 +79,8 @@ msgstr ""
 msgid "About"
 msgstr ""
 
-#: src/components/settings/SettingsRoot.vue:32
-#: src/lib/flows/steps.ts:597
+#: src/components/settings/SettingsRoot.vue:38
+#: src/lib/flows/steps.ts:598
 msgid "Account"
 msgstr ""
 
@@ -119,7 +119,7 @@ msgstr ""
 msgid "Add Stake"
 msgstr ""
 
-#: src/lib/flows/steps.ts:608
+#: src/lib/flows/steps.ts:609
 msgid "Add to address book"
 msgstr ""
 
@@ -325,7 +325,7 @@ msgstr ""
 #: src/components/TheHomeTransactions.vue:78
 #: src/components/WithdrawalAddressList.vue:21
 #: src/composables/useBiometric.ts:40
-#: src/composables/useMiniAppHost.ts:2430
+#: src/composables/useMiniAppHost.ts:2466
 msgid "Cancel"
 msgstr ""
 
@@ -383,7 +383,7 @@ msgid "Check out {name}! You can try this Mini App in Nimiq Pay."
 msgstr ""
 
 #: src/components/competition/MiniAppsCompetitionView.vue:16
-#: src/modals/MiniAppsModal.vue:129
+#: src/modals/MiniAppsModal.vue:130
 msgid "Check your connection and try again."
 msgstr ""
 
@@ -492,7 +492,7 @@ msgstr ""
 msgid "Copy code"
 msgstr ""
 
-#: src/lib/flows/steps.ts:612
+#: src/lib/flows/steps.ts:613
 msgid "Copy or scan the address"
 msgstr ""
 
@@ -521,7 +521,7 @@ msgstr ""
 msgid "Could not verify pending transactions"
 msgstr ""
 
-#: src/lib/flows/steps.ts:722
+#: src/lib/flows/steps.ts:723
 msgid "Create a backup. It's the only way to recover your account."
 msgstr ""
 
@@ -731,6 +731,11 @@ msgstr ""
 msgid "Exceeding 30-day swap limit. Your payment allowance for BTC LN is {remainingFiatLimits}"
 msgstr ""
 
+#: src/components/settings/SettingsRoot.vue:31
+#: src/lib/flows/steps.ts:597
+msgid "Experimental"
+msgstr ""
+
 #: src/types/transactions.ts:170
 msgid "Expired"
 msgstr ""
@@ -839,7 +844,7 @@ msgstr ""
 msgid "Get Started"
 msgstr ""
 
-#: src/lib/flows/steps.ts:612
+#: src/lib/flows/steps.ts:613
 msgid "Give it a name so you recognise it later"
 msgstr ""
 
@@ -881,11 +886,15 @@ msgstr ""
 msgid "Hold your phone near the terminal"
 msgstr ""
 
-#: src/components/MiniAppWidgetGallery.vue:65
+#: src/components/MiniAppWidgetGallery.vue:67
 msgid "Home holds at most {count} widgets"
 msgstr ""
 
-#: src/components/MiniAppWidgetGallery.vue:64
+#: src/components/settings/SettingsExperimental.vue:6
+msgid "Home screen widgets"
+msgstr ""
+
+#: src/components/MiniAppWidgetGallery.vue:66
 msgid "Home widgets cannot be changed right now. Please try again later."
 msgstr ""
 
@@ -940,7 +949,7 @@ msgstr ""
 
 #: src/components/NimWithdraw.vue:188
 #: src/components/PaymentAmountInput.vue:169
-#: src/composables/useMiniAppHost.ts:2640
+#: src/composables/useMiniAppHost.ts:2676
 msgid "Insufficient funds"
 msgstr ""
 
@@ -1026,7 +1035,7 @@ msgstr ""
 #: src/composables/useStringParser.ts:177
 #: src/composables/useStringParser.ts:352
 #: src/composables/useStringParser.ts:47
-#: src/lib/flows/steps.ts:639
+#: src/lib/flows/steps.ts:640
 msgid "Invalid Nimiq address"
 msgstr ""
 
@@ -1087,7 +1096,7 @@ msgstr ""
 
 #: src/composables/useQRScanner.ts:98
 #: src/composables/useStringParser.ts:40
-#: src/lib/flows/steps.ts:632
+#: src/lib/flows/steps.ts:633
 msgid "Invalid USDT address"
 msgstr ""
 
@@ -1123,7 +1132,7 @@ msgstr ""
 msgid "Keep pressing…"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:68
+#: src/modals/MiniAppsModal.vue:69
 msgid "Keep them"
 msgstr ""
 
@@ -1150,6 +1159,10 @@ msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:402
 msgid "Let {name} send your addresses to {host}?"
+msgstr ""
+
+#: src/components/settings/SettingsExperimental.vue:14
+msgid "Let Mini Apps show live updates on your Home screen. This feature is still being tested and may change."
 msgstr ""
 
 #: src/composables/useBitcoinLightning.ts:123
@@ -1343,7 +1356,7 @@ msgstr ""
 msgid "No entries in this cycle yet"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:824
+#: src/stores/mini-app-widgets.ts:868
 msgid "No longer available"
 msgstr ""
 
@@ -1413,7 +1426,7 @@ msgstr ""
 msgid "Not a pending payment request"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:804
+#: src/stores/mini-app-widgets.ts:848
 msgid "Not available"
 msgstr ""
 
@@ -1700,7 +1713,7 @@ msgstr ""
 msgid "Position {position}: {glyph} ({code}). {reason}."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2430
+#: src/composables/useMiniAppHost.ts:2466
 msgid "Preparing your Lightning payment"
 msgstr ""
 
@@ -1746,7 +1759,7 @@ msgstr ""
 msgid "Receive Push Notifications"
 msgstr ""
 
-#: src/lib/flows/steps.ts:650
+#: src/lib/flows/steps.ts:651
 msgid "Receive USDT on Polygon"
 msgstr ""
 
@@ -1783,7 +1796,7 @@ msgstr ""
 msgid "Remove it any time from its menu"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:65
+#: src/modals/MiniAppsModal.vue:66
 msgid "Remove its widgets too?"
 msgstr ""
 
@@ -1792,7 +1805,7 @@ msgstr ""
 msgid "Remove Stake"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:67
+#: src/modals/MiniAppsModal.vue:68
 msgid "Remove widgets"
 msgstr ""
 
@@ -1880,11 +1893,11 @@ msgid "Scan incomplete. Try again later."
 msgstr ""
 
 #: src/lib/flows/steps.ts:370
-#: src/lib/flows/steps.ts:679
+#: src/lib/flows/steps.ts:680
 msgid "Scan QR code"
 msgstr ""
 
-#: src/lib/flows/steps.ts:680
+#: src/lib/flows/steps.ts:681
 msgid "Scan the QR code to send NIM to this address"
 msgstr ""
 
@@ -1918,7 +1931,7 @@ msgstr ""
 msgid "Send"
 msgstr ""
 
-#: src/lib/flows/steps.ts:652
+#: src/lib/flows/steps.ts:653
 msgid "Send a transaction to the address below. Top up as much as you like."
 msgstr ""
 
@@ -1930,19 +1943,19 @@ msgstr ""
 msgid "Send logs"
 msgstr ""
 
-#: src/lib/flows/steps.ts:609
+#: src/lib/flows/steps.ts:610
 msgid "Send NIM to this address"
 msgstr ""
 
-#: src/lib/flows/steps.ts:650
+#: src/lib/flows/steps.ts:651
 msgid "Send NIM to top up"
 msgstr ""
 
-#: src/lib/flows/steps.ts:652
+#: src/lib/flows/steps.ts:653
 msgid "Send USDT on Polygon to the address below."
 msgstr ""
 
-#: src/lib/flows/steps.ts:609
+#: src/lib/flows/steps.ts:610
 msgid "Send USDT to this address"
 msgstr ""
 
@@ -2086,7 +2099,7 @@ msgstr ""
 
 #: src/composables/useApi.ts:337
 #: src/composables/useApi.ts:345
-#: src/composables/useMiniAppHost.ts:2641
+#: src/composables/useMiniAppHost.ts:2677
 #: src/lib/tx.ts:226
 #: src/lib/tx.ts:299
 #: src/lib/tx.ts:403
@@ -2181,7 +2194,7 @@ msgstr ""
 msgid "Swap timed out waiting for Lightning payment confirmation"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:598
+#: src/composables/useMiniAppHost.ts:611
 msgid "Switched to {chain}"
 msgstr ""
 
@@ -2197,7 +2210,7 @@ msgstr ""
 msgid "Terms of service"
 msgstr ""
 
-#: src/lib/flows/steps.ts:735
+#: src/lib/flows/steps.ts:736
 msgid "Test your backup"
 msgstr ""
 
@@ -2221,7 +2234,7 @@ msgstr ""
 msgid "The exchange rate is unfavorable. Please try again later"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2426
+#: src/composables/useMiniAppHost.ts:2462
 msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
 
@@ -2269,7 +2282,7 @@ msgstr ""
 msgid "There are currently no free NIM available."
 msgstr ""
 
-#: src/lib/flows/steps.ts:721
+#: src/lib/flows/steps.ts:722
 msgid "There is no \"Forgot password\""
 msgstr ""
 
@@ -2301,7 +2314,7 @@ msgstr ""
 msgid "This merchant is not registered to receive Points payments."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:572
+#: src/composables/useMiniAppHost.ts:585
 msgid "This network is not supported by Nimiq Pay"
 msgstr ""
 
@@ -2357,7 +2370,7 @@ msgstr ""
 msgid "Total fees"
 msgstr ""
 
-#: src/lib/flows/steps.ts:696
+#: src/lib/flows/steps.ts:697
 msgid "Transaction"
 msgstr ""
 
@@ -2385,7 +2398,7 @@ msgstr ""
 #: src/components/competition/MiniAppsCompetitionView.vue:19
 #: src/components/MiniAppWidgetGallery.vue:70
 #: src/components/ValidateWords.vue:28
-#: src/modals/MiniAppsModal.vue:132
+#: src/modals/MiniAppsModal.vue:133
 msgid "Try again"
 msgstr ""
 
@@ -2549,7 +2562,7 @@ msgstr ""
 msgid "We value your opinion. Please enter at least ten characters."
 msgstr ""
 
-#: src/lib/flows/steps.ts:742
+#: src/lib/flows/steps.ts:743
 msgid "We're working on something special"
 msgstr ""
 
@@ -2645,15 +2658,20 @@ msgstr ""
 
 #: src/components/MiniAppWidgetGallery.vue:5
 #: src/components/TheHomeWidgets.vue:5
-#: src/modals/MiniAppsModal.vue:38
+#: src/modals/MiniAppsModal.vue:39
 msgid "Widgets"
+msgstr ""
+
+#: src/components/MiniAppWidgetGallery.vue:64
+#: src/components/settings/SettingsExperimental.vue:11
+msgid "Widgets are paused for now."
 msgstr ""
 
 #: src/components/MiniAppWidgetGallery.vue:8
 msgid "Widgets from Mini Apps may contact their site regularly to stay up to date."
 msgstr ""
 
-#: src/components/MiniAppWidgetGallery.vue:63
+#: src/components/MiniAppWidgetGallery.vue:65
 msgid "Widgets of this Mini App are not available"
 msgstr ""
 
@@ -2683,11 +2701,11 @@ msgstr ""
 msgid "Withdrawal unit"
 msgstr ""
 
-#: src/lib/flows/steps.ts:728
+#: src/lib/flows/steps.ts:729
 msgid "Write down these words"
 msgstr ""
 
-#: src/lib/flows/steps.ts:729
+#: src/lib/flows/steps.ts:730
 msgid ""
 "Write the words below on a piece of paper in the exact order.\n"
 "Keep your recovery words safe and never share them with anyone!"
