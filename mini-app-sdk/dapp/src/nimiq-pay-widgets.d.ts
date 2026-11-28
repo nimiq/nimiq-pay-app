@@ -6,7 +6,7 @@ declare module '@nimiq/mini-app-sdk' {
       readonly version: number
       add: (id: string) => Promise<boolean>
       update: (id: string, state: Record<string, unknown> | null) => Promise<boolean>
-      remove: (id: string) => Promise<void>
+      remove: (id: string) => Promise<boolean>
       list: () => Promise<string[]>
       setToken: (id: string, token: string | null) => Promise<boolean>
     }

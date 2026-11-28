@@ -59,6 +59,7 @@ vi.mock('@/components/icons/credit-card.vue', () => iconStub)
 vi.mock('@/components/icons/fingerprint.vue', () => iconStub)
 vi.mock('@/components/icons/id-verification.vue', () => iconStub)
 vi.mock('@/components/icons/settings.vue', () => iconStub)
+vi.mock('@/components/icons/sparkles.vue', () => iconStub)
 
 vi.mock('@/components/WithdrawalAddressList.vue', () => ({
   default: defineComponent({ template: '<input class="alias">' }),
@@ -124,11 +125,17 @@ describe('settingsRoot', () => {
     expect(rowTitles(wrapper)).toEqual(['General', 'Security', 'Payments'])
   })
 
-  it('shows Mini Apps only when Mini Apps are enabled', async () => {
+  it('shows Mini Apps and Experimental only when Mini Apps are enabled', async () => {
     miniAppsEnabled.value = true
     const wrapper = await mountSettings()
 
-    expect(rowTitles(wrapper)).toEqual(['General', 'Security', 'Payments', 'Mini Apps'])
+    expect(rowTitles(wrapper)).toEqual(['General', 'Security', 'Payments', 'Mini Apps', 'Experimental'])
+  })
+
+  it('leaves the Experimental row its translated title for screen readers, with no fixed English label', async () => {
+    miniAppsEnabled.value = true
+    const wrapper = await mountSettings()
+    expect(wrapper.findAll('.menu-item').find(item => item.text() === 'Experimental')!.attributes('aria-label')).toBeUndefined()
   })
 
   it('shows Account only when the phone number is verified', async () => {
@@ -163,6 +170,7 @@ describe('settingsRoot', () => {
     ['Security', 'settingsSecurity'],
     ['Payments', 'settingsPayments'],
     ['Mini Apps', 'settingsMiniApps'],
+    ['Experimental', 'settingsExperimental'],
     ['Account', 'settingsAccount'],
   ])('navigates to the %s step inside the flow', async (title, step) => {
     miniAppsEnabled.value = true

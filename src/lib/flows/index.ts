@@ -502,9 +502,9 @@ const addressSelectionFlow: FlowInit = async () => {
 }
 
 const settingsFlow: FlowInit = async () => {
-  const { settingsRootStep, settingsGeneralStep, settingsSecurityStep, settingsPaymentsStep, settingsSavedAddressesStep, settingsMiniAppsStep, settingsAccountStep } = await import('./steps')
+  const { settingsRootStep, settingsGeneralStep, settingsSecurityStep, settingsPaymentsStep, settingsSavedAddressesStep, settingsMiniAppsStep, settingsExperimentalStep, settingsAccountStep } = await import('./steps')
   const flowName = FlowName.Settings
-  const steps = await Promise.all([settingsRootStep, settingsGeneralStep, settingsSecurityStep, settingsPaymentsStep, settingsSavedAddressesStep, settingsMiniAppsStep, settingsAccountStep].map(s => s({ flowName })))
+  const steps = await Promise.all([settingsRootStep, settingsGeneralStep, settingsSecurityStep, settingsPaymentsStep, settingsSavedAddressesStep, settingsMiniAppsStep, settingsExperimentalStep, settingsAccountStep].map(s => s({ flowName })))
   return { flowName, steps, backButtonNavigates: true }
 }
 

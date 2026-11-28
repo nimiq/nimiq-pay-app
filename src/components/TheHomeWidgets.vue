@@ -17,20 +17,20 @@ import { TICK_MS, useMiniAppWidgets } from '@/stores/mini-app-widgets'
 import { useMiniApps } from '@/stores/mini-apps'
 
 const widgets = useMiniAppWidgets()
-const { ready, views } = storeToRefs(widgets)
+const { active, ready, views } = storeToRefs(widgets)
 const { isAppInBackground, isHomeVisible } = storeToRefs(useLocks())
 const { showModal } = useModal()
 const documentVisibility = useDocumentVisibility()
 const isShown = computed(() => isHomeVisible.value && !isAppInBackground.value && documentVisibility.value === 'visible')
-const isActive = computed(() => views.value.length > 0 && isShown.value)
+const isActive = computed(() => active.value && views.value.length > 0 && isShown.value)
 
 watch(isShown, (shown) => {
   if (shown)
     void widgets.readAgain()
 })
 
-watch(isActive, (active) => {
-  if (active)
+watch(isActive, (on) => {
+  if (on)
     void widgets.tick()
 }, { immediate: true })
 useIntervalFn(() => {
@@ -83,7 +83,7 @@ function open(view: WidgetView, url: string) {
 </script>
 
 <template>
-  <section v-if="views.length" data-testid="home-widgets" class="flex flex-col gap-3">
+  <section v-if="active && views.length" data-testid="home-widgets" class="flex flex-col gap-3">
     <div class="flex items-center justify-between">
       <h2 class="text-lg font-bold text-space">
         {{ $t('Widgets') }}
@@ -117,7 +117,7 @@ function open(view: WidgetView, url: string) {
     />
   </section>
   <AddWidgetsPill
-    v-else-if="ready"
+    v-else-if="active && ready"
     data-testid="home-widgets-add-empty"
     @click="openGallery('home_widgets_empty')"
   >

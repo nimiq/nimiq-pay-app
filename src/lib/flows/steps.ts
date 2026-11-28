@@ -540,6 +540,7 @@ export const settingsSecurityStep = settingsStep(StepName.SettingsSecurity, () =
 export const settingsPaymentsStep = settingsStep(StepName.SettingsPayments, () => i18n.t('Payments'), defineAsyncComponent(() => import('@/components/settings/SettingsPayments.vue')))
 export const settingsSavedAddressesStep = settingsStep(StepName.SettingsSavedAddresses, () => i18n.t('Saved addresses'), defineAsyncComponent(() => import('@/components/settings/SettingsSavedAddresses.vue')))
 export const settingsMiniAppsStep = settingsStep(StepName.SettingsMiniApps, () => i18n.t('Mini Apps'), defineAsyncComponent(() => import('@/components/settings/SettingsMiniApps.vue')))
+export const settingsExperimentalStep = settingsStep(StepName.SettingsExperimental, () => i18n.t('Experimental'), defineAsyncComponent(() => import('@/components/settings/SettingsExperimental.vue')))
 export const settingsAccountStep = settingsStep(StepName.SettingsAccount, () => i18n.t('Account'), defineAsyncComponent(() => import('@/components/settings/SettingsAccount.vue')))
 
 export const confirmAddressDeletionStep: StepInit = async () => ({

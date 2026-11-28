@@ -138,6 +138,8 @@ export const useApp = defineStore('app', () => {
   const htlcThreshold = useStorageAsync('htlcThreshold', DEFAULT_HTLC_THRESHOLD_LUNA, kv(), sharedOptions)
   const hasDismissedPendingNimHint = useStorageAsync('hasDismissedPendingNimHint', false, kv(), sharedOptions)
   const reopenMiniAppWebviewAfterResume = useStorageAsync('reopenMiniAppWebviewAfterResume', true, kvPreferences(), sharedOptions)
+  // Per device and kept across logout: in kv() every login would turn widgets off again.
+  const widgetsEnabled = useStorageAsync('miniAppWidgetsEnabled', false, kvPreferences(), sharedOptions)
   const lastSeenChangelogVersion = useStorageAsync('lastSeenChangelogVersion', '', kvPreferences(), sharedOptions)
   const changelogCardVersion = useStorageAsync('changelogCardVersion', '', kvPreferences(), sharedOptions)
   const changelogCardShownCount = useStorageAsync('changelogCardShownCount', 0, kvPreferences(), sharedOptions)
@@ -285,6 +287,7 @@ export const useApp = defineStore('app', () => {
     htlcThreshold,
     hasDismissedPendingNimHint,
     reopenMiniAppWebviewAfterResume,
+    widgetsEnabled,
     lastSeenChangelogVersion,
     changelogCardVersion,
     changelogCardShownCount,

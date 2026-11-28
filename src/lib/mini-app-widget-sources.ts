@@ -132,13 +132,16 @@ export async function fetchWidgetImage(image: WidgetImage, scope: string, token?
 }
 
 /** Only a definite miss moves up a folder: after a network error the search stops, so a parent folder's file is never taken for this Mini App's. */
-export async function findWidgetFile(url: string, now = Date.now()): Promise<FetchOutcome<{ scope: string, file: WidgetFile }>> {
+export async function findWidgetFile(url: string, now = Date.now(), mayGoOn = () => true): Promise<FetchOutcome<{ scope: string, file: WidgetFile }>> {
   const scopes = widgetScopeCandidates(url)
   if (!scopes.length)
     return definiteError(`${url} cannot serve widgets`)
   const misses: string[] = []
   let invalid = false
   for (const scope of scopes) {
+    // Widgets can be turned off or blocked during a search, and then no further folder is asked.
+    if (!mayGoOn())
+      return transientError(`the search for ${url}'s ${WIDGET_FILE_NAME} was stopped`)
     const result = await fetchWidgetFile(scope, now)
     if (result.ok)
       return { ok: true, value: { scope, file: result.value } }

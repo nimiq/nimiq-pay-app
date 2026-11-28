@@ -60,6 +60,8 @@ const isUnreachable = computed(() => scopes.value.some(scope => widgets.isGaller
 // Literal calls, so the i18n extraction finds every size name and refusal.
 const sizeLabels = computed<Record<WidgetSize, string>>(() => ({ icon: i18n.t('Icon'), small: i18n.t('Small'), medium: i18n.t('Medium'), large: i18n.t('Large') }))
 const refusals = computed<Record<WidgetRefusal, string>>(() => ({
+  // Only when the switch for everyone lands while the gallery is open.
+  disabled: i18n.t('Widgets are paused for now.'),
   blocked: i18n.t('Widgets of this Mini App are not available'),
   unreadable: i18n.t('Home widgets cannot be changed right now. Please try again later.'),
   home_full: i18n.t('Home holds at most {count} widgets', { count: WIDGET_LIMITS.widgetsOnHome }),
