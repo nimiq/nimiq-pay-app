@@ -66,4 +66,36 @@ describe('amountInput', () => {
     expect((input.element as HTMLInputElement).value).toBe('1.')
     expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([100])
   })
+
+  it('drops decimals beyond the allowed precision from the visible text', async () => {
+    const wrapper = await mountAmountInput({ decimals: 5 })
+    const input = wrapper.get('input')
+
+    await input.setValue('1.12345')
+    await input.setValue('1.123456')
+
+    expect((input.element as HTMLInputElement).value).toBe('1.12345')
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([112345])
+  })
+
+  it('drops letters from the visible text', async () => {
+    const wrapper = await mountAmountInput()
+    const input = wrapper.get('input')
+
+    await input.setValue('12')
+    await input.setValue('12a')
+
+    expect((input.element as HTMLInputElement).value).toBe('12')
+  })
+
+  it('rejects keystrokes that push the amount above max', async () => {
+    const wrapper = await mountAmountInput({ decimals: 5, max: 21e14 })
+    const input = wrapper.get('input')
+
+    await input.setValue('21000000000')
+    await input.setValue('210000000000')
+
+    expect((input.element as HTMLInputElement).value).toBe('21000000000')
+    expect(wrapper.emitted('update:modelValue')?.at(-1)).toEqual([21e14])
+  })
 })

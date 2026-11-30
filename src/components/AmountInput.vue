@@ -17,6 +17,10 @@ const props = defineProps({
     type: String,
     default: undefined,
   },
+  max: {
+    type: Number,
+    default: Number.POSITIVE_INFINITY,
+  },
 })
 
 const emit = defineEmits({
@@ -46,6 +50,8 @@ const formattedValue = computed({
     if (typeof value === 'number')
       value = value.toString()
 
+    const previousLiveValue = liveValue.value
+    const previousInputValue = inputValue.value
     liveValue.value = value
 
     if (!value) {
@@ -70,10 +76,17 @@ const formattedValue = computed({
       inputValue.value = 0
     }
 
-    if (lastEmittedValue.value !== inputValue.value) {
+    if (inputValue.value > props.max) {
+      liveValue.value = previousLiveValue
+      inputValue.value = previousInputValue
+    }
+    else if (lastEmittedValue.value !== inputValue.value) {
       emit('update:modelValue', inputValue.value)
       lastEmittedValue.value = inputValue.value
     }
+
+    if (input.value && input.value.value !== liveValue.value)
+      input.value.value = liveValue.value
   },
 })
 
