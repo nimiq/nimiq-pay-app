@@ -10,7 +10,7 @@ import { Crypto, DECIMALS, NIM_TOTAL_SUPPLY_LUNA, useApp } from '@/stores/app'
 const { closeModal } = useModal()
 const { htlcThreshold } = storeToRefs(useApp())
 
-const valueLuna = ref(htlcThreshold.value)
+const valueLuna = ref(Math.min(htlcThreshold.value, NIM_TOTAL_SUPPLY_LUNA))
 
 function save() {
   htlcThreshold.value = Math.max(0, Math.round(valueLuna.value || 0))
