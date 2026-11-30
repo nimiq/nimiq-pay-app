@@ -8,6 +8,7 @@ import {
   reportCriticalError,
   startPaymentAnalytics,
   trackAppOpened,
+  trackDeepLinkReplayedAfterUnlock,
   trackFeatureOpened,
   trackFundsBlocked,
   trackPaymentFailed,
@@ -314,6 +315,15 @@ describe('core analytics events', () => {
     expect(state.capture).toHaveBeenNthCalledWith(3, {
       event: 'wallet_imported',
       properties: { entry_method: 'import' },
+    })
+  })
+
+  it('captures a held deeplink replayed after unlock without its URL', () => {
+    trackDeepLinkReplayedAfterUnlock(true)
+
+    expect(state.capture).toHaveBeenCalledWith({
+      event: 'deeplink_replayed_after_unlock',
+      properties: { page_reloaded: true },
     })
   })
 

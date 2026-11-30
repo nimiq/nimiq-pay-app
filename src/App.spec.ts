@@ -1,7 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
-import { DEFERRED_DEEPLINK_KEY } from '@/lib/app-resume'
+import { DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID } from '@/lib/app-resume'
 
 const listeners = vi.hoisted(() => new Map<string, (...args: any[]) => unknown>())
 const handleDeepLink = vi.hoisted(() => vi.fn())
@@ -123,6 +123,7 @@ describe('deep link on a cold start', () => {
     await openDeepLink()
 
     expect(sessionStorage.getItem(DEFERRED_DEEPLINK_KEY)).toBe(url)
+    expect(sessionStorage.getItem(DEFERRED_DEEPLINK_PAGE_KEY)).toBe(PAGE_LOAD_ID)
     expect(handleDeepLink).not.toHaveBeenCalled()
   })
 
