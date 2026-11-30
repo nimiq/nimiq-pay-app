@@ -79,6 +79,10 @@ export function trackWalletImported(): void {
   capture('wallet_imported', { entry_method: 'import' })
 }
 
+export function trackDeepLinkReplayedAfterUnlock(pageReloaded: boolean): void {
+  capture('deeplink_replayed_after_unlock', { page_reloaded: pageReloaded })
+}
+
 export function trackFeatureOpened(props: FeatureOpenedProperties): void {
   capture('feature_opened', {
     feature_name: props.featureName,

@@ -12,7 +12,8 @@ import { useLogger } from '@/composables/useLogger'
 import { closeActiveMiniApp } from '@/composables/useMiniAppHost'
 import { clearSession, getSession, hasPendingSession } from '@/composables/useMiniAppSession'
 import { i18n } from '@/i18n/i18n-setup'
-import { DEFERRED_DEEPLINK_KEY } from '@/lib/app-resume'
+import { trackDeepLinkReplayedAfterUnlock } from '@/lib/analytics'
+import { DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID } from '@/lib/app-resume'
 import { promiseWithTimeout } from '@/lib/utils'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
@@ -53,7 +54,9 @@ async function handleSubmit(pin: string) {
     // have navigated off origin while no host was listening, and the plugin can't
     // report the current URL. Cookies stay so the user remains logged in.
     const deferredDeepLink = sessionStorage.getItem(DEFERRED_DEEPLINK_KEY)
+    const deferredDeepLinkPage = sessionStorage.getItem(DEFERRED_DEEPLINK_PAGE_KEY)
     sessionStorage.removeItem(DEFERRED_DEEPLINK_KEY)
+    sessionStorage.removeItem(DEFERRED_DEEPLINK_PAGE_KEY)
     const session = getSession()
     if (session && deferredDeepLink) {
       await clearSession()
@@ -91,6 +94,7 @@ async function handleSubmit(pin: string) {
       throw navigationFailure
     logger.log('🔓 handleSubmit: router.replace(/app) done')
     if (deferredDeepLink) {
+      trackDeepLinkReplayedAfterUnlock(deferredDeepLinkPage !== PAGE_LOAD_ID)
       const { handleDeepLink } = await import('@/lib/deep-link')
       void handleDeepLink({ url: deferredDeepLink }).catch(err => logger.error('Deferred deeplink failed:', err))
     }

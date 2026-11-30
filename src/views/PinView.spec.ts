@@ -4,11 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import LoadingSpinner from '@/components/icons/loading-spinner.vue'
 import PinInput from '@/components/PinInput.vue'
+import { PAGE_LOAD_ID } from '@/lib/app-resume'
 
 const state = vi.hoisted(() => ({
   clearSession: vi.fn(async () => {}),
   closeActiveMiniApp: vi.fn(async () => {}),
   handleDeepLink: vi.fn(async () => {}),
+  trackDeepLinkReplayedAfterUnlock: vi.fn(),
   decrypt: vi.fn(),
   launchMiniApp: vi.fn(async () => {}),
   replace: vi.fn(async () => {}),
@@ -42,6 +44,7 @@ vi.mock('@/composables/useDecrypt', () => ({
 vi.mock('@/composables/useMiniAppHost', () => ({ closeActiveMiniApp: state.closeActiveMiniApp }))
 vi.mock('@/lib/mini-app-launcher', () => ({ launchMiniApp: state.launchMiniApp }))
 vi.mock('@/lib/deep-link', () => ({ handleDeepLink: state.handleDeepLink }))
+vi.mock('@/lib/analytics', () => ({ trackDeepLinkReplayedAfterUnlock: state.trackDeepLinkReplayedAfterUnlock }))
 vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en', selectedFiat: 'USD' }) }))
 vi.mock('@/composables/useMiniAppSession', () => ({
   clearSession: state.clearSession,
@@ -89,6 +92,7 @@ describe('pinView', () => {
     state.closeActiveMiniApp.mockClear()
     state.launchMiniApp.mockReset()
     state.handleDeepLink.mockClear()
+    state.trackDeepLinkReplayedAfterUnlock.mockClear()
     state.clearSession.mockClear()
     state.session = undefined
     sessionStorage.clear()
@@ -183,6 +187,21 @@ describe('pinView', () => {
     expect(sessionStorage.getItem('deferredDeepLink')).toBeNull()
   })
 
+  it.each([
+    { heldOnPage: 'an earlier page load', pageReloaded: true },
+    { heldOnPage: PAGE_LOAD_ID, pageReloaded: false },
+  ])('reports a held deeplink replayed after unlock (page reloaded: $pageReloaded)', async ({ heldOnPage, pageReloaded }) => {
+    state.decrypt.mockResolvedValue(undefined)
+    sessionStorage.setItem('deferredDeepLink', 'nimiqpay://miniapp?url=https%3A%2F%2Fother.example')
+    sessionStorage.setItem('deferredDeepLinkPage', heldOnPage)
+    await mountPinView()
+
+    await typePin()
+
+    expect(state.trackDeepLinkReplayedAfterUnlock).toHaveBeenCalledExactlyOnceWith(pageReloaded)
+    expect(sessionStorage.getItem('deferredDeepLinkPage')).toBeNull()
+  })
+
   it('relaunches the hidden Mini App when no deeplink is held', async () => {
     state.decrypt.mockResolvedValue(undefined)
     state.session = { url: 'https://app.example', title: 'Example' }
@@ -192,6 +211,7 @@ describe('pinView', () => {
 
     expect(state.launchMiniApp).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://app.example', keepCookies: true }))
     expect(state.handleDeepLink).not.toHaveBeenCalled()
+    expect(state.trackDeepLinkReplayedAfterUnlock).not.toHaveBeenCalled()
   })
 
   it('clears the loading spinner when the same error repeats', async () => {

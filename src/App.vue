@@ -19,10 +19,11 @@ import { useDevice } from '@/composables/useDevice'
 import { useLogger } from '@/composables/useLogger'
 import { Modal, useModal } from '@/composables/useModal'
 import { trackCurrentAppOpen } from '@/lib/analytics'
-import { DEFERRED_DEEPLINK_KEY, shouldPreserveMiniAppSession, shouldReloadAppAfterBackground } from '@/lib/app-resume'
+import { DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID, shouldPreserveMiniAppSession, shouldReloadAppAfterBackground } from '@/lib/app-resume'
 import { isDev } from '@/lib/index'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { useApp } from '@/stores/app'
+import { useConn } from '@/stores/conn'
 import { useFeatureFlags } from '@/stores/feature-flags'
 import { useLocks } from '@/stores/locks'
 
@@ -87,9 +88,12 @@ App.addListener('appUrlOpen', async (event) => {
   // Hold a link that wakes the app until resume decides on the reload (iOS fires appUrlOpen first). The
   // reload drops every plugin listener (Capacitor resets the bridge on navigation), so a Mini App launched
   // on this page never reports it loaded and gets closed.
-  if (isReloadingAfterResume || lastPauseTimestamp !== 0) {
-    logger.log('Deeplink held until resume')
+  const hasWallet = useDevice().isWeb ? useDecrypt().hasPin() : useConn().dbExists
+  const waitsForPin = hasWallet && !useDecrypt().decrypted.value
+  if (isReloadingAfterResume || lastPauseTimestamp !== 0 || waitsForPin) {
+    logger.log('Deeplink held until resume or unlock')
     sessionStorage.setItem(DEFERRED_DEEPLINK_KEY, event.url)
+    sessionStorage.setItem(DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID)
     return
   }
   const { handleDeepLink } = await import('@/lib/deep-link')
