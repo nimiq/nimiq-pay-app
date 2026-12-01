@@ -150,8 +150,8 @@ msgstr "Adicionar outro endereço"
 msgid "Address copied to clipboard"
 msgstr "Endereço copiado para a área de transferência"
 
-#: src/stores/nimiq-network.ts:245 src/stores/nimiq-network.ts:267
-#: src/stores/nimiq-network.ts:300
+#: src/stores/nimiq-network.ts:248 src/stores/nimiq-network.ts:270
+#: src/stores/nimiq-network.ts:303
 msgid "Address missing"
 msgstr "Endereço em falta"
 
@@ -161,7 +161,7 @@ msgstr "Endereço em falta"
 msgid "Address saved"
 msgstr "Endereço em falta"
 
-#: src/stores/nimiq-network.ts:284
+#: src/stores/nimiq-network.ts:287
 msgid "Addresses missing"
 msgstr "Endereços em falta"
 
@@ -263,7 +263,7 @@ msgstr "Tens a certeza que queres encerrar sessão?"
 msgid "Asset"
 msgstr "Ativo"
 
-#: src/components/LiveChat.vue:129
+#: src/components/LiveChat.vue:140
 msgid "Attach logs"
 msgstr ""
 
@@ -379,7 +379,7 @@ msgstr "Cashlink reclamado com sucesso"
 msgid "Cashlink Claiming"
 msgstr "O Cashlink não tem saldo"
 
-#: src/stores/nimiq-network.ts:247
+#: src/stores/nimiq-network.ts:250
 msgid "Cashlink has no balance"
 msgstr "O Cashlink não tem saldo"
 
@@ -404,7 +404,7 @@ msgid "Check back when the next entries arrive."
 msgstr ""
 
 #: src/components/competition/MiniAppsCompetitionView.vue:16
-#: src/modals/MiniAppsModal.vue:116
+#: src/modals/MiniAppsModal.vue:117
 msgid "Check your connection and try again."
 msgstr ""
 
@@ -485,7 +485,7 @@ msgstr "Ligar"
 msgid "Connect to {appName}"
 msgstr "Ligar a {appName}"
 
-#: src/lib/utils.ts:132
+#: src/lib/utils.ts:152
 msgid "Connecting to network."
 msgstr "A conectar à rede."
 
@@ -494,7 +494,7 @@ msgstr "A conectar à rede."
 msgid "Connecting to Polygon"
 msgstr "A ligar à Polygon"
 
-#: src/lib/utils.ts:130
+#: src/lib/utils.ts:150
 msgid "Consensus established."
 msgstr "Consenso estabelecido."
 
@@ -516,7 +516,7 @@ msgstr "Contrato"
 msgid "Contract Interaction"
 msgstr "Interação com contrato"
 
-#: src/components/TransactionDetails.vue:79
+#: src/components/TransactionDetails.vue:81
 msgid "Copied to clipboard"
 msgstr "Copiado para a área de transferência"
 
@@ -652,7 +652,7 @@ msgstr "carácter de controlo bidi ou de inversão de direção"
 msgid "Disclaimer"
 msgstr "Isenção de responsabilidade"
 
-#: src/components/LiveChat.vue:133
+#: src/components/LiveChat.vue:144
 msgid "Dismiss"
 msgstr ""
 
@@ -732,15 +732,15 @@ msgstr "Inserir o teu código promocional"
 msgid "Enter your referral promo code."
 msgstr "Inserir o teu código promocional de referência."
 
-#: src/stores/nimiq-network.ts:278
+#: src/stores/nimiq-network.ts:281
 msgid "Error getting account"
 msgstr "Erro ao procurar conta"
 
-#: src/stores/nimiq-network.ts:309
+#: src/stores/nimiq-network.ts:312
 msgid "Error getting account transactions"
 msgstr "Erro ao procurar transações de conta"
 
-#: src/stores/nimiq-network.ts:293
+#: src/stores/nimiq-network.ts:296
 msgid "Error getting accounts"
 msgstr "Error ao procurar contas"
 
@@ -797,7 +797,7 @@ msgstr ""
 msgid "Failed to copy address to clipboard"
 msgstr "Erro ao copiar endereço para a área de transferência"
 
-#: src/components/TransactionDetails.vue:83 src/modals/ReferralModal.vue:44
+#: src/components/TransactionDetails.vue:85 src/modals/ReferralModal.vue:44
 msgid "Failed to copy to clipboard"
 msgstr "Falha ao copiar para a área de transferência"
 
@@ -813,13 +813,13 @@ msgstr "Falha ao buscar o serviço LNURL"
 msgid "Failed to fetch payment request"
 msgstr "Falha ao buscar pedido de pagamento"
 
-#: src/components/LiveChat.vue:99
+#: src/components/LiveChat.vue:110
 #, fuzzy
 #| msgid "Failed to fetch payment request"
 msgid "Failed to send"
 msgstr "Falha ao buscar pedido de pagamento"
 
-#: src/components/LiveChat.vue:107
+#: src/components/LiveChat.vue:118
 #, fuzzy
 #| msgid "Failed to fetch payment request"
 msgid "Failed to send logs"
@@ -1309,7 +1309,7 @@ msgstr ""
 msgid "Merchant receives"
 msgstr "O comerciante recebe"
 
-#: src/components/TransactionDetails.vue:78 src/lib/mini-app-confirmation.ts:97
+#: src/components/TransactionDetails.vue:81 src/lib/mini-app-confirmation.ts:97
 msgid "Message"
 msgstr ""
 
@@ -1340,7 +1340,7 @@ msgstr "Decimais mínimos de NIM"
 msgid "Network"
 msgstr "Rede"
 
-#: src/stores/nimiq-network.ts:131
+#: src/stores/nimiq-network.ts:133
 msgid "Network consensus lost."
 msgstr "Consenso da rede perdido."
 
@@ -1411,7 +1411,7 @@ msgstr ""
 msgid "No account has been found"
 msgstr "Nenhuma conta foi encontrada"
 
-#: src/stores/nimiq-network.ts:288
+#: src/stores/nimiq-network.ts:291
 msgid "No accounts found"
 msgstr "Nenhumas contas encontradas"
 
@@ -1425,7 +1425,7 @@ msgstr "Nenhum cartão ativo"
 msgid "No card found"
 msgstr "Nenhum cartão NAKA encontrado"
 
-#: src/stores/nimiq-network.ts:237
+#: src/stores/nimiq-network.ts:240
 msgid "No Cashlink found"
 msgstr "Nenhum Cashlink encontrado"
 
@@ -1491,7 +1491,7 @@ msgstr ""
 "Sem tarefas disponíveis.\n"
 "Fica atento."
 
-#: src/stores/nimiq-network.ts:304
+#: src/stores/nimiq-network.ts:307
 msgid "No transactions found"
 msgstr "Nenhuma transação encontrada"
 
@@ -1625,7 +1625,7 @@ msgstr "Pagamento rejeitado por motivo desconhecido"
 msgid "Payment Request"
 msgstr "Pedido de Pagamento"
 
-#: src/components/TransactionDetails.vue:85
+#: src/components/TransactionDetails.vue:88
 msgid "Payment Secret"
 msgstr "Pagamento Secreto"
 
@@ -1849,7 +1849,7 @@ msgid "Receive USDT on Polygon"
 msgstr "Receber USDT na Polygon"
 
 #: src/components/PaymentPreview.vue:89
-#: src/components/TransactionDetails.vue:70
+#: src/components/TransactionDetails.vue:73
 #: src/lib/mini-app-confirmation.ts:246 src/lib/mini-app-confirmation.ts:91
 msgid "Recipient"
 msgstr "Destinatário"
@@ -2037,7 +2037,7 @@ msgstr ""
 msgid "Send app logs to support?"
 msgstr "Envia NIM para recarregar"
 
-#: src/components/LiveChat.vue:147
+#: src/components/LiveChat.vue:158
 msgid "Send logs"
 msgstr ""
 
@@ -2057,13 +2057,13 @@ msgstr "Envia USDT na Polygon para o endereço abaixo."
 msgid "Send USDT to this address"
 msgstr "Enviar USDT para este endereço"
 
-#: src/components/TransactionDetails.vue:51
+#: src/components/TransactionDetails.vue:54
 #, fuzzy
 #| msgid "Send"
 msgid "Sender"
 msgstr "Enviar"
 
-#: src/components/LiveChat.vue:100
+#: src/components/LiveChat.vue:111
 #, fuzzy
 #| msgid "pending"
 msgid "Sending..."
@@ -2153,7 +2153,7 @@ msgid "Something went wrong decrypting the database"
 msgstr "Alguma coisa deu errado ao decifrar o banco de dados"
 
 #: src/composables/useDecrypt.ts:54 src/composables/useDecrypt.ts:57
-#: src/composables/useDecrypt.ts:73 src/views/PinView.vue:100
+#: src/composables/useDecrypt.ts:73 src/views/PinView.vue:104
 msgid "Something went wrong decrypting the database. Try reloading the app."
 msgstr "Algo correu mal ao decifrar a base de dados. Tenta recarregar a app."
 
@@ -2227,7 +2227,7 @@ msgstr "Podem ser aplicadas taxas padrão."
 msgid "Start a conversation..."
 msgstr ""
 
-#: src/components/LiveChat.vue:162
+#: src/components/LiveChat.vue:173
 msgid "Start a new chat"
 msgstr ""
 
@@ -2255,7 +2255,7 @@ msgstr ""
 msgid "Support"
 msgstr "Suporte"
 
-#: src/components/LiveChat.vue:123
+#: src/components/LiveChat.vue:134
 msgid "Support needs your app logs to look into this."
 msgstr ""
 
@@ -2276,7 +2276,7 @@ msgstr "Mudar de rede"
 msgid "Switched to {chain}"
 msgstr "Mudaste para {chain}"
 
-#: src/lib/utils.ts:131
+#: src/lib/utils.ts:151
 msgid "Syncing with network."
 msgstr "A sincronizar com a rede."
 
@@ -2413,7 +2413,7 @@ msgstr "Esta rede não é suportada pela Nimiq Pay"
 msgid "This payment is not eligible for receiving or paying with Points."
 msgstr "Este pagamento não é eligível para receber ou pagar com pontos."
 
-#: src/components/TransactionDetails.vue:94
+#: src/components/TransactionDetails.vue:97
 msgid ""
 "This pending transaction will automatically be refunded if it is not "
 "completed before the time limit"
@@ -2421,7 +2421,7 @@ msgstr ""
 "Esta transação pendente vai ser devolvida automaticamente se não for "
 "completada antes do tempo limite"
 
-#: src/components/TransactionDetails.vue:66
+#: src/components/TransactionDetails.vue:68
 msgid ""
 "This pending transaction will be automatically refunded if it is not "
 "completed within the next day | This pending transaction will be "
@@ -2431,7 +2431,7 @@ msgstr ""
 "concluída até ao dia seguinte | Esta transação pendente vai ser devolvida "
 "automaticamente se não for concluída nos próximos {days}"
 
-#: src/components/TransactionDetails.vue:69
+#: src/components/TransactionDetails.vue:71
 msgid ""
 "This pending transaction will be automatically refunded if it is not "
 "completed within the next hour | This pending transaction will be "
@@ -2516,7 +2516,7 @@ msgid "Transaction was not mined on Polygon"
 msgstr "A transação não foi minerada na Polygon"
 
 #: src/components/competition/MiniAppsCompetitionView.vue:19
-#: src/components/ValidateWords.vue:28 src/modals/MiniAppsModal.vue:119
+#: src/components/ValidateWords.vue:28 src/modals/MiniAppsModal.vue:120
 #: src/views/LockdownScreen.vue:30
 msgid "Try again"
 msgstr "Tenta novamente"
@@ -2529,7 +2529,7 @@ msgstr ""
 msgid "Turn it off, then reopen Nimiq Pay."
 msgstr "Desativa-o e depois reabre a Nimiq Pay."
 
-#: src/components/LiveChat.vue:162
+#: src/components/LiveChat.vue:173
 msgid "Type your message"
 msgstr ""
 
