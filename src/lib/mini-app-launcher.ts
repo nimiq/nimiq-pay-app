@@ -273,7 +273,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
     openCalled = true
     const { id: mainId } = await InAppBrowser.openWebView({
       url: targetUrl,
-      title: appTitle,
+      title: targetUrl.startsWith('http:') ? `${appTitle} (HTTP)` : appTitle,
       toolbarType: ToolBarType.NAVIGATION,
       preventDeeplink: true,
       showReloadButton: true,
