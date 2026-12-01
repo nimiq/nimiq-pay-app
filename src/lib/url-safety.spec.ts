@@ -83,6 +83,14 @@ describe('analyzeUrlSafety', () => {
     expect(result.isSuspicious).toBe(false)
   })
 
+  it.each([
+    ['https://evil.com\\@app.uniswap.org/', 'evil.com'],
+    ['evil.com\\@app.uniswap.org/', 'evil.com'],
+    ['https://app.uniswap.org\\.evil.com/', 'app.uniswap.org'],
+  ])('ends the host at a backslash like WHATWG URL does: %s', (url, host) => {
+    expect(analyzeUrlSafety(url).host).toBe(host)
+  })
+
   it('preserves an explicit scheme when one is present', () => {
     const result = analyzeUrlSafety('https://example.com/')
     expect(result.url).toBe('https://example.com/')
