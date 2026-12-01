@@ -413,6 +413,14 @@ describe('mini-app-launcher', () => {
     expect(trackDAppOpened).toHaveBeenCalledWith('https://app.uniswap.org/', 'app.uniswap.org', 'deeplink')
   })
 
+  it('marks http Mini Apps in the toolbar title', async () => {
+    const { launchMiniApp } = await importLauncher()
+
+    await launchMiniApp({ url: 'http://192.168.1.2:5173', source: 'search' })
+
+    expect(openWebView).toHaveBeenCalledWith(expect.objectContaining({ url: 'http://192.168.1.2:5173/', title: '192.168.1.2 (HTTP)' }))
+  })
+
   it('shows the loading toast while opening', async () => {
     const { launchMiniApp } = await importLauncher()
     const deferred = createDeferred<{ id: string }>()

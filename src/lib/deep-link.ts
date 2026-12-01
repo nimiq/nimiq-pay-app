@@ -7,6 +7,7 @@ import { FlowName } from '@/lib/flows/steps.types'
 import { normalizeMiniAppUrl } from '@/modals/mini-app-search'
 import { useApp } from '@/stores/app'
 import { useMiniApps } from '@/stores/mini-apps'
+import { isAllowedLocalDevUrl } from './local-dev-hosts'
 import { launchMiniApp } from './mini-app-launcher'
 import { confirmUntrustedMiniApp } from './mini-app-untrusted-confirm'
 import { isExternalDeepLinkUrlSafe } from './url-safety'
@@ -74,13 +75,14 @@ async function openMiniAppFromDeeplink(raw: string): Promise<void> {
     return
   }
   const safety = isExternalDeepLinkUrlSafe(normalized)
-  if (!safety.ok) {
+  const isLocalDevUrl = isAllowedLocalDevUrl(new URL(normalized))
+  if (!safety.ok && !isLocalDevUrl) {
     logger.warn('Refused unsafe mini-app deeplink:', normalized, safety.reasons)
     return
   }
   await until(useDecrypt().decrypted).toBeTruthy()
   const store = useMiniApps()
-  if (!store.isTrustedMiniAppUrl(normalized)) {
+  if (isLocalDevUrl || !store.isTrustedMiniAppUrl(normalized)) {
     const confirmed = await confirmUntrustedMiniApp({ normalizedUrl: normalized, rawUrl: raw })
     if (!confirmed) {
       logger.log('User declined untrusted mini-app deeplink:', normalized)
