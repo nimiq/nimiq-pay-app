@@ -62,17 +62,20 @@ function extractRawHost(raw: string): string | null {
   const schemeIdx = raw.indexOf('://')
   if (schemeIdx === -1)
     return null
-  const rest = raw.slice(schemeIdx + 3)
+  const rest = raw.slice(schemeIdx + 3).replace(/^[/\\]+/, '')
   const end = rest.search(/[/\\?#]/)
   const authority = end === -1 ? rest : rest.slice(0, end)
   const afterUser = authority.slice(authority.lastIndexOf('@') + 1)
   const portIdx = afterUser.indexOf(':')
-  return portIdx === -1 ? afterUser : afterUser.slice(0, portIdx)
+  const host = portIdx === -1 ? afterUser : afterUser.slice(0, portIdx)
+  return host || null
 }
 
 export function analyzeUrlSafety(raw: string): UrlSafetyAnalysis {
-  const hasScheme = /^[a-z][a-z0-9+\-.]*:\/\//i.test(raw)
-  const candidate = hasScheme ? raw : `https://${raw}`
+  // WHATWG URL drops ASCII tab and newline anywhere in the input; drop them too so we read the host it launches.
+  const input = raw.trim().replace(/[\t\n\r]/g, '')
+  const hasScheme = /^https?:\/\//i.test(input)
+  const candidate = hasScheme ? input : `https://${input}`
 
   let parsed: URL | null = null
   try {

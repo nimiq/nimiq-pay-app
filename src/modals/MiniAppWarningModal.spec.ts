@@ -125,6 +125,12 @@ describe('miniAppWarningModal', () => {
     expect(wrapper.find('[data-test="hostname"]').text()).toBe('evil.com')
   })
 
+  it('shows the host the browser navigates to when the raw URL starts with a fake scheme', async () => {
+    const wrapper = await mountModal({ url: 'https://evil.com//app.uniswap.org/', rawUrl: 'evil.com://app.uniswap.org/' })
+
+    expect(wrapper.find('[data-test="hostname"]').text()).toBe('evil.com')
+  })
+
   it('dismisses with confirmed=false and role cancel when the safe action is tapped', async () => {
     const wrapper = await mountModal({ url: 'https://example.com/' })
     const cancel = wrapper.findAll('button').find(b => b.text().includes('Don\'t open'))!
