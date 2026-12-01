@@ -63,7 +63,7 @@ function extractRawHost(raw: string): string | null {
   if (schemeIdx === -1)
     return null
   const rest = raw.slice(schemeIdx + 3)
-  const end = rest.search(/[/?#]/)
+  const end = rest.search(/[/\\?#]/)
   const authority = end === -1 ? rest : rest.slice(0, end)
   const afterUser = authority.slice(authority.lastIndexOf('@') + 1)
   const portIdx = afterUser.indexOf(':')
