@@ -1,5 +1,33 @@
 [
   {
+    "version": "2.25.0",
+    "date": "2026-11-30",
+    "highlights": [
+      {
+        "title": "Tappable links in support chat",
+        "description": "Links in support team replies now open with a tap, so you no longer have to copy them by hand. Links to Mini Apps open right inside Nimiq Pay.",
+        "howTo": "Open the support chat and tap any link in a reply from our team."
+      },
+      {
+        "title": "Network logos in transaction details",
+        "description": "Transaction details now show the network's logo next to its name, so you can see at a glance which network a transaction used.",
+        "howTo": "Open any transaction from your history and look at the network row."
+      },
+      {
+        "title": "More reliable payments",
+        "description": "Funds no longer stay stuck on \"Processing funds\" when a transfer doesn't go through the first time. If a Lightning payment takes too long to settle, the app now tells you it is still pending and will be refunded automatically if it fails, instead of waiting indefinitely."
+      },
+      {
+        "title": "Links open after you unlock",
+        "description": "If a link opens Nimiq Pay while your wallet is locked, it now opens as soon as you enter your PIN, so you don't have to tap it again."
+      },
+      {
+        "title": "Mini Apps, translations and fixes",
+        "description": "Mini Apps show their correct icons, and their confirmation screens now appear in your language. This release also improves the Spanish translation and fixes a blank screen on startup, problems editing and saving addresses, and notifications that didn't open the right transaction."
+      }
+    ]
+  },
+  {
     "version": "2.24.2",
     "date": "2026-11-20",
     "highlights": [
