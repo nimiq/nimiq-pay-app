@@ -90,11 +90,12 @@ jobs:
         include:
           - platform: android
             device: Samsung Galaxy S26-16.0
-            # The dev team's latest release .aab (no commit), over-the-air updates on: a newer
-            # production web bundle can load on background/relaunch. Another account uploads it, so
-            # it needs the shareable id: a bare custom_id only resolves the caller's own uploads (422).
+            # The dev team's latest .aab (no commit), uploaded with each release. It installs as
+            # com.nimiq.pay.debug (BrowserStack reads that bundle id from it), unlike the .ipa.
+            # Another account uploads it, so it needs the shareable id: a bare custom_id only
+            # resolves the caller's own uploads (422).
             app: alberto_O8FErZ/NimiqPayAndroid
-            app_id: com.nimiq.pay
+            app_id: com.nimiq.pay.debug
             results_repo: nimiq/nimiq-pay-android-results
             # Flows stop starting at the budget; the rest is headroom for an in-flight attempt,
             # reporting and publishing.

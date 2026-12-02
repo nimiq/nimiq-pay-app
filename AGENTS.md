@@ -75,7 +75,7 @@ Common mistakes, gotchas, and confusion points in this project. If something sur
 - BrowserStack's MCP server cannot see Maestro builds (its tools wrap Appium endpoints). Use the Maestro v2 REST API through `scripts/browserstack-maestro-run.js`.
 - A `failed` test case is not proof of an assertion failure: real runs show ADB device loss and an unreachable Maestro driver reported as `failed`. Classify from the failing command's error (`maestro_commands`) or the failing step's log lines, never from the status alone.
 - `vite build --mode development` is still mainnet (`isTestnet` follows `import.meta.env.DEV`, i.e. `NODE_ENV`). Switch test devices to testnet at runtime via the dev modal instead.
-- Local test APKs come from `scripts/build-test-apk.mjs`, which disables Capgo over-the-air updates; otherwise a relaunch can swap in the production web bundle mid-run. CI's suite instead runs the dev team's release builds (`alberto_O8FErZ/NimiqPayAndroid` and `alberto_O8FErZ/NimiqPayiOS`, app id `com.nimiq.pay`), with over-the-air updates on.
+- Local test APKs come from `scripts/build-test-apk.mjs`, which disables Capgo over-the-air updates; otherwise a relaunch can swap in the production web bundle mid-run. CI's suite instead runs the dev team's builds uploaded with each release: `alberto_O8FErZ/NimiqPayAndroid` (an `.aab` that installs as `com.nimiq.pay.debug`) and `alberto_O8FErZ/NimiqPayiOS` (`com.nimiq.pay`). A wrong `APP_ID` makes every BrowserStack build end `skipped`.
 
 ### iOS simulator build (Maestro)
 
