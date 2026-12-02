@@ -31,6 +31,11 @@ appId: ${APP_ID}
 - copyTextFrom: ${output.home.nimBalanceNoDecimals}
 # Thousands are grouped with U+202F on home.
 - evalScript: ${output.balanceDigits = maestro.copiedText.replace(/[^0-9]/g, ''); output.expectedBalance = String(parseInt(output.balanceDigits) - 1).replace(/\B(?=(\d{3})+(?!\d))/g, String.fromCharCode(0x202f)) + ' ?'}
+# Home drops the decimals from 10 NIM up, so 10.1 reads "10". Below 10 NIM it shows one decimal,
+# which the whole-number expectedBalance would never match after the send.
+- assertTrue:
+    condition: ${parseInt(output.balanceDigits) >= 11}
+    label: The shared testnet wallet shows a balance of at least 11 NIM
 
 # Ready to send: Pay is enabled once the wallet's deposit is active with the cosigner
 # (MainView.vue). Waiting for it also gives the history time to sync.

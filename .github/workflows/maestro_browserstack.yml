@@ -54,30 +54,26 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build Android APK
-        run: |
-          pnpm i18n:extract
-          pnpm build:web
-          pnpm ionic cap sync android
-          cd android
-          ./gradlew assembleRelease
-          ls -l app/build/outputs/apk/release
+      # The debug test APK: signed with the debug key, Mini Apps on, over-the-air updates off.
+      # assembleRelease has no signingConfig and gives an unsigned APK Android won't install.
+      - name: Build Android test APK
+        run: node scripts/build-test-apk.mjs
 
       - name: Verify Android package ID
         run: |
           node - <<'NODE'
           const fs = require('node:fs')
-          const metadataPath = 'android/app/build/outputs/apk/release/output-metadata.json'
+          const metadataPath = 'android/app/build/outputs/apk/debug/output-metadata.json'
           const metadata = JSON.parse(fs.readFileSync(metadataPath, 'utf8'))
           const appId = metadata.applicationId
-          if (appId !== 'com.nimiq.pay') {
-            throw new Error(`Expected applicationId com.nimiq.pay, got ${appId}`)
+          if (appId !== 'com.nimiq.pay.debug') {
+            throw new Error(`Expected applicationId com.nimiq.pay.debug, got ${appId}`)
           }
           console.log(`Verified Android package ID: ${appId}`)
           NODE
 
       - name: Upload APK to BrowserStack
-        run: node scripts/browserstack-apk-upload.js
+        run: node scripts/browserstack-apk-upload.js --apk android/app/build/outputs/apk/debug/app-debug.apk
 
   upload_maestro_suite:
     needs: build_android_apk
@@ -110,11 +106,11 @@ jobs:
       - name: Run Maestro suite on BrowserStack
         run: >
           node scripts/browserstack-maestro-run.js
-          --app NimiqPayAndroidApk
+          --app NimiqPayAndroidApkDebug
           --suite francisco_tests
           --device "Samsung Galaxy S26-16.0"
           --flow flows/francisco_tests/create_new_account_with_pageObject.yaml
-          --env APP_ID=com.nimiq.pay
+          --env APP_ID=com.nimiq.pay.debug
           --env PIN=1111
           --max-attempts 1
           --maestro-version 2.6.1

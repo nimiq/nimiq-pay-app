@@ -98,7 +98,7 @@ try {
   // BrowserStack rejects the whole suite if the zip holds any other file type (e.g. CLAUDE.md).
   // Arguments go to zip without a shell, so paths and patterns can't inject commands; zip expands the patterns itself.
   const allowedFiles = ['yaml', 'yml', 'js', 'png', 'jpeg', 'jpg', 'gif', 'mp4'].map(extension => `*.${extension}`)
-  execFileSync('zip', ['-r', zipPath, zipFolderName, '-i', ...allowedFiles, '-x', `${zipFolderName}/tests_output/*`, '*/.mutants/*'], { cwd: zipParent, stdio: 'inherit' })
+  execFileSync('zip', ['-r', zipPath, zipFolderName, '-i', ...allowedFiles, '-x', `${zipFolderName}/tests_output/*`, '*/.mutants/*', '*/.maestro/*'], { cwd: zipParent, stdio: 'inherit' })
 }
 catch (error) {
   console.error('❌ Failed to create zip archive.')

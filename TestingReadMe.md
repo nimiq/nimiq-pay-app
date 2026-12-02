@@ -99,8 +99,9 @@ pnpm exec dotenv -- node scripts/browserstack-apk-upload.js --apk android/app/bu
 # Upload Maestro Test Suite to BrowserStack
 pnpm upload:browserstack:maestro
 
-# Runs Tests on BrowserStack
-pnpm run:browserstack:maestro
+# Runs one flow on BrowserStack (costs a session). For testnet wallet flows, see "One flow on BrowserStack"
+# in nimiq-pay-tests/CLAUDE.md for the extra options.
+node scripts/browserstack-maestro-run.js --app NimiqPayAndroidApkDebug --suite francisco_tests --device "Samsung Galaxy S26-16.0" --flow flows/francisco_tests/<flow>.yaml --env APP_ID=com.nimiq.pay.debug --env PIN=1111 --maestro-version 2.6.1 --output <dir>
 
 
 # Run with HTML Reporter
