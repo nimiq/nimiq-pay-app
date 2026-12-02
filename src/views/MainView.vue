@@ -45,7 +45,7 @@ const { isUsdtMaintenanceActive, usdtMaintenanceNotice } = storeToRefs(useFeatur
 const { locked, dbExists } = storeToRefs(useConn())
 const { pointsBalance } = storeToRefs(usePoints())
 const { updatePointsBalance, updateTasks, updateStatus: updatePointsStatus } = usePoints()
-const { consensus } = storeToRefs(useNimiqNetwork())
+const { consensus, isConsensusDelayed } = storeToRefs(useNimiqNetwork())
 const { balance: polygonBalance, consensus: polygonConsensus } = storeToRefs(usePolygonUsdt())
 const { isTransactionPending, hasPendingHtlcCreation, pendingHtlcCreationTransactions, htlcCanBeExtended, blocksUntilNextMacroBlock, htlcHistoryChecked, htlcCheckHoldStartedAt, lastFundsBlockReason } = storeToRefs(useSync())
 const { isProcessingRemote, isSyncingWallets, isConsensusNeeded, isScannerActive } = storeToRefs(useLocks())
@@ -60,7 +60,7 @@ const isPaymentDisabled = computed(() =>
 )
 
 const isConsensusMessageShown = computed(() =>
-  isNimiqAsset.value && consensus.value !== 'established' && (isConsensusNeeded.value || htlcCanBeExtended.value || hasHtlcExpired.value),
+  isNimiqAsset.value && consensus.value !== 'established' && (isConsensusDelayed.value || isConsensusNeeded.value || htlcCanBeExtended.value || hasHtlcExpired.value),
 )
 const isConsensusMessageShownDebounced = refThrottled(isConsensusMessageShown, debounceDelay)
 

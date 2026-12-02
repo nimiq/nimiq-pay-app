@@ -82,8 +82,9 @@ describe('useNimiqNetwork', () => {
       addPeerChangedListener: vi.fn(),
     } as any)
     const { useNimiqNetwork } = await import('./nimiq-network')
-    await useNimiqNetwork().initClient()
-    return { onConsensusChanged }
+    const store = useNimiqNetwork()
+    await store.initClient()
+    return { store, onConsensusChanged }
   }
 
   it('reports consensus_slow when consensus is not reached in time', async () => {
@@ -105,6 +106,36 @@ describe('useNimiqNetwork', () => {
     await vi.advanceTimersByTimeAsync(60 * 1e3)
 
     expect(state.trackConsensusSlow).not.toHaveBeenCalled()
+  })
+
+  it('flags consensus as delayed 15s after client init until it is established', async () => {
+    vi.useFakeTimers()
+    const { store, onConsensusChanged } = await initWithConsensusListener()
+
+    await vi.advanceTimersByTimeAsync(15 * 1e3 - 1)
+    expect(store.isConsensusDelayed).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(store.isConsensusDelayed).toBe(true)
+
+    await onConsensusChanged('established')
+    expect(store.isConsensusDelayed).toBe(false)
+  })
+
+  it('flags consensus as delayed 15s after consensus is lost', async () => {
+    vi.useFakeTimers()
+    const { store, onConsensusChanged } = await initWithConsensusListener()
+
+    await onConsensusChanged('established')
+    await vi.advanceTimersByTimeAsync(60 * 1e3)
+    await onConsensusChanged('connecting')
+    await vi.advanceTimersByTimeAsync(10 * 1e3)
+    await onConsensusChanged('syncing')
+    await vi.advanceTimersByTimeAsync(5 * 1e3 - 1)
+    expect(store.isConsensusDelayed).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(store.isConsensusDelayed).toBe(true)
   })
 
   it('reconnects without a consensus lost toast while on the setup route', async () => {
