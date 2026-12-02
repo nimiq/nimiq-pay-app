@@ -3,7 +3,7 @@
 # Alberto Monterroso 2024, 2026.
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-12-02 14:57+0000\n"
+"PO-Revision-Date: 2026-12-02 17:16+0000\n"
 "Last-Translator: Alberto Monterroso "
 "<albermonte@users.noreply.hosted.weblate.org>\n"
 "Language: es\n"
@@ -527,7 +527,7 @@ msgstr "Copia o escanea la dirección"
 
 #: src/stores/transactions.ts:568 src/stores/transactions.ts:582
 msgid "Cosigner returned a different transaction"
-msgstr "El cofirmante ha devuelto una transacción diferente"
+msgstr "El Cosigner ha devuelto una transacción diferente"
 
 #: src/components/LiveChat.vue:49
 msgid "Could not connect to support. Please try again later."
