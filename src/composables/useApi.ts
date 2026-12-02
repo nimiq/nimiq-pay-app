@@ -9,8 +9,8 @@ import { i18n } from '@/i18n/i18n-setup'
 import { isDev, isTestnet } from '@/lib/index'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { promiseWithTimeout } from '@/lib/utils'
-import { useApp } from '@/stores/app'
-import { toSeconds } from './useTime'
+import { Fiat, useApp } from '@/stores/app'
+import { getServerTime, toSeconds } from './useTime'
 
 const logger = useLogger('useApi')
 
@@ -19,6 +19,9 @@ const baseCosignerUrl = new URL(isTestnet ? 'https://pay-test-cos.nim.sh/' : 'ht
 const baseCurrencyPriceUrl = new URL('https://prices.nim.sh/')
 const cplApiUrl = new URL('https://firestore.googleapis.com/')
 const baseNotificationsUrl = new URL('https://nimiq-pay-notifications.pages.dev/api/')
+
+const MAX_CRYPTO_PRICE_AGE_SECONDS = 60 * 60
+const MAX_FIAT_PRICE_AGE_SECONDS = 3 * 24 * 60 * 60
 
 const LOGGABLE_BODY_FIELDS = ['type', 'reference', 'destination', 'tx_hash']
 
@@ -384,8 +387,23 @@ export function useCurrencyPriceApi() {
     }
   }
 
+  async function getPriceNow({ currency: currencyRef }: PriceNowArg): AsyncResultApi<PriceNowRes, PriceErrorRes> {
+    const currency = v(currencyRef)
+    const result = await api<PriceNowRes, PriceErrorRes>(new URL(`/prices/${currency}/now`, baseCurrencyPriceUrl))
+    if (result.data?.price) {
+      const priceTime = result.data.time
+      const maxAgeSeconds = (Object.values(Fiat) as string[]).includes(currency) ? MAX_FIAT_PRICE_AGE_SECONDS : MAX_CRYPTO_PRICE_AGE_SECONDS
+      if (toSeconds(Date.now()) - priceTime > maxAgeSeconds) {
+        const ageSeconds = toSeconds(await getServerTime()) - priceTime
+        if (ageSeconds > maxAgeSeconds)
+          logger.error(`Stale ${currency} price from prices.nim.sh`, { currency, ageSeconds })
+      }
+    }
+    return result
+  }
+
   return {
-    getPriceNow: ({ currency }: PriceNowArg) => api<PriceNowRes, PriceErrorRes>(new URL(`/prices/${v(currency)}/now`, baseCurrencyPriceUrl)),
+    getPriceNow,
     getPriceAt: ({ currency, timestamp }: PriceAtArg) => api<PriceAtRes, PriceErrorRes>(new URL(`/prices/${v(currency)}/time/${toSeconds(v(timestamp))}`, baseCurrencyPriceUrl)),
   }
 }
