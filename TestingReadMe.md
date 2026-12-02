@@ -90,11 +90,10 @@ maestro test \
 
 
 # Upload Pay App in APK to BrowserStack
-# The debug test APK (com.nimiq.pay.debug, Mini Apps on, over-the-air updates off). CI's Android suite runs it: build it
-# from the release tag, then upload it and record it in the BROWSERSTACK_ANDROID_DEBUG_APP repo variable the workflow reads.
-# (The dev team's .aab fails to install on BrowserStack; iOS uses the dev team's .ipa.)
+# For your own BrowserStack runs: the debug test APK (com.nimiq.pay.debug, Mini Apps on, over-the-air updates off).
+# CI's suite doesn't use it: it runs the dev team's release builds (alberto_O8FErZ/NimiqPayAndroidAPK and NimiqPayiOS).
 node scripts/build-test-apk.mjs
-pnpm exec dotenv -- node scripts/browserstack-apk-upload.js --apk android/app/build/outputs/apk/debug/app-debug.apk --set-repo-variables
+pnpm exec dotenv -- node scripts/browserstack-apk-upload.js --apk android/app/build/outputs/apk/debug/app-debug.apk
 
 # Upload Maestro Test Suite to BrowserStack
 pnpm upload:browserstack:maestro

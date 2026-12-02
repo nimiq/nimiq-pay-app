@@ -7,10 +7,9 @@ name: Nimiq Pay - Maestro Suite (Suite Only)
 # BrowserStack gets time to recover in between. Cancelling a run stops the chain.
 # Manual start only (Actions tab or `gh workflow run maestro_browserstack_suite_only.yml --ref <branch>`, which starts part 1
 # and chains the rest): the whole suite costs about 3.5 h of BrowserStack time, too much to spend on every push.
-# iOS tests the dev team's latest release .ipa. Android tests the debug APK recorded in the BROWSERSTACK_ANDROID_DEBUG_APP repo
-# variable ("<bs:// url> <commit>"): the dev team's .aab fails to install on BrowserStack (INSTALL_FAILED_INVALID_APK). Build it
-# from the release tag with `node scripts/build-test-apk.mjs` and upload it with
-# `node scripts/browserstack-apk-upload.js --apk <apk> --set-repo-variables`.
+# Both platforms test the dev team's latest release build, uploaded to BrowserStack with each release: the .apk
+# (NimiqPayAndroidAPK; their .aab fails to install, INSTALL_FAILED_INVALID_APK) and the .ipa. The debug test APK from
+# `node scripts/build-test-apk.mjs` is for local runs.
 
 on:
   workflow_dispatch:
@@ -92,10 +91,11 @@ jobs:
         include:
           - platform: android
             device: Samsung Galaxy S26-16.0
-            # "<bs:// app url> <commit>". The folder's flows need the Mini Apps build. Required: a bare
-            # custom_id only resolves in the account that uploaded it.
-            app: ${{ vars.BROWSERSTACK_ANDROID_DEBUG_APP }}
-            app_id: com.nimiq.pay.debug
+            # The dev team's latest release .apk (no commit), over-the-air updates on: a newer
+            # production web bundle can load on background/relaunch. Another account uploads it, so
+            # it needs the shareable id: a bare custom_id only resolves the caller's own uploads (422).
+            app: alberto_O8FErZ/NimiqPayAndroidAPK
+            app_id: com.nimiq.pay
             results_repo: nimiq/nimiq-pay-android-results
             # Flows stop starting at the budget; the rest is headroom for an in-flight attempt,
             # reporting and publishing.
@@ -140,10 +140,6 @@ jobs:
           MAESTRO_TESTNET_WALLET_WORDS: ${{ secrets.MAESTRO_TESTNET_WALLET_WORDS }}
         run: |
           shopt -s nullglob
-          if [[ -z "$BROWSERSTACK_APP" ]]; then
-            echo "::error::BROWSERSTACK_ANDROID_DEBUG_APP is not set. Build the APK with node scripts/build-test-apk.mjs and upload it with node scripts/browserstack-apk-upload.js --apk <apk> --set-repo-variables."
-            exit 1
-          fi
           read -r app app_commit <<< "$BROWSERSTACK_APP"
           mapfile -t flow_files < <(jq -r --arg part "$PART" '.[$part][] | "nimiq-pay-tests/flows/francisco_tests/" + .' nimiq-pay-tests/flow-parts.json)
           if (( ${#flow_files[@]} == 0 )); then
