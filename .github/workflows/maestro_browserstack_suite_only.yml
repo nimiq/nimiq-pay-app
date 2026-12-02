@@ -2,13 +2,32 @@ name: Nimiq Pay - Maestro Suite (Suite Only)
 
 # This workflow uploads the Maestro suite, and runs the Maestro tests on BrowserStack, on Android and then on iOS, one flow at a time.
 # It tests the Maestro suite without building and uploading the Android APK each time.
-# Manual start only (Actions tab or `gh workflow run maestro_browserstack_suite_only.yml --ref <branch>`): a full run takes about
-# 3.5 h of BrowserStack time, too much to spend on every push.
-# The APK under test is the one recorded in the BROWSERSTACK_ANDROID_DEBUG_APP repo variable ("<bs:// url> <commit>"): build it with
-# `node scripts/build-test-apk.mjs` and upload it with `node scripts/browserstack-apk-upload.js --apk <apk> --set-repo-variables`.
+# The suite runs in 4 parts (nimiq-pay-tests/flow-parts.json, about 50 min each), one workflow run per part: one 3.5 h run left
+# BrowserStack sessions degrading towards the end. With `chain`, each part starts the next one after `pause_minutes`, so
+# BrowserStack gets time to recover in between. Cancelling a run stops the chain.
+# Manual start only (Actions tab or `gh workflow run maestro_browserstack_suite_only.yml --ref <branch>`, which starts part 1
+# and chains the rest): the whole suite costs about 3.5 h of BrowserStack time, too much to spend on every push.
+# Both platforms test the dev team's latest release build (.aab and .ipa), uploaded to BrowserStack with each release.
+# The debug test APK from `node scripts/build-test-apk.mjs` is for local runs only.
 
 on:
   workflow_dispatch:
+    inputs:
+      part:
+        description: Part of the suite to run (nimiq-pay-tests/flow-parts.json)
+        type: choice
+        options: ['1', '2', '3', '4']
+        default: '1'
+      chain:
+        description: Start the next part when this one finishes
+        type: boolean
+        default: true
+      pause_minutes:
+        description: Minutes to wait before starting the next part
+        type: number
+        default: 15
+
+run-name: Maestro suite part ${{ inputs.part }}/4
 
 # The jobs only read the repo. Results are published with POST_TESTS_RESULTS_TOKEN, not GITHUB_TOKEN.
 permissions:
@@ -36,6 +55,18 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Check every flow is in exactly one part
+        run: |
+          listed="$(jq -r '.[][]' nimiq-pay-tests/flow-parts.json | sort)"
+          present="$(cd nimiq-pay-tests/flows/francisco_tests && printf '%s\n' *.yaml | sort)"
+          duplicates="$(uniq -d <<< "$listed")"
+          missing="$(comm -13 <(sort -u <<< "$listed") - <<< "$present")"
+          unknown="$(comm -23 <(sort -u <<< "$listed") - <<< "$present")"
+          [[ -z "$duplicates" ]] || echo "::error::In more than one part of flow-parts.json: $duplicates"
+          [[ -z "$missing" ]] || echo "::error::Not in any part of flow-parts.json: $missing"
+          [[ -z "$unknown" ]] || echo "::error::In flow-parts.json but not in flows/francisco_tests: $unknown"
+          [[ -z "$duplicates$missing$unknown" ]]
+
       - name: Upload Maestro suite to BrowserStack
         id: upload
         run: node scripts/browserstack-maestro-upload.js --custom-id francisco_tests
@@ -59,15 +90,16 @@ jobs:
         include:
           - platform: android
             device: Samsung Galaxy S26-16.0
-            # "<bs:// app url> <commit>". The folder's flows target com.nimiq.pay.debug and need the
-            # Mini Apps build. Required: a bare custom_id only resolves in the account that uploaded it.
-            app: ${{ vars.BROWSERSTACK_ANDROID_DEBUG_APP }}
-            app_id: com.nimiq.pay.debug
+            # The dev team's latest release .aab (no commit), over-the-air updates on: a newer
+            # production web bundle can load on background/relaunch. Another account uploads it, so
+            # it needs the shareable id: a bare custom_id only resolves the caller's own uploads (422).
+            app: alberto_O8FErZ/NimiqPayAndroid
+            app_id: com.nimiq.pay
             results_repo: nimiq/nimiq-pay-android-results
             # Flows stop starting at the budget; the rest is headroom for an in-flight attempt,
             # reporting and publishing.
-            timeout_minutes: 180
-            budget_minutes: 150
+            timeout_minutes: 90
+            budget_minutes: 75
           - platform: ios
             device: iPhone 17 Pro-26
             # The dev team's latest release .ipa (no commit), over-the-air updates on: a newer
@@ -76,8 +108,8 @@ jobs:
             app: alberto_O8FErZ/NimiqPayiOS
             app_id: com.nimiq.pay
             results_repo: nimiq/nimiq-pay-ios-results
-            timeout_minutes: 180
-            budget_minutes: 150
+            timeout_minutes: 90
+            budget_minutes: 75
     outputs:
       summary_android: ${{ steps.summary.outputs.summary_android }}
       summary_ios: ${{ steps.summary.outputs.summary_ios }}
@@ -87,6 +119,7 @@ jobs:
       BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
       BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
       PLATFORM: ${{ matrix.platform }}
+      PART: ${{ inputs.part }}
       BUDGET_MINUTES: ${{ matrix.budget_minutes }}
       BROWSERSTACK_DEVICE: ${{ matrix.device }}
       BROWSERSTACK_APP: ${{ matrix.app }}
@@ -106,14 +139,10 @@ jobs:
           MAESTRO_TESTNET_WALLET_WORDS: ${{ secrets.MAESTRO_TESTNET_WALLET_WORDS }}
         run: |
           shopt -s nullglob
-          if [[ -z "$BROWSERSTACK_APP" ]]; then
-            echo "::error::BROWSERSTACK_ANDROID_DEBUG_APP is not set. Build the APK with node scripts/build-test-apk.mjs and upload it with node scripts/browserstack-apk-upload.js --apk <apk> --set-repo-variables."
-            exit 1
-          fi
           read -r app app_commit <<< "$BROWSERSTACK_APP"
-          flow_files=(nimiq-pay-tests/flows/francisco_tests/*.yaml)
+          mapfile -t flow_files < <(jq -r --arg part "$PART" '.[$part][] | "nimiq-pay-tests/flows/francisco_tests/" + .' nimiq-pay-tests/flow-parts.json)
           if (( ${#flow_files[@]} == 0 )); then
-            echo "No Maestro flows found in nimiq-pay-tests/flows/francisco_tests."
+            echo "No Maestro flows listed for part $PART in nimiq-pay-tests/flow-parts.json."
             exit 1
           fi
           wallet_tag='^[[:space:]]*-[[:space:]]*needsTestnetWallet[[:space:]]*$'
@@ -263,6 +292,7 @@ jobs:
           personal_token: ${{ secrets.POST_TESTS_RESULTS_TOKEN }}
           external_repository: ${{ matrix.results_repo }}
           publish_dir: ./maestro-reports
+          destination_dir: part-${{ inputs.part }}
           keep_files: true
 
       - name: Record the job status for Slack
@@ -289,11 +319,40 @@ jobs:
           SLACK_COLOR: ${{ needs.run_browserstack_maestro.outputs.status_android == 'success' && 'success' || 'failure' }}
           SLACK_ICON: https://github.com/rtCamp.png?size=48
           SLACK_MESSAGE: |
-            Suite upload: ${{ needs.upload_maestro_suite.result }} · Android: ${{ needs.run_browserstack_maestro.outputs.status_android || 'not run' }} · iOS (non-blocking): ${{ needs.run_browserstack_maestro.outputs.status_ios || 'not run' }}
+            Part ${{ inputs.part }}/4 · Suite upload: ${{ needs.upload_maestro_suite.result }} · Android: ${{ needs.run_browserstack_maestro.outputs.status_android || 'not run' }} · iOS (non-blocking): ${{ needs.run_browserstack_maestro.outputs.status_ios || 'not run' }}
             Android: ${{ needs.run_browserstack_maestro.outputs.summary_android }}
             iOS: ${{ needs.run_browserstack_maestro.outputs.summary_ios }}
-            Reports: Android: https://nimiq-pay-maestro-android-results.je-cf9.workers.dev/ · iOS: https://nimiq-pay-maestro-ios-results.je-cf9.workers.dev/
+            Reports: Android: https://nimiq-pay-maestro-android-results.je-cf9.workers.dev/part-${{ inputs.part }}/ · iOS: https://nimiq-pay-maestro-ios-results.je-cf9.workers.dev/part-${{ inputs.part }}/
             Run and failure evidence: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          SLACK_TITLE: Automation Tests Status
+          SLACK_TITLE: Automation Tests Status (part ${{ inputs.part }}/4)
           SLACK_USERNAME: Maestro CI
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  start_next_part:
+    # !cancelled(): a cancelled run stops the chain; failed flows don't.
+    if: ${{ !cancelled() && inputs.chain && inputs.part != '4' }}
+    needs: [run_browserstack_maestro, slackNotification]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: write
+    env:
+      PAUSE_MINUTES: ${{ inputs.pause_minutes }}
+      PART: ${{ inputs.part }}
+
+    steps:
+      - name: Give BrowserStack time to recover
+        # Holds the concurrency group, so no other Maestro run starts during the pause.
+        run: sleep $(( PAUSE_MINUTES * 60 ))
+
+      - name: Start the next part
+        # Runs started with GITHUB_TOKEN don't trigger workflows, except workflow_dispatch.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh workflow run maestro_browserstack_suite_only.yml
+          --repo "$GITHUB_REPOSITORY"
+          --ref "$GITHUB_REF_NAME"
+          -f part="$(( PART + 1 ))"
+          -f chain=true
+          -f pause_minutes="$PAUSE_MINUTES"

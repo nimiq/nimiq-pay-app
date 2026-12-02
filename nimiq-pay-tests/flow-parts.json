@@ -1,0 +1,45 @@
+{
+  "1": [
+    "create_account_and_return_to_account.yaml",
+    "logout.yaml",
+    "mini_apps_filter.yaml",
+    "mini_apps_recent.yaml",
+    "pay_nim_manual.yaml",
+    "security_change_pin.yaml",
+    "settings_nim_decimals.yaml",
+    "testnet_new_wallet.yaml"
+  ],
+  "2": [
+    "backup_account.yaml",
+    "mini_apps_screen.yaml",
+    "onboarding_pin_errors.yaml",
+    "security_wrong_pin.yaml",
+    "settings_currency.yaml",
+    "settings_threshold_currency.yaml",
+    "usdt_flow.yaml",
+    "withdraw_nim_testnet.yaml",
+    "withdraw_nim_validation.yaml"
+  ],
+  "3": [
+    "create_new_account_with_pageObject.yaml",
+    "cryptocity_points.yaml",
+    "mini_apps_cinima_app.yaml",
+    "mini_apps_search.yaml",
+    "recovery_words_banner.yaml",
+    "returning_to_app_mini_apps.yaml",
+    "security_change_pin_errors.yaml",
+    "wallet_import_roundtrip.yaml",
+    "whats_new.yaml"
+  ],
+  "4": [
+    "about.yaml",
+    "backup_validation.yaml",
+    "import_wrong_words.yaml",
+    "mini_apps_deeplinks.yaml",
+    "miniapp_reopen_after_unlock.yaml",
+    "returning_to_app_flows_and_settings.yaml",
+    "security_relock_background.yaml",
+    "settings_language.yaml",
+    "whats_new_card.yaml"
+  ]
+}
