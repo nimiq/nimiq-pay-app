@@ -843,4 +843,29 @@ describe('stopOrphanedBuild', () => {
     ]
     expect(await stoppedBuilds(builds, { execute: flow, devices: ['iPhone 17 Pro-26'] })).toEqual(['ios'])
   })
+
+  it('returns the orphan whose stop failed, so the attempt does not retry next to it', async () => {
+    const build = { id: 'orphan', status: 'running', input_capabilities: { execute: flow, devices: ['iPhone 17 Pro-26'] } }
+    const request = async (endpoint, options) => {
+      if (endpoint === '/builds?limit=10') {
+        return [{ id: build.id, start_time: '2026-10-19 12:00:05 UTC' }]
+      }
+      if (options?.method === 'POST') {
+        throw new Error('503 Service Unavailable')
+      }
+      return build
+    }
+    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toBe('orphan')
+  })
+
+  it('returns null when the orphan stops', async () => {
+    const builds = [{ id: 'orphan', status: 'running', input_capabilities: { execute: flow, devices: ['iPhone 17 Pro-26'] } }]
+    const request = async (endpoint, options) => {
+      if (endpoint === '/builds?limit=10') {
+        return [{ id: 'orphan', start_time: '2026-10-19 12:00:05 UTC' }]
+      }
+      return options?.method === 'POST' ? {} : builds[0]
+    }
+    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toBeNull()
+  })
 })

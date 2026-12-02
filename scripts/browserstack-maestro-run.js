@@ -727,9 +727,11 @@ export function parseBrowserStackTime(value) {
  * build. Stop a still-running build of the same flow on the same device that started meanwhile, so
  * the retry does not run next to an orphan holding a parallel. Builds of the same flow from earlier
  * attempts are already finished or stopped, so they are skipped. The device check spares the other
- * platform's CI job, which runs the same flows at the same time.
+ * platform's CI job, which runs the same flows at the same time. Returns the id of an orphan whose
+ * stop failed, or null.
  */
 export async function stopOrphanedBuild(request, { execute, devices }, postedAt) {
+  let unstopped = null
   try {
     const recent = await request('/builds?limit=10')
     for (const { id, start_time: startTime } of Array.isArray(recent) ? recent : (recent?.builds ?? [])) {
@@ -744,13 +746,16 @@ export async function stopOrphanedBuild(request, { execute, devices }, postedAt)
         && JSON.stringify(build.input_capabilities?.devices) === JSON.stringify(devices)
       if (sameFlow && !TERMINAL_STATUSES.has(String(build.status).toLowerCase())) {
         console.error(`⚠️ Found build ${id} started by the failed request; stopping it`)
-        await stopBuild(request, id)
+        if (!await stopBuild(request, id)) {
+          unstopped = id
+        }
       }
     }
   }
   catch (error) {
     console.error(`::warning::Could not check for a build orphaned by the failed request: ${error.message}`)
   }
+  return unstopped
 }
 
 async function waitForBuild(request, buildId, timeoutSeconds) {
@@ -895,6 +900,8 @@ export async function collectEvidence(download, { session, testcase, appId, bund
 
 async function runAttempt(client, payload, { platform, timeoutSeconds, evidenceDirectory, secrets = [] }) {
   let started
+  // Lets the workflow's cleanup step stop builds a cancelled job or a failed stop leaves running.
+  const activeBuildFile = path.join(evidenceDirectory, 'active-build.txt')
   const postedAt = Date.now()
   try {
     started = await client.request(`/${platform}/build`, {
@@ -912,7 +919,12 @@ async function runAttempt(client, payload, { platform, timeoutSeconds, evidenceD
       await sleep(RATE_LIMIT_PAUSE_MS)
     }
     else if (!fatal) {
-      await stopOrphanedBuild(client.request, payload, postedAt)
+      const orphanId = await stopOrphanedBuild(client.request, payload, postedAt)
+      if (orphanId) {
+        fs.mkdirSync(evidenceDirectory, { recursive: true })
+        fs.writeFileSync(activeBuildFile, orphanId)
+        return { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'FATAL', signal: `Could not stop build ${orphanId}; it may still be running` }
+      }
     }
     return {
       build: null,
@@ -932,8 +944,6 @@ async function runAttempt(client, payload, { platform, timeoutSeconds, evidenceD
   console.log(`✅ Build started: ${buildId}`)
   console.log(`⏳ Waiting for the build to finish (timeout ${timeoutSeconds}s)...`)
 
-  // Lets the workflow's cancellation step stop builds a cancelled job leaves running.
-  const activeBuildFile = path.join(evidenceDirectory, 'active-build.txt')
   fs.mkdirSync(evidenceDirectory, { recursive: true })
   fs.writeFileSync(activeBuildFile, buildId)
 
