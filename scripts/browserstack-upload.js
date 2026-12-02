@@ -27,11 +27,15 @@ const iosPath = path.join(uploadsBasePath, 'builds/ios')
 const files = [
   {
     path: path.join(androidPath, `NimiqPay-${version}.aab`),
-    platform: 'Android',
+    customId: 'NimiqPayAndroid',
+  },
+  {
+    path: path.join(androidPath, `NimiqPay-${version}.apk`),
+    customId: 'NimiqPayAndroidAPK',
   },
   {
     path: path.join(iosPath, `NimiqPay-${version}.ipa`),
-    platform: 'iOS',
+    customId: 'NimiqPayiOS',
   },
 ]
 
@@ -50,7 +54,7 @@ files.forEach((file) => {
         '-F',
         `file=@${file.path}`,
         '-F',
-        `custom_id=NimiqPay${file.platform}`,
+        `custom_id=${file.customId}`,
       ], { encoding: 'utf8' })
 
       const response = JSON.parse(output)
