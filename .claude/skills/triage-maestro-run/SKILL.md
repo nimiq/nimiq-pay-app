@@ -28,7 +28,7 @@ Read every `RUN/maestro-reports/*/result.json`. Triage each flow whose `outcome`
   - in the build: `git log --oneline -20 <commit> -- src/`
   - app side, after the build (not in the tested APK): `git log --oneline <commit>..HEAD -- src/`
   - test side, after the build: `git log --oneline <commit>..HEAD -- nimiq-pay-tests/`
-  If it is null or unknown, say so; the triager must then not lean on "what changed". Runs test the dev team's latest release build (iOS always; Android since 2026-12-02, earlier Android runs used a debug APK with a known commit), so `appCommit` is null and the app can differ from the branch's `src/`; tell the triager the platform.
+  If it is null or unknown, say so; the triager must then not lean on "what changed". iOS runs (`platform: "ios"` in result.json) test the dev team's latest release `.ipa`, so their `appCommit` is null and the app can differ from the branch's `src/`; tell the triager the platform.
 
 ## 4. Run the triagers in parallel
 
