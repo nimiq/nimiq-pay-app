@@ -61,7 +61,7 @@
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>Nimiq Pay uses your location for features like finding nearby places to pay</string>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Nimiq Pay uses the microphone for features that record audio, like voice messages</string>
+    <string>Mini Apps you open in Nimiq Pay can use the microphone, for example to record voice messages</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Required to scan QR codes that contain addresses and payment requests</string>
     <key>UILaunchStoryboardName</key>
