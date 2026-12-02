@@ -15,6 +15,7 @@ const locked = ref(false)
 const dbExists = ref(true)
 const pointsBalance = ref(0)
 const consensus = ref<'established' | 'connecting'>('established')
+const isConsensusDelayed = ref(false)
 const usdtBalance = ref(0)
 const polygonConsensus = ref<'established' | 'connecting'>('established')
 const isTransactionPending = ref(false)
@@ -254,6 +255,7 @@ vi.mock('@/stores/locks', () => ({
 vi.mock('@/stores/nimiq-network', () => ({
   useNimiqNetwork: () => ({
     consensus,
+    isConsensusDelayed,
   }),
 }))
 
@@ -324,6 +326,7 @@ describe('mainView', () => {
     dbExists.value = true
     pointsBalance.value = 0
     consensus.value = 'established'
+    isConsensusDelayed.value = false
     usdtBalance.value = 0
     polygonConsensus.value = 'established'
     isTransactionPending.value = false
@@ -380,6 +383,21 @@ describe('mainView', () => {
 
     expect(wrapper.text()).not.toContain('Establishing consensus...')
     expect(wrapper.get('[data-testid="status-message"]').text()).toContain('Connecting to Polygon')
+  })
+
+  it('shows the NIM consensus banner while consensus is delayed until it is established', async () => {
+    consensus.value = 'connecting'
+
+    const wrapper = await mountComponent()
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('Establishing consensus...')
+
+    isConsensusDelayed.value = true
+    await flushPromises()
+    expect(wrapper.text()).toContain('Establishing consensus...')
+
+    consensus.value = 'established'
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain('Establishing consensus...'))
   })
 
   it('keeps the Pay entry point enabled when USDT balance exists without a NIM deposit', async () => {
