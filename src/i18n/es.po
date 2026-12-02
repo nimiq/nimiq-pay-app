@@ -3,14 +3,14 @@
 # Alberto Monterroso 2024, 2026.
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-11-26 16:11+0000\n"
+"PO-Revision-Date: 2026-12-02 14:57+0000\n"
 "Last-Translator: Alberto Monterroso "
 "<albermonte@users.noreply.hosted.weblate.org>\n"
 "Language: es\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.12.dev0\n"
+"X-Generator: Weblate 2026.12.1.dev0\n"
 
 #: src/stores/local-wallet.ts:47
 msgid "\"{word}\" is an invalid recovery word"
@@ -70,7 +70,7 @@ msgstr "{count} de {total} restantes."
 
 #: src/modals/HtlcHistoryCheckModal.vue:21
 msgid "{minutes} min left at most"
-msgstr ""
+msgstr "Queda un máximo de {minutes} min"
 
 #: src/components/competition/CompetitionAppDetail.vue:12
 #: src/components/competition/CompetitionAppPoster.vue:15
@@ -88,6 +88,8 @@ msgstr "0x..."
 #: src/stores/polygon-usdt.ts:2181
 msgid "A previous transaction was confirmed. No new payment was sent."
 msgstr ""
+"Se ha confirmado una transacción anterior. No se ha enviado ningún pago "
+"nuevo."
 
 #: src/stores/polygon-usdt.ts:2146 src/stores/polygon-usdt.ts:2399
 #: src/stores/polygon-usdt.ts:2430 src/stores/polygon-usdt.ts:2443
@@ -100,6 +102,8 @@ msgid ""
 "A transaction is still pending. Wait for it to resolve before sending "
 "another."
 msgstr ""
+"Aún hay una transacción pendiente. Espera a que se resuelva antes de enviar "
+"otra."
 
 #: src/modals/MenuModal.vue:69
 msgid "About"
@@ -167,11 +171,11 @@ msgstr ""
 
 #: src/components/LiveChat.vue:12
 msgid "Agent offline"
-msgstr ""
+msgstr "Agente desconectado"
 
 #: src/components/LiveChat.vue:12
 msgid "Agent online"
-msgstr ""
+msgstr "Agente conectado"
 
 #: src/components/NimAddressInput.vue:38
 #: src/components/WithdrawalAddressList.vue:11
@@ -255,7 +259,7 @@ msgstr "Activo"
 
 #: src/components/LiveChat.vue:140
 msgid "Attach logs"
-msgstr ""
+msgstr "Adjuntar registros"
 
 #: src/components/settings/SettingsPayments.vue:5
 #: src/modals/AutoDepositThresholdModal.vue:13
@@ -281,6 +285,9 @@ msgid ""
 "earlier deposit is left behind. Your funds stay safe in your wallet "
 "meanwhile. This can take up to {minutes} minutes."
 msgstr ""
+"Antes de asegurar fondos nuevos, Nimiq Pay revisa el historial de tu cuenta "
+"para no pasar por alto ningún depósito anterior. Mientras tanto, tus fondos "
+"siguen a salvo en tu billetera. Esto puede tardar hasta {minutes} minutos."
 
 #: src/components/settings/SettingsSecurity.vue:6
 #: src/composables/useBiometric.ts:41 src/lib/flows/steps.ts:206
@@ -379,7 +386,7 @@ msgstr "Cambiar PIN"
 
 #: src/components/LiveChatBadge.vue:4
 msgid "Chat"
-msgstr ""
+msgstr "Chat"
 
 #: src/modals/SecretFeaturesModal.vue:10
 msgid "Check"
@@ -520,7 +527,7 @@ msgstr "Copia o escanea la dirección"
 
 #: src/stores/transactions.ts:568 src/stores/transactions.ts:582
 msgid "Cosigner returned a different transaction"
-msgstr ""
+msgstr "El cofirmante ha devuelto una transacción diferente"
 
 #: src/components/LiveChat.vue:49
 msgid "Could not connect to support. Please try again later."
@@ -558,7 +565,7 @@ msgstr "Crear staker"
 
 #: src/components/settings/SettingsPayments.vue:20
 msgid "Crypto"
-msgstr ""
+msgstr "Criptomoneda"
 
 #: src/modals/PointsModal.vue:18
 msgid "Cryptocity Points"
@@ -621,7 +628,7 @@ msgstr "Denegar"
 
 #: src/components/settings/SettingsMiniApps.vue:12
 msgid "Device ID access"
-msgstr ""
+msgstr "Acceso al ID del dispositivo"
 
 #: src/modals/MiniAppWarningModal.vue:81
 msgid "direction-override or bidi control character"
@@ -633,7 +640,7 @@ msgstr "Aviso legal"
 
 #: src/components/LiveChat.vue:144
 msgid "Dismiss"
-msgstr ""
+msgstr "Descartar"
 
 #: src/modals/MiniAppWarningModal.vue:107
 msgid "Don't open"
@@ -661,11 +668,11 @@ msgstr "Activar Touch ID/Face ID"
 
 #: src/components/LiveChat.vue:18 src/components/LiveChat.vue:29
 msgid "End Chat"
-msgstr ""
+msgstr "Finalizar chat"
 
 #: src/components/LiveChat.vue:28
 msgid "End this chat?"
-msgstr ""
+msgstr "¿Finalizar este chat?"
 
 #: src/components/NimAddressInput.vue:5
 msgid "Enter Address"
@@ -794,11 +801,11 @@ msgstr "No se ha podido obtener la solicitud de pago"
 
 #: src/components/LiveChat.vue:110
 msgid "Failed to send"
-msgstr ""
+msgstr "Error al enviar"
 
 #: src/components/LiveChat.vue:118
 msgid "Failed to send logs"
-msgstr ""
+msgstr "No se han podido enviar los registros"
 
 #: src/lib/faucet.ts:33
 msgid "Faucet error - please try again."
@@ -822,15 +829,15 @@ msgstr "Pueden aplicarse tarifas {fee}"
 
 #: src/components/settings/SettingsPayments.vue:17
 msgid "Fiat"
-msgstr ""
+msgstr "Fiat"
 
 #: src/components/competition/MiniAppsCompetitionView.vue:76
 msgid "Filter submissions by category"
-msgstr ""
+msgstr "Filtrar participaciones por categoría"
 
 #: src/components/settings/SettingsPayments.vue:34
 msgid "Found {count} missing deposits"
-msgstr ""
+msgstr "Se han encontrado depósitos perdidos: {count}"
 
 #: src/components/TestnetFaucet.vue:18
 msgid "Free NIM is on its way"
@@ -850,7 +857,7 @@ msgstr "Precio del gas"
 
 #: src/components/settings/SettingsRoot.vue:6 src/lib/flows/steps.ts:538
 msgid "General"
-msgstr ""
+msgstr "General"
 
 #: src/components/OnBoardingScreen.vue:32 src/lib/flows/steps.ts:319
 msgid ""
@@ -1199,7 +1206,7 @@ msgstr ""
 
 #: src/components/LiveChat.vue:8
 msgid "Live Chat"
-msgstr ""
+msgstr "Chat en directo"
 
 #: src/components/ShowWords.vue:5
 msgid "Loading"
@@ -1246,6 +1253,8 @@ msgid ""
 "Logs help us find the problem. They include your wallet address and "
 "transaction details."
 msgstr ""
+"Los registros nos ayudan a encontrar el problema. Incluyen la dirección de "
+"tu billetera y los detalles de tus transacciones."
 
 #: src/components/NimAddressDisplay.vue:10 src/components/QRCodeDisplay.vue:7
 msgid ""
@@ -1257,7 +1266,7 @@ msgstr ""
 
 #: src/components/competition/MiniAppsCompetitionView.vue:108
 msgid "Matching submissions: {count}"
-msgstr ""
+msgstr "Participaciones encontradas: {count}"
 
 #: src/lib/mini-app-confirmation.ts:266
 msgid "Max Fee"
@@ -1292,7 +1301,7 @@ msgstr "Concurso de Mini Apps"
 
 #: src/components/settings/SettingsMiniApps.vue:15
 msgid "Mini Apps you allowed to read an ID for this device."
-msgstr ""
+msgstr "Mini Apps a las que has permitido leer un ID de este dispositivo."
 
 #: src/components/settings/SettingsGeneral.vue:28
 msgid "Minimum NIM Decimals"
@@ -1343,7 +1352,7 @@ msgstr "Este dispositivo no admite NFC"
 
 #: src/stores/sync/remote-signers.ts:76 src/stores/transactions.ts:371
 msgid "Nimiq network unavailable"
-msgstr ""
+msgstr "Red de Nimiq no disponible"
 
 #: src/components/BricksInput.vue:10
 msgid "Nimiq Pay and Nimiq Wallet use different recovery words."
@@ -1404,11 +1413,11 @@ msgstr "Aún no hay participaciones en esta ronda"
 
 #: src/components/competition/MiniAppsCompetitionView.vue:125
 msgid "No matching submissions"
-msgstr ""
+msgstr "No se han encontrado participaciones"
 
 #: src/components/settings/SettingsMiniApps.vue:28
 msgid "No Mini App has access"
-msgstr ""
+msgstr "Ninguna Mini App tiene acceso"
 
 #: src/components/settings/SettingsPayments.vue:36
 msgid "No missing deposits found"
@@ -1512,7 +1521,7 @@ msgstr "Abriendo…"
 
 #: src/components/PaymentRequestManualInput.vue:9
 msgid "Paste or type the invoice here"
-msgstr ""
+msgstr "Pega o escribe la factura aquí"
 
 #: src/components/PaymentPreview.vue:244 src/components/TheHomeFooter.vue:19
 msgid "Pay"
@@ -1593,6 +1602,8 @@ msgid ""
 "Payment sent. Waiting for Lightning confirmation; it will be refunded "
 "automatically if it fails."
 msgstr ""
+"Pago enviado. Esperando la confirmación de Lightning; si falla, se te "
+"reembolsará automáticamente."
 
 #: src/lib/flows/index.ts:411
 msgid "Payment successful"
@@ -1700,7 +1711,7 @@ msgstr "Tarifa de Polygon"
 
 #: src/stores/polygon-usdt.ts:2512 src/stores/polygon-usdt.ts:613
 msgid "Polygon fee changed; review the payment again"
-msgstr ""
+msgstr "La tarifa de Polygon ha cambiado; revisa el pago de nuevo"
 
 #: src/composables/useUsdtQuoteRefresh.ts:44 src/stores/polygon-usdt.ts:2016
 #: src/stores/polygon-usdt.ts:2136 src/stores/polygon-usdt.ts:2372
@@ -1743,7 +1754,7 @@ msgstr "Posición {position}: {glyph} ({code}). {reason}."
 
 #: src/composables/useMiniAppHost.ts:2052
 msgid "Preparing your Lightning payment"
-msgstr ""
+msgstr "Preparando tu pago de Lightning"
 
 #: src/modals/ChangelogModal.vue:26
 msgid "Previous versions"
@@ -1854,7 +1865,7 @@ msgstr "Requiere número de teléfono"
 
 #: src/components/settings/SettingsPayments.vue:33
 msgid "Rescan pending NIM"
-msgstr ""
+msgstr "Volver a escanear NIM pendientes"
 
 #: src/lib/flows/steps.ts:261
 msgid "Resend"
@@ -1870,7 +1881,7 @@ msgstr "Revisar pago de Lightning"
 
 #: src/components/settings/SettingsMiniApps.vue:23
 msgid "Revoke"
-msgstr ""
+msgstr "Revocar"
 
 #: src/composables/useNotifications.ts:130
 msgid "Rewards Notifications"
@@ -1920,7 +1931,7 @@ msgstr "Escanear Cashlink"
 #: src/components/settings/SettingsPayments.vue:32
 #: src/components/settings/SettingsPayments.vue:40
 msgid "Scan incomplete. Try again later."
-msgstr ""
+msgstr "Escaneo incompleto. Inténtalo de nuevo más tarde."
 
 #: src/lib/flows/steps.ts:326 src/lib/flows/steps.ts:617
 msgid "Scan QR code"
@@ -1941,7 +1952,7 @@ msgstr "Buscar participaciones"
 
 #: src/components/settings/SettingsRoot.vue:12 src/lib/flows/steps.ts:539
 msgid "Security"
-msgstr ""
+msgstr "Seguridad"
 
 #: src/components/ValidateWords.vue:31
 msgid "See words"
@@ -1975,7 +1986,7 @@ msgstr "¿Enviar los registros de la app al soporte?"
 
 #: src/components/LiveChat.vue:158
 msgid "Send logs"
-msgstr ""
+msgstr "Enviar registros"
 
 #: src/lib/flows/steps.ts:555
 msgid "Send NIM to this address"
@@ -2015,7 +2026,7 @@ msgstr "Tarifa de servicio (incluida)"
 
 #: src/components/LiveChat.vue:76
 msgid "Session closed"
-msgstr ""
+msgstr "Sesión cerrada"
 
 #: src/lib/mini-app-confirmation.ts:113 src/types/transactions.ts:109
 msgid "Set Active Stake"
@@ -2152,11 +2163,11 @@ msgstr "Se pueden aplicar tarifas estándar."
 
 #: src/components/LiveChat.vue:67
 msgid "Start a conversation..."
-msgstr ""
+msgstr "Inicia una conversación..."
 
 #: src/components/LiveChat.vue:173
 msgid "Start a new chat"
-msgstr ""
+msgstr "Inicia un chat nuevo"
 
 #: src/components/TransactionDetails.vue:20
 msgid "Status"
@@ -2184,7 +2195,7 @@ msgstr "Soporte"
 
 #: src/components/LiveChat.vue:134
 msgid "Support needs your app logs to look into this."
-msgstr ""
+msgstr "El equipo de soporte necesita los registros de tu app para revisarlo."
 
 #: src/components/PaymentPreview.vue:40
 msgid "Swap fee"
@@ -2222,7 +2233,7 @@ msgstr "Prueba tu respaldo"
 
 #: src/components/LiveChat.vue:57
 msgid "Thanks for reaching out!"
-msgstr ""
+msgstr "¡Gracias por escribirnos!"
 
 #: src/components/BackupIntroduction.vue:6
 msgid ""
@@ -2243,6 +2254,7 @@ msgstr "El tipo de cambio es desfavorable. Inténtalo de nuevo más tarde"
 #: src/composables/useMiniAppHost.ts:2048
 msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
+"No se ha podido preparar el pago de Lightning a tiempo. Inténtalo de nuevo."
 
 #: src/components/NimAddressDisplay.vue:11 src/components/QRCodeDisplay.vue:8
 msgid ""
@@ -2280,6 +2292,8 @@ msgstr "El escáner de códigos QR aún no está listo. Por favor, espera."
 #: src/stores/polygon-usdt.ts:2311 src/stores/polygon-usdt.ts:2328
 msgid "The transaction may have been sent and is still pending. Do not retry."
 msgstr ""
+"Es posible que la transacción se haya enviado y siga pendiente. No lo "
+"vuelvas a intentar."
 
 #: src/components/NimAddressInput.vue:47
 msgid ""
@@ -2435,7 +2449,7 @@ msgstr "Transacción no válida para la red PoS"
 
 #: src/stores/transactions.ts:702
 msgid "Transaction submission could not be confirmed"
-msgstr ""
+msgstr "No se ha podido confirmar el envío de la transacción"
 
 #: src/stores/polygon-usdt.ts:519
 msgid "Transaction was not mined on Polygon"
@@ -2449,7 +2463,7 @@ msgstr "Intenta de nuevo"
 
 #: src/components/competition/MiniAppsCompetitionView.vue:128
 msgid "Try another search or category."
-msgstr ""
+msgstr "Prueba con otra búsqueda o categoría."
 
 #: src/views/LockdownScreen.vue:24
 msgid "Turn it off, then reopen Nimiq Pay."
@@ -2457,7 +2471,7 @@ msgstr "Desactívalo y vuelve a abrir Nimiq Pay."
 
 #: src/components/LiveChat.vue:173
 msgid "Type your message"
-msgstr ""
+msgstr "Escribe tu mensaje"
 
 #: src/stores/points.ts:92
 msgid "Unable to connect to the Points server"
@@ -2528,6 +2542,8 @@ msgid ""
 "USDT payments are temporarily unavailable due to maintenance. Please try "
 "again later."
 msgstr ""
+"Los pagos con USDT no están disponibles temporalmente por mantenimiento. "
+"Inténtalo de nuevo más tarde."
 
 #: src/lib/flows/index.ts:336
 msgid "USDT staking requests are not supported"
@@ -2579,7 +2595,7 @@ msgstr "Espera al consenso antes de retirar"
 
 #: src/stores/polygon-usdt.ts:2436 src/stores/polygon-usdt.ts:2454
 msgid "Wallet changed before sending"
-msgstr ""
+msgstr "La billetera ha cambiado antes del envío"
 
 #: src/lib/swap-preimage.ts:39 src/lib/swap-preimage.ts:58
 #: src/stores/sync/remote-signers.ts:82 src/stores/sync/remote-signers.ts:95
@@ -2594,7 +2610,7 @@ msgstr ""
 #: src/stores/transactions.ts:732 src/stores/transactions.ts:740
 #: src/stores/transactions.ts:775
 msgid "Wallet or network changed before sending"
-msgstr ""
+msgstr "La billetera o la red ha cambiado antes del envío"
 
 #: src/components/competition/CompetitionAppDetail.vue:113
 msgid "Watch demo"
@@ -2605,6 +2621,8 @@ msgid ""
 "We hope your issue was resolved. Close and reopen this chat to start a new "
 "conversation."
 msgstr ""
+"Esperamos haber resuelto tu problema. Cierra y vuelve a abrir este chat para "
+"iniciar una conversación nueva."
 
 #: src/modals/TaskModal.vue:19
 msgid "We value your opinion. Please enter at least ten characters."
