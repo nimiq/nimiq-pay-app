@@ -6,12 +6,12 @@ import { StatusBar, Style } from '@capacitor/status-bar'
 import { EdgeToEdge } from '@capawesome/capacitor-android-edge-to-edge-support'
 import { Posthog } from '@capawesome/capacitor-posthog'
 import { CameraPreview } from '@capgo/camera-preview'
-import { IonApp, IonFab, IonFabButton, IonIcon, IonRouterOutlet } from '@ionic/vue'
+import { alertController, IonApp, IonFab, IonFabButton, IonIcon, IonRouterOutlet, modalController, useBackButton, useIonRouter } from '@ionic/vue'
 import { onLongPress } from '@vueuse/core'
 import { ExtendedDialog } from 'capacitor-extended-dialog'
 import { bugOutline } from 'ionicons/icons'
 import { storeToRefs } from 'pinia'
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import NetworkOverrideBadge from '@/components/NetworkOverrideBadge.vue'
 import { useDecrypt } from '@/composables/useDecrypt'
@@ -29,6 +29,7 @@ import { useLocks } from '@/stores/locks'
 
 const logger = useLogger('App.vue')
 const router = useRouter()
+const ionRouter = useIonRouter()
 
 const devFabRef = ref<HTMLElement | null>(null)
 const isDevFabHidden = ref(false)
@@ -83,6 +84,13 @@ let lastPauseTimestamp = 0
 // Stays true until the page reloads: InAppBrowser.close() fires its own pause/resume on Android,
 // and those later resumes must not start sync on the page being torn down
 let isReloadingAfterResume = false
+
+const { unregister: unregisterRootBack } = useBackButton(-1, async (processNextHandler) => {
+  if (ionRouter.canGoBack() || await modalController.getTop() || await alertController.getTop())
+    return processNextHandler()
+  await App.minimizeApp()
+})
+onBeforeUnmount(unregisterRootBack)
 
 App.addListener('appUrlOpen', async (event) => {
   // Hold a link that wakes the app until resume decides on the reload (iOS fires appUrlOpen first). The
