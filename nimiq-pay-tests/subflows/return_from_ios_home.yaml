@@ -1,0 +1,13 @@
+appId: ${APP_ID}
+---
+# BrowserStack iPhones (iOS 26) sometimes send the app to the background during onboarding, with no
+# crash, leaving the Home Screen (PR #6, BrowserStack run #590). Bring the app back to the front;
+# the log line lets triage count how often it happens.
+- runFlow:
+    label: Return to Nimiq Pay from the iOS Home Screen
+    when:
+      platform: iOS
+      visible: ^Dock$
+    commands:
+      - evalScript: ${console.log('iOS Home Screen shown, returning to Nimiq Pay')}
+      - openLink: nimiqpay://resume
