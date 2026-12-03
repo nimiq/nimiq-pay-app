@@ -8,7 +8,7 @@ tags:
 ---
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 # Mini Apps button lives in the Home footer, bottom right.
 - assertVisible: ${output.navigation.miniAppsBtn}

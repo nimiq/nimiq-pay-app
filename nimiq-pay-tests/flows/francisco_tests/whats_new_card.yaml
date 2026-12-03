@@ -12,7 +12,7 @@ tags:
 # (src/data/changelog.json): release builds always get one.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 # Tapping the card opens the changelog.
 - extendedWaitUntil:

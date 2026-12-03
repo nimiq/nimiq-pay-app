@@ -9,7 +9,7 @@ tags:
 # home "Recovery Words" reminder is gone, also after a relaunch.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 # A fresh wallet has no backup, so home shows the reminder.
 - assertVisible: ${output.navigation.recoveryWordsBtn}

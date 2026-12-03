@@ -11,7 +11,7 @@ tags:
 # relaunch. It never taps the faucet (about 3 taps per 12 h) and never touches the shared wallet.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 # On mainnet the empty home offers no faucet.
 - assertNotVisible: ${output.home.faucetBtn}
 

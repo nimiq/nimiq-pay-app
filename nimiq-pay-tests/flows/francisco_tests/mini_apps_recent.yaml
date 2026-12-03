@@ -17,7 +17,7 @@ env:
 # under Recently Viewed, also after a relaunch, opens from there, and a swipe removes it.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 - tapOn: ${output.navigation.miniAppsBtn}
 # The list comes from the network on a new install.

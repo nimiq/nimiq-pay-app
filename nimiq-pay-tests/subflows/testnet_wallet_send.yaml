@@ -7,16 +7,7 @@ appId: ${APP_ID}
 #   output.previousNewestDate the time of the newest history entry, to tell this run's apart
 - runScript: ../pageObjects/android/mainFlowsAndroid.page.js
 
-- launchApp:
-    clearState: true
-- extendedWaitUntil:
-    visible: ${output.launchScreen.loginBtn}
-    timeout: 45000
-- runFlow:
-    file: import_wallet.yaml
-    env:
-      RECOVERY_PHRASE: ${MAESTRO_TESTNET_WALLET_WORDS}
-- runFlow: switch_to_testnet.yaml
+- runFlow: start_testnet_wallet.yaml
 
 # Same balance guards as settings_nim_decimals: the balance needs testnet consensus, and pending
 # NIM would change it while the caller measures it.

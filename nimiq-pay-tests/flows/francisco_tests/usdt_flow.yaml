@@ -8,7 +8,7 @@ tags:
 # and the choice is kept across a relaunch (AssetSwitcher.vue stores it in the database).
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 - assertNotVisible:
     text: ${output.home.usdtAmount}

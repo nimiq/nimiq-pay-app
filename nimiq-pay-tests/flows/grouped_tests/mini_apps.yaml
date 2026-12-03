@@ -1,0 +1,23 @@
+appId: ${APP_ID}
+name: "Group: Mini Apps"
+
+tags:
+  - franciscoGroup
+  - quarantine
+
+---
+# One session and one wallet for the Mini Apps flows that don't use the Discover search box
+# (subflows/start_wallet.yaml); the ones that do are in mini_apps_discover.yaml, so a build
+# without its id="mini-apps-search" (releases before PR #6) doesn't stop these.
+# miniapp_reopen_after_unlock turns "Reopen Mini App on unlock" off, so it comes last.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+- runFlow: ../../subflows/create_account.yaml
+- evalScript: ${output.sharedWallet = true}
+
+- runFlow: ../francisco_tests/mini_apps_filter.yaml
+- runFlow: ../francisco_tests/mini_apps_deeplinks.yaml
+# androidOnly: see the tag's comment in the flow.
+- runFlow:
+    when:
+      platform: Android
+    file: ../francisco_tests/miniapp_reopen_after_unlock.yaml

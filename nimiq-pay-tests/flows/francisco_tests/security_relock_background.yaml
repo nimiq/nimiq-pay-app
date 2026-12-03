@@ -21,7 +21,7 @@ env:
 # (App.vue, RELOAD_AFTER_BACKGROUND_TIMEOUT_MS), while a short trip to the background does not.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 # Short background: the wallet stays unlocked. This also proves that the link resumes the
 # running app; a cold start would ask for the PIN.

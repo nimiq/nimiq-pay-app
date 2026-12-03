@@ -13,7 +13,7 @@ env:
 # locked) and the correct PIN still unlocks it.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 - stopApp
 - launchApp:

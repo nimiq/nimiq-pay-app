@@ -19,7 +19,7 @@ env:
 # (deleting the selected one clears the selection).
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 # The wallet's own address, from Top Up.
 - tapOn: ${output.navigation.topUpBtn}

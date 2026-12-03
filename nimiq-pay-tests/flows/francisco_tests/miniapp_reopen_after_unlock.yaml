@@ -20,7 +20,7 @@ env:
 # back after the PIN; with it off, the PIN leads to home and the Mini App is closed.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 # Setting on (default): the Mini App comes back.
 - runFlow: ../../subflows/open_mini_app_link_background.yaml

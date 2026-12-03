@@ -21,7 +21,7 @@ env:
 # are not covered: the debug build is not a verified handler, so Android opens them in Chrome.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 # Trust needs the curated list, which a new install fetches from the network: wait for it in
 # Discover first.

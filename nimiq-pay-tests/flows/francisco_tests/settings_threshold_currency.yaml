@@ -17,7 +17,7 @@ env:
 # per character); all three survive a relaunch, and GMD works too.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 - runFlow:
     file: ../../subflows/open_settings_category.yaml

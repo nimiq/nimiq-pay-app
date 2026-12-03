@@ -16,7 +16,7 @@ env:
 # attempted new PIN is rejected and ${PIN} still unlocks.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 - runFlow:
     file: ../../subflows/open_settings_category.yaml

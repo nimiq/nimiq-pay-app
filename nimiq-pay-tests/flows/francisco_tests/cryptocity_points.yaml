@@ -6,7 +6,7 @@ tags:
 ---
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 # Since 2.22.1 the button only shows while the PostHog flag `cryptocity-points` is on. Named
 # exception to the when-visible rule (the user's call, 2026-10-20): the Points steps run only

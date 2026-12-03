@@ -9,7 +9,7 @@ tags:
 # from "$" to "€".
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 # The home amount replaces its skeleton only once the balance is resolved (needs consensus).
 - extendedWaitUntil:

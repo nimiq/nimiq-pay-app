@@ -6,7 +6,7 @@ tags:
 ---
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 - assertVisible: ${output.navigation.recoveryWordsBtn}
 - tapOn: ${output.navigation.recoveryWordsBtn}

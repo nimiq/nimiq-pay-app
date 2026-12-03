@@ -10,7 +10,7 @@ tags:
 # the logout, and the imported wallet shows no backup reminder.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: ../../subflows/create_account.yaml
+- runFlow: ../../subflows/start_wallet.yaml
 
 # Retried like subflows/open_menu.yaml: on iOS a Top Up tap 1 s after home showed never
 # reached the page (run 46906458446). Optional, as Top Up covers the button once it opens late.

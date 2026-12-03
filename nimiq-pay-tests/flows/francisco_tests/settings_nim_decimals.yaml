@@ -12,16 +12,7 @@ tags:
 # shared funded testnet wallet (MAESTRO_TESTNET_WALLET_WORDS; locally via scripts/maestro-local.sh).
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
-- launchApp:
-    clearState: true
-- extendedWaitUntil:
-    visible: ${output.launchScreen.loginBtn}
-    timeout: 45000
-- runFlow:
-    file: ../../subflows/import_wallet.yaml
-    env:
-      RECOVERY_PHRASE: ${MAESTRO_TESTNET_WALLET_WORDS}
-- runFlow: ../../subflows/switch_to_testnet.yaml
+- runFlow: ../../subflows/start_testnet_wallet.yaml
 
 # The balance needs testnet consensus. Below 10 NIM the app always shows decimals, so the
 # shared wallet must keep at least 10 NIM.
