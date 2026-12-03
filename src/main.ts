@@ -14,7 +14,7 @@ import { useDecrypt } from '@/composables/useDecrypt'
 import { useDevice } from '@/composables/useDevice'
 import { useLogger } from '@/composables/useLogger'
 import { i18nRegistration, setLanguage } from '@/i18n/i18n-setup'
-import { identifyUser, trackCurrentAppOpen } from '@/lib/analytics'
+import { identifyUser, reportCriticalError, trackCurrentAppOpen } from '@/lib/analytics'
 import { DEFERRED_DEEPLINK_KEY } from '@/lib/app-resume'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { installNodeGlobals } from '@/lib/node-globals'
@@ -49,6 +49,16 @@ installNodeGlobals()
 
 const isAlertRoute = window.location.pathname.startsWith('/alert')
 
+async function mountLockdownScreen(props?: { startupFailed: boolean }) {
+  const lockdownApp = createApp(LockdownScreen, props)
+  lockdownApp.use(IonicVue)
+  lockdownApp.use(createPinia())
+  lockdownApp.use(i18nRegistration)
+  const { language } = storeToRefs(useApp())
+  await setLanguage(language.value)
+  lockdownApp.mount('#app')
+}
+
 window.addEventListener('DOMContentLoaded', async () => {
   // Legacy PWA SW keeps stale precache after a binary update, hanging the first launch. Clean up once.
   if ('serviceWorker' in navigator) {
@@ -70,13 +80,7 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   // iOS Lockdown Mode disables WebAssembly, which the Nimiq client needs.
   if (useDevice().isIOS && !isWasmAvailable()) {
-    const lockdownApp = createApp(LockdownScreen)
-    lockdownApp.use(IonicVue)
-    lockdownApp.use(createPinia())
-    lockdownApp.use(i18nRegistration)
-    const { language } = storeToRefs(useApp())
-    await setLanguage(language.value)
-    lockdownApp.mount('#app')
+    await mountLockdownScreen()
     // Lockdown Mode is an intentional screen, not a failed OTA startup.
     if (Capacitor.isNativePlatform()) {
       await CapacitorUpdater.notifyAppReady()
@@ -98,9 +102,9 @@ window.addEventListener('DOMContentLoaded', async () => {
   const { language } = storeToRefs(useApp())
   setLanguage(language.value)
 
+  const wasmLoaded = useNimiqNetwork().initWasm()
   if (!isAlertRoute)
     await useConn().init()
-  useNimiqNetwork().init({ launchNimiqClient: !isAlertRoute && !isMockEnabled })
   useLogger().init()
   useLogger('build').log(`🏷️ Build stamp ${__BUILD_STAMP__}`)
   void identifyUser().then(() => {
@@ -148,12 +152,22 @@ window.addEventListener('DOMContentLoaded', async () => {
   router.onError((err) => {
     const message = err instanceof Error ? err.message : String(err)
     useLogger('router').error('Navigation error', message)
+    reportCriticalError(err, { context: 'router-navigation' })
     const isChunkError = /dynamically imported module|module script failed|ChunkLoadError|Failed to fetch dynamically/i.test(message)
     if (isChunkError && !sessionStorage.getItem('chunkReloaded')) {
       sessionStorage.setItem('chunkReloaded', '1')
       location.reload()
     }
   })
+
+  if (!await wasmLoaded && !isAlertRoute) {
+    // Left unconfirmed so the native updater rolls back a broken OTA bundle.
+    await mountLockdownScreen({ startupFailed: true })
+    return
+  }
+
+  if (!isAlertRoute && !isMockEnabled)
+    void useNimiqNetwork().initClient()
 
   app.use(router)
 

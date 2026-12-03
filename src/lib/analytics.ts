@@ -79,6 +79,10 @@ export function trackWalletImported(): void {
   capture('wallet_imported', { entry_method: 'import' })
 }
 
+export function trackDeepLinkReplayedAfterUnlock(pageReloaded: boolean): void {
+  capture('deeplink_replayed_after_unlock', { page_reloaded: pageReloaded })
+}
+
 export function trackFeatureOpened(props: FeatureOpenedProperties): void {
   capture('feature_opened', {
     feature_name: props.featureName,
@@ -250,6 +254,17 @@ export function trackConsensusEstablished(props: { duration_ms: number, network:
 
 export function trackConsensusSlow(props: { duration_ms: number, network: string, sync_mode: string, peer_count: number, has_client: boolean }): void {
   capture('consensus_slow', props)
+}
+
+export function trackUpdatingConnection(modal: HTMLIonModalElement): void {
+  const openedAt = Date.now()
+  capture('updating_connection_opened', {})
+  void modal.onDidDismiss().then(({ role }) => {
+    capture('updating_connection_closed', {
+      duration_ms: Date.now() - openedAt,
+      closed_by: role === 'confirm' ? 'auto' : role === 'cancel' ? 'close_button' : 'other',
+    })
+  })
 }
 
 export function trackSwapFailed(props: { error_reason: string, asset: Asset }): void {

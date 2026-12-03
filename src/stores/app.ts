@@ -65,6 +65,7 @@ export const DECIMALS: Record<Crypto, number> = {
 }
 
 export const DEFAULT_HTLC_THRESHOLD_LUNA = 5 * 1e5
+export const NIM_TOTAL_SUPPLY_LUNA = 21e14
 
 export enum PushNotificationsStatus {
   GRANTED = 'granted',

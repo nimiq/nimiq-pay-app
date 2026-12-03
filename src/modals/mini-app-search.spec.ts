@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { nextTick, ref } from 'vue'
+import { setLocalDevHostsEnabled } from '@/lib/local-dev-hosts'
 import { normalizeMiniAppUrl, useMiniAppSearch } from './mini-app-search'
 
 const apps = [
@@ -43,6 +44,34 @@ describe('normalizeMiniAppUrl', () => {
       expect(normalizeMiniAppUrl('192.168.1.2:8080')).toBeUndefined()
       expect(normalizeMiniAppUrl('http://localhost:5173')).toBeUndefined()
       expect(normalizeMiniAppUrl('https://app.uniswap.org/swap')).toBe('https://app.uniswap.org/swap')
+    }
+    finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('keeps http for local hosts outside dev builds when the dev setting is on', () => {
+    vi.stubEnv('DEV', false)
+    setLocalDevHostsEnabled(true)
+    try {
+      expect(normalizeMiniAppUrl('http://192.168.1.2:8080')).toBe('http://192.168.1.2:8080/')
+      expect(normalizeMiniAppUrl('localhost:5173')).toBe('http://localhost:5173/')
+      expect(normalizeMiniAppUrl('http://my-mac.local:5173')).toBe('http://my-mac.local:5173/')
+      expect(normalizeMiniAppUrl('http://example.com')).toBeUndefined()
+      expect(normalizeMiniAppUrl('http://my-mac.local.example.com')).toBeUndefined()
+      expect(normalizeMiniAppUrl('http://8.8.8.8')).toBeUndefined()
+    }
+    finally {
+      setLocalDevHostsEnabled(false)
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('keeps https as the default for .local hosts and rejects their http outside dev builds', () => {
+    vi.stubEnv('DEV', false)
+    try {
+      expect(normalizeMiniAppUrl('printer.local')).toBe('https://printer.local/')
+      expect(normalizeMiniAppUrl('http://my-mac.local:5173')).toBeUndefined()
     }
     finally {
       vi.unstubAllEnvs()

@@ -1,7 +1,8 @@
 import type { URLOpenListenerEvent } from '@capacitor/app'
 import type { Ref } from 'vue'
 import { flushPromises } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setLocalDevHostsEnabled } from './local-dev-hosts'
 
 const {
   confirmUntrustedMiniApp,
@@ -80,6 +81,11 @@ describe('handleDeepLink', () => {
     confirmUntrustedMiniApp.mockImplementation(() => Promise.resolve(false))
     const decrypted = await getDecryptedRef()
     decrypted.value = true
+  })
+
+  afterEach(() => {
+    setLocalDevHostsEnabled(false)
+    vi.unstubAllEnvs()
   })
 
   it('routes nimiqpay://miniapp?url=… to launchMiniApp with normalized url', async () => {
@@ -197,6 +203,47 @@ describe('handleDeepLink', () => {
     `nimiqpay://miniapp?url=${encodeURIComponent('https://[::ffff:127.0.0.1]/')}`,
     `nimiqpay://miniapp?url=${encodeURIComponent('https://attacker@app.uniswap.org/')}`,
   ])('rejects unsafe hosts: %s', async (event_) => {
+    vi.stubEnv('DEV', false)
+    isTrustedMiniAppUrl.mockReturnValue(false)
+    const handleDeepLink = await loadHandler()
+    await handleDeepLink(event(event_))
+    expect(launchMiniApp).not.toHaveBeenCalled()
+    expect(confirmUntrustedMiniApp).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['nimiqpay://miniapp?url=http://192.168.1.1:5173/', 'http://192.168.1.1:5173/'],
+    ['nimiqpay://miniapp?url=localhost:5173', 'http://localhost:5173/'],
+    ['nimiqpay://miniapp?url=http://my-mac.local:5173', 'http://my-mac.local:5173/'],
+    [`https://nimpay.app/miniapps/open/${encodeURIComponent('http://10.0.2.2:5173/')}`, 'http://10.0.2.2:5173/'],
+  ])('opens local hosts behind the untrusted warning when the dev setting is on: %s', async (event_, url) => {
+    vi.stubEnv('DEV', false)
+    setLocalDevHostsEnabled(true)
+    isTrustedMiniAppUrl.mockReturnValue(false)
+    confirmUntrustedMiniApp.mockResolvedValue(true)
+    const handleDeepLink = await loadHandler()
+    await handleDeepLink(event(event_))
+    expect(confirmUntrustedMiniApp).toHaveBeenCalledWith(expect.objectContaining({ normalizedUrl: url }))
+    expect(launchMiniApp).toHaveBeenCalledWith(expect.objectContaining({ url, source: 'deeplink' }))
+  })
+
+  it('shows the untrusted warning for a local host even after it was opened before', async () => {
+    vi.stubEnv('DEV', false)
+    setLocalDevHostsEnabled(true)
+    isTrustedMiniAppUrl.mockReturnValue(true)
+    const handleDeepLink = await loadHandler()
+    await handleDeepLink(event('nimiqpay://miniapp?url=http://192.168.1.5:5173'))
+    expect(confirmUntrustedMiniApp).toHaveBeenCalledWith(expect.objectContaining({ normalizedUrl: 'http://192.168.1.5:5173/' }))
+    expect(launchMiniApp).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    'nimiqpay://miniapp?url=http://example.com/',
+    'nimiqpay://miniapp?url=https://router.lan/',
+    `nimiqpay://miniapp?url=${encodeURIComponent('https://[::1]/')}`,
+  ])('keeps rejecting non-local unsafe hosts when the dev setting is on: %s', async (event_) => {
+    vi.stubEnv('DEV', false)
+    setLocalDevHostsEnabled(true)
     isTrustedMiniAppUrl.mockReturnValue(false)
     const handleDeepLink = await loadHandler()
     await handleDeepLink(event(event_))

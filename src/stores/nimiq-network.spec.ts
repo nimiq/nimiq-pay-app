@@ -6,12 +6,16 @@ const state = vi.hoisted(() => ({
   isNetworkReconnecting: false,
   logger: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
   trackConsensusSlow: vi.fn(),
+  reportCriticalError: vi.fn(),
+  setToast: vi.fn(),
+  currentRoute: { value: { name: 'Home' } },
 }))
 
 vi.mock('@/composables/useLogger', () => ({ useLogger: () => state.logger }))
-vi.mock('@/composables/useToast', () => ({ useToast: () => ({ setToast: vi.fn(), clearToast: vi.fn() }) }))
+vi.mock('@/composables/useToast', () => ({ useToast: () => ({ setToast: state.setToast, clearToast: vi.fn() }) }))
+vi.mock('@/router', () => ({ default: { currentRoute: state.currentRoute } }))
 vi.mock('@/lib', () => ({ isTestnet: true }))
-vi.mock('@/lib/analytics', () => ({ reportCriticalError: vi.fn(), trackConsensusEstablished: vi.fn(), trackConsensusSlow: state.trackConsensusSlow }))
+vi.mock('@/lib/analytics', () => ({ reportCriticalError: state.reportCriticalError, trackConsensusEstablished: vi.fn(), trackConsensusSlow: state.trackConsensusSlow }))
 vi.mock('@/stores/locks', () => {
   const useLocks = defineStore('locks', () => ({
     isNetworkReconnecting: computed({
@@ -31,6 +35,9 @@ describe('useNimiqNetwork', () => {
     state.logger.log.mockReset()
     state.logger.warn.mockReset()
     state.logger.error.mockReset()
+    state.reportCriticalError.mockReset()
+    state.setToast.mockReset()
+    state.currentRoute.value.name = 'Home'
     vi.stubGlobal('Nimiq', {
       default: vi.fn(() => Promise.resolve()),
       Client: { create: vi.fn() },
@@ -47,6 +54,24 @@ describe('useNimiqNetwork', () => {
     vi.useRealTimers()
   })
 
+  it('loads the wasm without creating a client', async () => {
+    const { useNimiqNetwork } = await import('./nimiq-network')
+    const store = useNimiqNetwork()
+
+    await expect(store.initWasm()).resolves.toBe(true)
+    expect(store.networkName).toBe('testalbatross')
+    expect(Nimiq.Client.create).not.toHaveBeenCalled()
+  })
+
+  it('reports a failed wasm load and resolves false', async () => {
+    const error = new Error('WebAssembly unavailable')
+    vi.mocked(Nimiq.default).mockRejectedValueOnce(error)
+    const { useNimiqNetwork } = await import('./nimiq-network')
+
+    await expect(useNimiqNetwork().initWasm()).resolves.toBe(false)
+    expect(state.reportCriticalError).toHaveBeenCalledWith(error, { context: 'nimiq-wasm-init', network: 'testalbatross' })
+  })
+
   async function initWithConsensusListener() {
     let onConsensusChanged!: (consensus: string) => Promise<void>
     vi.mocked(Nimiq.Client.create).mockResolvedValue({
@@ -57,8 +82,9 @@ describe('useNimiqNetwork', () => {
       addPeerChangedListener: vi.fn(),
     } as any)
     const { useNimiqNetwork } = await import('./nimiq-network')
-    await useNimiqNetwork().init()
-    return { onConsensusChanged }
+    const store = useNimiqNetwork()
+    await store.initClient()
+    return { store, onConsensusChanged }
   }
 
   it('reports consensus_slow when consensus is not reached in time', async () => {
@@ -82,6 +108,57 @@ describe('useNimiqNetwork', () => {
     expect(state.trackConsensusSlow).not.toHaveBeenCalled()
   })
 
+  it('flags consensus as delayed 15s after client init until it is established', async () => {
+    vi.useFakeTimers()
+    const { store, onConsensusChanged } = await initWithConsensusListener()
+
+    await vi.advanceTimersByTimeAsync(15 * 1e3 - 1)
+    expect(store.isConsensusDelayed).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(store.isConsensusDelayed).toBe(true)
+
+    await onConsensusChanged('established')
+    expect(store.isConsensusDelayed).toBe(false)
+  })
+
+  it('flags consensus as delayed 15s after consensus is lost', async () => {
+    vi.useFakeTimers()
+    const { store, onConsensusChanged } = await initWithConsensusListener()
+
+    await onConsensusChanged('established')
+    await vi.advanceTimersByTimeAsync(60 * 1e3)
+    await onConsensusChanged('connecting')
+    await vi.advanceTimersByTimeAsync(10 * 1e3)
+    await onConsensusChanged('syncing')
+    await vi.advanceTimersByTimeAsync(5 * 1e3 - 1)
+    expect(store.isConsensusDelayed).toBe(false)
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(store.isConsensusDelayed).toBe(true)
+  })
+
+  it('reconnects without a consensus lost toast while on the setup route', async () => {
+    state.currentRoute.value.name = 'Setup'
+    const { onConsensusChanged } = await initWithConsensusListener()
+
+    await onConsensusChanged('established')
+    await onConsensusChanged('connecting')
+
+    expect(state.setToast).not.toHaveBeenCalled()
+    expect(state.logger.log).toHaveBeenCalledWith('Starting reconnect')
+  })
+
+  it('shows a consensus lost toast outside the setup route', async () => {
+    const { onConsensusChanged } = await initWithConsensusListener()
+
+    await onConsensusChanged('established')
+    await onConsensusChanged('connecting')
+
+    expect(state.setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: expect.stringContaining('Network consensus lost.') }))
+    expect(state.logger.log).toHaveBeenCalledWith('Starting reconnect')
+  })
+
   async function initWithPendingHeadBlocks() {
     let onHeadChanged!: (hash: string) => Promise<void>
     const pendingBlocks: ((block: any) => void)[] = []
@@ -96,7 +173,7 @@ describe('useNimiqNetwork', () => {
     vi.mocked(Nimiq.Client.create).mockResolvedValue(client as any)
     const { useNimiqNetwork } = await import('./nimiq-network')
     const store = useNimiqNetwork()
-    await store.init()
+    await store.initClient()
     return { store, onHeadChanged, pendingBlocks }
   }
 
@@ -348,7 +425,7 @@ describe('useNimiqNetwork', () => {
       .mockResolvedValueOnce(retryClient as any)
     const { useNimiqNetwork } = await import('./nimiq-network')
     const store = useNimiqNetwork()
-    const init = store.init()
+    const init = store.initClient()
 
     await vi.advanceTimersByTimeAsync(30_000)
     expect(Nimiq.Client.create).toHaveBeenCalledOnce()
@@ -374,7 +451,7 @@ describe('useNimiqNetwork', () => {
       .mockResolvedValueOnce(client as any)
     const { useNimiqNetwork } = await import('./nimiq-network')
     const store = useNimiqNetwork()
-    const init = store.init()
+    const init = store.initClient()
 
     await vi.advanceTimersByTimeAsync(999)
     expect(Nimiq.Client.create).toHaveBeenCalledOnce()
@@ -387,6 +464,6 @@ describe('useNimiqNetwork', () => {
 
     expect(Nimiq.Client.create).toHaveBeenCalledTimes(3)
     expect(store.client).toStrictEqual(client)
-    expect(Nimiq.default).toHaveBeenCalledOnce()
+    expect(Nimiq.default).not.toHaveBeenCalled()
   })
 })

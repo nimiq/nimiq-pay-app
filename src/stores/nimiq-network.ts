@@ -9,6 +9,7 @@ import { i18n } from '@/i18n/i18n-setup'
 import { isTestnet } from '@/lib'
 import { reportCriticalError, trackConsensusEstablished, trackConsensusSlow } from '@/lib/analytics'
 import { promiseWithTimeout, sleep, translateConsensus } from '@/lib/utils'
+import router from '@/router'
 import { useLocks } from '@/stores/locks'
 
 const logger = useLogger('useNimiqNetwork')
@@ -18,6 +19,7 @@ const { setToast, clearToast } = useToast()
 const NIMIQ_SYNC_MODE = 'pico'
 const ACCOUNT_LOOKUP_TIMEOUT_MS = 30_000
 const CONSENSUS_SLOW_MS = 60_000
+const CONSENSUS_DELAYED_MS = 15_000
 
 export const CashlinkExtraData = {
   FUNDING: new Uint8Array([0, 130, 128, 146, 135]), // 'CASH'.split('').map(c => c.charCodeAt(0) + 63)
@@ -37,6 +39,10 @@ export const useNimiqNetwork = defineStore('nimiq-network', () => {
   const { isNetworkReconnecting, isAppStarting } = storeToRefs(useLocks())
   const client = ref<Client>()
   const consensus = ref<ConsensusState>('connecting')
+  const isConsensusDelayed = ref(false)
+  const { start: startConsensusDelayedTimer, stop: stopConsensusDelayedTimer } = useTimeoutFn(() => {
+    isConsensusDelayed.value = true
+  }, CONSENSUS_DELAYED_MS, { immediate: false })
   const head = ref<PlainBlock>()
   const headTimestamp = computed(() => consensus.value === 'established' && head.value ? head.value.timestamp : timestamp.value)
   const height = computed<number>(() => head.value?.height || -1)
@@ -60,24 +66,25 @@ export const useNimiqNetwork = defineStore('nimiq-network', () => {
     return config.build()
   }
 
-  async function init(options: { launchNimiqClient?: boolean } = { launchNimiqClient: true }) {
+  async function initWasm() {
     networkName.value = isTestnet ? 'testalbatross' : 'MainAlbatross'
 
     try {
       await Nimiq.default()
+      return true
     }
     catch (error) {
       reportCriticalError(error, { context: 'nimiq-wasm-init', network: networkName.value })
       logger.error('Nimiq WASM init failed; running without the PoS client', error)
-      return
+      return false
     }
+  }
 
-    if (!options.launchNimiqClient)
-      return
-
+  async function initClient() {
     const clientConfig = buildClientConfig()
     logger.log('Creating Nimiq client with config', clientConfig)
     const consensusStartedAt = Date.now()
+    startConsensusDelayedTimer()
     let consensusTracked = false
     const consensusSlowTimer = setTimeout(() => trackConsensusSlow({
       duration_ms: Date.now() - consensusStartedAt,
@@ -119,6 +126,8 @@ export const useNimiqNetwork = defineStore('nimiq-network', () => {
           logger.log(`Consensus established in ${durationMs}ms`)
           trackConsensusEstablished({ duration_ms: durationMs, network: networkName.value, sync_mode: NIMIQ_SYNC_MODE })
         }
+        stopConsensusDelayedTimer()
+        isConsensusDelayed.value = false
         isAppStarting.value = false
         clearToast()
         if (isPendingReconnectNetwork.value) {
@@ -127,11 +136,14 @@ export const useNimiqNetwork = defineStore('nimiq-network', () => {
         }
       }
       else if (consensus.value === 'established') {
-        setToast({
-          message: `${i18n.t('Network consensus lost.')} ${translateConsensus(newConsensus)}`,
-          type: 'spinner',
-          keepOpen: true,
-        })
+        startConsensusDelayedTimer()
+        if (router.currentRoute.value.name !== 'Setup') {
+          setToast({
+            message: `${i18n.t('Network consensus lost.')} ${translateConsensus(newConsensus)}`,
+            type: 'spinner',
+            keepOpen: true,
+          })
+        }
         if (!isPendingReconnectNetwork.value) {
           logger.log('Starting reconnect')
           startReconnectNetwork()
@@ -353,12 +365,14 @@ export const useNimiqNetwork = defineStore('nimiq-network', () => {
   return {
     client,
     consensus,
+    isConsensusDelayed,
     head,
     headTimestamp,
     height,
     lastMacroBlockHeight,
     peerCount,
-    init,
+    initWasm,
+    initClient,
     claimCashlink,
     getAccount,
     getAccounts,

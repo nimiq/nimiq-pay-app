@@ -1,13 +1,14 @@
 import type { MaybeRefOrGetter } from 'vue'
 import { useFuse } from '@vueuse/integrations/useFuse'
 import { computed, toValue } from 'vue'
-import { IPV4_RE, isPrivateOrReservedIPv4 } from '@/lib/url-safety'
+import { isAllowedLocalDevUrl } from '@/lib/local-dev-hosts'
+import { IPV4_RE } from '@/lib/url-safety'
 
 type MiniAppDescriptions = Record<string, string>
 
 /**
  * Normalize user input into an absolute Mini App URL.
- * Accepts HTTPS URLs, HTTP URLs of local dev servers in dev builds, and hostnames without a protocol.
+ * Accepts HTTPS URLs, HTTP URLs of local dev servers when `isAllowedLocalDevUrl` allows them, and hostnames without a protocol.
  */
 export function normalizeMiniAppUrl(input: string): string | undefined {
   const rawInput = input.trim()
@@ -28,7 +29,7 @@ export function normalizeMiniAppUrl(input: string): string | undefined {
     if (!isHostnameLike)
       return undefined
 
-    if (parsed.protocol === 'http:' && !(import.meta.env.DEV && (hostname === 'localhost' || isPrivateOrReservedIPv4(hostname))))
+    if (parsed.protocol === 'http:' && !isAllowedLocalDevUrl(parsed))
       return undefined
 
     return parsed.href

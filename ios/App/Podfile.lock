@@ -55,7 +55,7 @@ PODS:
     - Capacitor
   - CapgoCameraPreview (8.15.4):
     - Capacitor
-  - CapgoCapacitorInappbrowser (8.27.9):
+  - CapgoCapacitorInappbrowser (8.28.0):
     - Capacitor
   - CapgoCapacitorUpdater (8.54.2):
     - Capacitor
@@ -153,7 +153,7 @@ DEPENDENCIES:
   - "CapawesomeCapacitorPosthog (from `../../node_modules/.pnpm/@capawesome+capacitor-posthog@8.6.2_@capacitor+core@8.6.2_posthog-js@1.450.0_react@19.3.0_/node_modules/@capawesome/capacitor-posthog`)"
   - "CapawesomeCapacitorPrivacyScreen (from `../../node_modules/.pnpm/@capawesome+capacitor-privacy-screen@0.1.3_@capacitor+core@8.6.2/node_modules/@capawesome/capacitor-privacy-screen`)"
   - "CapgoCameraPreview (from `../../node_modules/.pnpm/@capgo+camera-preview@8.15.4_@capacitor+core@8.6.2/node_modules/@capgo/camera-preview`)"
-  - "CapgoCapacitorInappbrowser (from `../../node_modules/.pnpm/@capgo+capacitor-inappbrowser@8.27.9_@capacitor+core@8.6.2/node_modules/@capgo/capacitor-inappbrowser`)"
+  - "CapgoCapacitorInappbrowser (from `../../node_modules/.pnpm/@capgo+capacitor-inappbrowser@8.28.0_@capacitor+core@8.6.2/node_modules/@capgo/capacitor-inappbrowser`)"
   - "CapgoCapacitorUpdater (from `../../node_modules/.pnpm/@capgo+capacitor-updater@8.54.2_@capacitor+core@8.6.2/node_modules/@capgo/capacitor-updater`)"
   - Firebase/Messaging
 
@@ -229,7 +229,7 @@ EXTERNAL SOURCES:
   CapgoCameraPreview:
     :path: "../../node_modules/.pnpm/@capgo+camera-preview@8.15.4_@capacitor+core@8.6.2/node_modules/@capgo/camera-preview"
   CapgoCapacitorInappbrowser:
-    :path: "../../node_modules/.pnpm/@capgo+capacitor-inappbrowser@8.27.9_@capacitor+core@8.6.2/node_modules/@capgo/capacitor-inappbrowser"
+    :path: "../../node_modules/.pnpm/@capgo+capacitor-inappbrowser@8.28.0_@capacitor+core@8.6.2/node_modules/@capgo/capacitor-inappbrowser"
   CapgoCapacitorUpdater:
     :path: "../../node_modules/.pnpm/@capgo+capacitor-updater@8.54.2_@capacitor+core@8.6.2/node_modules/@capgo/capacitor-updater"
 
@@ -259,7 +259,7 @@ SPEC CHECKSUMS:
   CapawesomeCapacitorPosthog: 7cdbee16c3b2f577578e273e9101112a71875ea9
   CapawesomeCapacitorPrivacyScreen: d00d334071bcac8412e72132f87c8dba7547f4e9
   CapgoCameraPreview: a6b7a282f60a259ef4873bb9182b1d03189af171
-  CapgoCapacitorInappbrowser: 34acee8d8c69492247d1da678d538b4fd2e67548
+  CapgoCapacitorInappbrowser: e8c6a07754ff1a406b5bc3fa5fc911e7e5f2ee4f
   CapgoCapacitorUpdater: 534198fae4a7b74ce9fe9d02b4754734c9103651
   CocoaLumberjack: 12545b2899dcaeec69b82c27b174042259c1ec27
   Firebase: 4453b799f72f625384dc23f412d3be92b0e3b2a0
@@ -279,6 +279,6 @@ SPEC CHECKSUMS:
   SVGKit: 1ad7513f8c74d9652f94ed64ddecda1a23864dea
   ZIPFoundation: dfd3d681c4053ff7e2f7350bc4e53b5dba3f5351
 
-PODFILE CHECKSUM: a61a656f7baba9965c2193238fdf087d9e7aadda
+PODFILE CHECKSUM: f0b03aa6d9068d4efe2d7c9a8d9baf59c74d94f3
 
 COCOAPODS: 1.15.2

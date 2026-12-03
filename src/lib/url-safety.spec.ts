@@ -83,6 +83,47 @@ describe('analyzeUrlSafety', () => {
     expect(result.isSuspicious).toBe(false)
   })
 
+  it.each([
+    ['https://evil.com\\@app.uniswap.org/', 'evil.com'],
+    ['evil.com\\@app.uniswap.org/', 'evil.com'],
+    ['https://app.uniswap.org\\.evil.com/', 'app.uniswap.org'],
+    ['evil.com://app.uniswap.org/', 'evil.com'],
+  ])('reads the host where WHATWG URL does: %s', (url, host) => {
+    expect(analyzeUrlSafety(url).host).toBe(host)
+  })
+
+  it.each([
+    ['https:///evil.com/', 'evil.com'],
+    ['https://\\evil.com/', 'evil.com'],
+    ['https://\\evil.com\\@app.uniswap.org/', 'evil.com'],
+    ['https:////evil.com/', 'evil.com'],
+  ])('skips leading slashes before the host like WHATWG URL does: %s', (url, host) => {
+    expect(analyzeUrlSafety(url).host).toBe(host)
+  })
+
+  it.each([
+    [' //evil.com', 'evil.com'],
+    ['\t//evil.com', 'evil.com'],
+    [' /evil.com', 'evil.com'],
+    [' \\evil.com', 'evil.com'],
+  ])('trims surrounding whitespace like the launcher does: %j', (url, host) => {
+    expect(analyzeUrlSafety(url).host).toBe(host)
+  })
+
+  it.each([
+    ['https://\t//evil.com', 'evil.com'],
+    ['https:///\n/evil.com', 'evil.com'],
+    ['https://\r//evil.com', 'evil.com'],
+    ['https://\t/app.uniswap.org/evil.com', 'app.uniswap.org'],
+    ['https://ev\til.com/', 'evil.com'],
+  ])('drops tab and newline anywhere like WHATWG URL does: %j', (url, host) => {
+    expect(analyzeUrlSafety(url).host).toBe(host)
+  })
+
+  it.each(['https:///', 'https://\\', 'https:////'])('never reports an empty host: %s', (url) => {
+    expect(analyzeUrlSafety(url).host).not.toBe('')
+  })
+
   it('preserves an explicit scheme when one is present', () => {
     const result = analyzeUrlSafety('https://example.com/')
     expect(result.url).toBe('https://example.com/')

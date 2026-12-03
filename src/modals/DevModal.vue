@@ -13,6 +13,7 @@ import { useRouter } from 'vue-router'
 import ModalTemplate from '@/components/ModalTemplate.vue'
 import { useLogger } from '@/composables/useLogger'
 import { isDev, isTestnet, networkOverride, setNetworkOverride } from '@/lib'
+import { isLocalDevHostsEnabled, setLocalDevHostsEnabled } from '@/lib/local-dev-hosts'
 import { isMockBakedIn, isMockEnabled, setMockDataOverride } from '@/lib/mock-mode'
 import { POLYGON_PUBLIC_RPCS, polygonRpcOverride, setPolygonRpcOverride } from '@/lib/polygon/rpc-override'
 import { SQLQuery } from '@/lib/sql-queries'
@@ -155,11 +156,7 @@ async function checkForOtaUpdate() {
       : `Version ${latest.version} is available.`
   }
   catch (error) {
-    // Our update server omits `kind`, so the plugin rejects "no update" instead of resolving it.
-    if (error instanceof Error && error.message === 'no_new_version_available')
-      otaStatus.value = NO_OTA_UPDATE_MESSAGE
-    else
-      setOtaError(error)
+    setOtaError(error)
   }
   finally {
     isOtaBusy.value = false
@@ -396,6 +393,23 @@ onMounted(async () => {
         <p class="mt-2 text-xs opacity-60">
           Switching clears tx history and reloads. Only Nimiq mini-apps pick up the testnet RPC — EVM mini-apps have no testnet wiring and will keep running against mainnet chains.
         </p>
+      </IonCardContent>
+    </IonCard>
+    <IonCard>
+      <IonCardHeader>
+        <IonCardTitle>Local Mini Apps</IonCardTitle>
+      </IonCardHeader>
+      <IonCardContent>
+        <p class="mb-2">
+          Open Mini Apps from localhost, private IPv4 addresses and .local hosts, over HTTP too,
+          from search and deep links. For testing your own Mini App. Anyone on your network can
+          tamper with an HTTP page, so keep this off when you don't need it.
+          <span v-if="isDev">Always on in dev builds.</span>
+        </p>
+        <IonItem lines="none" class="-mx-4">
+          <IonLabel>Allow local Mini Apps</IonLabel>
+          <IonToggle :checked="isDev || isLocalDevHostsEnabled()" :disabled="isDev" @ion-change="setLocalDevHostsEnabled($event.detail.checked)" />
+        </IonItem>
       </IonCardContent>
     </IonCard>
     <IonCard>
