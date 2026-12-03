@@ -20,8 +20,9 @@ vi.mock('@/composables/useLogger', () => ({ useLogger: () => logger }))
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (message: string) => message } }))
 vi.mock('@/lib/index', () => ({ isTestnet: true, isDev: true }))
 vi.mock('@/lib/mock-mode', () => ({ isMockEnabled: false }))
-vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en' }), Crypto: {}, DECIMALS: 1e5 }))
-vi.mock('./useTime', () => ({ toSeconds: (time: number) => time / 1000 }))
+vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en' }), Crypto: {}, Fiat: { USD: 'USD', EUR: 'EUR' }, DECIMALS: 1e5 }))
+const getServerTime = vi.hoisted(() => vi.fn(async () => Date.now()))
+vi.mock('./useTime', () => ({ getServerTime, toSeconds: (time: number) => Math.round(time / 1000) }))
 
 describe('cosigner WebSocket requests', () => {
   beforeEach(() => {
@@ -135,5 +136,64 @@ describe('points API failure logs', () => {
     expect(logged).not.toContain('secret-token')
     expect(logged).not.toContain('+34600000000')
     expect(logged).not.toContain('public-key')
+  })
+})
+
+describe('current price staleness reports', () => {
+  const nowSeconds = 1_800_000_000
+
+  beforeEach(() => {
+    logger.error.mockReset()
+    getServerTime.mockReset()
+    getServerTime.mockImplementation(async () => Date.now())
+    vi.useFakeTimers()
+    vi.setSystemTime(nowSeconds * 1e3)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+  })
+
+  function stubPrice(currency: string, ageSeconds: number) {
+    const body = { currency, time: nowSeconds - ageSeconds, price: 0.0002 }
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(body), { status: 200 })))
+    return body
+  }
+
+  it('reports a crypto price older than one hour and returns it unchanged', async () => {
+    const body = stubPrice('NIM', 2 * 60 * 60)
+    const { useCurrencyPriceApi } = await import('./useApi')
+
+    const result = await useCurrencyPriceApi().getPriceNow({ currency: 'NIM' })
+
+    expect(result).toEqual({ data: body, status: 200, error: undefined, hasError: false })
+    expect(logger.error).toHaveBeenCalledWith('Stale NIM price from prices.nim.sh', { currency: 'NIM', ageSeconds: 2 * 60 * 60 })
+  })
+
+  it('does not report a fresh crypto price', async () => {
+    const body = stubPrice('NIM', 5 * 60)
+    const { useCurrencyPriceApi } = await import('./useApi')
+
+    await expect(useCurrencyPriceApi().getPriceNow({ currency: 'NIM' })).resolves.toMatchObject({ data: body })
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
+  it('does not report a fresh crypto price when the device clock runs ahead', async () => {
+    const body = stubPrice('NIM', 5 * 60)
+    getServerTime.mockImplementation(async () => nowSeconds * 1e3)
+    vi.setSystemTime((nowSeconds + 2 * 60 * 60) * 1e3)
+    const { useCurrencyPriceApi } = await import('./useApi')
+
+    await expect(useCurrencyPriceApi().getPriceNow({ currency: 'NIM' })).resolves.toMatchObject({ data: body })
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
+  it('does not report a fiat price from the last daily update', async () => {
+    const body = stubPrice('EUR', 20 * 60 * 60)
+    const { useCurrencyPriceApi } = await import('./useApi')
+
+    await expect(useCurrencyPriceApi().getPriceNow({ currency: 'EUR' })).resolves.toMatchObject({ data: body })
+    expect(logger.error).not.toHaveBeenCalled()
   })
 })
