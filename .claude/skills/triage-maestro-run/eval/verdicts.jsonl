@@ -77,3 +77,13 @@
 {"buildId":"2d58cb5d144f4bb0c90190231966ed3a955a57f4","flow":"mini_apps_search","outcome":"INTERMITTENT","rule":"UNKNOWN","triager":"UNKNOWN","confidence":"low","triagedAt":"2026-11-24T15:00:23Z"}
 {"buildId":"34aa3051dc8b0e2c9416f86035ac5eb872c62fd7","flow":"security_change_pin_errors","outcome":"INTERMITTENT","rule":"UNKNOWN","triager":"UNKNOWN","confidence":"low","triagedAt":"2026-11-24T15:00:23Z"}
 {"buildId":"7589cd6eceb8dda63bc2f567aec2eaf62be4956f","flow":"pay_nim_manual","outcome":"INTERMITTENT","rule":"UNKNOWN","triager":"UNKNOWN","confidence":"low","triagedAt":"2026-11-24T15:00:23Z"}
+{"buildId": "78155d4ba536c464084adbab775edab8a3c42c1b", "flow": "create_account_and_return_to_account", "outcome": "INTERMITTENT", "rule": "UNKNOWN", "triager": "UNKNOWN", "confidence": "low", "triagedAt": "2026-12-02"}
+{"buildId": "39980a3f5cfed8a5f84a3a15ea7a2848063e3706", "flow": "settings_nim_decimals", "outcome": "INTERMITTENT", "rule": "UNKNOWN", "triager": "TEST_BUG", "confidence": "low", "triagedAt": "2026-12-02"}
+{"buildId": "a42db21d1d9281a78774f57e2a700fdd6eee9b42", "flow": "security_wrong_pin", "outcome": "DETERMINISTIC", "rule": "UNKNOWN", "triager": "UNKNOWN", "confidence": "medium", "triagedAt": "2026-12-02"}
+{"buildId": "5515f1d7459156314e0473711d4cedb5a7f7fe9d", "flow": "withdraw_nim_testnet", "outcome": "DETERMINISTIC", "rule": "UNKNOWN", "triager": "UNKNOWN", "confidence": "low", "triagedAt": "2026-12-02"}
+{"buildId": "26b24ebd6ca075273122f687c0ee505828940016", "flow": "withdraw_nim_validation", "outcome": "INTERMITTENT", "rule": "UNKNOWN", "triager": "UNKNOWN", "confidence": "low", "triagedAt": "2026-12-02"}
+{"buildId": "e5d9a04c1bb84b0ce2627c866bf0aed69e276784", "flow": "security_change_pin_errors", "outcome": "DETERMINISTIC", "rule": "UNKNOWN", "triager": "UNKNOWN", "confidence": "low", "triagedAt": "2026-12-02"}
+{"buildId": "8f65a349e29b84b75d99892ca66f8db45f9bf5ab", "flow": "wallet_import_roundtrip", "outcome": "UNKNOWN", "rule": "UNKNOWN", "triager": "UNKNOWN", "confidence": "low", "triagedAt": "2026-12-02"}
+{"buildId": "e1e16b6cfb20ea74e9bbe020a52c8e7f3678fbd5", "flow": "backup_validation", "outcome": "INTERMITTENT", "rule": "UNKNOWN", "triager": "UNKNOWN", "confidence": "low", "triagedAt": "2026-12-02"}
+{"buildId": "46d1100384b570d0423c865454357f60d47fa97e", "flow": "mini_apps_deeplinks", "outcome": "INTERMITTENT", "rule": "UNKNOWN", "triager": "UNKNOWN", "confidence": "low", "triagedAt": "2026-12-02"}
+{"buildId": "1a9858c70acd947ec5202e6443f1d0210ebc7ec1", "flow": "returning_to_app_flows_and_settings", "outcome": "INTERMITTENT", "rule": "UNKNOWN", "triager": "UNKNOWN", "confidence": "low", "triagedAt": "2026-12-02"}
