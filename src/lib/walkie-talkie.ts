@@ -67,3 +67,17 @@ export async function closeSession(userId: string, sessionId: string): Promise<{
     method: 'POST',
   })
 }
+
+export async function registerPushToken(userId: string, token: string): Promise<void> {
+  await request(`${BASE_URL}/user/${encodeURIComponent(userId)}/push-token`, {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  })
+}
+
+export async function unregisterPushToken(userId: string, token: string): Promise<void> {
+  await request(`${BASE_URL}/user/${encodeURIComponent(userId)}/push-token`, {
+    method: 'DELETE',
+    body: JSON.stringify({ token }),
+  })
+}
