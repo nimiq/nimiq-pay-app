@@ -11,9 +11,6 @@ tags:
 env:
   # Never on screen: waiting for it is the only way to sleep in Maestro.
   NEVER_VISIBLE: "maestro-background-wait-sentinel"
-  # Brings the running app back to the front; the app ignores this unknown action
-  # (src/lib/deep-link.ts). See security_relock_background.
-  RESUME_LINK: "nimiqpay://resume"
   # Not curated: the link shows the anti-scam warning first.
   MINI_APP_LINK: nimiqpay://miniapp?url=https://example.org
 

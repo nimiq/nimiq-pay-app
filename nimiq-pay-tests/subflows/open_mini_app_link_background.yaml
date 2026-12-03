@@ -1,8 +1,8 @@
 appId: ${APP_ID}
 ---
 # For miniapp_reopen_after_unlock: opens ${MINI_APP_LINK} (through the anti-scam warning when
-# it shows), sends the app to the background for over 2 minutes, brings it back with
-# ${RESUME_LINK} and unlocks it with ${PIN}. The caller checks what shows after the PIN.
+# it shows), sends the app to the background for over 2 minutes, brings it back the way the
+# app icon does and unlocks it with ${PIN}. The caller checks what shows after the PIN.
 - runScript: ../pageObjects/android/mainFlowsAndroid.page.js
 
 - openLink: ${MINI_APP_LINK}
@@ -39,7 +39,11 @@ appId: ${APP_ID}
 - assertTrue:
     condition: ${Date.now() - output.backgroundSince > 121000}
     label: The app stayed in the background for over 2 minutes
-- openLink: ${RESUME_LINK}
+# Not a deep link: since 2.25.0 (a43bdd49, APP-372) a link that arrives while locked replaces
+# the hidden Mini App after the PIN. The launcher intent resumes the running singleTask
+# activity; a cold start would lose the saved session and fail the "setting on" half.
+- launchApp:
+    stopApp: false
 - extendedWaitUntil:
     visible: ${output.onboarding.enterPinTitle}
     timeout: 45000
