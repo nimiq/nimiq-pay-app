@@ -12,10 +12,17 @@ tags:
 
 - runFlow: ../../subflows/create_account.yaml
 
-- tapOn: ${output.navigation.topUpBtn}
-- extendedWaitUntil:
-    visible: ${output.topUp.copyAddress}
-    timeout: 10000
+# Retried like subflows/open_menu.yaml: on iOS a Top Up tap 1 s after home showed never
+# reached the page (run 46906458446). Optional, as Top Up covers the button once it opens late.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.navigation.topUpBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.topUp.copyAddress}
+          timeout: 10000
 - runFlow: ../../subflows/capture_top_up_address.yaml
 - evalScript: ${output.originalAddress = output.topUpAddress}
 - tapOn: ${output.navigation.closeFlowModalBtn}
@@ -52,10 +59,17 @@ tags:
     env:
       RECOVERY_PHRASE: ${output.recoveryWords.join(' ')}
 
-- tapOn: ${output.navigation.topUpBtn}
-- extendedWaitUntil:
-    visible: ${output.topUp.copyAddress}
-    timeout: 10000
+# Retried like subflows/open_menu.yaml: on iOS a Top Up tap 1 s after home showed never
+# reached the page (run 46906458446). Optional, as Top Up covers the button once it opens late.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.navigation.topUpBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.topUp.copyAddress}
+          timeout: 10000
 - runFlow: ../../subflows/capture_top_up_address.yaml
 - assertTrue:
     condition: ${output.topUpAddress == output.originalAddress}

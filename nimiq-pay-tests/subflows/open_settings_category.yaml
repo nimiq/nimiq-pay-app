@@ -5,10 +5,18 @@ appId: ${APP_ID}
 # English aria-labels in every language. Opening Settings closes the menu, so closing Settings
 # (navigation.closeFlowModalBtn) lands on home.
 - runFlow: open_menu.yaml
-- tapOn: ${output.navigation.settingsBtn}
-- extendedWaitUntil:
-    visible: ${CATEGORY}
-    timeout: 5000
+# Retried like open_menu.yaml: on iOS the Settings tap was recognized but did nothing once
+# (run 46881750596). The tap is optional because Settings closes the menu, so after a late
+# open the row is gone; the category wait is the real check.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.navigation.settingsBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${CATEGORY}
+          timeout: 5000
 # index 0 takes the topmost match: home's footer has a "Mini Apps" button too, under the sheet.
 - tapOn:
     text: ${CATEGORY}
