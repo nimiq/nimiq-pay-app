@@ -115,8 +115,12 @@ function _useModal() {
       breakpoints: isFullscreen ? undefined : [0, 1],
       componentProps,
     })
-    if (isSmall)
+    if (isSmall) {
       modalToShow.style.setProperty('--height', 'auto')
+      // Ionic 9 caps content-sized sheets at the screen height so ion-content can scroll. Small sheets have no
+      // ion-content, so the cap clips their bottom buttons; keep Ionic 8's uncapped height.
+      modalToShow.style.setProperty('--max-height', 'auto')
+    }
     if (isFullscreen)
       modalToShow.style.setProperty('--border-radius', '0')
 
