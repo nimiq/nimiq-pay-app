@@ -88,6 +88,19 @@ describe('useModal closeModal', () => {
   })
 })
 
+describe('useModal small sheets', () => {
+  it('does not cap a small sheet at the screen height', async () => {
+    const { Modal, useModal } = await import('./useModal')
+    state.create.mockClear()
+
+    await useModal().showModal(Modal.MiniAppWarning, { isSmall: true })
+
+    const modal = await state.create.mock.results[0]!.value
+    expect(modal.style.setProperty).toHaveBeenCalledWith('--height', 'auto')
+    expect(modal.style.setProperty).toHaveBeenCalledWith('--max-height', 'auto')
+  })
+})
+
 describe('useModal showModal closing the top modal', () => {
   beforeEach(() => {
     state.getTop.mockReset()
