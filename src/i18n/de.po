@@ -2,14 +2,14 @@
 # Alberto Monterroso 2026.
 msgid ""
 msgstr ""
-"PO-Revision-Date: 2026-11-24 20:03+0000\n"
+"PO-Revision-Date: 2026-12-02 14:57+0000\n"
 "Last-Translator: Alberto Monterroso "
 "<albermonte@users.noreply.hosted.weblate.org>\n"
 "Language: de\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=n != 1;\n"
-"X-Generator: Weblate 2026.12.dev0\n"
+"X-Generator: Weblate 2026.12.1.dev0\n"
 
 #: src/stores/local-wallet.ts:47
 msgid "\"{word}\" is an invalid recovery word"
@@ -61,7 +61,7 @@ msgstr "{appName} kann dann:"
 
 #: src/components/competition/CompetitionSpotlight.vue:32
 msgid "{count} entries"
-msgstr ""
+msgstr "Beiträge: {count}"
 
 #: src/modals/ReferralModal.vue:21
 msgid "{count} of {total} remaining."
@@ -69,18 +69,16 @@ msgstr "{count} von {total} verbleibend."
 
 #: src/modals/HtlcHistoryCheckModal.vue:21
 msgid "{minutes} min left at most"
-msgstr ""
+msgstr "Noch höchstens {minutes} Min."
 
 #: src/components/competition/CompetitionAppDetail.vue:12
 #: src/components/competition/CompetitionAppPoster.vue:15
-#, fuzzy
-#| msgid "Payment preview"
 msgid "{name} preview"
-msgstr "Zahlungsvorschau"
+msgstr "Vorschau von {name}"
 
 #: src/components/competition/CompetitionAppDetail.vue:71
 msgid "{name} screenshot {number}"
-msgstr ""
+msgstr "Screenshot {number} von {name}"
 
 #: src/components/NimAddressInput.vue:25
 msgid "0x..."
@@ -89,6 +87,8 @@ msgstr "0x..."
 #: src/stores/polygon-usdt.ts:2181
 msgid "A previous transaction was confirmed. No new payment was sent."
 msgstr ""
+"Eine frühere Transaktion wurde bestätigt. Es wurde keine neue Zahlung "
+"gesendet."
 
 #: src/stores/polygon-usdt.ts:2146 src/stores/polygon-usdt.ts:2399
 #: src/stores/polygon-usdt.ts:2430 src/stores/polygon-usdt.ts:2443
@@ -101,16 +101,16 @@ msgid ""
 "A transaction is still pending. Wait for it to resolve before sending "
 "another."
 msgstr ""
+"Eine Transaktion ist noch ausstehend. Warte, bis sie abgeschlossen ist, "
+"bevor du eine weitere sendest."
 
 #: src/modals/MenuModal.vue:69
 msgid "About"
 msgstr "Über die App"
 
 #: src/components/settings/SettingsRoot.vue:32 src/lib/flows/steps.ts:543
-#, fuzzy
-#| msgid "Backup Account"
 msgid "Account"
-msgstr "Konto-Backup erstellen"
+msgstr "Konto"
 
 #: src/lib/mini-app-confirmation.ts:104 src/lib/mini-app-confirmation.ts:109
 #: src/lib/mini-app-confirmation.ts:113 src/lib/mini-app-confirmation.ts:118
@@ -140,10 +140,8 @@ msgid "Add Stake"
 msgstr "Stake hinzufügen"
 
 #: src/lib/flows/steps.ts:554
-#, fuzzy
-#| msgid "Add another address"
 msgid "Add to address book"
-msgstr "Weitere Adresse hinzufügen"
+msgstr "Zum Adressbuch hinzufügen"
 
 #: src/components/AddressDisplay.vue:50 src/components/NimAddressDisplay.vue:39
 msgid "Address copied to clipboard"
@@ -155,10 +153,8 @@ msgid "Address missing"
 msgstr "Adresse fehlt"
 
 #: src/lib/flows/index.ts:525
-#, fuzzy
-#| msgid "Address missing"
 msgid "Address saved"
-msgstr "Adresse fehlt"
+msgstr "Adresse gespeichert"
 
 #: src/stores/nimiq-network.ts:287
 msgid "Addresses missing"
@@ -174,11 +170,11 @@ msgstr ""
 
 #: src/components/LiveChat.vue:12
 msgid "Agent offline"
-msgstr ""
+msgstr "Support offline"
 
 #: src/components/LiveChat.vue:12
 msgid "Agent online"
-msgstr ""
+msgstr "Support online"
 
 #: src/components/NimAddressInput.vue:38
 #: src/components/WithdrawalAddressList.vue:11
@@ -240,13 +236,11 @@ msgstr ""
 
 #: src/components/competition/CompetitionAppDetail.vue:57
 msgid "App previews"
-msgstr ""
+msgstr "App-Vorschau"
 
 #: src/components/competition/CompetitionAppDetail.vue:61
-#, fuzzy
-#| msgid "Store screenshot safely"
 msgid "App screenshots"
-msgstr "Screenshot sicher aufbewahren"
+msgstr "App-Screenshots"
 
 #: src/modals/MenuModal.vue:45
 msgid "App Settings"
@@ -267,7 +261,7 @@ msgstr "Asset"
 
 #: src/components/LiveChat.vue:140
 msgid "Attach logs"
-msgstr ""
+msgstr "Logs anhängen"
 
 #: src/components/settings/SettingsPayments.vue:5
 #: src/modals/AutoDepositThresholdModal.vue:13
@@ -293,6 +287,10 @@ msgid ""
 "earlier deposit is left behind. Your funds stay safe in your wallet "
 "meanwhile. This can take up to {minutes} minutes."
 msgstr ""
+"Bevor neues Guthaben gesichert wird, prüft Nimiq Pay deinen Kontoverlauf, "
+"damit keine frühere Einzahlung übersehen wird. Dein Guthaben bleibt in der "
+"Zwischenzeit sicher in deiner Wallet. Das kann bis zu {minutes} Minuten "
+"dauern."
 
 #: src/components/settings/SettingsSecurity.vue:6
 #: src/composables/useBiometric.ts:41 src/lib/flows/steps.ts:206
@@ -331,7 +329,7 @@ msgstr "Sowohl die erwartete, als auch die eingegebene PIN sind ungesetzt"
 
 #: src/components/competition/CompetitionAppDetail.vue:84
 msgid "Builder"
-msgstr ""
+msgstr "Entwickler"
 
 #: src/components/PaymentPreview.vue:222
 msgid "By tapping “pay”, you agree to Fastspot's {terms}"
@@ -377,10 +375,8 @@ msgid "Cashlink claimed successfully"
 msgstr "Cashlink erfolgreich eingelöst"
 
 #: src/composables/useNotifications.ts:325 src/types/transactions.ts:103
-#, fuzzy
-#| msgid "Cashlink has no balance"
 msgid "Cashlink Claiming"
-msgstr "Dieser Cashlink ist leer"
+msgstr "Cashlink-Einlösung"
 
 #: src/stores/nimiq-network.ts:250
 msgid "Cashlink has no balance"
@@ -396,7 +392,7 @@ msgstr "PIN ändern"
 
 #: src/components/LiveChatBadge.vue:4
 msgid "Chat"
-msgstr ""
+msgstr "Chat"
 
 #: src/modals/SecretFeaturesModal.vue:10
 msgid "Check"
@@ -404,18 +400,16 @@ msgstr "Prüfen"
 
 #: src/components/competition/MiniAppsCompetitionView.vue:137
 msgid "Check back when the next entries arrive."
-msgstr ""
+msgstr "Schau wieder vorbei, sobald neue Beiträge eingehen."
 
 #: src/components/competition/MiniAppsCompetitionView.vue:16
 #: src/modals/MiniAppsModal.vue:117
 msgid "Check your connection and try again."
-msgstr ""
+msgstr "Prüfe deine Verbindung und versuche es erneut."
 
 #: src/modals/HtlcHistoryCheckModal.vue:13 src/views/MainView.vue:157
-#, fuzzy
-#| msgid "Backup account"
 msgid "Checking your account"
-msgstr "Account-Backup erstellen"
+msgstr "Dein Konto wird geprüft"
 
 #: src/lib/flows/steps.ts:88
 msgid "Choose a PIN"
@@ -435,13 +429,11 @@ msgstr "Schließen"
 
 #: src/components/competition/MiniAppsCompetitionView.vue:46
 msgid "Competition cycles"
-msgstr ""
+msgstr "Wettbewerbsrunden"
 
 #: src/components/competition/MiniAppsCompetitionView.vue:13
-#, fuzzy
-#| msgid "This address could not be parsed."
 msgid "Competition entries could not be loaded"
-msgstr "Diese Adresse konnte nicht verarbeitet werden."
+msgstr "Wettbewerbsbeiträge konnten nicht geladen werden"
 
 #: src/components/TaskCard.vue:10
 msgid "Complete"
@@ -541,13 +533,11 @@ msgstr "Die Adresse kopieren oder scannen"
 
 #: src/stores/transactions.ts:568 src/stores/transactions.ts:582
 msgid "Cosigner returned a different transaction"
-msgstr ""
+msgstr "Der Cosigner hat eine andere Transaktion zurückgegeben"
 
 #: src/components/LiveChat.vue:49
-#, fuzzy
-#| msgid "The exchange rate is unfavorable. Please try again later"
 msgid "Could not connect to support. Please try again later."
-msgstr "Der Wechselkurs ist ungünstig. Bitte versuche es später erneut"
+msgstr "Verbindung zum Support fehlgeschlagen. Bitte versuche es später erneut."
 
 #: src/stores/polygon-usdt.ts:1155
 msgid "Could not determine Polygon transaction hash"
@@ -558,16 +548,12 @@ msgid "Could not fetch amount for Bitcoin Lightning swap."
 msgstr "Betrag für Bitcoin-Lightning-Tausch konnte nicht abgerufen werden."
 
 #: src/stores/polygon-usdt.ts:2595
-#, fuzzy
-#| msgid "Could not determine Polygon transaction hash"
 msgid "Could not persist Polygon swap transaction"
-msgstr "Polygon-Transaktions-Hash konnte nicht ermittelt werden"
+msgstr "Polygon-Tauschtransaktion konnte nicht gespeichert werden"
 
 #: src/stores/transactions.ts:360
-#, fuzzy
-#| msgid "Could not determine Polygon transaction hash"
 msgid "Could not verify pending transactions"
-msgstr "Polygon-Transaktions-Hash konnte nicht ermittelt werden"
+msgstr "Ausstehende Transaktionen konnten nicht überprüft werden"
 
 #: src/lib/flows/steps.ts:659
 msgid "Create a backup. It's the only way to recover your account."
@@ -585,7 +571,7 @@ msgstr "Staker erstellen"
 
 #: src/components/settings/SettingsPayments.vue:20
 msgid "Crypto"
-msgstr ""
+msgstr "Krypto"
 
 #: src/modals/PointsModal.vue:18
 msgid "Cryptocity Points"
@@ -607,7 +593,7 @@ msgstr "Währung"
 #: src/components/competition/CompetitionSpotlight.vue:26
 #: src/components/competition/MiniAppsCompetitionView.vue:57
 msgid "Cycle {number}"
-msgstr ""
+msgstr "Runde {number}"
 
 #: src/components/TransactionDetails.vue:34
 msgid "Date"
@@ -647,7 +633,7 @@ msgstr "Ablehnen"
 
 #: src/components/settings/SettingsMiniApps.vue:12
 msgid "Device ID access"
-msgstr ""
+msgstr "Zugriff auf Geräte-ID"
 
 #: src/modals/MiniAppWarningModal.vue:81
 msgid "direction-override or bidi control character"
@@ -659,7 +645,7 @@ msgstr "Haftungsausschluss"
 
 #: src/components/LiveChat.vue:144
 msgid "Dismiss"
-msgstr ""
+msgstr "Ausblenden"
 
 #: src/modals/MiniAppWarningModal.vue:107
 msgid "Don't open"
@@ -687,11 +673,11 @@ msgstr "Touch ID/Face ID aktivieren"
 
 #: src/components/LiveChat.vue:18 src/components/LiveChat.vue:29
 msgid "End Chat"
-msgstr ""
+msgstr "Chat beenden"
 
 #: src/components/LiveChat.vue:28
 msgid "End this chat?"
-msgstr ""
+msgstr "Diesen Chat beenden?"
 
 #: src/components/NimAddressInput.vue:5
 msgid "Enter Address"
@@ -699,7 +685,7 @@ msgstr "Adresse eingeben"
 
 #: src/components/NimWithdraw.vue:15 src/components/PaymentAmountInput.vue:19
 msgid "Enter amount in {currency}"
-msgstr ""
+msgstr "Betrag in {currency} eingeben"
 
 #: src/modals/SecretFeaturesModal.vue:4
 msgid "Enter feature password"
@@ -796,7 +782,7 @@ msgstr "Verfallende Punkte"
 
 #: src/components/competition/CompetitionSpotlight.vue:35
 msgid "Explore entries"
-msgstr ""
+msgstr "Beiträge entdecken"
 
 #: src/components/AddressDisplay.vue:54
 msgid "Failed to copy address to clipboard"
@@ -819,16 +805,12 @@ msgid "Failed to fetch payment request"
 msgstr "Zahlungsanfrage konnte nicht geladen werden"
 
 #: src/components/LiveChat.vue:110
-#, fuzzy
-#| msgid "Failed to fetch payment request"
 msgid "Failed to send"
-msgstr "Zahlungsanfrage konnte nicht geladen werden"
+msgstr "Senden fehlgeschlagen"
 
 #: src/components/LiveChat.vue:118
-#, fuzzy
-#| msgid "Failed to fetch payment request"
 msgid "Failed to send logs"
-msgstr "Zahlungsanfrage konnte nicht geladen werden"
+msgstr "Logs konnten nicht gesendet werden"
 
 #: src/lib/faucet.ts:33
 msgid "Faucet error - please try again."
@@ -852,15 +834,15 @@ msgstr "Es könnten Gebühren anfallen {fee}"
 
 #: src/components/settings/SettingsPayments.vue:17
 msgid "Fiat"
-msgstr ""
+msgstr "Fiat"
 
 #: src/components/competition/MiniAppsCompetitionView.vue:76
 msgid "Filter submissions by category"
-msgstr ""
+msgstr "Beiträge nach Kategorie filtern"
 
 #: src/components/settings/SettingsPayments.vue:34
 msgid "Found {count} missing deposits"
-msgstr ""
+msgstr "Fehlende Einzahlungen gefunden: {count}"
 
 #: src/components/TestnetFaucet.vue:18
 msgid "Free NIM is on its way"
@@ -880,7 +862,7 @@ msgstr "Gas-Preis"
 
 #: src/components/settings/SettingsRoot.vue:6 src/lib/flows/steps.ts:538
 msgid "General"
-msgstr ""
+msgstr "Allgemein"
 
 #: src/components/OnBoardingScreen.vue:32 src/lib/flows/steps.ts:319
 msgid ""
@@ -908,7 +890,7 @@ msgstr "Los geht's"
 
 #: src/lib/flows/steps.ts:558
 msgid "Give it a name so you recognise it later"
-msgstr ""
+msgstr "Gib der Adresse einen Namen, damit du sie später wiedererkennst"
 
 #: src/views/LockdownScreen.vue:21
 msgid "Go to Settings → Privacy & Security → Lockdown Mode"
@@ -958,7 +940,7 @@ msgstr "Halte dein Telefon an das Terminal"
 
 #: src/components/ChangelogEntry.vue:20
 msgid "How to use:"
-msgstr ""
+msgstr "So geht's:"
 
 #: src/views/SetupView.vue:17
 msgid "I have a promo code"
@@ -1072,25 +1054,16 @@ msgid "Invalid link format. CPLinks are only supported for NIM."
 msgstr "Ungültiges Link-Format. CPLinks werden nur für NIM unterstützt."
 
 #: src/composables/useStringParser.ts:128
-#, fuzzy
-#| msgid ""
-#| "Invalid link format. Only CPLinks and NAKA requests for NIM and Bitcoin "
-#| "Lightning requests are supported."
 msgid ""
 "Invalid link format. Only CPLinks for NIM and Bitcoin Lightning requests are "
 "supported."
 msgstr ""
-"Ungültiges Link-Format. Nur CPLinks, NIM-NAKA- und Bitcoin-Lightning-"
-"Zahlungsanfragen werden unterstützt."
+"Ungültiges Link-Format. Nur CPLinks für NIM und Bitcoin-Lightning-Anfragen "
+"werden unterstützt."
 
 #: src/composables/useStringParser.ts:129
-#, fuzzy
-#| msgid ""
-#| "Invalid link format. Only CPLinks and NAKA requests for NIM are supported."
 msgid "Invalid link format. Only CPLinks for NIM are supported."
-msgstr ""
-"Ungültiges Link-Format. Nur CPLinks und NAKA-Zahlungsanfragen für NIM werden "
-"unterstützt."
+msgstr "Ungültiges Link-Format. Nur CPLinks für NIM werden unterstützt."
 
 #: src/composables/useBitcoinLightning.ts:173
 msgid "Invalid LNURL"
@@ -1154,10 +1127,8 @@ msgid "Invalid transfer type"
 msgstr "Ungültige Transferart"
 
 #: src/composables/useStringParser.ts:105
-#, fuzzy
-#| msgid "Invalid LNURL"
 msgid "Invalid URL"
-msgstr "Ungültige LNURL"
+msgstr "Ungültige URL"
 
 #: src/composables/useQRScanner.ts:94 src/composables/useStringParser.ts:39
 #: src/lib/flows/steps.ts:570
@@ -1222,7 +1193,7 @@ msgstr "Mehr erfahren"
 
 #: src/composables/useNotifications.ts:249
 msgid "Learn what is new in this update"
-msgstr ""
+msgstr "Erfahre, was diese Aktualisierung Neues bringt"
 
 #: src/lib/mini-app-confirmation.ts:171
 msgid "Lightning payment"
@@ -1238,7 +1209,7 @@ msgstr ""
 
 #: src/components/LiveChat.vue:8
 msgid "Live Chat"
-msgstr ""
+msgstr "Live-Chat"
 
 #: src/components/ShowWords.vue:5
 msgid "Loading"
@@ -1285,6 +1256,8 @@ msgid ""
 "Logs help us find the problem. They include your wallet address and "
 "transaction details."
 msgstr ""
+"Logs helfen uns, das Problem zu finden. Sie enthalten deine Wallet-Adresse "
+"und Transaktionsdetails."
 
 #: src/components/NimAddressDisplay.vue:10 src/components/QRCodeDisplay.vue:7
 msgid ""
@@ -1296,7 +1269,7 @@ msgstr ""
 
 #: src/components/competition/MiniAppsCompetitionView.vue:108
 msgid "Matching submissions: {count}"
-msgstr ""
+msgstr "Passende Beiträge: {count}"
 
 #: src/lib/mini-app-confirmation.ts:266
 msgid "Max Fee"
@@ -1309,6 +1282,7 @@ msgstr "Max. Gesamtgebühr"
 #: src/components/competition/MiniAppsCompetitionView.vue:40
 msgid "Meet the builders creating new experiences for Nimiq Pay."
 msgstr ""
+"Lerne die Entwickler kennen, die neue Erlebnisse für Nimiq Pay schaffen."
 
 #: src/lib/mini-app-confirmation.ts:172
 msgid "Merchant receives"
@@ -1316,7 +1290,7 @@ msgstr "Händler erhält"
 
 #: src/components/TransactionDetails.vue:81 src/lib/mini-app-confirmation.ts:97
 msgid "Message"
-msgstr ""
+msgstr "Nachricht"
 
 #: src/components/settings/SettingsRoot.vue:25 src/lib/flows/steps.ts:542
 #: src/modals/MenuModal.vue:40
@@ -1325,14 +1299,12 @@ msgstr "Mini Apps"
 
 #: src/components/competition/CompetitionSpotlight.vue:29
 #: src/components/competition/MiniAppsCompetitionView.vue:37
-#, fuzzy
-#| msgid "Mini Apps"
 msgid "Mini Apps Competition"
-msgstr "Mini Apps"
+msgstr "Wettbewerb für Mini Apps"
 
 #: src/components/settings/SettingsMiniApps.vue:15
 msgid "Mini Apps you allowed to read an ID for this device."
-msgstr ""
+msgstr "Mini Apps, denen du erlaubt hast, eine ID für dieses Gerät zu lesen."
 
 #: src/components/settings/SettingsGeneral.vue:28
 msgid "Minimum NIM Decimals"
@@ -1383,7 +1355,7 @@ msgstr "NFC wird auf diesem Gerät nicht unterstützt"
 
 #: src/stores/sync/remote-signers.ts:76 src/stores/transactions.ts:371
 msgid "Nimiq network unavailable"
-msgstr ""
+msgstr "Nimiq-Netzwerk nicht verfügbar"
 
 #: src/components/BricksInput.vue:10
 msgid "Nimiq Pay and Nimiq Wallet use different recovery words."
@@ -1427,10 +1399,8 @@ msgid "No active card"
 msgstr "Keine aktive Karte"
 
 #: src/components/HoldCardToReader.vue:78
-#, fuzzy
-#| msgid "No NAKA Card found"
 msgid "No card found"
-msgstr "Keine NAKA-Karte gefunden"
+msgstr "Keine Karte gefunden"
 
 #: src/stores/nimiq-network.ts:240
 msgid "No Cashlink found"
@@ -1439,24 +1409,23 @@ msgstr "Kein Cashlink gefunden"
 #: src/modals/ChangelogModal.vue:38
 msgid "No changelog yet. Check back after the next update."
 msgstr ""
+"Noch keine Neuigkeiten. Schau nach der nächsten Aktualisierung wieder vorbei."
 
 #: src/components/competition/MiniAppsCompetitionView.vue:134
 msgid "No entries in this cycle yet"
-msgstr ""
+msgstr "Noch keine Beiträge in dieser Runde"
 
 #: src/components/competition/MiniAppsCompetitionView.vue:125
 msgid "No matching submissions"
-msgstr ""
+msgstr "Keine passenden Beiträge"
 
 #: src/components/settings/SettingsMiniApps.vue:28
 msgid "No Mini App has access"
-msgstr ""
+msgstr "Keine Mini App hat Zugriff"
 
 #: src/components/settings/SettingsPayments.vue:36
-#, fuzzy
-#| msgid "No payment details found"
 msgid "No missing deposits found"
-msgstr "Keine Zahlungsdetails gefunden"
+msgstr "Keine fehlenden Einzahlungen gefunden"
 
 #: src/lib/tx.ts:104
 msgid "No NIM HTLC found in swap"
@@ -1535,10 +1504,8 @@ msgid "Only {count} out of {total} remaining."
 msgstr "Nur {count} von {total} übrig."
 
 #: src/components/competition/CompetitionAppDetail.vue:136
-#, fuzzy
-#| msgid "Open anyway"
 msgid "Open {name}"
-msgstr "Trotzdem öffnen"
+msgstr "{name} öffnen"
 
 #: src/modals/MiniAppWarningModal.vue:104
 msgid "Open anyway"
@@ -1546,21 +1513,19 @@ msgstr "Trotzdem öffnen"
 
 #: src/components/competition/CompetitionSpotlight.vue:6
 msgid "Open Mini Apps Competition"
-msgstr ""
+msgstr "Wettbewerb für Mini Apps öffnen"
 
 #: src/modals/MiniAppWarningModal.vue:22
 msgid "Open this mini app?"
 msgstr "Diese Mini App öffnen?"
 
 #: src/components/competition/CompetitionAppDetail.vue:136
-#, fuzzy
-#| msgid "Keep pressing…"
 msgid "Opening…"
-msgstr "Weiter gedrückt halten…"
+msgstr "Wird geöffnet…"
 
 #: src/components/PaymentRequestManualInput.vue:9
 msgid "Paste or type the invoice here"
-msgstr ""
+msgstr "Rechnung hier einfügen oder eingeben"
 
 #: src/components/PaymentPreview.vue:244 src/components/TheHomeFooter.vue:19
 msgid "Pay"
@@ -1643,6 +1608,8 @@ msgid ""
 "Payment sent. Waiting for Lightning confirmation; it will be refunded "
 "automatically if it fails."
 msgstr ""
+"Zahlung gesendet. Warten auf Lightning-Bestätigung; schlägt die Zahlung "
+"fehl, wird sie automatisch zurückerstattet."
 
 #: src/lib/flows/index.ts:411
 msgid "Payment successful"
@@ -1750,7 +1717,7 @@ msgstr "Polygon-Gebühr"
 
 #: src/stores/polygon-usdt.ts:2512 src/stores/polygon-usdt.ts:613
 msgid "Polygon fee changed; review the payment again"
-msgstr ""
+msgstr "Die Polygon-Gebühr hat sich geändert; prüfe die Zahlung erneut"
 
 #: src/composables/useUsdtQuoteRefresh.ts:44 src/stores/polygon-usdt.ts:2016
 #: src/stores/polygon-usdt.ts:2136 src/stores/polygon-usdt.ts:2372
@@ -1771,23 +1738,17 @@ msgid "Polygon swap payment failed"
 msgstr "Polygon-Tauschzahlung fehlgeschlagen"
 
 #: src/stores/polygon-usdt.ts:2616 src/stores/polygon-usdt.ts:2640
-#, fuzzy
-#| msgid "Polygon swap payment failed"
 msgid "Polygon swap transaction failed"
-msgstr "Polygon-Tauschzahlung fehlgeschlagen"
+msgstr "Polygon-Tauschtransaktion fehlgeschlagen"
 
 #: src/stores/polygon-usdt.ts:2537
-#, fuzzy
-#| msgid "A transaction is already in progress"
 msgid "Polygon swap transaction is already pending"
-msgstr "Eine Transaktion wird bereits ausgeführt"
+msgstr "Eine Polygon-Tauschtransaktion ist bereits ausstehend"
 
 #: src/stores/polygon-usdt.ts:2206 src/stores/polygon-usdt.ts:2331
 #: src/stores/polygon-usdt.ts:2337
-#, fuzzy
-#| msgid "Polygon payment failed"
 msgid "Polygon transaction failed"
-msgstr "Polygon-Zahlung fehlgeschlagen"
+msgstr "Polygon-Transaktion fehlgeschlagen"
 
 #: src/stores/polygon-usdt.ts:515
 msgid "Polygon transaction not found after relay"
@@ -1799,11 +1760,11 @@ msgstr "Position {position}: {glyph} ({code}). {reason}."
 
 #: src/composables/useMiniAppHost.ts:2052
 msgid "Preparing your Lightning payment"
-msgstr ""
+msgstr "Deine Lightning-Zahlung wird vorbereitet"
 
 #: src/modals/ChangelogModal.vue:26
 msgid "Previous versions"
-msgstr ""
+msgstr "Frühere Versionen"
 
 #: src/lib/mini-app-confirmation.ts:271
 msgid "Priority Fee"
@@ -1911,7 +1872,7 @@ msgstr "Telefonnummer erforderlich"
 
 #: src/components/settings/SettingsPayments.vue:33
 msgid "Rescan pending NIM"
-msgstr ""
+msgstr "Ausstehendes NIM erneut scannen"
 
 #: src/lib/flows/steps.ts:261
 msgid "Resend"
@@ -1927,7 +1888,7 @@ msgstr "Lightning-Zahlung prüfen"
 
 #: src/components/settings/SettingsMiniApps.vue:23
 msgid "Revoke"
-msgstr ""
+msgstr "Widerrufen"
 
 #: src/composables/useNotifications.ts:130
 msgid "Rewards Notifications"
@@ -1944,44 +1905,31 @@ msgid "Save"
 msgstr "Speichern"
 
 #: src/components/settings/SettingsPayments.vue:26 src/lib/flows/steps.ts:541
-#, fuzzy
-#| msgid "No saved addresses"
 msgid "Saved addresses"
-msgstr "Keine gespeicherten Adressen"
+msgstr "Gespeicherte Adressen"
 
 #: src/components/QRScanner.vue:32 src/components/QRScanner.vue:61
 msgid "Scan an address QR code."
 msgstr "Scanne einen Adress-QR-Code."
 
 #: src/components/QRScanner.vue:28
-#, fuzzy
-#| msgid "Scan any Nimiq, USDT or NAKA QR code to pay."
 msgid "Scan any Nimiq or USDT QR code to pay."
-msgstr "Scanne einen Nimiq-, USDT- oder NAKA-QR-Code, um zu bezahlen."
+msgstr "Scanne einen Nimiq- oder USDT-QR-Code, um zu bezahlen."
 
 #: src/components/QRScanner.vue:25
-#, fuzzy
-#| msgid "Scan any Nimiq, USDT, Bitcoin Lightning or NAKA QR code to pay."
 msgid "Scan any Nimiq, USDT or Bitcoin Lightning QR code to pay."
 msgstr ""
-"Scanne einen Nimiq-, USDT-, Bitcoin-Lightning- oder NAKA-QR-Code, um zu "
-"bezahlen."
+"Scanne einen Nimiq-, USDT- oder Bitcoin-Lightning-QR-Code, um zu bezahlen."
 
 #: src/components/QRScanner.vue:57
-#, fuzzy
-#| msgid "Scan any supported Nimiq, USDT or NAKA QR code to pay."
 msgid "Scan any supported Nimiq or USDT QR code to pay."
-msgstr ""
-"Scanne einen unterstützten Nimiq-, USDT- oder NAKA-QR-Code, um zu bezahlen."
+msgstr "Scanne einen unterstützten Nimiq- oder USDT-QR-Code, um zu bezahlen."
 
 #: src/components/QRScanner.vue:54
-#, fuzzy
-#| msgid ""
-#| "Scan any supported Nimiq, USDT, Bitcoin Lightning or NAKA QR code to pay."
 msgid "Scan any supported Nimiq, USDT or Bitcoin Lightning QR code to pay."
 msgstr ""
-"Scanne einen unterstützten Nimiq-, USDT-, Bitcoin-Lightning- oder NAKA-QR-"
-"Code, um zu bezahlen."
+"Scanne einen unterstützten Nimiq-, USDT- oder Bitcoin-Lightning-QR-Code, um "
+"zu bezahlen."
 
 #: src/components/NimAddressDisplay.vue:32
 msgid "Scan Cashlink"
@@ -1990,7 +1938,7 @@ msgstr "Cashlink scannen"
 #: src/components/settings/SettingsPayments.vue:32
 #: src/components/settings/SettingsPayments.vue:40
 msgid "Scan incomplete. Try again later."
-msgstr ""
+msgstr "Scan unvollständig. Versuche es später erneut."
 
 #: src/lib/flows/steps.ts:326 src/lib/flows/steps.ts:617
 msgid "Scan QR code"
@@ -2007,11 +1955,11 @@ msgstr "Nach einem Land suchen"
 #: src/components/competition/MiniAppsCompetitionView.vue:66
 #: src/components/competition/MiniAppsCompetitionView.vue:67
 msgid "Search submissions"
-msgstr ""
+msgstr "Nach Beiträgen suchen"
 
 #: src/components/settings/SettingsRoot.vue:12 src/lib/flows/steps.ts:539
 msgid "Security"
-msgstr ""
+msgstr "Sicherheit"
 
 #: src/components/ValidateWords.vue:31
 msgid "See words"
@@ -2030,8 +1978,6 @@ msgid "Select an address…"
 msgstr "Eine Adresse auswählen…"
 
 #: src/components/LiveChat.vue:38
-#, fuzzy
-#| msgid "Send"
 msgid "Send"
 msgstr "Senden"
 
@@ -2042,14 +1988,12 @@ msgstr ""
 "aufzuladen."
 
 #: src/components/LiveChat.vue:36
-#, fuzzy
-#| msgid "Send NIM to top up"
 msgid "Send app logs to support?"
-msgstr "Schicke NIM zum Aufladen"
+msgstr "App-Logs an den Support senden?"
 
 #: src/components/LiveChat.vue:158
 msgid "Send logs"
-msgstr ""
+msgstr "Logs senden"
 
 #: src/lib/flows/steps.ts:555
 msgid "Send NIM to this address"
@@ -2068,16 +2012,12 @@ msgid "Send USDT to this address"
 msgstr "Schicke USDT an diese Adresse"
 
 #: src/components/TransactionDetails.vue:54
-#, fuzzy
-#| msgid "Send"
 msgid "Sender"
-msgstr "Senden"
+msgstr "Absender"
 
 #: src/components/LiveChat.vue:111
-#, fuzzy
-#| msgid "pending"
 msgid "Sending..."
-msgstr "ausstehend"
+msgstr "Wird gesendet…"
 
 #: src/components/NimWithdraw.vue:165 src/views/MainView.vue:148
 msgid "Server not available"
@@ -2093,7 +2033,7 @@ msgstr "Servicegebühr (enthalten)"
 
 #: src/components/LiveChat.vue:76
 msgid "Session closed"
-msgstr ""
+msgstr "Sitzung beendet"
 
 #: src/lib/mini-app-confirmation.ts:113 src/types/transactions.ts:109
 msgid "Set Active Stake"
@@ -2116,10 +2056,8 @@ msgid "Share device ID with {appName}?"
 msgstr "Geräte-ID mit {appName} teilen?"
 
 #: src/components/settings/SettingsGeneral.vue:45
-#, fuzzy
-#| msgid "Unhide transaction?"
 msgid "Show hidden transactions"
-msgstr "Transaktion einblenden?"
+msgstr "Ausgeblendete Transaktionen anzeigen"
 
 #: src/lib/mini-app-confirmation.ts:310
 msgid "Sign"
@@ -2212,16 +2150,14 @@ msgid "Something went wrong while starting the camera"
 msgstr "Beim Starten der Kamera ist etwas schiefgelaufen"
 
 #: src/composables/useBiometric.ts:115
-#, fuzzy
-#| msgid "Something went wrong paying with Points"
 msgid "Something went wrong, please re-enable biometric login"
-msgstr "Etwas ist bei der Punkte-Zahlung schiefgelaufen"
+msgstr ""
+"Etwas ist schiefgelaufen, bitte aktiviere die biometrische Authentifizierung "
+"erneut"
 
 #: src/components/competition/CompetitionAppDetail.vue:104
-#, fuzzy
-#| msgid "Pay with Bluecode"
 msgid "Source code"
-msgstr "Mit Bluecode bezahlen"
+msgstr "Quellcode"
 
 #: src/lib/mini-app-confirmation.ts:101
 msgid "STAKING"
@@ -2237,11 +2173,11 @@ msgstr "Dein Mobilfunkanbieter könnte Kosten erheben."
 
 #: src/components/LiveChat.vue:67
 msgid "Start a conversation..."
-msgstr ""
+msgstr "Starte ein Gespräch…"
 
 #: src/components/LiveChat.vue:173
 msgid "Start a new chat"
-msgstr ""
+msgstr "Neuen Chat starten"
 
 #: src/components/TransactionDetails.vue:20
 msgid "Status"
@@ -2253,7 +2189,7 @@ msgstr "Screenshot sicher aufbewahren"
 
 #: src/components/competition/MiniAppsCompetitionView.vue:96
 msgid "Submissions"
-msgstr ""
+msgstr "Beiträge"
 
 #: src/modals/TaskModal.vue:44
 msgid "Submit"
@@ -2261,7 +2197,7 @@ msgstr "Abschicken"
 
 #: src/components/competition/CompetitionAppDetail.vue:93
 msgid "Submitted {date}"
-msgstr ""
+msgstr "Eingereicht am {date}"
 
 #: src/modals/MenuModal.vue:19
 msgid "Support"
@@ -2269,7 +2205,7 @@ msgstr "Support"
 
 #: src/components/LiveChat.vue:134
 msgid "Support needs your app logs to look into this."
-msgstr ""
+msgstr "Der Support braucht deine App-Logs, um sich das anzusehen."
 
 #: src/components/PaymentPreview.vue:40
 msgid "Swap fee"
@@ -2297,6 +2233,8 @@ msgstr "Synchronisiere mit dem Netzwerk."
 #: src/components/TheHomeAmounts.vue:49
 msgid "Tap your pending NIM to add it to your available balance."
 msgstr ""
+"Tippe dein ausstehendes NIM an, um es deinem verfügbaren Guthaben "
+"hinzuzufügen."
 
 #: src/components/PaymentPreview.vue:227
 msgid "Terms of service"
@@ -2308,7 +2246,7 @@ msgstr "Backup testen"
 
 #: src/components/LiveChat.vue:57
 msgid "Thanks for reaching out!"
-msgstr ""
+msgstr "Danke für deine Nachricht!"
 
 #: src/components/BackupIntroduction.vue:6
 msgid ""
@@ -2329,6 +2267,8 @@ msgstr "Der Wechselkurs ist ungünstig. Bitte versuche es später erneut"
 #: src/composables/useMiniAppHost.ts:2048
 msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
+"Die Lightning-Zahlung konnte nicht rechtzeitig vorbereitet werden. Bitte "
+"versuche es erneut."
 
 #: src/components/NimAddressDisplay.vue:11 src/components/QRCodeDisplay.vue:8
 msgid ""
@@ -2366,6 +2306,8 @@ msgstr "Der QR-Code-Scanner ist noch nicht bereit. Bitte warten."
 #: src/stores/polygon-usdt.ts:2311 src/stores/polygon-usdt.ts:2328
 msgid "The transaction may have been sent and is still pending. Do not retry."
 msgstr ""
+"Die Transaktion wurde möglicherweise gesendet und ist noch ausstehend. "
+"Versuche es nicht erneut."
 
 #: src/components/NimAddressInput.vue:47
 msgid ""
@@ -2513,10 +2455,8 @@ msgid "Transaction"
 msgstr "Transaktion"
 
 #: src/stores/transactions.ts:588
-#, fuzzy
-#| msgid "This address could not be parsed."
 msgid "Transaction could not be staged"
-msgstr "Diese Adresse konnte nicht verarbeitet werden."
+msgstr "Transaktion konnte nicht vorbereitet werden"
 
 #: src/stores/transactions.ts:643 src/stores/transactions.ts:662
 msgid "Transaction invalid"
@@ -2528,7 +2468,7 @@ msgstr "Transaktion ungültig für PoS-Netzwerk"
 
 #: src/stores/transactions.ts:702
 msgid "Transaction submission could not be confirmed"
-msgstr ""
+msgstr "Übermittlung der Transaktion konnte nicht bestätigt werden"
 
 #: src/stores/polygon-usdt.ts:519
 msgid "Transaction was not mined on Polygon"
@@ -2542,7 +2482,7 @@ msgstr "Nochmals versuchen"
 
 #: src/components/competition/MiniAppsCompetitionView.vue:128
 msgid "Try another search or category."
-msgstr ""
+msgstr "Versuche einen anderen Suchbegriff oder eine andere Kategorie."
 
 #: src/views/LockdownScreen.vue:24
 msgid "Turn it off, then reopen Nimiq Pay."
@@ -2550,7 +2490,7 @@ msgstr "Deaktiviere ihn und öffne dann Nimiq Pay erneut."
 
 #: src/components/LiveChat.vue:173
 msgid "Type your message"
-msgstr ""
+msgstr "Nachricht eingeben"
 
 #: src/stores/points.ts:92
 msgid "Unable to connect to the Points server"
@@ -2581,10 +2521,8 @@ msgid "Unknown"
 msgstr "Unbekannt"
 
 #: src/components/PaymentRequestManualInput.vue:28
-#, fuzzy
-#| msgid "Not a pending payment request"
 msgid "Unknown error processing payment request"
-msgstr "Keine ausstehende Zahlungsanfrage"
+msgstr "Unbekannter Fehler beim Verarbeiten der Zahlungsanfrage"
 
 #: src/composables/useBiometric.ts:39
 msgid "Unlock Nimiq Pay with your biometric data"
@@ -2624,6 +2562,8 @@ msgid ""
 "USDT payments are temporarily unavailable due to maintenance. Please try "
 "again later."
 msgstr ""
+"USDT-Zahlungen sind wegen Wartungsarbeiten vorübergehend nicht verfügbar. "
+"Bitte versuche es später erneut."
 
 #: src/lib/flows/index.ts:336
 msgid "USDT staking requests are not supported"
@@ -2655,15 +2595,15 @@ msgstr "Telefonnummer bestätigen"
 
 #: src/components/ChangelogEntry.vue:5
 msgid "Version"
-msgstr ""
+msgstr "Version"
 
 #: src/components/competition/CompetitionAppPoster.vue:6
 msgid "View {name}"
-msgstr ""
+msgstr "{name} einsehen"
 
 #: src/components/competition/CompetitionAppDetail.vue:122
 msgid "View on X"
-msgstr ""
+msgstr "Auf X einsehen"
 
 #: src/lib/mini-app-confirmation.ts:66
 msgid "View your balance and activity"
@@ -2675,7 +2615,7 @@ msgstr "Warte auf den Konsens, bevor du auszahlst"
 
 #: src/stores/polygon-usdt.ts:2436 src/stores/polygon-usdt.ts:2454
 msgid "Wallet changed before sending"
-msgstr ""
+msgstr "Wallet vor dem Senden geändert"
 
 #: src/lib/swap-preimage.ts:39 src/lib/swap-preimage.ts:58
 #: src/stores/sync/remote-signers.ts:82 src/stores/sync/remote-signers.ts:95
@@ -2690,17 +2630,19 @@ msgstr ""
 #: src/stores/transactions.ts:732 src/stores/transactions.ts:740
 #: src/stores/transactions.ts:775
 msgid "Wallet or network changed before sending"
-msgstr ""
+msgstr "Wallet oder Netzwerk vor dem Senden geändert"
 
 #: src/components/competition/CompetitionAppDetail.vue:113
 msgid "Watch demo"
-msgstr ""
+msgstr "Demo ansehen"
 
 #: src/components/LiveChat.vue:60
 msgid ""
 "We hope your issue was resolved. Close and reopen this chat to start a new "
 "conversation."
 msgstr ""
+"Wir hoffen, dein Anliegen wurde gelöst. Schließe den Chat und öffne ihn "
+"erneut, um ein neues Gespräch zu beginnen."
 
 #: src/modals/TaskModal.vue:19
 msgid "We value your opinion. Please enter at least ten characters."
@@ -2730,10 +2672,8 @@ msgstr "Was ist Bluecode?"
 
 #: src/composables/useNotifications.ts:248 src/modals/ChangelogModal.vue:17
 #: src/modals/MenuModal.vue:63
-#, fuzzy
-#| msgid "What's the 1st word?"
 msgid "What's New"
-msgstr "Was ist das erste Wort?"
+msgstr "Neuigkeiten"
 
 #: src/components/ValidateWords.vue:69
 msgid "What's the 10th word?"
@@ -2843,10 +2783,8 @@ msgid "Withdrawal successful"
 msgstr "Abbuchung erfolgreich"
 
 #: src/components/settings/SettingsPayments.vue:13
-#, fuzzy
-#| msgid "Withdrawal"
 msgid "Withdrawal unit"
-msgstr "Abbuchung"
+msgstr "Abbuchungseinheit"
 
 #: src/lib/flows/steps.ts:665
 msgid "Write down these words"
@@ -2925,10 +2863,8 @@ msgstr ""
 "decken."
 
 #: src/modals/TaskModal.vue:7
-#, fuzzy
-#| msgid "You received {amount}"
 msgid "You earn {amount}"
-msgstr "Du hast {amount} erhalten"
+msgstr "Du verdienst {amount}"
 
 #: src/views/HomeView.vue:193
 msgid "You have a reward to claim!"
