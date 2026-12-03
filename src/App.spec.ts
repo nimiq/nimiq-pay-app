@@ -1,5 +1,5 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import { DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID } from '@/lib/app-resume'
 
@@ -11,6 +11,10 @@ const isAppStarting = ref(false)
 const isAppInBackground = ref(false)
 const refreshFromDb = vi.fn()
 const updateTransactionHistory = vi.fn()
+const minimizeApp = vi.hoisted(() => vi.fn())
+const canGoBack = vi.fn(() => false)
+const topModal = vi.fn()
+const topAlert = vi.fn()
 
 enableAutoUnmount(afterEach)
 
@@ -18,6 +22,7 @@ vi.mock('@capacitor/app', () => ({
   App: {
     addListener: vi.fn((event: string, handler: (...args: any[]) => unknown) => listeners.set(event, handler)),
     getInfo: vi.fn().mockResolvedValue({ version: 'test', build: '1' }),
+    minimizeApp,
   },
 }))
 vi.mock('@capacitor/core', () => ({ SystemBars: {}, SystemBarsStyle: {} }))
@@ -27,7 +32,11 @@ vi.mock('@capawesome/capacitor-android-edge-to-edge-support', () => ({ EdgeToEdg
 vi.mock('@capawesome/capacitor-posthog', () => ({ Posthog: { reloadFeatureFlags: vi.fn().mockResolvedValue(undefined) } }))
 vi.mock('@capgo/camera-preview', () => ({ CameraPreview: { stop: vi.fn().mockResolvedValue(undefined) } }))
 vi.mock('capacitor-extended-dialog', () => ({ ExtendedDialog: { dismissLoading: vi.fn().mockResolvedValue(undefined) } }))
-vi.mock('@ionic/vue', () => ({
+vi.mock('@ionic/vue', async importOriginal => ({
+  useBackButton: (await importOriginal<typeof import('@ionic/vue')>()).useBackButton,
+  useIonRouter: () => ({ canGoBack }),
+  modalController: { getTop: topModal },
+  alertController: { getTop: topAlert },
   IonApp: defineComponent({ template: '<div><slot /></div>' }),
   IonFab: defineComponent({ template: '<div><slot /></div>' }),
   IonFabButton: defineComponent({ template: '<button><slot /></button>' }),
@@ -144,5 +153,78 @@ describe('deep link on a cold start', () => {
 
     expect(sessionStorage.getItem(DEFERRED_DEEPLINK_KEY)).toBeNull()
     expect(handleDeepLink).toHaveBeenCalledWith({ url })
+  })
+})
+
+describe('hardware back button', () => {
+  type BackHandler = (processNextHandler: () => void) => void
+
+  function pressHardwareBack() {
+    const handlers: { priority: number, handler: BackHandler }[] = []
+    document.dispatchEvent(new CustomEvent('ionBackButton', {
+      detail: { register: (priority: number, handler: BackHandler) => handlers.push({ priority, handler }) },
+    }))
+    handlers.sort((a, b) => b.priority - a.priority)
+    const processNextHandler = () => handlers.shift()?.handler(processNextHandler)
+    processNextHandler()
+    return flushPromises()
+  }
+
+  function registerBackHandler(priority: number, handler: BackHandler) {
+    const callback = (ev: Event) => (ev as CustomEvent).detail.register(priority, handler)
+    document.addEventListener('ionBackButton', callback)
+    onTestFinished(() => document.removeEventListener('ionBackButton', callback))
+  }
+
+  beforeEach(async () => {
+    minimizeApp.mockReset()
+    canGoBack.mockReturnValue(false)
+    topModal.mockResolvedValue(undefined)
+    topAlert.mockResolvedValue(undefined)
+    mount((await import('./App.vue')).default)
+  })
+
+  it('minimizes the app at the root page', async () => {
+    await pressHardwareBack()
+
+    expect(minimizeApp).toHaveBeenCalledOnce()
+  })
+
+  it('does not minimize while the router can go back', async () => {
+    canGoBack.mockReturnValue(true)
+
+    await pressHardwareBack()
+
+    expect(minimizeApp).not.toHaveBeenCalled()
+  })
+
+  it.each([100, 101])('does not minimize while an overlay or flow handler (priority %i) consumes the press', async (priority) => {
+    const overlayHandler = vi.fn()
+    registerBackHandler(priority, overlayHandler)
+
+    await pressHardwareBack()
+
+    expect(overlayHandler).toHaveBeenCalledOnce()
+    expect(minimizeApp).not.toHaveBeenCalled()
+  })
+
+  it('minimizes when the router handler passes the press on at the root page', async () => {
+    registerBackHandler(0, processNextHandler => processNextHandler())
+
+    await pressHardwareBack()
+
+    expect(minimizeApp).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    ['a modal', topModal],
+    ['an alert', topAlert],
+  ])('does not minimize while %s is open and no overlay handler took the press', async (_, getTop) => {
+    getTop.mockResolvedValue({})
+    registerBackHandler(0, processNextHandler => processNextHandler())
+
+    await pressHardwareBack()
+
+    expect(minimizeApp).not.toHaveBeenCalled()
   })
 })
