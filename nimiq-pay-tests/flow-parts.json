@@ -7,6 +7,7 @@
     "pay_nim_manual.yaml",
     "security_change_pin.yaml",
     "settings_nim_decimals.yaml",
+    "settings_payments.yaml",
     "testnet_new_wallet.yaml"
   ],
   "2": [

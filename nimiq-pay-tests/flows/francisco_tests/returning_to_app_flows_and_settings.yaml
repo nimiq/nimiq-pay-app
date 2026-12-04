@@ -5,7 +5,8 @@ tags:
   - franciscoTest
 
 ---
-# Scope: existing user returns to the app, then walks through Settings, Backup account,
+# Scope: existing user returns to the app, then walks through the Settings categories (General,
+# Payments, Mini Apps, Security; no Account for an unverified wallet), Backup account,
 # What's New, About, and the main home flows (Top Up, Withdraw, Earn Points when shown),
 # verifying state survives an app restart (stopApp + relaunch with clearState: false).
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
@@ -24,23 +25,50 @@ tags:
 - assertVisible: ${output.settings.minimumNimDecimals}
 - assertVisible: ${output.settings.pushNotifications}
 - assertVisible: ${output.settings.reduceAnimations}
+- assertVisible: ${output.settings.showHiddenTransactions}
 
-# Back returns to the category list inside the same sheet.
+# Back returns to the category list inside the same sheet. Account is listed only after a phone
+# number is verified.
 - tapOn: ${output.navigation.backBtn}
 - extendedWaitUntil:
     visible: ${output.settings.paymentsCategory}
     timeout: 5000
+- extendedWaitUntil:
+    notVisible: ${output.settings.language}
+    timeout: 5000
 - assertVisible: ${output.settings.securityCategory}
+- assertNotVisible: ${output.settings.accountCategory}
 - tapOn:
     text: ${output.settings.paymentsCategory}
     index: 0
 - extendedWaitUntil:
     visible: ${output.settings.autoDepositThreshold}
     timeout: 5000
+- assertVisible: ${output.settings.withdrawalUnit}
+- assertVisible: ${output.settings.savedAddresses}
+- assertVisible: ${output.settings.rescanPendingNim}
+
+# A new wallet has allowed no Mini App to read the device ID. Home's footer "Mini Apps" sits
+# under the sheet, so only leaving Payments and the category's own options prove the step.
+- tapOn: ${output.navigation.backBtn}
+- extendedWaitUntil:
+    notVisible: ${output.settings.rescanPendingNim}
+    timeout: 5000
+- tapOn:
+    text: ${output.settings.miniAppsCategory}
+    index: 0
+- extendedWaitUntil:
+    visible: ${output.settings.reopenMiniAppOnUnlock}
+    timeout: 5000
+- assertVisible: ${output.settings.deviceIdAccess}
+- assertVisible: ${output.settings.noDeviceIdAccess}
 
 - tapOn: ${output.navigation.backBtn}
 - extendedWaitUntil:
     visible: ${output.settings.securityCategory}
+    timeout: 5000
+- extendedWaitUntil:
+    notVisible: ${output.settings.reopenMiniAppOnUnlock}
     timeout: 5000
 - tapOn:
     text: ${output.settings.securityCategory}

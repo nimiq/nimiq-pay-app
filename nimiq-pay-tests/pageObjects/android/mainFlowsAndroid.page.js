@@ -88,16 +88,32 @@ output.settings = {
     paymentsCategory: "Payments",
     // Mini Apps builds only.
     miniAppsCategory: "Mini Apps",
+    // Listed only once a phone number is verified, so never for a new wallet.
+    accountCategory: "Account",
     // General
     language: "Language",
     currency: "Currency",
     minimumNimDecimals: "Minimum NIM Decimals",
     pushNotifications: "Receive Push Notifications",
     reduceAnimations: "Reduce Animations",
+    showHiddenTransactions: "Show hidden transactions",
     // Payments
     autoDepositThreshold: "Auto-deposit threshold.*",
+    withdrawalUnit: "Withdrawal unit.*",
+    withdrawalUnitFiatSelected: "Withdrawal unit, Fiat",
+    withdrawalUnitCryptoSelected: "Withdrawal unit, Crypto",
+    // The row reads "Saved addresses <count>": savedAddressesPrefix + count.
+    savedAddressesPrefix: "Saved addresses ",
+    savedAddresses: "Saved addresses.*",
+    rescanPendingNim: "Rescan pending NIM",
+    // The rescan's result toast (SettingsPayments.vue), shown for 3 s.
+    rescanResult: "No missing deposits found|Found [0-9]+ missing deposits|Scan incomplete\\. Try again later\\.",
     // Mini Apps. On by default.
     reopenMiniAppOnUnlock: "Reopen Mini App on unlock",
+    // "Device ID access" and its empty state "No Mini App has access". Cut before "access", a
+    // recovery-phrase word: the run script refuses a wallet sharing a word with the suite text.
+    deviceIdAccess: "Device ID acc.*",
+    noDeviceIdAccess: "No Mini App has acc.*",
     // Security. Change PIN opens on top of Settings and returns to Security when done.
     changePin: "Change PIN",
     // Ionic select exposes "<label>, <selected value>" as its accessible name.
@@ -131,6 +147,12 @@ output.currencyAlert = {
     eurOption: "EUR",
     crcOption: "CRC",
     gmdOption: "GMD",
+    okBtn: "OK"
+};
+
+// Ionic select alert opened from Settings > Payments > Withdrawal unit.
+output.withdrawalUnitAlert = {
+    cryptoOption: "Crypto",
     okBtn: "OK"
 };
 
