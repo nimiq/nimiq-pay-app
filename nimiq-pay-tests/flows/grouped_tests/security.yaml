@@ -1,0 +1,22 @@
+appId: ${APP_ID}
+name: "Group: security"
+
+tags:
+  - franciscoGroup
+  - quarantine
+
+---
+# One session and one wallet for the PIN and re-lock flows (subflows/start_wallet.yaml).
+# security_change_pin changes the PIN, so it comes last.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+- runFlow: ../../subflows/create_account.yaml
+- evalScript: ${output.sharedWallet = true}
+
+- runFlow: ../francisco_tests/security_wrong_pin.yaml
+- runFlow: ../francisco_tests/security_change_pin_errors.yaml
+# androidOnly: see the tag's comment in the flow.
+- runFlow:
+    when:
+      platform: Android
+    file: ../francisco_tests/security_relock_background.yaml
+- runFlow: ../francisco_tests/security_change_pin.yaml

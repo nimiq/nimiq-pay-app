@@ -1,0 +1,36 @@
+appId: ${APP_ID}
+---
+# First step of a flow that needs a wallet on home. Run alone, the flow gets a new wallet
+# (create_account.yaml). Run from a group file in flows/grouped_tests, which sets
+# output.sharedWallet after creating one wallet, the flow reuses it: the app is relaunched
+# (the previous flow ended with stopApp, or left a screen open) and unlocked with ${PIN}.
+- runFlow:
+    when:
+      true: ${!output.sharedWallet}
+    file: create_account.yaml
+
+- runFlow:
+    when:
+      true: ${!!output.sharedWallet}
+    commands:
+      - runFlow: require_pin.yaml
+      - runScript: ../pageObjects/android/mainFlowsAndroid.page.js
+      - launchApp
+      # A cold start to the PIN screen takes ~10 s on slow devices (returning_to_dashboard.yaml).
+      - extendedWaitUntil:
+          visible: ${output.onboarding.enterPinTitle + '|' + output.home.payTitle}
+          timeout: 45000
+      - runFlow:
+          when:
+            visible: ${output.onboarding.enterPinTitle}
+          commands:
+            # Typed while the PIN screen still settles, the first digit was lost once (Pixel_8).
+            - waitForAnimationToEnd
+            - inputText: ${PIN}
+      # The first unlock after creating a wallet took up to 24.6 s (returning_to_dashboard.yaml).
+      - extendedWaitUntil:
+          visible: ${output.home.payTitle}
+          timeout: 45000
+      - assertNotVisible: ${output.onboarding.enterPinTitle}
+      - waitForAnimationToEnd:
+          timeout: 5000
