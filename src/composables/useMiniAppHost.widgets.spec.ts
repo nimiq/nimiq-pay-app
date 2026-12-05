@@ -333,6 +333,7 @@ describe('widgets.add', () => {
   it.each([
     ['its site was blocked', 'blocked', 'WIDGETS_BLOCKED'],
     ['Home filled up', 'home_full', 'HOME_FULL'],
+    ['"Allow local Mini Apps" went off', 'cannot_serve', 'NO_WIDGET_FILE'],
   ])('refuses a widget when %s while the sheet was open, as the add says', async (_, refusal, type) => {
     const sheet = held()
     const { confirm, request } = createHost()
@@ -663,6 +664,16 @@ describe('widgets.update, remove and list', () => {
   it('does not throw on a non-string request name', async () => {
     const { rawRequest } = createHost()
     await expect(rawRequest({ network: 'host', name: 42 as never })).rejects.toMatchObject({ message: expect.stringContaining('Unknown host message name') })
+  })
+})
+
+describe('a state pushed from a local Mini App over http', () => {
+  it('keeps its http path and refresh URL: which origins may push is decided by the search', async () => {
+    const local = 'http://192.168.1.20:5174/'
+    widgets.discover.mockResolvedValue({ ok: true, value: { scope: local, file: { widgets: [DEFINITION] } } })
+    const { request } = createHost(undefined, { url: local })
+    await expect(request('widgets.update', { id: 'swap', state: { content: { value: { text: 'Done' }, path: 'status' }, refresh: { url: 'w', every: 60 } } })).resolves.toBe(true)
+    expect(widgets.update).toHaveBeenCalledWith(local, 'swap', expect.objectContaining({ content: expect.objectContaining({ path: `${local}status` }), refresh: { url: `${local}w`, every: 60 } }))
   })
 })
 

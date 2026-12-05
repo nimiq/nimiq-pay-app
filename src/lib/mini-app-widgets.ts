@@ -158,8 +158,6 @@ export interface ParseContext {
   /** The widget's scope. */
   base: string
   now: number
-  /** Plain http and IP or local hosts, for development builds only. */
-  allowInsecure: boolean
 }
 
 const L = WIDGET_LIMITS
@@ -174,7 +172,7 @@ const BLANK_RE = /^[\s\u2800\p{Default_Ignorable_Code_Point}]*$/u
 const MARK_RE = /\p{M}/u
 const MAX_GRAPHEME_CODE_POINTS = 12
 const MAX_GRAPHEME_MARKS = 6
-const DEV_ONLY_SUFFIXES = ['.local', '.localhost', '.internal', '.home.arpa', '.lan']
+const LOCAL_NAME_SUFFIXES = ['.local', '.localhost', '.internal', '.home.arpa', '.lan']
 const MAX_CHART_VALUE = 1e15
 const IP_HOST_RE = /^(?:\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:.]+\])$/i
 const TX_STATUSES = ['confirmed', 'failed'] as const
@@ -280,24 +278,14 @@ function hex(raw: unknown, pattern: RegExp, what: string, path: string): string 
   return value
 }
 
-export function isAllowedWidgetOrigin(origin: string, allowInsecure: boolean): boolean {
-  let url: URL
-  try {
-    url = new URL(origin)
-  }
-  catch {
-    return false
-  }
-  if (url.origin !== origin)
-    return false
-  if (allowInsecure)
-    return url.protocol === 'https:' || url.protocol === 'http:'
+/** An https site on a public name: no IP address, and no name only a local network resolves. */
+export function isPublicHttpsHost(url: URL): boolean {
   const host = url.hostname
   return url.protocol === 'https:'
     && host.includes('.')
     && !host.endsWith('.')
     && !IP_HOST_RE.test(host)
-    && !DEV_ONLY_SUFFIXES.some(suffix => host.endsWith(suffix))
+    && !LOCAL_NAME_SUFFIXES.some(suffix => host.endsWith(suffix))
 }
 
 export function widgetFileUrl(scope: string): string {
@@ -329,14 +317,14 @@ function resolveOnOrigin(raw: string, ctx: ParseContext): string | undefined {
   catch {
     return undefined
   }
-  const secure = url.protocol === 'https:' || (ctx.allowInsecure && url.protocol === 'http:')
-  return secure && !url.username && !url.password && url.origin === ctx.origin ? url.href : undefined
+  const web = url.protocol === 'https:' || url.protocol === 'http:'
+  return web && !url.username && !url.password && url.origin === ctx.origin ? url.href : undefined
 }
 
 function sameOrigin(raw: unknown, ctx: ParseContext, path: string): string {
   if (typeof raw !== 'string')
     fail(path, 'expected a path')
-  return resolveOnOrigin(raw, ctx) ?? fail(path, `must stay on ${ctx.origin} over ${ctx.allowInsecure ? 'http(s)' : 'https'}, without credentials`)
+  return resolveOnOrigin(raw, ctx) ?? fail(path, `must stay on ${ctx.origin}, without credentials`)
 }
 
 // A link that leaves the origin is dropped, the rest of the content stays usable.

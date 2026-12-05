@@ -1,8 +1,8 @@
 import type { ParseResult, WidgetFile, WidgetImage, WidgetRefresh, WidgetState } from '@/lib/mini-app-widgets'
 import type { NetworkMode } from '@/lib/network'
-import { isDev } from '@/lib'
+import { isAllowedLocalDevUrl } from '@/lib/local-dev-hosts'
 import { readWidgetImage } from '@/lib/mini-app-widget-images'
-import { isAllowedWidgetOrigin, parseWidgetFile, parseWidgetState, WIDGET_FILE_NAME, WIDGET_FORMAT, WIDGET_LIMITS, widgetFileUrl, widgetScopeCandidates } from '@/lib/mini-app-widgets'
+import { isPublicHttpsHost, parseWidgetFile, parseWidgetState, WIDGET_FILE_NAME, WIDGET_FORMAT, WIDGET_LIMITS, widgetFileUrl, widgetScopeCandidates } from '@/lib/mini-app-widgets'
 
 /** `invalid`: the answer was JSON the parser refused. `refused`: any other answer that is not one, from a 404 to a redirect. */
 export type FetchOutcome<T> = { ok: true, value: T } | { ok: false, error: string, transient: boolean, kind: 'unreachable' | 'invalid' | 'refused', status?: number, retryAfterMs?: number }
@@ -59,6 +59,18 @@ function withOurQuery(url: URL, ours: Record<string, string>): string {
   return `${path}?${query ? `${query}&` : ''}${Object.entries(ours).map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join('&')}`
 }
 
+/** Public https sites, and the local hosts the launcher opens, over http too, in a development build or while "Allow local Mini Apps" is on. */
+export function isWidgetOrigin(origin: string): boolean {
+  let url: URL
+  try {
+    url = new URL(origin)
+  }
+  catch {
+    return false
+  }
+  return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === origin && (isPublicHttpsHost(url) || isAllowedLocalDevUrl(url))
+}
+
 export async function fetchWidgetFile(scope: string, now = Date.now()): Promise<FetchOutcome<WidgetFile>> {
   let origin: string
   try {
@@ -67,11 +79,11 @@ export async function fetchWidgetFile(scope: string, now = Date.now()): Promise<
   catch {
     return definiteError(`${scope} is not a URL`)
   }
-  if (!isAllowedWidgetOrigin(origin, isDev))
+  if (!isWidgetOrigin(origin))
     return definiteError(`${origin} cannot serve widgets`)
   const file = widgetFileUrl(scope)
   const href = withOurQuery(new URL(file), FORMAT)
-  const result = await fetchJson(href, { Accept: 'application/json' }, WIDGET_LIMITS.fileBytes, now, json => parseWidgetFile(json, { origin, base: scope, now, allowInsecure: isDev }))
+  const result = await fetchJson(href, { Accept: 'application/json' }, WIDGET_LIMITS.fileBytes, now, json => parseWidgetFile(json, { origin, base: scope, now }))
   // A Mini App reads these: they name its file, not the query Nimiq Pay added.
   return result.ok ? result : { ...result, error: result.error.replace(href, () => file) }
 }
@@ -81,8 +93,8 @@ function onWidgetOrigin(url: string, scope: string): { origin: string, target: U
   try {
     const origin = new URL(scope).origin
     const target = new URL(url)
-    const secure = target.protocol === 'https:' || (isDev && target.protocol === 'http:')
-    return target.origin === origin && secure && isAllowedWidgetOrigin(origin, isDev) && !target.username && !target.password ? { origin, target } : undefined
+    const web = target.protocol === 'https:' || target.protocol === 'http:'
+    return web && target.origin === origin && isWidgetOrigin(origin) && !target.username && !target.password ? { origin, target } : undefined
   }
   catch {
     return undefined
@@ -165,7 +177,7 @@ export async function fetchWidgetRefresh(
     return definiteError(`${refresh.url} cannot answer refreshes for ${scope}`)
   const { origin, target } = place
   const href = withOurQuery(target, { lang: params.lang, network: params.network, ...FORMAT })
-  return fetchJson(href, identityHeaders(identity), WIDGET_LIMITS.stateBytes, now, json => parseWidgetState(json, { origin, base: scope, now, allowInsecure: isDev }))
+  return fetchJson(href, identityHeaders(identity), WIDGET_LIMITS.stateBytes, now, json => parseWidgetState(json, { origin, base: scope, now }))
 }
 
 async function fetchJson<T>(href: string, headers: Record<string, string>, maxBytes: number, now: number, parse: (json: unknown) => ParseResult<T>): Promise<FetchOutcome<T>> {

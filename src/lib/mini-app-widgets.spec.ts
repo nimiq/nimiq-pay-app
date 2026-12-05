@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  isAllowedWidgetOrigin,
+  isPublicHttpsHost,
   localizeDefinition,
   normalizeNimiqAddress,
   parseWidgetFile,
@@ -10,7 +10,7 @@ import {
 } from './mini-app-widgets'
 
 const NOW = Date.UTC(2026, 9, 19, 12)
-const ctx = { origin: 'https://swap.example', base: 'https://swap.example/', now: NOW, allowInsecure: false }
+const ctx = { origin: 'https://swap.example', base: 'https://swap.example/', now: NOW }
 const ADDRESS = 'NQ07 0000 0000 0000 0000 0000 0000 0000 0000'
 const content = { label: 'Swap', value: { text: 'Start a swap' }, info: 'Any coin' }
 
@@ -343,11 +343,12 @@ describe('parseWidgetState', () => {
     }
   })
 
-  it('pins the file prefix, http only when insecure is allowed, and unparseable inputs', () => {
+  it('pins the file prefix, takes the scheme of an http origin, and drops unparseable inputs', () => {
     expectError(parseWidgetFile(file({ sizes: [42] }), ctx), 'file.widgets[0].sizes[0]')
-    const dev = { ...ctx, origin: 'http://192.168.1.4:5174', base: 'http://192.168.1.4:5174/', allowInsecure: true }
-    const ok = parseWidgetState(state({}, { path: 'http://192.168.1.4:5174/x' }), dev)
-    expect(ok.ok && ok.value!.content.path).toBe('http://192.168.1.4:5174/x')
+    const local = { ...ctx, origin: 'http://192.168.1.4:5174', base: 'http://192.168.1.4:5174/' }
+    const ok = parseWidgetState(state({ refresh: { url: 'w', every: 60 } }, { path: 'http://192.168.1.4:5174/x' }), local)
+    expect(ok.ok && ok.value).toMatchObject({ content: { path: 'http://192.168.1.4:5174/x' }, refresh: { url: 'http://192.168.1.4:5174/w' } })
+    expectError(parseWidgetState(state({ refresh: { url: 'https://192.168.1.4:5174/w', every: 60 } }), local), 'state.refresh.url: must stay on http://192.168.1.4:5174, without credentials')
     const bad = parseWidgetState(state({}, { path: 'http://[bad' }), ctx)
     expect(bad.ok && bad.value!.content.path).toBeUndefined()
     expectError(parseWidgetState(state({ refresh: { url: 'http://[bad', every: 60 } }), ctx), 'state.refresh.url')
@@ -597,13 +598,13 @@ describe('widgetScopeCandidates', () => {
 })
 
 describe('origins and addresses', () => {
-  it.each(['http://swap.example', 'https://192.168.1.4', 'https://localhost', 'https://printer.local', 'https://[::1]', 'https://intranet', 'https://Swap.Example', 'https://localhost.', 'https://printer.local.', 'https://foo.localhost.', 'https://nas.internal', 'https://box.home.arpa', 'https://nas.lan'])('refuses %s', (origin) => {
-    expect(isAllowedWidgetOrigin(origin, false)).toBe(false)
+  it.each(['http://swap.example', 'https://192.168.1.4', 'https://localhost', 'https://printer.local', 'https://[::1]', 'https://intranet', 'https://localhost.', 'https://printer.local.', 'https://foo.localhost.', 'https://nas.internal', 'https://box.home.arpa', 'https://nas.lan'])('takes %s for no public https site', (origin) => {
+    expect(isPublicHttpsHost(new URL(origin))).toBe(false)
   })
 
-  it('allows https sites, and plain http or IP hosts only in development', () => {
-    expect(isAllowedWidgetOrigin('https://swap.example', false)).toBe(true)
-    expect(isAllowedWidgetOrigin('http://192.168.1.4:5174', true)).toBe(true)
+  it('takes an https site on a public name', () => {
+    expect(isPublicHttpsHost(new URL('https://swap.example'))).toBe(true)
+    expect(isPublicHttpsHost(new URL('https://name.github.io/my-app/'))).toBe(true)
   })
 
   it('groups Nimiq addresses and refuses other strings', () => {
