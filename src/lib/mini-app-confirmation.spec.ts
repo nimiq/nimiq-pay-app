@@ -8,8 +8,9 @@ import { requestUserConfirmation } from './mini-app-confirmation'
 vi.mock('capacitor-extended-dialog', () => ({ ExtendedDialog: { sheet: vi.fn() } }))
 vi.mock('@/composables/useMiniAppHost', () => ({ MINI_APP_REQUEST_TIMEOUT_MS: 120_000 }))
 vi.mock('@/composables/useLogger', () => ({ useLogger: () => ({ error: vi.fn() }) }))
-vi.mock('@/stores/mini-apps', () => ({ useMiniApps: () => ({ iconForUrl: () => undefined }) }))
-vi.mock('@/lib/site-metadata', () => ({ getFaviconUrl: () => '' }))
+const miniApps = vi.hoisted(() => ({ popularDApps: [{ name: 'Swap', url: 'https://swap.example' }], iconForUrl: (url: string) => url.startsWith('https://swap.example') ? 'https://catalog.example/swap.png' : `${url}icon.png` }))
+vi.mock('@/stores/mini-apps', () => ({ stripTrailingSlash: (url: string) => url.replace(/\/$/, ''), useMiniApps: () => miniApps }))
+vi.mock('@/lib/site-metadata', () => ({ getFaviconUrl: (url: string) => `${new URL(url).origin}/favicon.ico` }))
 vi.mock('@/stores/local-wallet', () => ({ useLocalWallet: () => ({ localAddress: { toUserFriendlyAddress: () => 'NQ00 LOCAL' } }) }))
 
 // The app's English messages, as at startup: a sheet string missing from en.po would show its {placeholders}.
@@ -107,6 +108,27 @@ describe('requestUserConfirmation widget', () => {
       confirmButtonTitle: 'Add to Home',
       cancelButtonTitle: 'Not now',
     }))
+  })
+})
+
+describe('requestUserConfirmation logos', () => {
+  it('shows the catalog logo on a widget sheet only for the catalog entry\'s own folder, and leaves a Mini App\'s own sheets on iconForUrl', async () => {
+    vi.mocked(ExtendedDialog.sheet).mockReset().mockResolvedValue({ confirmed: true })
+    const other = 'https://swap.example/tools/'
+    await requestUserConfirmation({ type: 'widget', url: 'https://swap.example/', widgetName: 'Swap status' })
+    await requestUserConfirmation({ type: 'widget', url: other, widgetName: 'Tools', appName: 'Tools' })
+    await requestUserConfirmation({ type: 'widgetPermissions', url: other, widgetName: 'Tools' })
+    await requestUserConfirmation({ type: 'widgetName', url: other, address: 'swap.example/tools', to: 'Tools' })
+    await requestUserConfirmation({ type: 'widget', url: 'https://name.github.io/my-app/', widgetName: 'Rewards' })
+    await requestUserConfirmation({ type: 'deviceIdentifier', url: other, reason: 'Login' })
+    expect(vi.mocked(ExtendedDialog.sheet).mock.calls.map(([options]) => options.headerLogo)).toEqual([
+      'https://catalog.example/swap.png',
+      'https://swap.example/favicon.ico',
+      'https://swap.example/favicon.ico',
+      'https://swap.example/favicon.ico',
+      'https://name.github.io/my-app/icon.png',
+      'https://catalog.example/swap.png',
+    ])
   })
 })
 
