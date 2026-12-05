@@ -1,8 +1,9 @@
+import { ref } from 'vue'
 import { isPrivateOrReservedIPv4 } from './url-safety'
 
 export const LOCAL_DEV_HOSTS_KEY = 'nimiq-pay:allow-local-dev-hosts'
 
-export function isLocalDevHostsEnabled(): boolean {
+function readStoredSetting(): boolean {
   try {
     return globalThis.localStorage?.getItem(LOCAL_DEV_HOSTS_KEY) === 'true'
   }
@@ -11,7 +12,14 @@ export function isLocalDevHostsEnabled(): boolean {
   }
 }
 
+const localDevHostsEnabled = ref(readStoredSetting())
+
+export function isLocalDevHostsEnabled(): boolean {
+  return localDevHostsEnabled.value
+}
+
 export function setLocalDevHostsEnabled(enabled: boolean): void {
+  localDevHostsEnabled.value = enabled
   try {
     if (enabled)
       globalThis.localStorage?.setItem(LOCAL_DEV_HOSTS_KEY, 'true')

@@ -62,6 +62,7 @@ const sizeLabels = computed<Record<WidgetSize, string>>(() => ({ icon: i18n.t('I
 const refusals = computed<Record<WidgetRefusal, string>>(() => ({
   // Only when the switch for everyone lands while the gallery is open.
   disabled: i18n.t('Widgets are paused for now.'),
+  cannot_serve: i18n.t('Widgets of this Mini App are not available'),
   blocked: i18n.t('Widgets of this Mini App are not available'),
   unreadable: i18n.t('Home widgets cannot be changed right now. Please try again later.'),
   home_full: i18n.t('Home holds at most {count} widgets', { count: WIDGET_LIMITS.widgetsOnHome }),

@@ -1,12 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sha256HexOfBytes } from '@/lib/crypto'
-
-vi.mock('@/lib', () => ({ isDev: false }))
+import { setLocalDevHostsEnabled } from '@/lib/local-dev-hosts'
 
 const fetchMock = vi.fn()
 vi.stubGlobal('fetch', fetchMock)
 
-const { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile } = await import('./mini-app-widget-sources')
+const { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile, isWidgetOrigin } = await import('./mini-app-widget-sources')
 
 const NOW = Date.UTC(2026, 9, 19, 12)
 const SCOPE = 'https://swap.example/'
@@ -58,10 +57,13 @@ beforeEach(() => {
   imageSize = { naturalWidth: 10, naturalHeight: 20 }
   imageEvent = 'load'
   loadedImages.length = 0
+  vi.stubEnv('DEV', false)
 })
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllEnvs()
+  setLocalDevHostsEnabled(false)
 })
 
 describe('fetchWidgetFile', () => {
@@ -587,6 +589,55 @@ describe('fetchWidgetRefresh', () => {
   it('refuses a malformed scope instead of throwing', async () => {
     expect(await fetchWidgetRefresh(REFRESH, PARAMS, 'not a url', NOW)).toMatchObject({ ok: false, transient: false })
     expect(await fetchWidgetFile('not a url', NOW)).toMatchObject({ ok: false, transient: false })
+  })
+})
+
+describe('isWidgetOrigin', () => {
+  it.each<[string, boolean, boolean, boolean]>([
+    ['https://swap.example', false, false, true],
+    ['http://192.168.1.20:5174', true, false, true],
+    ['http://192.168.1.20:5174', false, false, false],
+    ['http://192.168.1.20:5174', false, true, true],
+    ['http://localhost:5174', false, true, true],
+    ['http://my-mac.local:5174', false, true, true],
+    ['http://swap.example', true, true, false],
+    ['https://nas.lan', true, true, false],
+    ['https://8.8.8.8', true, true, false],
+    ['https://Swap.Example', true, true, false],
+    ['null', true, true, false],
+  ])('takes %s, in a development build %s and with "Allow local Mini Apps" %s, as %s', (origin, dev, setting, allowed) => {
+    vi.stubEnv('DEV', dev)
+    setLocalDevHostsEnabled(setting)
+    expect(isWidgetOrigin(origin)).toBe(allowed)
+  })
+})
+
+describe('a local Mini App over http, with "Allow local Mini Apps" on', () => {
+  const LOCAL = 'http://192.168.1.20:5174/'
+
+  beforeEach(() => {
+    setLocalDevHostsEnabled(true)
+  })
+
+  it('serves its widget file, keeping its http URLs', async () => {
+    const file = { v: 1, widgets: [{ id: 'lab', name: 'Lab', sizes: ['medium'], images: { hero: { url: 'hero.png', sha256: 'b'.repeat(64) } }, refresh: { url: 'w', every: 60 }, content: { value: { text: 'Ready' }, path: 'status' } }] }
+    fetchMock.mockResolvedValueOnce(streamed([JSON.stringify(file)]))
+    const result = await fetchWidgetFile(LOCAL, NOW)
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${LOCAL}nimiq-pay-widgets.json?nimiqPayWidgets=1`, expect.anything())
+    expect(result.ok && result.value.widgets[0]).toMatchObject({ content: { path: `${LOCAL}status` }, images: { hero: { url: `${LOCAL}hero.png` } }, refresh: { url: `${LOCAL}w` } })
+  })
+
+  it('answers refreshes over http, keeping the http URLs of the answer', async () => {
+    fetchMock.mockResolvedValueOnce(streamed([JSON.stringify({ content: { value: { text: 'Done' }, path: 'status' }, refresh: { url: 'w', every: 60 } })]))
+    expect(await fetchWidgetRefresh({ url: `${LOCAL}w`, every: 60 }, PARAMS, LOCAL, NOW)).toMatchObject({ ok: true, value: { content: { path: `${LOCAL}status` }, refresh: { url: `${LOCAL}w` } } })
+    expect(fetchMock.mock.calls[0]![0]).toBe(`${LOCAL}w?lang=en&network=mainnet&nimiqPayWidgets=1`)
+  })
+
+  it('is asked nothing once the setting is off', async () => {
+    setLocalDevHostsEnabled(false)
+    expect(await fetchWidgetFile(LOCAL, NOW)).toMatchObject({ ok: false, transient: false, error: expect.stringContaining('cannot serve widgets') })
+    expect((await fetchWidgetRefresh({ url: `${LOCAL}w`, every: 60 }, PARAMS, LOCAL, NOW)).ok).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 

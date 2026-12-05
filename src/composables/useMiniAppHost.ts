@@ -15,7 +15,7 @@ import { ExtendedDialog } from 'capacitor-extended-dialog'
 import { getAddress, Interface, keccak256 } from 'ethers'
 import { watch } from 'vue'
 import { i18n } from '@/i18n/i18n-setup'
-import { isDev, isTestnet } from '@/lib'
+import { isTestnet } from '@/lib'
 import { trackChainSwitched, trackEvmBroadcastUnknownResolved, trackLightningPrep, trackWeb3Request } from '@/lib/analytics'
 import { Asset, formatUsdtAmount } from '@/lib/assets'
 import { deriveAppScopedId } from '@/lib/device-identifier'
@@ -290,6 +290,7 @@ export interface MiniAppHostConfig {
 const NO_FILE_ERRORS = { none: 'NO_WIDGET_FILE', unreachable: 'WIDGET_FILE_UNREACHABLE', invalid: 'INVALID_WIDGET_FILE', blocked: 'WIDGETS_BLOCKED' } as const
 const REFUSAL_ERRORS: Record<WidgetRefusal, [WidgetErrorType, string]> = {
   disabled: ['WIDGETS_DISABLED', 'Home widgets are turned off in Nimiq Pay'],
+  cannot_serve: ['NO_WIDGET_FILE', 'This site cannot serve widgets'],
   blocked: ['WIDGETS_BLOCKED', 'Widgets of this Mini App are not available'],
   unreadable: ['WIDGETS_UNAVAILABLE_HERE', 'Home widgets can\'t be changed right now'],
   home_full: ['HOME_FULL', `Home already holds ${WIDGET_LIMITS.widgetsOnHome} widgets`],
@@ -1730,7 +1731,7 @@ export class MiniAppHost {
       if (!found.ok || this.destroyed)
         return false
       const { scope } = found.value
-      const parsed = parseWidgetState(raw, { origin: new URL(scope).origin, base: scope, now: Date.now(), allowInsecure: isDev })
+      const parsed = parseWidgetState(raw, { origin: new URL(scope).origin, base: scope, now: Date.now() })
       if (!parsed.ok)
         throw new WidgetRequestError('INVALID_STATE', `Invalid widget state: ${parsed.error}`)
       return widgets.update(scope, id, parsed.value)

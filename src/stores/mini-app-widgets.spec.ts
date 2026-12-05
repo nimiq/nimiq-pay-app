@@ -1,10 +1,11 @@
 import type { WidgetChain } from '@/lib/mini-app-widget-chain'
 import type { WidgetDefinition, WidgetState } from '@/lib/mini-app-widgets'
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { sha256Hex } from '@/lib/crypto'
+import { setLocalDevHostsEnabled } from '@/lib/local-dev-hosts'
 import { isMiniAppActive } from '@/lib/mini-app-active'
 import { MINI_APP_FALLBACK_ICON } from '@/lib/mini-app-icons'
 import { WIDGET_LIMITS } from '@/lib/mini-app-widgets'
@@ -40,7 +41,7 @@ const { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile, m
 }))
 
 vi.mock('@/lib', () => ({ isTestnet: false, isDev: false }))
-vi.mock('@/lib/mini-app-widget-sources', () => ({ fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile }))
+vi.mock('@/lib/mini-app-widget-sources', async original => ({ isWidgetOrigin: (await original<typeof import('@/lib/mini-app-widget-sources')>()).isWidgetOrigin, fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile }))
 vi.mock('@/stores/app', () => ({
   kv: () => ({
     getItem: async (key: string) => {
@@ -151,6 +152,8 @@ vi.mock('@aparajita/capacitor-secure-storage', async () => ({
   },
 }))
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (message: string) => message } }))
+vi.mock('@/lib/mini-app-confirmation', () => ({ requestUserConfirmation: vi.fn() }))
+vi.mock('@/composables/useToast', () => ({ useToast: () => ({ setToast: vi.fn() }) }))
 vi.mock('@/stores/polygon-usdt', () => ({}))
 vi.mock('@/stores/remote-signer', () => ({}))
 vi.mock('@/composables/useLogger', () => ({ useLogger: () => ({ log: vi.fn(), warn: logged, error: loggedError }) }))
@@ -4205,6 +4208,128 @@ describe('discovery and gallery', () => {
     await store.discover('https://swap.example/')
     await flushPromises()
     expect(Object.keys(JSON.parse(memory.get('miniAppWidgetChecks')!)).sort()).toEqual(['https://new-miss.example/', 'https://old-found.example/', SCOPE])
+  })
+})
+
+describe('"Allow local Mini Apps" turned off', () => {
+  const ORIGIN = 'http://192.168.1.20:5174'
+  const LOCAL = `${ORIGIN}/`
+  const DAY = 24 * 3600_000
+  const local = (extra: Partial<WidgetDefinition> = {}) => definition({
+    refresh: { url: `${LOCAL}w`, every: 60 },
+    images: { hero: { url: `${LOCAL}hero.png`, sha256: HASH } },
+    content: { value: { text: 'Start' }, tone: 'neutral', rows: [], background: { image: 'hero' }, path: `${LOCAL}status` },
+    ...extra,
+  })
+
+  beforeEach(() => {
+    vi.stubEnv('DEV', false)
+    setLocalDevHostsEnabled(true)
+    fetchWidgetImage.mockReset()
+    fetchWidgetImage.mockResolvedValue({ ok: false, error: 'offline', transient: true, kind: 'unreachable' })
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    setLocalDevHostsEnabled(false)
+  })
+
+  it('stops the Mini App the search found, without searching again', async () => {
+    const store = await setup()
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: LOCAL, file: { widgets: [definition()] } } })
+    expect((await store.discover(`${LOCAL}app`)).ok).toBe(true)
+    setLocalDevHostsEnabled(false)
+    expect(await store.discover(`${LOCAL}app`)).toEqual({ ok: false, error: `${ORIGIN} cannot serve widgets`, kind: 'none' })
+    expect(findWidgetFile).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers no file the gallery read while it was on, and refuses to add one', async () => {
+    const store = await setup()
+    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition()] } })
+    await store.loadGallery(store.galleryScopesFor([ORIGIN]))
+    expect(store.galleryFiles.get(LOCAL)).toEqual({ widgets: [definition()] })
+    setLocalDevHostsEnabled(false)
+    expect(store.galleryScopesFor([ORIGIN])).toEqual([])
+    expect(store.addRefusal(LOCAL)).toBe('cannot_serve')
+    expect(store.add(LOCAL, definition())).toBe('cannot_serve')
+    expect(store.widgets).toEqual([])
+  })
+
+  it('keeps no refusal in the gallery, so the file is read once it is on again', async () => {
+    setLocalDevHostsEnabled(false)
+    const store = await setup()
+    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition()] } })
+    await store.loadGallery([LOCAL])
+    expect(fetchWidgetFile).not.toHaveBeenCalled()
+    expect(store.galleryFiles.has(LOCAL)).toBe(false)
+    setLocalDevHostsEnabled(true)
+    await store.loadGallery([LOCAL])
+    expect(store.galleryFiles.get(LOCAL)).toEqual({ widgets: [definition()] })
+  })
+
+  it('leaves a widget on Home that contacts nothing, counts no failure and opens nothing', async () => {
+    const store = await setup()
+    store.add(LOCAL, local())
+    expect(store.views[0]!.url).toBe(`${LOCAL}status`)
+    setLocalDevHostsEnabled(false)
+    expect(store.views[0]).toMatchObject({ value: { text: 'Not available' }, url: undefined })
+    for (const at of [NOW + 61_000, NOW + 3600_000, NOW + 2 * 3600_000])
+      await store.tick({ chain: fakeChain(), at, force: true })
+    await flushPromises()
+    expect(fetchWidgetRefresh).not.toHaveBeenCalled()
+    expect(fetchWidgetFile).not.toHaveBeenCalled()
+    expect(fetchWidgetImage).not.toHaveBeenCalled()
+    expect(store.widgets[0]!.failures).toBe(0)
+    expect(store.widgets[0]!.lastAttemptAt).toBeUndefined()
+    expect(store.views[0]).toMatchObject({ value: { text: 'Not available' }, appIcon: MINI_APP_FALLBACK_ICON, url: undefined })
+    await store.tick({ chain: fakeChain(), at: NOW + DAY })
+    expect(trackWidgetRefreshFailures).not.toHaveBeenCalled()
+  })
+
+  it('picks up where it left off once it is on again: refreshes, images, triggers and taps', async () => {
+    const store = await setup()
+    const nimiqTransaction = vi.fn(async () => 'pending' as const)
+    store.add(LOCAL, local())
+    await store.update(LOCAL, 'swap', live('Waiting', { refresh: { url: `${LOCAL}w`, every: 60 }, next: [{ on: { nimiqTx: 'a'.repeat(64), status: 'confirmed' }, state: null }] }))
+    setLocalDevHostsEnabled(false)
+    await store.tick({ chain: fakeChain({ nimiqTransaction }), at: NOW + 61_000, force: true })
+    expect(nimiqTransaction).not.toHaveBeenCalled()
+    expect(store.views[0]!.url).toBeUndefined()
+    setLocalDevHostsEnabled(true)
+    expect(store.views[0]).toMatchObject({ label: 'Waiting', url: LOCAL })
+    fetchWidgetRefresh.mockResolvedValue({ ok: true, value: live('Refreshed') })
+    await store.tick({ chain: fakeChain({ nimiqTransaction }), at: NOW + 2 * 61_000, force: true })
+    await flushPromises()
+    expect(nimiqTransaction).toHaveBeenCalled()
+    expect(fetchWidgetRefresh).toHaveBeenCalledOnce()
+    expect(fetchWidgetImage).toHaveBeenCalled()
+    expect(store.views[0]).toMatchObject({ label: 'Refreshed', url: LOCAL })
+  })
+
+  it('shows and hides a local Mini App in an open gallery as the setting changes, with nothing else changing', async () => {
+    setLocalDevHostsEnabled(false)
+    Object.assign(miniApps, { recentlyViewedDApps: ref([{ url: LOCAL, name: 'Lab', icon: '' }]) })
+    try {
+      await setup()
+      fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition()] } })
+      const { default: MiniAppWidgetGallery } = await import('@/components/MiniAppWidgetGallery.vue')
+      const gallery = mount(MiniAppWidgetGallery, { props: { active: true }, global: { mocks: { $t: (message: string) => message } } })
+      const shown = () => gallery.find(`[data-testid="gallery-app-${LOCAL}"]`).exists()
+      await flushPromises()
+      expect(shown()).toBe(false)
+      expect(fetchWidgetFile).not.toHaveBeenCalled()
+      setLocalDevHostsEnabled(true)
+      await flushPromises()
+      expect(fetchWidgetFile).toHaveBeenCalledExactlyOnceWith(LOCAL)
+      expect(shown()).toBe(true)
+      setLocalDevHostsEnabled(false)
+      await flushPromises()
+      expect(shown()).toBe(false)
+      gallery.unmount()
+    }
+    finally {
+      delete (miniApps as { recentlyViewedDApps?: unknown }).recentlyViewedDApps
+    }
   })
 })
 

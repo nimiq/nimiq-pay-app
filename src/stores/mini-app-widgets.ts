@@ -29,7 +29,7 @@ import { hasMiniAppSession, isMiniAppActive } from '@/lib/mini-app-active'
 import { MINI_APP_FALLBACK_ICON } from '@/lib/mini-app-icons'
 import { accountKey, currentAccountKey, installId, readSavedWidgets, saveWidgetCopy } from '@/lib/mini-app-widget-accounts'
 import { createWidgetChain, evaluateTrigger, needsLookup } from '@/lib/mini-app-widget-chain'
-import { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile } from '@/lib/mini-app-widget-sources'
+import { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile, isWidgetOrigin } from '@/lib/mini-app-widget-sources'
 import { imageIn, imagesInState, localizeDefinition, WIDGET_LIMITS, widgetScopeCandidates } from '@/lib/mini-app-widgets'
 import { SQLQuery } from '@/lib/sql-queries'
 import { safeOrigin, withoutQuery } from '@/lib/url-safety'
@@ -75,7 +75,7 @@ export interface HomeWidget {
   updatedAt: number
 }
 
-export type WidgetRefusal = 'disabled' | 'blocked' | 'unreadable' | 'home_full' | 'mini_app_limit'
+export type WidgetRefusal = 'disabled' | 'cannot_serve' | 'blocked' | 'unreadable' | 'home_full' | 'mini_app_limit'
 
 interface FolderCheck {
   /** None yet for a folder opened while widgets were off: it is searched once they are on. */
@@ -445,10 +445,13 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   // Sent once a day, so that a failing server is seen without an event for each refresh of each phone.
   const refreshFailures = useStorageAsync<RefreshFailures>(REFRESH_FAILURES_KEY, { day: '', counts: {} }, kv(), { writeDefaults: false, onReady: () => refreshFailuresRead.value = true })
   const widgets = computed(() => stored.value.filter(w => w.network === network))
+  function servesWidgets(url: string): boolean {
+    return isWidgetOrigin(safeOrigin(url))
+  }
   // Off, every site is blocked, as with "*" for everyone.
   function isBlocked(scope: string): boolean {
     const flags = useFeatureFlags()
-    if (!useApp().widgetsEnabled || !flags.blockedWidgetOriginsKnown)
+    if (!useApp().widgetsEnabled || !flags.blockedWidgetOriginsKnown || !servesWidgets(scope))
       return true
     return isWidgetOriginBlocked(scope, flags.blockedWidgetOrigins)
   }
@@ -460,6 +463,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   function addRefusal(scope: string): WidgetRefusal | undefined {
     if (!active.value)
       return 'disabled'
+    if (!servesWidgets(scope))
+      return 'cannot_serve'
     if (isBlocked(scope))
       return 'blocked'
     // The list with it would be written over the one that could not be read.
@@ -698,6 +703,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     // Before the saved block list is read every site counts as blocked, but trying again soon will work.
     if (!useFeatureFlags().blockedWidgetOriginsKnown)
       return Promise.resolve({ ok: false, error: 'Nimiq Pay is still starting; try again', kind: 'unreachable' })
+    if (!servesWidgets(url))
+      return Promise.resolve({ ok: false, error: `${safeOrigin(url)} cannot serve widgets`, kind: 'none' })
     if (isBlocked(url))
       return Promise.resolve(BLOCKED)
     const key = withoutQuery(url)
