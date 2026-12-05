@@ -254,6 +254,7 @@ export type UserConfirmationRequest
     })
     | {
       type: 'widget'
+      /** The widget's scope. */
       url: string
       /** From the Mini App's widget file: untrusted text. */
       widgetName: string
@@ -263,12 +264,14 @@ export type UserConfirmationRequest
     }
     | {
       type: 'widgetPermissions'
+      /** The widget's scope. */
       url: string
       /** From the Mini App's widget file: untrusted text. */
       widgetName: string
     }
     | {
       type: 'widgetName'
+      /** The widget's scope. */
       url: string
       /** The folder's address, which names on one host keep apart. */
       address: string
@@ -1633,16 +1636,15 @@ export class MiniAppHost {
     const widgets = useMiniAppWidgets()
     if (!this.mayAskAboutWidgets())
       return false
-    const url = this.sessionUrl
     const definition = file.widgets.find(d => d.id === id)
     if (widgets.isOnHome(scope, id)) {
       const widgetName = widgets.widgetName(scope, id)
       const name = widgets.pendingName(scope)
       if (name)
-        await this.offerWidgetChange('name', 'widget_name', { url, type: 'widgetName', address: name.address, to: name.to }, () => widgets.approveName(scope, name.to), deadline)
+        await this.offerWidgetChange('name', 'widget_name', { url: scope, type: 'widgetName', address: name.address, to: name.to }, () => widgets.approveName(scope, name.to), deadline)
       const permissions = widgets.missingPermissions(scope, id)
       if (permissions.length)
-        await this.offerWidgetChange(`permissions:${id}`, 'widget_permissions', { url, type: 'widgetPermissions', widgetName }, () => widgets.grantPermissions(scope, id, permissions), deadline)
+        await this.offerWidgetChange(`permissions:${id}`, 'widget_permissions', { url: scope, type: 'widgetPermissions', widgetName }, () => widgets.grantPermissions(scope, id, permissions), deadline)
       return true
     }
     if (this.declinedWidgetOffers.has(`add:${id}`))
@@ -1654,7 +1656,7 @@ export class MiniAppHost {
       throw new WidgetRequestError(...REFUSAL_ERRORS[refusal])
     if (!this.config.requestUserConfirmation)
       throw new InternalError('Confirmation handler not provided')
-    const confirmed = await this.config.requestUserConfirmation({ url, type: 'widget', ...widgets.consentFor(scope, definition) }, deadline)
+    const confirmed = await this.config.requestUserConfirmation({ url: scope, type: 'widget', ...widgets.consentFor(scope, definition) }, deadline)
     const applies = confirmed && this.mayAskAboutWidgets()
     // Refused again by the add itself: a block or another add can land while the sheet is open.
     const lateRefusal = applies ? widgets.add(scope, definition, definition.permissions ?? [], 'mini_app') : undefined

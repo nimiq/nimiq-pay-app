@@ -28,6 +28,7 @@ import { sha256Hex } from '@/lib/crypto'
 import { hasMiniAppSession, isMiniAppActive } from '@/lib/mini-app-active'
 import { MINI_APP_FALLBACK_ICON } from '@/lib/mini-app-icons'
 import { accountKey, currentAccountKey, installId, readSavedWidgets, saveWidgetCopy } from '@/lib/mini-app-widget-accounts'
+import { catalogEntry, widgetIcon } from '@/lib/mini-app-widget-catalog'
 import { createWidgetChain, evaluateTrigger, needsLookup } from '@/lib/mini-app-widget-chain'
 import { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile, isWidgetOrigin } from '@/lib/mini-app-widget-sources'
 import { imageIn, imagesInState, localizeDefinition, WIDGET_LIMITS, widgetScopeCandidates } from '@/lib/mini-app-widgets'
@@ -781,10 +782,6 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     return shownState(widget, at)?.content ?? localizeDefinition(widget.definition, useApp().language).content
   }
 
-  function catalogEntry(scope: string) {
-    return useMiniApps().popularDApps.find(app => stripTrailingSlash(app.url) === stripTrailingSlash(scope))
-  }
-
   function identity(widget: Pick<HomeWidget, 'scope' | 'definition'>): Pick<WidgetView, 'appName' | 'appAddress' | 'launchTitle' | 'analyticsName'> {
     const address = addressOf(widget.scope)
     const listed = catalogEntry(widget.scope)
@@ -822,7 +819,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       widgetId: widget.widgetId,
       widgetName: widgetName === named.appName ? undefined : widgetName,
       ...named,
-      appIcon: useMiniApps().iconForUrl(widget.scope),
+      appIcon: widgetIcon(widget.scope),
       size: widget.size,
       sizes: widget.definition.sizes,
       label: content.label,

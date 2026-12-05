@@ -6,6 +6,7 @@ import { useLogger } from '@/composables/useLogger'
 import { MINI_APP_REQUEST_TIMEOUT_MS } from '@/composables/useMiniAppHost'
 import { i18n } from '@/i18n/i18n-setup'
 import { Asset } from '@/lib/assets'
+import { widgetIcon } from '@/lib/mini-app-widget-catalog'
 import { polygonUsdtConfig } from '@/lib/polygon/config'
 import { getFaviconUrl } from '@/lib/site-metadata'
 import { Crypto, DECIMALS } from '@/stores/app'
@@ -39,10 +40,10 @@ export async function selectLightningAsset(app: { url: string, name: string, des
   return result.value === Asset.NIM || result.value === Asset.USDT ? result.value : undefined
 }
 
-async function confirmWidgetChange(url: string, title: string, rows: string[], confirmButtonTitle: string, timeout?: number): Promise<boolean> {
+async function confirmWidgetChange(scope: string, title: string, rows: string[], confirmButtonTitle: string, timeout?: number): Promise<boolean> {
   const result = await ExtendedDialog.sheet({
     title,
-    headerLogo: resolveMiniAppLogo(url),
+    headerLogo: widgetIcon(scope),
     headerLogoCornerRadius: -1,
     rows: rows.map(row => ({ title: `• ${row}` })),
     confirmButtonTitle,

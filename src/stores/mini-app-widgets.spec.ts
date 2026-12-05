@@ -3974,6 +3974,27 @@ describe('catalog Mini Apps in the gallery', () => {
   })
 })
 
+describe('a widget\'s icon', () => {
+  it('is the catalog\'s logo on the catalog entry\'s own folder only, as its name is, whichever folders iconForUrl gives the logo to', async () => {
+    const iconForUrl = miniApps.iconForUrl
+    miniApps.iconForUrl = (url: string) => new URL(url).origin === 'https://swap.example' ? 'https://catalog.example/swap.png' : `${url}icon.png`
+    try {
+      const store = await setup()
+      store.add(SCOPE, definition({ id: 'listed' }))
+      store.add(`${SCOPE}tools/`, definition({ id: 'tools', appName: 'Tools' }))
+      store.add(SUBFOLDER, definition({ id: 'elsewhere' }))
+      expect(store.views.map(view => [view.appName, view.appIcon])).toEqual([
+        ['Swap', 'https://catalog.example/swap.png'],
+        ['Tools', 'https://swap.example/favicon.ico'],
+        ['name.github.io/my-app', `${SUBFOLDER}icon.png`],
+      ])
+    }
+    finally {
+      miniApps.iconForUrl = iconForUrl
+    }
+  })
+})
+
 describe('a re-check of a widget file', () => {
   it('reads a folder\'s file once for all its widgets, and applies it to all', async () => {
     const store = await setup()
