@@ -12,7 +12,7 @@ vi.mock('@/composables/useLogger', () => ({ useLogger: () => ({ log: vi.fn(), wa
 vi.mock('@/stores/local-wallet', () => ({ useLocalWallet: () => ({ hasLocalWallet: !!app.entropy, localAddress: { toUserFriendlyAddress: () => app.address } }) }))
 
 const { KeychainAccess, StorageError, StorageErrorType } = await import('@aparajita/capacitor-secure-storage')
-const { accountKey, currentAccountKey, installId, readSavedWidgets, saveWidgetCopy, widgetAccountKey } = await import('./mini-app-widget-accounts')
+const { accountKey, currentAccountKey, currentMyAppsKey, installId, myAppsAccountKey, readSavedCopy, readSavedWidgets, saveCopy, widgetAccountKey } = await import('./mini-app-widget-accounts')
 
 beforeEach(() => {
   vi.useRealTimers()
@@ -95,6 +95,21 @@ describe('the install', () => {
     await vi.advanceTimersByTimeAsync(5_000)
     expect(await id).toBeInstanceOf(Error)
   })
+
+  it('gives callers that ask at once on a fresh install one id, kept once', async () => {
+    const ids = await Promise.all([installId(), installId()])
+    expect(ids[0]).toMatch(/^[0-9a-f]{32}$/)
+    expect(ids[1]).toBe(ids[0])
+    expect(preferences.set).toHaveBeenCalledExactlyOnceWith({ key: 'miniAppWidgetsInstall', value: ids[0] })
+  })
+
+  it('asks again after a failure', async () => {
+    preferences.set.mockRejectedValueOnce(new Error('full'))
+    await expect(installId()).rejects.toThrow('full')
+    const id = await installId()
+    expect(id).toMatch(/^[0-9a-f]{32}$/)
+    expect(preferences.set).toHaveBeenLastCalledWith({ key: 'miniAppWidgetsInstall', value: id })
+  })
 })
 
 describe('reading', () => {
@@ -173,14 +188,51 @@ describe('reading', () => {
 
 describe('saving', () => {
   it('saves on this device only, and notes that this install saved a copy', async () => {
-    await saveWidgetCopy('k', { install: 'this', widgets: [] })
+    await saveCopy('k', 'this', { widgets: [] })
     expect(set).toHaveBeenCalledWith('k', { install: 'this', widgets: [] }, false, false, KeychainAccess.whenUnlockedThisDeviceOnly)
     expect(preferences.set).toHaveBeenCalledWith({ key: 'k:misses', value: '0' })
   })
 
   it('notes nothing when the copy could not be saved', async () => {
     set.mockRejectedValue(new Error('locked'))
-    await expect(saveWidgetCopy('k', { install: 'this', widgets: [] })).rejects.toThrow('locked')
+    await expect(saveCopy('k', 'this', { widgets: [] })).rejects.toThrow('locked')
     expect(preferences.set).not.toHaveBeenCalled()
+  })
+})
+
+describe('the layout copy', () => {
+  it('has a key of its own that differs by account, does not hold the address, and is none while no wallet is unlocked', () => {
+    const a = myAppsAccountKey('NQ07 AAAA')
+    expect(a).toMatch(/^myApps:v1:[0-9a-f]{64}$/)
+    expect(myAppsAccountKey('NQ07 BBBB')).not.toBe(a)
+    expect(a).not.toContain('AAAA')
+    expect(a).not.toBe(widgetAccountKey('NQ07 AAAA'))
+    expect(currentMyAppsKey()).toBeUndefined()
+    app.entropy = 'abc'
+    expect(currentMyAppsKey()).toBe(a)
+  })
+
+  it('saves and reads a layout copy under its own key', async () => {
+    await saveCopy('m', 'this', { layout: { pages: [] } })
+    expect(set).toHaveBeenCalledWith('m', { install: 'this', layout: { pages: [] } }, false, false, KeychainAccess.whenUnlockedThisDeviceOnly)
+    expect(preferences.set).toHaveBeenCalledWith({ key: 'm:misses', value: '0' })
+    get.mockResolvedValue({ install: 'this', layout: { pages: [] } })
+    await expect(readSavedCopy('m', 'this')).resolves.toEqual({ install: 'this', layout: { pages: [] } })
+    expect(get).toHaveBeenCalledWith('m', false, false)
+  })
+
+  it('deletes a layout copy from another install', async () => {
+    get.mockResolvedValue({ install: 'old', layout: {} })
+    await expect(readSavedCopy('m', 'this')).resolves.toBeUndefined()
+    expect(remove).toHaveBeenCalledWith('m', false)
+  })
+
+  it('counts misses for the layout key apart from the widgets key', async () => {
+    get.mockResolvedValue(null)
+    preferences.get.mockImplementation(async ({ key }: { key: string }) => ({ value: key === 'm:misses' ? '0' : null }))
+    await expect(readSavedCopy('m', 'this')).rejects.toThrow()
+    expect(preferences.set).toHaveBeenLastCalledWith({ key: 'm:misses', value: '1' })
+    await expect(readSavedWidgets('k', 'this')).resolves.toEqual([])
+    expect(preferences.set).toHaveBeenCalledTimes(1)
   })
 })
