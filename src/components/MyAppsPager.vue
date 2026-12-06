@@ -2,13 +2,13 @@
 import type { PanDecision } from '@/lib/my-apps-pager'
 import { useEventListener } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, provide, ref } from 'vue'
+import { computed, provide, ref, watch } from 'vue'
 import HomeIcon from '@/components/icons/home.vue'
 import { myAppsPagerPageKey, pageAfterRelease, panDecision, rubberBand } from '@/lib/my-apps-pager'
 import { useApp } from '@/stores/app'
+import { useMyApps } from '@/stores/my-apps'
 
 const props = defineProps<{
-  pageCount: number
   disabled?: boolean
 }>()
 
@@ -21,11 +21,16 @@ const page = defineModel<number>('page', { default: 0 })
 provide(myAppsPagerPageKey, page)
 
 const { showAnimations } = storeToRefs(useApp())
+const { pages: pageCount } = storeToRefs(useMyApps())
+watch(pageCount, (count) => {
+  if (page.value > count)
+    page.value = count
+})
 
 const root = ref<HTMLElement>()
 const offset = ref(0)
 const isPanning = ref(false)
-const pagerPageCount = computed(() => props.pageCount + 1)
+const pagerPageCount = computed(() => pageCount.value + 1)
 
 const trackTransform = computed(() => `translate3d(calc(${-page.value * 100}% + ${offset.value}px), 0, 0)`)
 const slides = computed(() => showAnimations.value && !isPanning.value)
@@ -44,7 +49,7 @@ let gesture: Gesture | undefined
 let swallowsClick = false
 
 function goTo(target: number) {
-  page.value = Math.min(Math.max(target, 0), props.pageCount)
+  page.value = Math.min(Math.max(target, 0), pageCount.value)
 }
 
 defineExpose({ goTo })

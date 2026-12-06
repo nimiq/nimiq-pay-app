@@ -11,8 +11,10 @@ appId: ${APP_ID}
 
 - runFlow: ../subflows/launch_app.yaml
 
-- assertVisible: Mini Apps
-- tapOn: Mini Apps
+- assertVisible: My Apps
+- tapOn: My Apps
+- waitForAnimationToEnd
+- tapOn: Mini App Catalog.*
 - waitForAnimationToEnd
 
 - extendedWaitUntil:

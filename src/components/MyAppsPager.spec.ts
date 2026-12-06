@@ -13,6 +13,11 @@ vi.mock('@/stores/app', () => ({
   useApp: () => ({ showAnimations: ref(true) }),
 }))
 
+const pages = await vi.hoisted(async () => (await import('vue')).ref(2))
+vi.mock('@/stores/my-apps', () => ({
+  useMyApps: () => ({ pages }),
+}))
+
 enableAutoUnmount(afterEach)
 
 const PagerPageProbe = defineComponent({
@@ -26,7 +31,6 @@ async function mountPager(props: { disabled?: boolean } = {}) {
   const wrapper: VueWrapper<InstanceType<typeof MyAppsPager>> = mount(MyAppsPager, {
     attachTo: document.body,
     props: {
-      'pageCount': 2,
       'page': 0,
       ...props,
       'onUpdate:page': (page: number) => wrapper.setProps({ page }),
@@ -65,6 +69,7 @@ async function pan(target: Element, path: Array<{ x: number, y?: number, after: 
 
 describe('myAppsPager', () => {
   beforeEach(() => {
+    pages.value = 2
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
   })
@@ -191,5 +196,18 @@ describe('myAppsPager', () => {
 
     expect(wrapper.find('[data-testid="page-0"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="page-1"]').exists()).toBe(true)
+  })
+
+  it('moves to the last page left when My Apps loses pages', async () => {
+    const wrapper = await mountPager()
+    await wrapper.get('[aria-label="My Apps, page 2"]').trigger('click')
+    expect(wrapper.props('page')).toBe(2)
+
+    pages.value = 1
+    await nextTick()
+
+    expect(wrapper.props('page')).toBe(1)
+    expect(wrapper.find('[data-testid="page-1"]').exists()).toBe(false)
+    expect(wrapper.get('[role="tablist"]').findAll('button')).toHaveLength(2)
   })
 })

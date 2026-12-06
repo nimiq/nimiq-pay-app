@@ -36,7 +36,7 @@ const { confirm, events, fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, 
   kvState: { failingRead: '', layoutWrites: 0 },
   preferences: new Map<string, string>(),
   keychain: { saved: new Map<string, unknown>(), errors: new Map<string, Error>(), writes: [] as string[] },
-  events: { keyboard: {} as Record<string, () => void>, app: {} as Record<string, () => void> },
+  events: { app: {} as Record<string, () => void> },
   confirm: vi.fn(),
   setToast: vi.fn(),
   fetchWidgetFile: vi.fn(),
@@ -103,12 +103,6 @@ vi.mock('@aparajita/capacitor-secure-storage', async () => ({
     },
     remove: async (key: string) => { keychain.saved.delete(key) },
   },
-}))
-vi.mock('@capacitor/keyboard', () => ({
-  Keyboard: { addListener: async (event: string, listener: () => void) => {
-    events.keyboard[event] = listener
-    return { remove: async () => {} }
-  } },
 }))
 vi.mock('@capacitor/app', () => ({
   App: { addListener: async (event: string, listener: () => void) => {
@@ -197,7 +191,6 @@ beforeEach(() => {
   keychain.saved.clear()
   keychain.errors.clear()
   keychain.writes = []
-  events.keyboard = {}
   events.app = {}
   account.name = 'a'
   app.widgetsEnabled = true
@@ -365,21 +358,6 @@ describe('rows', () => {
     expect(myApps.pages).toBe(2)
     expect(storedLayout().rows).toBe(4)
     expect(widgets.widgets.map(w => w.size)).toEqual(['2x4'])
-  })
-
-  it('ignores the row count measured while the keyboard is open', async () => {
-    const { myApps } = await setup()
-    myApps.setRows(6)
-    events.keyboard.keyboardWillShow!()
-    myApps.setRows(4)
-    await flushPromises()
-    expect(myApps.rows).toBe(6)
-    expect(storedLayout().rows).toBe(6)
-    events.keyboard.keyboardDidHide!()
-    myApps.setRows(5)
-    await flushPromises()
-    expect(myApps.rows).toBe(5)
-    expect(storedLayout().rows).toBe(5)
   })
 })
 
@@ -663,41 +641,122 @@ describe('re-checks', () => {
 })
 
 describe('ticks', () => {
-  it('ticks while shown with a widget, and reads the widgets again each time they show', async () => {
+  it('reads a layout that could not be read again when a page shows, and is ready once it is read', async () => {
+    memory.set('myAppsLayout', JSON.stringify({ mainnet: { rows: 6, hidden: {}, tiles: [
+      { kind: 'catalog', id: 'catalog', p: 0, r: 0, c: 0, w: 4, h: 2 },
+      { kind: 'app', id: tileIdForApp(X), appUrl: X, name: 'X', p: 0, r: 3, c: 3, w: 1, h: 1 },
+    ] } }))
+    memory.set('myAppsLayoutRestored', String(NOW))
+    kvState.failingRead = 'myAppsLayout'
+    const { myApps } = await setup()
+    expect(myApps.ready).toBe(false)
+    const shown = ref(false)
+    const scope = effectScope()
+    scope.run(() => myApps.startTicking(shown, ref(false)))
+    shown.value = true
+    await flushPromises()
+    expect(myApps.ready).toBe(false)
+    expect(kvState.layoutWrites).toBe(0)
+    kvState.failingRead = ''
+    shown.value = false
+    await nextTick()
+    shown.value = true
+    await flushPromises()
+    expect(myApps.ready).toBe(true)
+    expect(drawn(myApps.tiles)).toEqual([CATALOG, `app ${X} p0 r3 c3 1x1`])
+    myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'keep_toast')
+    await flushPromises()
+    expect(drawn(storedLayout().tiles)).toEqual([CATALOG, `app ${X} p0 r3 c3 1x1`, 'app https://plain.example/ p0 r4 c0 1x1'])
+    scope.stop()
+  })
+
+  it('reads the widgets again each time the page shows, and never ticks while it shows no widget', async () => {
     const { myApps, widgets } = await setup()
+    widgets.add(X, definition('main'), [], 'mini_app', { appUrl: X, isDefault: true })
     const tick = vi.spyOn(widgets, 'tick').mockResolvedValue(undefined)
     const readAgain = vi.spyOn(widgets, 'readAgain').mockResolvedValue(undefined)
     vi.useRealTimers()
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
     const shown = ref(false)
     const scope = effectScope()
-    scope.run(() => myApps.startTicking(shown))
+    scope.run(() => myApps.startTicking(shown, ref(false)))
     shown.value = true
     await nextTick()
     expect(readAgain).toHaveBeenCalledTimes(1)
     vi.advanceTimersByTime(30_000)
-    expect(tick).not.toHaveBeenCalled()
-    widgets.add(X, definition('main'), [], 'mini_app', { appUrl: X, isDefault: true })
+    shown.value = false
     await nextTick()
+    shown.value = true
+    await nextTick()
+    vi.advanceTimersByTime(30_000)
+    expect(readAgain).toHaveBeenCalledTimes(2)
+    expect(tick).not.toHaveBeenCalled()
+    scope.stop()
+  })
+
+  it('ticks while the page is shown with a widget, and stops when either turns false', async () => {
+    const { myApps, widgets } = await setup()
+    const tick = vi.spyOn(widgets, 'tick').mockResolvedValue(undefined)
+    const readAgain = vi.spyOn(widgets, 'readAgain').mockResolvedValue(undefined)
+    vi.useRealTimers()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    const shown = ref(false)
+    const showsWidget = ref(true)
+    const scope = effectScope()
+    scope.run(() => myApps.startTicking(shown, showsWidget))
+    expect(tick).not.toHaveBeenCalled()
+    shown.value = true
+    await nextTick()
+    expect(readAgain).toHaveBeenCalledTimes(1)
     expect(tick).toHaveBeenCalledTimes(1)
     vi.advanceTimersByTime(15_000)
     expect(tick).toHaveBeenCalledTimes(2)
-    shown.value = false
+    showsWidget.value = false
     await nextTick()
     vi.advanceTimersByTime(30_000)
     expect(tick).toHaveBeenCalledTimes(2)
+    showsWidget.value = true
+    await nextTick()
+    expect(tick).toHaveBeenCalledTimes(3)
+    shown.value = false
+    await nextTick()
+    vi.advanceTimersByTime(30_000)
+    expect(tick).toHaveBeenCalledTimes(3)
     app.widgetsEnabled = false
     shown.value = true
     await nextTick()
     vi.advanceTimersByTime(30_000)
-    expect(tick).toHaveBeenCalledTimes(2)
+    expect(tick).toHaveBeenCalledTimes(3)
     expect(readAgain).toHaveBeenCalledTimes(2)
     app.widgetsEnabled = true
     await nextTick()
-    expect(tick).toHaveBeenCalledTimes(3)
+    expect(tick).toHaveBeenCalledTimes(4)
     scope.stop()
     vi.advanceTimersByTime(30_000)
-    expect(tick).toHaveBeenCalledTimes(3)
+    expect(tick).toHaveBeenCalledTimes(4)
+  })
+
+  it('forces a tick on refresh when a tile shows a widget', async () => {
+    const { myApps, widgets } = await withMainAndMore()
+    const tick = vi.spyOn(widgets, 'tick').mockResolvedValue(undefined)
+    await myApps.refreshWidgets()
+    expect(tick).toHaveBeenCalledExactlyOnceWith({ force: true })
+  })
+
+  it('reaches nothing on refresh while widgets are off or no tile shows one', async () => {
+    const { myApps, widgets } = await setup()
+    const tick = vi.spyOn(widgets, 'tick')
+    await myApps.refreshWidgets()
+    expect(tick).not.toHaveBeenCalled()
+    widgets.add(X, definition('main'), [], 'mini_app', { appUrl: X, isDefault: true })
+    await flushPromises()
+    app.widgetsEnabled = false
+    await nextTick()
+    vi.clearAllMocks()
+    await myApps.refreshWidgets()
+    expect(tick).not.toHaveBeenCalled()
+    expect(fetchWidgetRefresh).not.toHaveBeenCalled()
+    expect(fetchWidgetFile).not.toHaveBeenCalled()
   })
 })
 

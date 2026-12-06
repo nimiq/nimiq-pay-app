@@ -280,8 +280,9 @@ const SwipeToDeleteRowStub = defineComponent({
   `,
 })
 
-function mountModal(component: Component = MiniAppsModal) {
+function mountModal(component: Component = MiniAppsModal, options: { props?: Record<string, unknown>, attachTo?: Element } = {}) {
   return mount(component, {
+    ...options,
     global: {
       plugins: [createPinia()],
       mocks: { $t: translate },
@@ -370,6 +371,25 @@ describe('mini apps modal', () => {
     ))
 
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ text: () => Promise.resolve('window.__provider = true') })))
+  })
+
+  it('focuses the search once its sheet is presented, only when asked to', async () => {
+    for (const focusSearch of [true, false]) {
+      const modal = document.createElement('ion-modal')
+      document.body.append(modal)
+      onTestFinished(() => modal.remove())
+      const wrapper = mountModal(MiniAppsModal, { props: { focusSearch }, attachTo: modal })
+      const setFocus = vi.fn()
+      Object.assign(wrapper.findComponent(IonSearchbarStub).element, { setFocus })
+      await flushPromises()
+      expect(setFocus).not.toHaveBeenCalled()
+
+      modal.dispatchEvent(new CustomEvent('ionModalDidPresent'))
+      modal.dispatchEvent(new CustomEvent('ionModalDidPresent'))
+
+      expect(setFocus).toHaveBeenCalledTimes(focusSearch ? 1 : 0)
+      wrapper.unmount()
+    }
   })
 
   it('keeps the Mini Apps modal open when hardware back closes an active Mini App', () => {

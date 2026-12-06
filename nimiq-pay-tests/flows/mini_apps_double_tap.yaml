@@ -6,8 +6,10 @@ appId: ${APP_ID}
 
 - runFlow: ../subflows/launch_app.yaml
 
-- assertVisible: Mini Apps
-- tapOn: Mini Apps
+- assertVisible: My Apps
+- tapOn: My Apps
+- waitForAnimationToEnd
+- tapOn: Mini App Catalog.*
 - waitForAnimationToEnd
 
 # First tap starts the launch; the immediate second tap must be swallowed by the
@@ -38,6 +40,8 @@ appId: ${APP_ID}
 - waitForAnimationToEnd
 - assertVisible: Discover
 
-# Close the Discover modal to leave the app in a clean state.
+# Close the Discover modal and go back Home to leave the app in a clean state.
 - back
+- waitForAnimationToEnd
+- tapOn: Back to Home
 - waitForAnimationToEnd
