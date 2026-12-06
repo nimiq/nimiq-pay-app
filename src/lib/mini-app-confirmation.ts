@@ -57,7 +57,7 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
   const timeout = (deadline ?? Date.now() + MINI_APP_REQUEST_TIMEOUT_MS) - Date.now()
   if (timeout <= 0)
     return false
-  // Asked from Home or the gallery, a widget sheet has no Mini App waiting for its answer.
+  // Asked from Home, a widget sheet has no Mini App waiting for its answer.
   const widgetTimeout = deadline === undefined ? undefined : timeout
   switch (request.type) {
     case 'accounts': {

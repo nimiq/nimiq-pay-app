@@ -135,8 +135,6 @@ vi.mock('@/lib/site-metadata', () => ({
 
 vi.mock('@/lib/analytics', () => ({ trackDAppClosed, trackDAppOpened, trackDAppPopupClosed, trackDAppSheetHeld }))
 vi.mock('@/lib/app-version', () => ({ getBundleVersion: () => Promise.resolve('2.24.1') }))
-const { noteLaunch } = vi.hoisted(() => ({ noteLaunch: vi.fn() }))
-vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => ({ noteLaunch }) }))
 
 vi.mock('@/lib', () => ({
   get isDev() { return false },
@@ -202,23 +200,24 @@ describe('mini-app-launcher', () => {
     expect(firstArg.url).toBe('https://example.com/')
   })
 
-  it('notes each opening, so the widget gallery can find the Mini App', async () => {
+  it('launching a Mini App reads no widget file', async () => {
+    vi.doMock('@/stores/feature-flags', () => ({
+      isWidgetOriginBlocked: () => false,
+      useFeatureFlags: () => ({ blockedWidgetOrigins: [], blockedWidgetOriginsKnown: true, widgetsSwitchedOff: false }),
+    }))
+    vi.doMock('@/stores/nimiq-network', () => ({ useNimiqNetwork: () => ({ height: 0 }) }))
+    vi.doMock('@/stores/polygon-usdt', () => ({}))
+    vi.doMock('@/stores/remote-signer', () => ({}))
+    const { useApp } = await import('@/stores/app')
+    const app = useApp()
+    await flushPromises()
+    app.widgetsEnabled = true
     const { launchMiniApp } = await importLauncher()
 
-    await launchMiniApp({ url: 'example.com', source: 'deeplink' })
+    await launchMiniApp({ url: 'https://example.com/app/', source: 'deeplink' })
+    await flushPromises()
 
-    expect(noteLaunch).toHaveBeenCalledWith('https://example.com/')
-  })
-
-  it('still opens the Mini App when noting the launch throws', async () => {
-    noteLaunch.mockImplementationOnce(() => {
-      throw new Error('store broke')
-    })
-    const { launchMiniApp } = await importLauncher()
-
-    await launchMiniApp({ url: 'example.com', source: 'deeplink' })
-
-    expect(openWebView).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter(url => url.includes('nimiq-pay-widgets.json'))).toEqual([])
   })
 
   it('limits the native bridge to the Mini App origin', async () => {

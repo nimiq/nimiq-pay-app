@@ -339,7 +339,7 @@ export function trackDAppOpened(url: string, name: string, source: DAppOpenSourc
 }
 
 // By origin only: a widget's folder can name the user, as a path can.
-export function trackWidgetAdded(scope: string, widgetId: string, source: 'gallery' | 'mini_app'): void {
+export function trackWidgetAdded(scope: string, widgetId: string, source: 'mini_app'): void {
   capture('miniapp_widget_added', { dapp_origin: safeOrigin(scope, ''), widget_id: widgetId, source })
 }
 

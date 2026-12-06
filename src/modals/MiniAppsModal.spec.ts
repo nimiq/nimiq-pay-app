@@ -1,10 +1,9 @@
 import type { Component } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
-import { beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent } from 'vue'
 import MiniAppActionsSheet from '@/components/MiniAppActionsSheet.vue'
-import { i18n } from '@/i18n/i18n-setup'
 import { openingMiniAppUrl } from '@/lib/mini-app-launcher'
 import { useMiniApps } from '@/stores/mini-apps'
 import MiniAppsModal from './MiniAppsModal.vue'
@@ -199,12 +198,6 @@ vi.mock('@/lib/mini-app-confirmation', () => ({
 
 vi.mock('@/lib/app-version', () => ({ getBundleVersion: () => Promise.resolve('2.24.1') }))
 
-// The app's English messages, as at startup: a dialog string missing from en.po would show its {placeholders}.
-beforeAll(async () => {
-  const language = 'en'
-  i18n.setLocaleMessage(language, (await import(`../i18n/${language}.po`)).default)
-})
-
 vi.mock('@/lib/site-metadata', () => ({
   fetchPageDescription,
   getFaviconUrl,
@@ -224,21 +217,12 @@ vi.mock('@/lib', () => ({
   },
   isTestnet: false,
 }))
-const { closeModal, dialogConfirm, listForOrigin, removeForOrigin } = vi.hoisted(() => ({
-  closeModal: vi.fn(() => Promise.resolve()),
+const { dialogConfirm, listForOrigin, removeForOrigin } = vi.hoisted(() => ({
   dialogConfirm: vi.fn(),
   listForOrigin: vi.fn((): string[] => []),
   removeForOrigin: vi.fn(),
 }))
-const widgetsState = await vi.hoisted(async () => (await import('vue')).reactive({ active: true }))
-vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => ({
-  get active() {
-    return widgetsState.active
-  },
-  noteLaunch: vi.fn(),
-  listForOrigin,
-  removeForOrigin,
-}) }))
+vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => ({ active: true, listForOrigin, removeForOrigin }) }))
 vi.mock('capacitor-extended-dialog', () => ({ ExtendedDialog: { confirm: dialogConfirm } }))
 
 vi.mock('@/stores/conn', () => ({
@@ -252,7 +236,7 @@ vi.mock('@/composables/useModal', () => ({
   Modal: {},
   useModal: () => ({
     showModal: vi.fn(() => Promise.resolve()),
-    closeModal,
+    closeModal: vi.fn(() => Promise.resolve()),
     closeAllModals: vi.fn(() => Promise.resolve()),
   }),
 }))
@@ -296,9 +280,8 @@ const SwipeToDeleteRowStub = defineComponent({
   `,
 })
 
-function mountModal(component: Component = MiniAppsModal, props: Record<string, unknown> = {}) {
+function mountModal(component: Component = MiniAppsModal) {
   return mount(component, {
-    props,
     global: {
       plugins: [createPinia()],
       mocks: { $t: translate },
@@ -317,7 +300,6 @@ function mountModal(component: Component = MiniAppsModal, props: Record<string, 
           template: '<div><slot /></div>',
         },
         SwipeToDeleteRow: SwipeToDeleteRowStub,
-        MiniAppWidgetGallery: true,
       },
     },
   })
@@ -325,14 +307,6 @@ function mountModal(component: Component = MiniAppsModal, props: Record<string, 
 
 function toUrlTestId(url: string) {
   return url.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase()
-}
-
-async function removeFromRecentlyViewed(wrapper: ReturnType<typeof mountModal>, url: string, name: string) {
-  const { useMiniApps } = await import('@/stores/mini-apps')
-  useMiniApps().addRecentlyViewed({ url, name, icon: '' })
-  await flushPromises()
-  await wrapper.find(`[data-testid="recent-dapp-delete-${toUrlTestId(url)}"]`).trigger('click')
-  await flushPromises()
 }
 
 // Like Ionic: the highest priority runs first, and each handler can pass on to the next.
@@ -383,11 +357,9 @@ describe('mini apps modal', () => {
     screenOrientationLock.mockImplementation(() => Promise.resolve())
     trackDAppClosed.mockReset()
     dialogConfirm.mockReset()
-    closeModal.mockClear()
     listForOrigin.mockReset()
     listForOrigin.mockReturnValue([])
     removeForOrigin.mockReset()
-    widgetsState.active = true
     trackFeatureOpened.mockReset()
     trackDAppOpened.mockReset()
     isDevState.value = false
@@ -871,158 +843,36 @@ describe('mini apps modal', () => {
     expect(firstArg.preShowScript.startsWith('if(location.origin==="https://app.uniswap.org"){')).toBe(true)
   })
 
-  it('opens the widget gallery from the Widgets button and goes back to Discover', async () => {
+  it('has no Widgets entry', async () => {
     const wrapper = mountModal()
     await flushPromises()
 
-    await wrapper.find('[data-testid="mini-apps-widgets-button"]').trigger('click')
-    expect(wrapper.find('[data-testid="mini-apps-flow-widgets"]').attributes('aria-hidden')).toBe('false')
-
-    await wrapper.find('[data-testid="competition-flow-back"]').trigger('click')
-    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('false')
-    expect(wrapper.find('[data-testid="mini-apps-flow-widgets"]').attributes('aria-hidden')).toBe('true')
+    expect(wrapper.findAll('button').map(button => button.text())).not.toContain('Widgets')
+    expect(wrapper.find('[data-testid="mini-apps-flow-widgets"]').exists()).toBe(false)
   })
 
-  it('extends the Widgets button\'s hit area only downward, since the scroll section clips its top', async () => {
-    const wrapper = mountModal()
-    await flushPromises()
-    const classes = wrapper.find('[data-testid="mini-apps-widgets-button"]').classes()
-    expect(classes).toEqual(expect.arrayContaining(['before:top-0', 'before:-bottom-3']))
-    expect(classes).not.toContain('before:-inset-y-1.5')
-  })
-
-  it('starts on the gallery when opened with initialStep "widgets"', () => {
-    const wrapper = mountModal(MiniAppsModal, { initialStep: 'widgets' })
-
-    expect(wrapper.find('[data-testid="mini-apps-flow-widgets"]').attributes('aria-hidden')).toBe('false')
-    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('true')
-  })
-
-  it('asks before removing a Mini App\'s widgets with it, and keeps them when told to', async () => {
+  it('removing an app from Recently Viewed leaves its widgets', async () => {
     listForOrigin.mockReturnValue(['swap'])
-    const wrapper = mountModal()
-    await flushPromises()
-
-    dialogConfirm.mockResolvedValueOnce({ value: false })
-    await removeFromRecentlyViewed(wrapper, 'https://swap.example', 'Swap')
-    expect(listForOrigin).toHaveBeenCalledWith('https://swap.example')
-    expect(dialogConfirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Remove its widgets too?', okButtonTitle: 'Remove widgets', cancelButtonTitle: 'Keep them' }))
-    expect(removeForOrigin).not.toHaveBeenCalled()
-
-    dialogConfirm.mockResolvedValueOnce({ value: true })
-    await removeFromRecentlyViewed(wrapper, 'https://swap.example', 'Swap')
-    expect(removeForOrigin).toHaveBeenCalledWith('https://swap.example')
-  })
-
-  it('asks in the app language, with the count of widgets', async () => {
-    i18n.setLocaleMessage('de', {
-      'Remove its widgets too?': 'Auch seine Widgets entfernen?',
-      '{name} has a widget on Home. You can also remove it later from its menu. | {name} has {count} widgets on Home. You can also remove them later from each widget\'s menu.': '{name} hat ein Widget auf Home. | {name} hat {count} Widgets auf Home.',
-      'Remove widgets': 'Widgets entfernen',
-      'Keep them': 'Behalten',
-    })
-    onTestFinished(() => {
-      i18n.locale = 'en'
-    })
-    listForOrigin.mockReturnValue(['swap', 'order'])
-    const wrapper = mountModal()
-    await flushPromises()
-    // After mounting, which applies the stored language.
-    i18n.locale = 'de'
-    dialogConfirm.mockResolvedValueOnce({ value: false })
-    await removeFromRecentlyViewed(wrapper, 'https://swap.example', 'Swap')
-    expect(dialogConfirm).toHaveBeenCalledWith({ title: 'Auch seine Widgets entfernen?', message: 'Swap hat 2 Widgets auf Home.', okButtonTitle: 'Widgets entfernen', cancelButtonTitle: 'Behalten' })
-  })
-
-  it('asks about the widgets from the Remove from Recently Viewed menu action too', async () => {
-    listForOrigin.mockReturnValue(['swap'])
-    dialogConfirm.mockResolvedValueOnce({ value: true })
+    dialogConfirm.mockResolvedValue({ value: true })
     const { useMiniApps } = await import('@/stores/mini-apps')
     const wrapper = mountModal()
     await flushPromises()
+    const testId = toUrlTestId('https://swap.example')
+
     useMiniApps().addRecentlyViewed({ url: 'https://swap.example', name: 'Swap', icon: '' })
     await flushPromises()
+    await wrapper.find(`[data-testid="recent-dapp-delete-${testId}"]`).trigger('click')
+    await flushPromises()
+    expect(useMiniApps().recentlyViewedDApps.some(dapp => dapp.url === 'https://swap.example')).toBe(false)
 
-    await wrapper.find(`[data-testid="recent-dapp-menu-${toUrlTestId('https://swap.example')}"]`).trigger('click')
+    useMiniApps().addRecentlyViewed({ url: 'https://swap.example', name: 'Swap', icon: '' })
+    await flushPromises()
+    await wrapper.find(`[data-testid="recent-dapp-menu-${testId}"]`).trigger('click')
     wrapper.findComponent({ name: 'MiniAppActionsSheet' }).vm.$emit('remove')
     await flushPromises()
-
-    expect(dialogConfirm).toHaveBeenCalledWith(expect.objectContaining({ message: 'Swap has a widget on Home. You can also remove it later from its menu.' }))
-    expect(removeForOrigin).toHaveBeenCalledWith('https://swap.example')
-  })
-
-  it('closes the modal instead of going to Discover when the gallery was opened from Home', async () => {
-    const wrapper = mountModal(MiniAppsModal, { initialStep: 'widgets' })
-    await flushPromises()
-
-    await wrapper.find('[data-testid="competition-flow-back"]').trigger('click')
-
-    expect(closeModal).toHaveBeenCalledTimes(1)
-    expect(wrapper.find('[data-testid="mini-apps-flow-widgets"]').attributes('aria-hidden')).toBe('false')
-  })
-
-  it('goes to Discover when the gallery asks to browse, so back from the gallery then returns there', async () => {
-    const wrapper = mountModal(MiniAppsModal, { initialStep: 'widgets' })
-    await flushPromises()
-
-    wrapper.findComponent({ name: 'MiniAppWidgetGallery' }).vm.$emit('browse')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('false')
-
-    await wrapper.find('[data-testid="mini-apps-widgets-button"]').trigger('click')
-    await wrapper.find('[data-testid="competition-flow-back"]').trigger('click')
-    expect(closeModal).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('false')
-  })
-
-  it('shows no Widgets button while widgets are off, and opens on the apps when asked for the gallery', async () => {
-    widgetsState.active = false
-    const wrapper = mountModal(MiniAppsModal, { initialStep: 'widgets' })
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="mini-apps-widgets-button"]').exists()).toBe(false)
-    expect(wrapper.findComponent({ name: 'MiniAppWidgetGallery' }).exists()).toBe(false)
-    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('false')
-    expect(wrapper.find('[data-testid="competition-flow-back"]').exists()).toBe(false)
-  })
-
-  it('leaves the gallery for the apps when widgets are switched off while it is open', async () => {
-    const wrapper = mountModal(MiniAppsModal, { initialStep: 'widgets' })
-    await flushPromises()
-
-    widgetsState.active = false
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('false')
-    expect(wrapper.findComponent({ name: 'MiniAppWidgetGallery' }).exists()).toBe(false)
-
-    widgetsState.active = true
-    await flushPromises()
-    await wrapper.find('[data-testid="mini-apps-widgets-button"]').trigger('click')
-    await wrapper.find('[data-testid="competition-flow-back"]').trigger('click')
-    expect(closeModal).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('false')
-  })
-
-  it('asks nothing about widgets and keeps them when a Mini App leaves Recently Viewed while widgets are off', async () => {
-    widgetsState.active = false
-    listForOrigin.mockReturnValue(['swap'])
-    const wrapper = mountModal()
-    await flushPromises()
-
-    await removeFromRecentlyViewed(wrapper, 'https://swap.example', 'Swap')
+    expect(useMiniApps().recentlyViewedDApps.some(dapp => dapp.url === 'https://swap.example')).toBe(false)
 
     expect(dialogConfirm).not.toHaveBeenCalled()
     expect(removeForOrigin).not.toHaveBeenCalled()
-  })
-
-  it('does not ask when the Mini App has no widgets on Home', async () => {
-    const wrapper = mountModal()
-    await flushPromises()
-
-    await removeFromRecentlyViewed(wrapper, 'https://swap.example', 'Swap')
-
-    expect(listForOrigin).toHaveBeenCalledWith('https://swap.example')
-    expect(dialogConfirm).not.toHaveBeenCalled()
   })
 })

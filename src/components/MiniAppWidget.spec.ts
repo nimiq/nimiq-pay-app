@@ -151,7 +151,7 @@ describe('miniAppWidget', () => {
     expect(wrapper.emitted('menu')).toHaveLength(1)
   })
 
-  it('is a picture with the card\'s label as a gallery preview, which cannot be opened and has no menu', async () => {
+  it('is a picture with the card\'s label as a preview, which cannot be opened and has no menu', async () => {
     const wrapper = render({ view: view(), preview: true })
     expect(wrapper.attributes('role')).toBe('img')
     expect(wrapper.attributes('aria-label')).toBe('Swap: Needs attention, Waiting for your deposit, 0.05 ETH, for about 1,234 NIM')
@@ -249,7 +249,7 @@ describe('miniAppWidget', () => {
     expect(wrapper.emitted('menu')).toHaveLength(1)
   })
 
-  it('opens no menu on a long press or the context menu as a gallery preview', async () => {
+  it('opens no menu on a long press or the context menu as a preview', async () => {
     vi.useFakeTimers()
     const wrapper = render({ view: view(), preview: true })
     await flushPromises()

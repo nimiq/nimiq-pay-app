@@ -18,7 +18,6 @@ import { getFaviconUrl } from '@/lib/site-metadata'
 import { safeHostname, withoutQuery } from '@/lib/url-safety'
 import { normalizeMiniAppUrl } from '@/modals/mini-app-search'
 import { Fiat } from '@/stores/app'
-import { useMiniAppWidgets } from '@/stores/mini-app-widgets'
 import { useMiniApps } from '@/stores/mini-apps'
 
 const logger = useLogger('MiniAppLauncher')
@@ -124,13 +123,6 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
   const toast = useToast()
   const icon = options.icon ?? getFaviconUrl(targetUrl)
   void useMiniApps().ensureBestIcon(targetUrl)
-  // Recently Viewed keeps only the site's root, so a launch is where the gallery learns of a Mini App in a subfolder.
-  try {
-    useMiniAppWidgets().noteLaunch(targetUrl)
-  }
-  catch (error) {
-    logger.warn('Could not note Mini App launch for widgets:', error)
-  }
   const showLoadingToast = options.source === 'deeplink'
   if (showLoadingToast)
     toast.setToast({ message: `Opening ${appTitle}…`, type: 'spinner', keepOpen: true })

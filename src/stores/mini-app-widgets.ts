@@ -31,13 +31,13 @@ import { accountKey, currentAccountKey, installId, readSavedWidgets, saveWidgetC
 import { catalogEntry, widgetIcon } from '@/lib/mini-app-widget-catalog'
 import { createWidgetChain, evaluateTrigger, needsLookup } from '@/lib/mini-app-widget-chain'
 import { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile, isWidgetOrigin } from '@/lib/mini-app-widget-sources'
-import { imageIn, imagesInState, localizeDefinition, WIDGET_LIMITS, widgetScopeCandidates } from '@/lib/mini-app-widgets'
+import { imageIn, imagesInState, localizeDefinition, WIDGET_LIMITS } from '@/lib/mini-app-widgets'
 import { SQLQuery } from '@/lib/sql-queries'
 import { safeOrigin, withoutQuery } from '@/lib/url-safety'
 import { kv, useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
 import { isWidgetOriginBlocked, useFeatureFlags } from '@/stores/feature-flags'
-import { stripTrailingSlash, useMiniApps } from '@/stores/mini-apps'
+import { stripTrailingSlash } from '@/stores/mini-apps'
 import { useNimiqNetwork } from '@/stores/nimiq-network'
 
 const logger = useLogger('MiniAppWidgets')
@@ -77,12 +77,6 @@ export interface HomeWidget {
 }
 
 export type WidgetRefusal = 'disabled' | 'cannot_serve' | 'blocked' | 'unreadable' | 'home_full' | 'mini_app_limit'
-
-interface FolderCheck {
-  /** None yet for a folder opened while widgets were off: it is searched once they are on. */
-  scope?: string | null
-  checkedAt: number
-}
 
 type Discovered = { ok: true, value: { scope: string, file: WidgetFile } } | { ok: false, error: string, kind: 'none' | 'unreachable' | 'invalid' | 'blocked' }
 const BLOCKED: Discovered = { ok: false, error: 'Widgets of this Mini App are not available', kind: 'blocked' }
@@ -143,8 +137,6 @@ const CHAIN_CHECK_MS = 30_000
 const DAY_MS = 24 * 60 * 60_000
 const RECHECK_MS = 60 * 60_000
 const UNREACHABLE_MS = 10 * 60_000
-// Bounds the folders noted while off, also for someone who never turns widgets on or whose noted folders never answer.
-const NOTED_MS = 30 * DAY_MS
 const MAX_BACKOFF_MS = 30 * 60_000
 const MIN_FORCED_REFRESH_GAP_MS = 60_000
 const DOWNLOADS_AT_ONCE = 6
@@ -218,11 +210,6 @@ const failureKey = (image: WidgetImage) => `${sha256Hex(imageId(image))} ${sha25
 // Also by whether the token may be sent, so that a pause stops a request under way.
 const pinKey = ({ image, id, token }: ImagePin) => `${id} ${image.url}${image.sendToken && !token ? ' held' : ''}`
 
-// Misses go after a day, when they would be searched again anyway, so the record does not grow with every site ever opened.
-function isKept({ scope, checkedAt }: FolderCheck, at: number): boolean {
-  return typeof scope === 'string' || at - checkedAt < (scope === null ? DAY_MS : NOTED_MS)
-}
-
 async function inTurns<T>(items: T[], work: (item: T) => Promise<unknown>) {
   const waiting = [...items]
   await Promise.all(Array.from({ length: DOWNLOADS_AT_ONCE }, async () => {
@@ -269,7 +256,6 @@ function dueAt(state: WidgetState | undefined, definition: WidgetDefinition, at:
 
 export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   const network: NetworkMode = isTestnet ? 'testnet' : 'mainnet'
-  // Home waits for the first read and restore, so the empty state never flashes for someone who has widgets; a failed read never ends it.
   const ready = ref(false)
   // kv() so the list clears on logout with the rest of the account; each account's choices are saved apart, below.
   let lastRevision = Date.now()
@@ -424,14 +410,13 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     }
   }
 
-  // Launch folder → its search result, for the gallery; misses are kept for a day, so a site without widgets is not searched on every launch. One that could not be reached is not stored.
-  const checks = useStorageAsync<Record<string, FolderCheck>>('miniAppWidgetChecks', {}, kv(), { writeDefaults: false })
+  void Promise.resolve(kv().removeItem('miniAppWidgetChecks')).catch(error => logger.warn('Could not delete the widget folder checks', error))
   // No refresh before the read: it would go past the budget, and its record would be overwritten by the read.
   const fetchesRead = ref(false)
   // Stored, so a restart does not reset a Mini App's refresh budget.
   const fetches = useStorageAsync<Record<string, number[]>>('miniAppWidgetFetches', {}, kv(), { writeDefaults: false, onReady: () => fetchesRead.value = true })
   const imageFetchesRead = ref(false)
-  // Stored like the refreshes. Gallery previews are outside it, as the user opens them.
+  // Stored like the refreshes. Previews are outside it, as the user opens them.
   const imageFetches = useStorageAsync<Record<string, number[]>>(IMAGE_FETCHES_KEY, {}, kv(), { writeDefaults: false, onReady: () => {
     imageFetchesRead.value = true
     void keepImages()
@@ -479,10 +464,10 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   const now = ref(Date.now())
   // Block-height countdowns count from the head seen at the last tick, so they do not jump when the head moves between ticks.
   const head = ref({ height: useNimiqNetwork().height, at: now.value })
-  const galleryFiles = reactive(new Map<string, WidgetFile | null | 'loading'>())
-  // The gallery and `add` can use a file long after it was read.
+  const widgetFiles = reactive(new Map<string, WidgetFile>())
+  // `add` can use a file long after it was read.
   const filesReadAt = new Map<string, number>()
-  // Kept images by copy, only those cards draw: all of them at 1 MB each would fill the memory. Previews by image id, only while the gallery is open.
+  // Kept images by copy, only those cards draw: all of them at 1 MB each would fill the memory. Previews by image id, only while they are shown.
   const images = reactive(new Map<string, string>())
   const previews = reactive(new Map<string, string>())
   const savedImages = new Set<string>()
@@ -491,12 +476,10 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   const downloading = new Set<string>()
   // By pin, to stop one no widget names any more or whose token went: during a preflight, the token itself hasn't left yet.
   const requests = new Map<string, AbortController>()
-  // Saved instead of downloaded, so that they outlast the gallery.
+  // Saved instead of downloaded, so that they outlast the previews.
   const takenPreviews = new Map<string, string>()
   let previewRequests = new AbortController()
   const discoveries = new Map<string, Discovery>()
-  // Reactive for the gallery, which names a site it could not reach until a file replaces the miss.
-  const galleryUnreachableUntil = reactive(new Map<string, number>())
   const inFlight = new Set<string>()
   let current: Promise<void> | undefined
   let queued: { options: TickOptions, promise: Promise<void> } | undefined
@@ -507,7 +490,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     now.value = at
     head.value = { height: useNimiqNetwork().height, at }
   }
-  // Nothing ticks while Home has no widgets, and a gallery preview's countdown needs the height.
+  // Nothing ticks while Home has no widgets, and a preview's countdown needs the height.
   watch(() => useNimiqNetwork().height > 0, known => known && observe(Date.now()))
 
   function isWidget(w: HomeWidget, scope: string, widgetId: string): boolean {
@@ -563,7 +546,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   /** Counted in analytics only with a `source`. */
-  function add(scope: string, definition: WidgetDefinition, grants: WidgetPermission[] = [], source?: 'gallery' | 'mini_app'): WidgetRefusal | undefined {
+  function add(scope: string, definition: WidgetDefinition, grants: WidgetPermission[] = [], source?: 'mini_app'): WidgetRefusal | undefined {
     if (isOnHome(scope, definition.id))
       return undefined
     const refusal = addRefusal(scope)
@@ -571,7 +554,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       return refusal
     const at = Date.now()
     const hasSiblings = listForScope(scope).length > 0
-    // The user has seen it, and the gallery may close before it is stored.
+    // The user has seen it, and its preview may close before it is stored.
     for (const id of Object.values(definition.images ?? {}).filter(image => !image.sendToken).map(imageId)) {
       const preview = previews.get(id)
       if (preview && !savedImages.has(id))
@@ -688,7 +671,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   function cacheFile(scope: string, file: WidgetFile, readAt: number) {
-    galleryFiles.set(scope, file)
+    widgetFiles.set(scope, file)
     filesReadAt.set(scope, readAt)
   }
 
@@ -696,8 +679,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   function withLatestFile(found: Discovered): Discovered {
     if (!found.ok)
       return found
-    const file = galleryFiles.get(found.value.scope)
-    return file && file !== 'loading' ? { ok: true, value: { scope: found.value.scope, file } } : found
+    const file = widgetFiles.get(found.value.scope)
+    return file ? { ok: true, value: { scope: found.value.scope, file } } : found
   }
 
   function discover(url: string): Promise<Discovered> {
@@ -724,11 +707,6 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
         discovery.unreachableUntil = Date.now() + UNREACHABLE_MS
         return { ok: false, error: result.error, kind: 'unreachable' }
       }
-      const folder = widgetScopeCandidates(key)[0]
-      if (folder) {
-        const at = Date.now()
-        checks.value = Object.fromEntries(Object.entries({ ...checks.value, [folder]: { scope: result.ok ? result.value.scope : null, checkedAt: at } }).filter(([, check]) => isKept(check, at)))
-      }
       if (!result.ok)
         return { ok: false, error: result.error, kind: result.kind === 'invalid' ? 'invalid' : 'none' }
       cacheFile(result.value.scope, result.value.file, Date.now())
@@ -736,46 +714,6 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     }) }
     discoveries.set(key, discovery)
     return discovery.found
-  }
-
-  function noteLaunch(url: string) {
-    const folder = widgetScopeCandidates(url)[0]
-    if (!folder)
-      return
-    const at = Date.now()
-    if (!active.value) {
-      if (checks.value[folder]?.scope === undefined)
-        checks.value = Object.fromEntries(Object.entries<FolderCheck>({ ...checks.value, [folder]: { checkedAt: at } }).filter(([, check]) => isKept(check, at)))
-      return
-    }
-    healClock(at)
-    const check = checks.value[folder]
-    const heldUntil = discoveries.get(withoutQuery(url))?.unreachableUntil ?? 0
-    if ((check?.scope === undefined || at - check.checkedAt >= DAY_MS) && at >= heldUntil)
-      void discover(url)
-  }
-
-  let notedSearch: Promise<void> | undefined
-  // One at a time, in turns, and each folder once a launch: a 404 without the CORS header reads as a network error, so such a folder never stops being noted.
-  function searchNotedFolders(): Promise<void> {
-    notedSearch ??= (async () => {
-      const at = Date.now()
-      healClock(at)
-      if (Object.values(checks.value).some(check => !isKept(check, at)))
-        checks.value = Object.fromEntries(Object.entries(checks.value).filter(([, check]) => isKept(check, at)))
-      const noted = Object.entries(checks.value).flatMap(([folder, { scope }]) => scope === undefined && !discoveries.has(folder) ? [folder] : [])
-      await inTurns(noted, discover)
-    })().finally(() => notedSearch = undefined)
-    return notedSearch
-  }
-  watch(active, on => on && void searchNotedFolders())
-
-  function galleryScopesFor(origins: string[]): string[] {
-    const found = Object.values(checks.value).flatMap(check => (check.scope ? [check.scope] : []))
-    return [...new Set(origins.flatMap(origin => [
-      ...found.filter(scope => originOf(scope) === origin && scope !== `${origin}/`),
-      `${origin}/`,
-    ]))].filter(scope => !isBlocked(scope))
   }
 
   function shownContent(widget: HomeWidget, at: number): WidgetContent {
@@ -1315,12 +1253,12 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     void keepImages()
   })
 
-  /** Only what the previews draw, and never stored: browsing the gallery leaves nothing behind. */
+  /** Only what the previews draw, and never stored: browsing previews leaves nothing behind. */
   async function loadPreviewImages(scopes: string[]) {
     const { signal } = previewRequests
     const wanted = scopes.flatMap((scope) => {
-      const file = galleryFiles.get(scope)
-      return !file || file === 'loading'
+      const file = widgetFiles.get(scope)
+      return !file
         ? []
         : file.widgets.flatMap((definition) => {
             const image = imageIn(previewContent(definition), definition.images)
@@ -1347,7 +1285,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     previews.clear()
   }
 
-  /** What the consent sheet says, the same from a Mini App and the gallery. */
+  /** What the consent sheet says. */
   function consentFor(scope: string, definition: WidgetDefinition) {
     const { appAddress, appName } = identity({ scope, definition: approvedDefinition(scope, definition) })
     return { widgetName: localName(definition), appName: appAddress ? appName : undefined, permissions: definition.permissions }
@@ -1385,17 +1323,6 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   // Times stored before the clock was set back would hold what they time until it caught up: no event is after now, and no wait ends later than a correct clock sets it.
   function healClock(at: number) {
     lastChainCheckAt = Math.min(lastChainCheckAt, at)
-    for (const [key, { unreachableUntil }] of discoveries) {
-      if ((unreachableUntil ?? 0) > at + UNREACHABLE_MS)
-        discoveries.delete(key)
-    }
-    for (const [scope, until] of galleryUnreachableUntil) {
-      if (until > at + UNREACHABLE_MS)
-        galleryUnreachableUntil.delete(scope)
-    }
-    // A miss is searched again; a found folder stays in the gallery until its next search, and a noted one waits for its first from now.
-    if (Object.values(checks.value).some(({ checkedAt }) => checkedAt > at))
-      checks.value = Object.fromEntries(Object.entries(checks.value).flatMap(([folder, check]) => check.checkedAt <= at ? [[folder, check]] : check.scope !== null ? [[folder, { ...check, checkedAt: check.scope === undefined ? at : 0 }]] : []))
     // No answer makes an image wait longer than a day: such a failure waits its own back-off from now.
     const ahead = Object.entries(imageFailures.value).filter(([, { retryAt }]) => retryAt > at + DAY_MS)
     if (ahead.length)
@@ -1488,48 +1415,6 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     return slot.promise
   }
 
-  function catalogScopes(): string[] {
-    return useMiniApps().popularDApps.flatMap(app => widgetScopeCandidates(app.url).slice(0, 1)).filter(scope => !isBlocked(scope))
-  }
-
-  async function loadGallery(scopes: string[]) {
-    void searchNotedFolders()
-    const at = Date.now()
-    healClock(at)
-    const waiting = scopes.filter(scope => !galleryFiles.has(scope) && at >= (galleryUnreachableUntil.get(scope) ?? 0))
-    waiting.forEach(scope => galleryFiles.set(scope, 'loading'))
-    await inTurns(waiting, async (scope) => {
-      // A block can arrive while earlier sites are being asked.
-      if (isBlocked(scope)) {
-        galleryFiles.delete(scope)
-        return
-      }
-      const result = await fetchWidgetFile(scope)
-      if (result.ok) {
-        cacheFile(scope, result.value, Date.now())
-      }
-      else if (result.transient) {
-        galleryFiles.delete(scope)
-        galleryUnreachableUntil.set(scope, Date.now() + UNREACHABLE_MS)
-      }
-      else {
-        galleryFiles.set(scope, null)
-      }
-    })
-    // A height known before the sync finished can be far behind.
-    observe(Date.now())
-  }
-
-  // Every new attempt marks the site loading, and every file read, from any path, replaces the miss.
-  function isGalleryUnreachable(scope: string): boolean {
-    return galleryUnreachableUntil.has(scope) && !galleryFiles.has(scope)
-  }
-
-  function retryGallery(scopes: string[]): Promise<void> {
-    scopes.forEach(scope => galleryUnreachableUntil.delete(scope))
-    return loadGallery(scopes)
-  }
-
   return {
     ready,
     active,
@@ -1539,7 +1424,6 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     views,
     addRefusal,
     isBlocked,
-    catalogScopes,
     setToken,
     widgetName,
     loadPreviewImages,
@@ -1562,12 +1446,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     setSize,
     tick,
     discover,
-    noteLaunch,
-    galleryScopesFor,
-    galleryFiles,
-    isGalleryUnreachable,
-    retryGallery,
-    loadGallery,
+    widgetFiles,
     previewView,
   }
 })
