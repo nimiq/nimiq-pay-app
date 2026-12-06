@@ -160,7 +160,8 @@ vi.mock('@/components/icons/WorldIcon.vue', () => ({
 
 vi.mock('@/components/MyAppsPage.vue', () => ({
   default: defineComponent({
-    template: '<div data-testid="my-apps-page" />',
+    props: { index: { type: Number, required: true } },
+    template: '<div data-testid="my-apps-page" :data-index="index" />',
   }),
 }))
 
@@ -169,11 +170,10 @@ vi.mock('@/components/MyAppsPager.vue', () => ({
     name: 'MyAppsPager',
     props: {
       page: { type: Number, default: 0 },
-      pageCount: { type: Number, required: true },
       disabled: { type: Boolean, default: false },
     },
     emits: ['update:page'],
-    template: '<div data-testid="my-apps-pager" :data-page="page" :data-disabled="String(disabled)"><slot name="home" /><slot name="page" :index="0" /></div>',
+    template: '<div data-testid="my-apps-pager" :data-page="page" :data-disabled="String(disabled)"><slot name="home" /><slot name="page" :index="0" /><slot name="page" :index="1" /></div>',
   }),
 }))
 
@@ -198,13 +198,16 @@ vi.mock('@/components/StatusMessage.vue', () => ({
 
 vi.mock('@/components/TheHomeFooter.vue', () => ({
   default: defineComponent({
+    name: 'TheHomeFooter',
     props: {
       isPaymentDisabled: {
         type: Boolean,
         required: true,
       },
+      page: { type: Number, default: 0 },
     },
-    template: '<div data-testid="home-footer" :data-disabled="String(isPaymentDisabled)" />',
+    emits: ['update:page'],
+    template: '<div data-testid="home-footer" :data-disabled="String(isPaymentDisabled)" :data-page="page" />',
   }),
 }))
 
@@ -753,9 +756,34 @@ describe('mainView', () => {
     const pager = wrapper.get('[data-testid="my-apps-pager"]')
 
     expect(pager.find('[data-testid="router-outlet"]').exists()).toBe(true)
-    expect(pager.find('[data-testid="my-apps-page"]').exists()).toBe(true)
+    expect(pager.findAll('[data-testid="my-apps-page"]').map(page => page.attributes('data-index'))).toEqual(['0', '1'])
     expect(pager.find('[data-testid="home-footer"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="home-footer"]').exists()).toBe(true)
+  })
+
+  it('turns the pager from the footer, and keeps the footer on the page shown', async () => {
+    libState.isMiniAppsEnabled = true
+    const wrapper = await mountComponent()
+    const footer = wrapper.findComponent({ name: 'TheHomeFooter' })
+
+    footer.vm.$emit('update:page', 1)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="my-apps-pager"]').attributes('data-page')).toBe('1')
+
+    wrapper.findComponent({ name: 'MyAppsPager' }).vm.$emit('update:page', 0)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="home-footer"]').attributes('data-page')).toBe('0')
+  })
+
+  it('leaves the pager on Home when the footer is tapped while Live Chat is open', async () => {
+    libState.isMiniAppsEnabled = true
+    isLiveChatShown.value = true
+    const wrapper = await mountComponent()
+
+    wrapper.findComponent({ name: 'TheHomeFooter' }).vm.$emit('update:page', 1)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="my-apps-pager"]').attributes('data-page')).toBe('0')
   })
 
   it('counts My Apps as visible only while the pager shows it and the app is in front', async () => {

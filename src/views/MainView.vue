@@ -386,14 +386,14 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
   <IonPage>
     <div class="absolute inset-0 flex flex-col">
       <div ref="pagerArea" class="relative min-h-0 flex-1">
-        <MyAppsPager v-if="isMiniAppsEnabled" v-show="!isScannerActive" v-model:page="myAppsPagerPage" :page-count="1" :disabled="isLiveChatShown">
+        <MyAppsPager v-if="isMiniAppsEnabled" v-show="!isScannerActive" v-model:page="myAppsPagerPage" :disabled="isLiveChatShown">
           <template #home>
             <IonTabs>
               <IonRouterOutlet />
             </IonTabs>
           </template>
-          <template #page>
-            <MyAppsPage />
+          <template #page="{ index }">
+            <MyAppsPage :index="index" />
           </template>
         </MyAppsPager>
         <IonTabs v-else>
@@ -439,7 +439,7 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
         </div>
       </div>
 
-      <TheHomeFooter :is-payment-disabled="isPaymentDisabled" />
+      <TheHomeFooter :page="myAppsPagerPage" :is-payment-disabled="isPaymentDisabled" @update:page="page => isLiveChatShown || (myAppsPagerPage = page)" />
     </div>
   </IonPage>
 </template>

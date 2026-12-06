@@ -63,7 +63,7 @@ The catalog comes from [`nimiq/awesome`](https://github.com/nimiq/awesome) (`src
 
 Requests from the Mini App reach the host over `postMessage` (`src/composables/useMiniAppHost.ts`). The user has to confirm every sensitive request (`src/lib/mini-app-confirmation.ts`).
 
-A Mini App can put widgets on Home. It declares them in a `nimiq-pay-widgets.json` in its folder (or a parent up to the site root) and sends states through `window.nimiqPay.widgets`; Nimiq Pay validates them (`src/lib/mini-app-widgets.ts`), stores them per account (`src/stores/mini-app-widgets.ts`) and draws them itself (`src/components/MiniAppWidget.vue`). While the Mini App is closed, Nimiq Pay follows the states' scheduled and on-chain triggers (`src/lib/mini-app-widget-chain.ts`) and polls same-origin refresh URLs (`src/lib/mini-app-widget-sources.ts`), only while Home is on screen. No Mini App code runs for a widget. Developer reference: [`MINI-APP-WIDGETS.md`](./MINI-APP-WIDGETS.md).
+A Mini App can put widgets in My Apps. It declares them in a `nimiq-pay-widgets.json` in its folder (or a parent up to the site root) and sends states through `window.nimiqPay.widgets`; Nimiq Pay validates them (`src/lib/mini-app-widgets.ts`), stores them per account (`src/stores/mini-app-widgets.ts`) and draws them itself (`src/components/MiniAppWidget.vue`). While the Mini App is closed, Nimiq Pay follows the states' scheduled and on-chain triggers (`src/lib/mini-app-widget-chain.ts`) and polls same-origin refresh URLs (`src/lib/mini-app-widget-sources.ts`), only while a My Apps page that shows them is on screen. No Mini App code runs for a widget. Developer reference: [`MINI-APP-WIDGETS.md`](./MINI-APP-WIDGETS.md).
 
 Mini Apps are off unless `VITE_ENABLE_MINI_APPS` is set.
 
@@ -90,7 +90,7 @@ Testnet endpoints are used when the app runs on testnet.
 
 Widgets are off on a phone until its user turns on "My Apps widgets" in Settings > Experimental (`widgetsEnabled` in `src/stores/app.ts`, kept on the device across logouts).
 
-The PostHog flag `mini-app-widgets` can block the widgets of chosen sites, or turn widgets off for everyone (`src/stores/feature-flags.ts`). A blocked site's cards on Home read "Not available" and stop contacting the site, and the Mini App can no longer add widgets or send them new content. Users can still remove the cards.
+The PostHog flag `mini-app-widgets` can block the widgets of chosen sites, or turn widgets off for everyone (`src/stores/feature-flags.ts`). A blocked site's cards in My Apps read "Not available" and stop contacting the site, and the Mini App can no longer add widgets or send them new content. Users can still remove the cards.
 
 Set the flag up once: enabled for 100% of users, with the JSON payload `{"blockedOrigins": []}`. Each entry in `blockedOrigins` is one of:
 
@@ -106,13 +106,13 @@ What is easy to get wrong:
 
 - **Lift a block by publishing the list without that entry, or `[]`.** `["*"]` is lifted the same way, with `[]`. Phones save the last list they received and keep it offline and across restarts. Turning the flag off, deleting it or rolling it out to less than 100% lifts nothing: a phone that gets no list keeps its saved one.
 - **One bad entry makes phones ignore the whole new list.** They keep the previous list and log "The blocked widget origins hold an invalid entry; keeping the last list", once for each such list, in the phone's own log only: nothing reaches PostHog. A typo in a new block therefore blocks nothing new.
-- **Check every change on a test device.** Keep a widget of the site on Home, publish, reopen the app, and see the card change within 30 s.
+- **Check every change on a test device.** Keep a widget of the site in My Apps, publish, reopen the app, open My Apps, and see the card change within 30 s.
 
-PostHog's SDK fetches the flags at a cold start, and the app fetches them again at each resume (also one that reloads the app after 2 minutes in the background) and every 15 minutes while Home shows widgets. A fetch finishes in the background, so the app reads the list right after it (at a cold start, as it starts) and again 5 s and 30 s later. A Mini App's request to add a widget reads the list too, as last fetched. A change therefore reaches a phone:
+PostHog's SDK fetches the flags at a cold start, and the app fetches them again at each resume (also one that reloads the app after 2 minutes in the background) and every 15 minutes while a My Apps page with a widget is on screen. A fetch finishes in the background, so the app reads the list right after it (at a cold start, as it starts) and again 5 s and 30 s later. A Mini App's request to add a widget reads the list too, as last fetched. A change therefore reaches a phone:
 
 - within about 30 s of its next cold start or resume;
-- within about 15 minutes while it stays on Home with widgets;
-- only at its next cold start or resume if it shows no widgets on Home, also when widgets are turned off or `*` is in effect: lifting `["*"]` reaches each phone only as it next starts or resumes;
+- within about 15 minutes while a My Apps page with a widget stays on screen;
+- only at its next cold start or resume if no My Apps page with a widget is on screen, also when widgets are turned off or `*` is in effect: lifting `["*"]` reaches each phone only as it next starts or resumes;
 - never if it cannot reach PostHog, for example behind a DNS or ad blocker. It keeps its saved list, and a fresh install that never reached PostHog blocks nothing.
 
 The flag stops sites, and with `*` Nimiq Pay's own widget code too, but no fault elsewhere in Nimiq Pay. To stop a bad bundle from reaching more phones, set `enabled: false` in R2's `channels/production.json` (see [Recovery](../README.md#recovery)). Bundles already downloaded or installed stay.

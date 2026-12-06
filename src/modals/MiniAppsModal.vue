@@ -5,7 +5,7 @@ import type { CompetitionMiniApp } from '@/stores/competition-mini-apps'
 import type { MiniAppMenuContext, MiniAppType } from '@/stores/mini-apps'
 import { Browser } from '@capacitor/browser'
 import { IonBackButton, IonButton, IonButtons, IonSearchbar, IonSkeletonText, useBackButton } from '@ionic/vue'
-import { useStorageAsync } from '@vueuse/core'
+import { useEventListener, useStorageAsync } from '@vueuse/core'
 import { AnimatePresence, motion } from 'motion-v'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -26,6 +26,10 @@ import { useMiniApps } from '@/stores/mini-apps'
 import { normalizeMiniAppUrl, useMiniAppSearch } from './mini-app-search'
 
 type InAppDAppSource = Exclude<DAppOpenSource, 'deeplink' | 'competition'>
+
+const { focusSearch = false } = defineProps<{
+  focusSearch?: boolean
+}>()
 
 const store = useMiniApps()
 const { popularDApps, featuredDApps, nonFeaturedDApps, isLoading, hasLoadError, descriptionTexts, recentDAppsWithDescriptions } = storeToRefs(store)
@@ -68,9 +72,13 @@ const { unregister: unregisterHardwareBack } = useBackButton(101, (processNextHa
 })
 onBeforeUnmount(unregisterHardwareBack)
 
+const searchbar = ref<InstanceType<typeof IonSearchbar>>()
 onMounted(() => {
   warmUpWeb3ProviderScript()
   void loadRemoteApps()
+  const modal = searchbar.value?.$el.closest('ion-modal')
+  if (focusSearch && modal)
+    useEventListener(modal, 'ionModalDidPresent', () => searchbar.value?.$el.setFocus(), { once: true })
 })
 
 const searchQuery = ref('')
@@ -225,6 +233,7 @@ async function openCompetitionExternal(url: string) {
             </p>
 
             <IonSearchbar
+              ref="searchbar"
               v-model="searchQuery"
               placeholder="Search or enter App URL"
               :debounce="300"

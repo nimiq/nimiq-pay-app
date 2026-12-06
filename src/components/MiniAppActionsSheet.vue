@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { WidgetShape } from '@/lib/mini-app-widgets'
 import type { MiniAppMenuContext } from '@/stores/mini-apps'
 import { Browser } from '@capacitor/browser'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
@@ -14,7 +13,6 @@ import ShareIcon from '@/components/icons/share.vue'
 import { i18n } from '@/i18n/i18n-setup'
 import { miniAppOpenDeeplink } from '@/lib/mini-app-deeplink'
 import { applyIconFallback, MINI_APP_FALLBACK_ICON as FALLBACK_ICON, WIDGET_ICON_ATTRS } from '@/lib/mini-app-icons'
-import { shapeLabel, shapeSize, WIDGET_SHAPES } from '@/lib/mini-app-widgets'
 
 const props = defineProps<{
   open: boolean
@@ -24,14 +22,10 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
   (e: 'remove'): void
-  (e: 'size', size: WidgetShape): void
-  (e: 'removeWidget'): void
   (e: 'useNewName'): void
   (e: 'stopSharing'): void
   (e: 'usePermissions'): void
 }>()
-
-const widgetSizes = computed(() => WIDGET_SHAPES.filter(size => props.context?.widget?.sizes.includes(size)))
 
 // Reka's sheet only knows Escape; Android's back button goes to Ionic, ahead of any modal underneath while open.
 const { unregister: unregisterBack } = useBackButton(110, (next) => {
@@ -69,11 +63,6 @@ function onRemove() {
   close()
 }
 
-function onSize(size: WidgetShape) {
-  emit('size', size)
-  close()
-}
-
 function onUseNewName() {
   emit('useNewName')
   close()
@@ -86,11 +75,6 @@ function onUsePermissions() {
 
 function onStopSharing() {
   emit('stopSharing')
-  close()
-}
-
-function onRemoveWidget() {
-  emit('removeWidget')
   close()
 }
 
@@ -110,9 +94,6 @@ const actions = computed(() => {
       : []),
     ...(context.sharesAddresses
       ? [{ testid: 'mini-app-stop-sharing-action', label: i18n.t('Stop sharing your addresses'), icon: RemoveIcon, classes: 'text-space active:bg-space/[0.04] focus-visible:ring-sky', onClick: onStopSharing }]
-      : []),
-    ...(context.widget
-      ? [{ testid: 'mini-app-remove-widget-action', label: i18n.t('Remove from Home'), icon: RemoveIcon, classes: 'text-cherry active:bg-cherry/[0.06] focus-visible:ring-cherry', onClick: onRemoveWidget }]
       : []),
     ...(context.removable
       ? [{ testid: 'mini-app-remove-action', label: i18n.t('Remove from Recently Viewed'), icon: RemoveIcon, classes: 'text-cherry active:bg-cherry/[0.06] focus-visible:ring-cherry', onClick: onRemove }]
@@ -199,23 +180,6 @@ watch(() => props.open, (isOpen) => {
             </div>
           </div>
 
-          <div v-if="context.widget && widgetSizes.length > 1" data-testid="mini-app-widget-size" class="flex flex-col items-start gap-2 px-2 pb-3">
-            <span class="text-lg font-semibold text-space">{{ $t('Size') }}</span>
-            <div class="-me-2 flex flex-wrap gap-x-1 gap-y-3 rounded-[1.25rem] bg-space/[0.06] p-1" role="group" :aria-label="$t('Widget size')">
-              <button
-                v-for="size in widgetSizes"
-                :key="size"
-                type="button"
-                :data-testid="`mini-app-widget-size-${size}`"
-                :aria-pressed="size === context.widget.size"
-                class="relative rounded-full px-3 py-1.5 text-sm font-bold before:absolute before:inset-x-0 before:content-[''] before:-inset-y-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky"
-                :class="size === context.widget.size ? 'bg-white text-space shadow' : 'text-space/60'"
-                @click="onSize(size)"
-              >
-                {{ shapeLabel(shapeSize(size)) }}
-              </button>
-            </div>
-          </div>
           <div class="flex flex-col divide-y divide-ash">
             <button
               v-for="action in actions"

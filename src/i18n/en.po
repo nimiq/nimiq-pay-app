@@ -6,7 +6,7 @@ msgstr ""
 msgid "\"{word}\" is an invalid recovery word"
 msgstr ""
 
-#: src/stores/my-apps.ts:377
+#: src/stores/my-apps.ts:373
 msgid "{app} no longer offers a size that fits here"
 msgstr ""
 
@@ -92,7 +92,7 @@ msgstr ""
 msgid "{w} × {h}"
 msgstr ""
 
-#: src/stores/my-apps.ts:377
+#: src/stores/my-apps.ts:373
 msgid "{widget} was removed"
 msgstr ""
 
@@ -140,7 +140,7 @@ msgid "Actions for {name}"
 msgstr ""
 
 #: src/modals/MenuModal.vue:26
-#: src/views/HomeView.vue:198
+#: src/views/HomeView.vue:203
 msgid "Activate Cashback & Rewards"
 msgstr ""
 
@@ -154,6 +154,18 @@ msgstr ""
 
 #: src/components/WithdrawalAddressList.vue:45
 msgid "Add another address"
+msgstr ""
+
+#: src/components/MyAppsAddTile.vue:6
+msgid "Add app"
+msgstr ""
+
+#: src/components/MyAppsCatalogTile.vue:25
+msgid "Add apps"
+msgstr ""
+
+#: src/components/MyAppsCatalogTile.vue:25
+msgid "Add apps to pay, save and earn"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:347
@@ -219,7 +231,7 @@ msgstr ""
 msgid "Allow"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:133
+#: src/components/MiniAppActionsSheet.vue:114
 msgid "Allow sending your addresses"
 msgstr ""
 
@@ -299,6 +311,10 @@ msgstr ""
 msgid "Auto-deposit threshold"
 msgstr ""
 
+#: src/components/TheHomeFooter.vue:28
+msgid "Back to Home"
+msgstr ""
+
 #: src/components/settings/SettingsSecurity.vue:15
 #: src/modals/LogOutModal/Warning.vue:21
 #: src/modals/MenuModal.vue:57
@@ -374,7 +390,7 @@ msgid "Calculating Polygon fee..."
 msgstr ""
 
 #: src/components/ChatConfirmDialog.vue:12
-#: src/components/MiniAppActionsSheet.vue:96
+#: src/components/MiniAppActionsSheet.vue:79
 #: src/components/PhoneInput.vue:63
 #: src/components/TheHomeTransactions.vue:68
 #: src/components/WithdrawalAddressList.vue:21
@@ -420,6 +436,11 @@ msgstr ""
 msgid "Cashlink has no balance"
 msgstr ""
 
+#: src/components/MyAppsCatalogTile.vue:2
+#: src/components/MyAppsCatalogTile.vue:24
+msgid "Catalog"
+msgstr ""
+
 #: src/lib/mini-app-confirmation.ts:349
 msgid "Chain ID"
 msgstr ""
@@ -440,12 +461,12 @@ msgstr ""
 msgid "Check back when the next entries arrive."
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:54
+#: src/components/MiniAppActionsSheet.vue:48
 msgid "Check out {name}! You can try this Mini App in Nimiq Pay."
 msgstr ""
 
 #: src/components/competition/MiniAppsCompetitionView.vue:16
-#: src/modals/MiniAppsModal.vue:117
+#: src/modals/MiniAppsModal.vue:118
 msgid "Check your connection and try again."
 msgstr ""
 
@@ -628,7 +649,7 @@ msgstr ""
 msgid "Cryptocity Points"
 msgstr ""
 
-#: src/views/HomeView.vue:129
+#: src/views/HomeView.vue:136
 msgid "Cryptocity Points are coming soon. Stay tuned!"
 msgstr ""
 
@@ -1342,6 +1363,10 @@ msgstr ""
 msgid "Message"
 msgstr ""
 
+#: src/components/MyAppsCatalogTile.vue:24
+msgid "Mini App Catalog"
+msgstr ""
+
 #: src/components/settings/SettingsRoot.vue:25
 #: src/lib/flows/steps.ts:542
 #: src/modals/MenuModal.vue:40
@@ -1370,6 +1395,7 @@ msgid "More actions for {widget} ({app})"
 msgstr ""
 
 #: src/components/MyAppsPage.vue:5
+#: src/components/TheHomeFooter.vue:28
 msgid "My Apps"
 msgstr ""
 
@@ -1943,11 +1969,7 @@ msgstr ""
 msgid "Reject"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:115
-msgid "Remove from Home"
-msgstr ""
-
-#: src/components/MiniAppActionsSheet.vue:118
+#: src/components/MiniAppActionsSheet.vue:99
 msgid "Remove from Recently Viewed"
 msgstr ""
 
@@ -1964,7 +1986,7 @@ msgstr ""
 msgid "Reopen Mini App on unlock"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:106
+#: src/components/MiniAppActionsSheet.vue:90
 msgid "Report"
 msgstr ""
 
@@ -1981,7 +2003,7 @@ msgstr ""
 msgid "Requesting…"
 msgstr ""
 
-#: src/views/HomeView.vue:199
+#: src/views/HomeView.vue:204
 msgid "Requires Phone Number"
 msgstr ""
 
@@ -2173,7 +2195,7 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:104
+#: src/components/MiniAppActionsSheet.vue:88
 #: src/lib/mini-app-confirmation.ts:380
 msgid "Share"
 msgstr ""
@@ -2182,7 +2204,7 @@ msgstr ""
 msgid "Share device ID with {appName}?"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:109
+#: src/components/MiniAppActionsSheet.vue:93
 msgid "Share your addresses again"
 msgstr ""
 
@@ -2208,10 +2230,6 @@ msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:321
 msgid "Sign Message"
-msgstr ""
-
-#: src/components/MiniAppActionsSheet.vue:60
-msgid "Size"
 msgstr ""
 
 #: src/components/EnableBiometric.vue:16
@@ -2346,7 +2364,7 @@ msgstr ""
 msgid "Stop any time from its menu"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:112
+#: src/components/MiniAppActionsSheet.vue:96
 msgid "Stop sharing your addresses"
 msgstr ""
 
@@ -2380,6 +2398,10 @@ msgstr ""
 
 #: src/lib/swap-preimage.ts:22
 msgid "Swap timed out waiting for Lightning payment confirmation"
+msgstr ""
+
+#: src/views/HomeView.vue:116
+msgid "Swipe left, or tap here."
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:347
@@ -2595,7 +2617,7 @@ msgstr ""
 
 #: src/components/competition/MiniAppsCompetitionView.vue:19
 #: src/components/ValidateWords.vue:28
-#: src/modals/MiniAppsModal.vue:120
+#: src/modals/MiniAppsModal.vue:121
 #: src/views/LockdownScreen.vue:30
 msgid "Try again"
 msgstr ""
@@ -2685,7 +2707,7 @@ msgstr ""
 msgid "Use {amount}"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:130
+#: src/components/MiniAppActionsSheet.vue:111
 msgid "Use the new name: {name}"
 msgstr ""
 
@@ -2870,14 +2892,6 @@ msgstr ""
 msgid "Why this address is flagged"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:61
-msgid "Widget size"
-msgstr ""
-
-#: src/components/TheHomeWidgets.vue:4
-msgid "Widgets"
-msgstr ""
-
 #: src/components/settings/SettingsExperimental.vue:11
 msgid "Widgets are paused for now."
 msgstr ""
@@ -2977,7 +2991,7 @@ msgstr ""
 msgid "You earn {amount}"
 msgstr ""
 
-#: src/views/HomeView.vue:204
+#: src/views/HomeView.vue:209
 msgid "You have a reward to claim!"
 msgstr ""
 
@@ -3015,6 +3029,10 @@ msgstr ""
 
 #: src/modals/LogOutModal/Warning.vue:17
 msgid "Your account, funds and data will be lost if you log out without a backup."
+msgstr ""
+
+#: src/views/HomeView.vue:115
+msgid "Your apps are one swipe away"
 msgstr ""
 
 #: src/components/PaymentPreview.vue:155

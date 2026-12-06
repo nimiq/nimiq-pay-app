@@ -6,7 +6,6 @@ import type { StoredLayout, Tile, WidgetFacts, WidgetRef } from '@/lib/my-apps-r
 import type { NetworkMode } from '@/lib/network'
 import type { WidgetRefusal } from '@/stores/mini-app-widgets'
 import { App } from '@capacitor/app'
-import { Keyboard } from '@capacitor/keyboard'
 import { useIntervalFn, useStorageAsync } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
@@ -180,6 +179,18 @@ export const useMyApps = defineStore('my-apps', () => {
     onReady: whenRead,
   })
   const layoutsJson = computed(() => JSON.stringify(layouts.value))
+  let rereading: Promise<void> | undefined
+
+  function readLayoutAgain(): Promise<void> {
+    if (!layoutUnreadable.value)
+      return Promise.resolve()
+    rereading ??= Promise.resolve(kv().getItem(LAYOUT_KEY)).then(async (raw) => {
+      layouts.value = raw == null ? {} : serializer.read(raw)
+      layoutUnreadable.value = false
+      await whenRead()
+    }).catch(error => logger.warn('Could not read the My Apps layout again', error)).finally(() => rereading = undefined)
+    return rereading
+  }
 
   async function whenRead() {
     layoutRead.value = true
@@ -273,13 +284,10 @@ export const useMyApps = defineStore('my-apps', () => {
 
   const measuredRows = ref<number>()
   const rows = computed(() => measuredRows.value ?? layouts.value[network]?.rows ?? FIRST_ROWS)
-  let keyboardOpen = false
-  Keyboard.addListener('keyboardWillShow', () => keyboardOpen = true).catch(error => logger.warn('Could not listen to the keyboard', error))
-  Keyboard.addListener('keyboardDidHide', () => keyboardOpen = false).catch(error => logger.warn('Could not listen to the keyboard', error))
 
-  /** Rows that fit the grid's height. Ignored while the keyboard is open: on Android it shrinks the web view, and the reflow into fewer rows can't be undone. */
+  /** Rows that fit the grid's height. */
   function setRows(next: number) {
-    if (!keyboardOpen && isCount(next, 1))
+    if (isCount(next, 1))
       measuredRows.value = rowsWithin(next)
   }
 
@@ -660,12 +668,14 @@ export const useMyApps = defineStore('my-apps', () => {
     }
   })
 
-  /** Ticks the widgets while `isShown` and a widget is on screen, and reads them again each time they show. Stops with the caller's scope. */
-  function startTicking(isShown: Ref<boolean>) {
-    const isActive = computed(() => widgets.active && widgets.views.length > 0 && isShown.value)
+  /** Reads the widgets, and a layout that could not be read, again each time `isShown` turns true, and ticks the widgets while `isShown` and `showsWidget` both hold. Stops with the caller's scope. */
+  function startTicking(isShown: Ref<boolean>, showsWidget: Ref<boolean>) {
+    const isActive = computed(() => widgets.active && isShown.value && showsWidget.value)
     watch(isShown, (shown) => {
-      if (shown)
-        void widgets.readAgain()
+      if (!shown)
+        return
+      void widgets.readAgain()
+      void readLayoutAgain()
     })
     watch(isActive, (on) => {
       if (on)
@@ -675,6 +685,11 @@ export const useMyApps = defineStore('my-apps', () => {
       if (isActive.value)
         void widgets.tick()
     }, TICK_MS)
+  }
+
+  /** Checks every widget on its tiles now, as a pull to refresh asks. Reaches nothing while widgets are off or no tile shows one. */
+  function refreshWidgets(): Promise<void> {
+    return widgets.active && tiles.value.some(tile => tile.kind !== 'catalog' && tile.widget) ? widgets.tick({ force: true }) : Promise.resolve()
   }
 
   return {
@@ -699,5 +714,6 @@ export const useMyApps = defineStore('my-apps', () => {
     canUndo,
     flushHeld,
     startTicking,
+    refreshWidgets,
   }
 })
