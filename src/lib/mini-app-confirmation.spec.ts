@@ -54,7 +54,7 @@ describe('requestUserConfirmation widget', () => {
     expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
       title: 'Show name.github.io/my-app as SwapSpace?',
       rows: [
-        { title: '• Shown on its widgets on Home' },
+        { title: '• Shown on its widgets in My Apps' },
         { title: '• The address stays in each widget\'s menu' },
       ],
       confirmButtonTitle: 'Use this name',
@@ -67,7 +67,7 @@ describe('requestUserConfirmation widget', () => {
 
     await requestUserConfirmation({ type: 'widget', url: 'https://swap.example/app', widgetName: 'Swap status', appName: 'SwapSpace' })
 
-    expect(vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0].rows![0]).toEqual({ title: '• Appears as SwapSpace on Home' })
+    expect(vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0].rows![0]).toEqual({ title: '• Appears as SwapSpace in My Apps' })
   })
 
   it('says at install when a widget sends the user\'s addresses', async () => {
@@ -98,14 +98,14 @@ describe('requestUserConfirmation widget', () => {
     expect(confirmed).toBe(false)
     expect(JSON.stringify(vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0])).not.toContain('Official Nimiq Pay widget')
     expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
-      title: 'Add Swap status to Home?',
+      title: 'Add Swap status to My Apps?',
       rows: [
         { title: '• Shows what swap.example sends' },
         { title: '• May contact swap.example regularly to stay up to date' },
         { title: '• Cannot see your balance or move funds' },
         { title: '• Remove it any time from its menu' },
       ],
-      confirmButtonTitle: 'Add to Home',
+      confirmButtonTitle: 'Add to My Apps',
       cancelButtonTitle: 'Not now',
     }))
   })
@@ -136,11 +136,11 @@ describe('requestUserConfirmation widget sheets in another language', () => {
   beforeEach(() => {
     vi.mocked(ExtendedDialog.sheet).mockReset().mockResolvedValue({ confirmed: true })
     i18n.setLocaleMessage('de', {
-      'Add {name} to Home?': '{name} zu Home hinzufügen?',
-      'Appears as {name} on Home': 'Erscheint auf Home als {name}',
+      'Add {name} to My Apps?': '{name} zu Meine Apps hinzufügen?',
+      'Appears as {name} in My Apps': 'Erscheint in Meine Apps als {name}',
       'Shows what {host} sends': 'Zeigt, was {host} sendet',
       'Cannot see your balance or move funds': 'Sieht dein Guthaben nicht und bewegt kein Geld',
-      'Add to Home': 'Zu Home hinzufügen',
+      'Add to My Apps': 'Zu Meine Apps hinzufügen',
       'Not now': 'Nicht jetzt',
       'Let {name} send your addresses to {host}?': 'Darf {name} deine Adressen an {host} senden?',
       'Allow': 'Erlauben',
@@ -157,12 +157,12 @@ describe('requestUserConfirmation widget sheets in another language', () => {
   it('translates the add sheet, keeping the bullets', async () => {
     await requestUserConfirmation({ type: 'widget', url: 'https://swap.example/app', widgetName: 'Swap status', appName: 'SwapSpace' })
     expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
-      title: 'Swap status zu Home hinzufügen?',
-      confirmButtonTitle: 'Zu Home hinzufügen',
+      title: 'Swap status zu Meine Apps hinzufügen?',
+      confirmButtonTitle: 'Zu Meine Apps hinzufügen',
       cancelButtonTitle: 'Nicht jetzt',
     }))
     const rows = vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0].rows!
-    expect(rows[0]).toEqual({ title: '• Erscheint auf Home als SwapSpace' })
+    expect(rows[0]).toEqual({ title: '• Erscheint in Meine Apps als SwapSpace' })
     expect(rows.map(row => row.title)).toEqual(expect.arrayContaining(['• Zeigt, was swap.example sendet', '• Sieht dein Guthaben nicht und bewegt kein Geld']))
   })
 
@@ -253,7 +253,7 @@ describe('requestUserConfirmation deadline', () => {
   it.each([
     { type: 'widget', url: 'https://swap.example/app', widgetName: 'Swap status' },
     { type: 'widgetPermissions', url: 'https://swap.example/app', widgetName: 'Swap status' },
-  ] as const)('leaves a $type sheet opened from Home up until it is answered, as no Mini App waits for it', async (widgetRequest) => {
+  ] as const)('leaves a $type sheet opened from My Apps up until it is answered, as no Mini App waits for it', async (widgetRequest) => {
     await requestUserConfirmation(widgetRequest)
     expect(vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0].timeout).toBeUndefined()
   })

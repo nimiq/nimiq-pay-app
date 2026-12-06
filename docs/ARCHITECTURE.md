@@ -88,7 +88,7 @@ Testnet endpoints are used when the app runs on testnet.
 
 ## Blocking Mini App widgets
 
-Widgets are off on a phone until its user turns on "Home screen widgets" in Settings > Experimental (`widgetsEnabled` in `src/stores/app.ts`, kept on the device across logouts).
+Widgets are off on a phone until its user turns on "My Apps widgets" in Settings > Experimental (`widgetsEnabled` in `src/stores/app.ts`, kept on the device across logouts).
 
 The PostHog flag `mini-app-widgets` can block the widgets of chosen sites, or turn widgets off for everyone (`src/stores/feature-flags.ts`). A blocked site's cards on Home read "Not available" and stop contacting the site, and the Mini App can no longer add widgets or send them new content. Users can still remove the cards.
 

@@ -1,5 +1,5 @@
 import type { WidgetChain } from '@/lib/mini-app-widget-chain'
-import type { WidgetDefinition, WidgetState } from '@/lib/mini-app-widgets'
+import type { WidgetDefinition, WidgetPermission, WidgetState } from '@/lib/mini-app-widgets'
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,7 +8,7 @@ import { sha256Hex } from '@/lib/crypto'
 import { setLocalDevHostsEnabled } from '@/lib/local-dev-hosts'
 import { isMiniAppActive } from '@/lib/mini-app-active'
 import { MINI_APP_FALLBACK_ICON } from '@/lib/mini-app-icons'
-import { parseWidgetFile, WIDGET_LIMITS } from '@/lib/mini-app-widgets'
+import { WIDGET_LIMITS } from '@/lib/mini-app-widgets'
 
 const flags = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
@@ -167,7 +167,7 @@ const HASH = 'a'.repeat(64)
 const ADDRESS = 'NQ07 0000 0000 0000 0000 0000 0000 0000 0000'
 
 function definition(extra: Partial<WidgetDefinition> = {}): WidgetDefinition {
-  return { id: 'swap', name: 'Swap status', sizes: ['medium', 'small'], content: { value: { text: 'Start a swap' }, tone: 'neutral', rows: [] }, translations: {}, ...extra }
+  return { id: 'swap', name: 'Swap status', sizes: ['4x1', '2x2'], content: { value: { text: 'Start a swap' }, tone: 'neutral', rows: [] }, translations: {}, ...extra }
 }
 
 function live(label: string, extra: Partial<WidgetState> = {}): WidgetState {
@@ -175,7 +175,7 @@ function live(label: string, extra: Partial<WidgetState> = {}): WidgetState {
 }
 
 function storedWidget(network: string, widgetId: string, scope = SCOPE) {
-  return { scope, widgetId, network, size: 'medium', definition: definition({ id: widgetId }), definitionCheckedAt: NOW, failures: 0, updatedAt: NOW }
+  return { scope, widgetId, network, size: '4x1', definition: definition({ id: widgetId }), definitionCheckedAt: NOW, failures: 0, updatedAt: NOW }
 }
 
 function fakeChain(overrides: Partial<WidgetChain> = {}): WidgetChain {
@@ -211,6 +211,10 @@ async function setup() {
   running.push(store)
   await flushPromises()
   return store
+}
+
+function add(store: Awaited<ReturnType<typeof setup>>, scope: string, widget: WidgetDefinition, grants: WidgetPermission[] = [], source?: 'mini_app') {
+  return store.add(scope, widget, grants, source, { appUrl: scope, isDefault: false })
 }
 
 beforeEach(() => {
@@ -254,21 +258,57 @@ afterEach(() => {
 })
 
 describe('adding, updating, removing', () => {
-  it('adds a widget at its first size, named from the catalog, and refuses an eleventh', async () => {
+  it('refuses a widget past 10 in My Apps with my_apps_full', async () => {
     const store = await setup()
-    expect(store.add(SCOPE, definition())).toBeUndefined()
-    expect(store.views[0]).toMatchObject({ appName: 'Swap', appIcon: 'https://swap.example/icon.png', size: 'medium', value: { text: 'Start a swap' }, url: 'https://swap.example/' })
+    expect(WIDGET_LIMITS.widgetsInMyApps).toBe(10)
+    for (let i = 0; i < 10; i++)
+      expect(store.add(`https://site${i}.example/`, definition(), [], undefined, { appUrl: `https://site${i}.example/`, isDefault: true })).toBeUndefined()
+    expect(store.addRefusal('https://eleven.example/')).toBe('my_apps_full')
+    expect(store.add('https://eleven.example/', definition(), [], undefined, { appUrl: 'https://eleven.example/', isDefault: true })).toBe('my_apps_full')
+  })
+
+  it('adds a widget to its app, at the shape the user picked or else the first the file lists', async () => {
+    const store = await setup()
+    store.add(SCOPE, definition({ sizes: ['4x1', '2x2'] }), [], undefined, { appUrl: 'https://swap.example/', isDefault: true })
+    store.add(SCOPE, definition({ id: 'other', sizes: ['4x1', '2x2'] }), [], undefined, { appUrl: 'https://swap.example/', isDefault: false, shape: '2x2' })
+    expect(store.widgets.map(w => [w.widgetId, w.size, w.appUrl])).toEqual([['swap', '4x1', 'https://swap.example/'], ['other', '2x2', 'https://swap.example/']])
+    expect(store.views.map(view => view.size)).toEqual(['4x1', '2x2'])
+  })
+
+  it('marks the file\'s first widget as default on add and on re-check', async () => {
+    const store = await setup()
+    store.add(SCOPE, definition({ id: 'a' }), [], undefined, { appUrl: SCOPE, isDefault: true })
+    store.add(SCOPE, definition({ id: 'b' }), [], undefined, { appUrl: SCOPE, isDefault: false })
+    expect(store.widgets.map(w => [w.widgetId, w.isDefault])).toEqual([['a', true], ['b', undefined]])
+    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition({ id: 'b' }), definition({ id: 'a' })] } })
+    await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
+    expect(store.widgets.map(w => [w.widgetId, w.isDefault])).toEqual([['a', undefined], ['b', true]])
+  })
+
+  it('keeps one default widget when a re-check leaves the default out for a shape this Nimiq Pay does not know', async () => {
+    const store = await setup()
+    store.add(SCOPE, definition({ id: 'a' }), [], undefined, { appUrl: SCOPE, isDefault: true })
+    store.add(SCOPE, definition({ id: 'b' }), [], undefined, { appUrl: SCOPE, isDefault: false })
+    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition({ id: 'b' })], later: ['a'] } })
+    await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
+    expect(store.widgets.map(w => [w.widgetId, w.isDefault])).toEqual([['a', undefined], ['b', true]])
+  })
+
+  it('adds a widget at its first shape, named from the catalog, and refuses an eleventh', async () => {
+    const store = await setup()
+    expect(add(store, SCOPE, definition())).toBeUndefined()
+    expect(store.views[0]).toMatchObject({ appName: 'Swap', appIcon: 'https://swap.example/icon.png', size: '4x1', value: { text: 'Start a swap' }, url: 'https://swap.example/' })
     for (let i = 1; i < 10; i++)
-      store.add(`https://app${i}.example/`, definition())
+      add(store, `https://app${i}.example/`, definition())
     expect(store.views[1]!.appName).toBe('app1.example')
-    expect(store.add('https://eleven.example/', definition())).toBe('home_full')
+    expect(add(store, 'https://eleven.example/', definition())).toBe('my_apps_full')
   })
 
   it('shows a declared name instead of the address, unless the catalog names the Mini App, and launches under the address', async () => {
     const store = await setup()
-    store.add('https://swapspace.example/', definition({ appName: 'SwapSpace' }))
-    store.add(SCOPE, definition({ id: 'listed', appName: 'Other' }))
-    store.add('https://plain.example/', definition({ id: 'plain' }))
+    add(store, 'https://swapspace.example/', definition({ appName: 'SwapSpace' }))
+    add(store, SCOPE, definition({ id: 'listed', appName: 'Other' }))
+    add(store, 'https://plain.example/', definition({ id: 'plain' }))
     expect(store.views.map(v => v.appName)).toEqual(['SwapSpace', 'Swap', 'plain.example'])
     expect(store.views[0]).toMatchObject({ appAddress: 'swapspace.example', launchTitle: 'swapspace.example' })
     expect(store.views[1]).toMatchObject({ appAddress: 'swap.example', launchTitle: 'Swap' })
@@ -277,7 +317,7 @@ describe('adding, updating, removing', () => {
 
   it('names the widget in the user\'s language, and not at all while its site is blocked', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ translations: { de: { name: 'Swap-Status' } } }))
+    add(store, SCOPE, definition({ translations: { de: { name: 'Swap-Status' } } }))
     expect(store.views[0]!.widgetName).toBe('Swap status')
     app.language = 'de'
     expect(store.views[0]!.widgetName).toBe('Swap-Status')
@@ -287,30 +327,30 @@ describe('adding, updating, removing', () => {
 
   it('names the widget only where its name is not its Mini App\'s', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ name: 'Swap' }))
-    store.add('https://plain.example/', definition({ id: 'beans', name: 'Beans', appName: 'Beans' }))
+    add(store, SCOPE, definition({ name: 'Swap' }))
+    add(store, 'https://plain.example/', definition({ id: 'beans', name: 'Beans', appName: 'Beans' }))
     expect(store.views.map(view => [view.appName, view.widgetName])).toEqual([['Swap', undefined], ['Beans', undefined]])
     expect(store.previewView(SCOPE, definition({ name: 'Swap' })).widgetName).toBeUndefined()
   })
 
   it('names a widget\'s Mini App for analytics by its catalog name, or else by its site\'s host, never by its folder', async () => {
     const store = await setup()
-    store.add('https://example.com/users/alice/', definition({ appName: 'Alice' }))
-    store.add(SCOPE, definition())
+    add(store, 'https://example.com/users/alice/', definition({ appName: 'Alice' }))
+    add(store, SCOPE, definition())
     expect(store.views.map(v => [v.launchTitle, v.analyticsName])).toEqual([['example.com/users/alice', 'example.com'], ['Swap', 'Swap']])
   })
 
   it('names a Mini App outside the catalog by host and folder', async () => {
     const store = await setup()
-    store.add(SUBFOLDER, definition())
+    add(store, SUBFOLDER, definition())
     expect(store.views[0]!.appName).toBe('name.github.io/my-app')
   })
 
   it('keeps two Mini Apps of one site apart, and removes both with the site on this network only', async () => {
     memory.set('miniAppWidgets', JSON.stringify([storedWidget('testnet', 'swap', SUBFOLDER)]))
     const store = await setup()
-    store.add(SUBFOLDER, definition())
-    store.add('https://name.github.io/other/', definition())
+    add(store, SUBFOLDER, definition())
+    add(store, 'https://name.github.io/other/', definition())
     expect(store.listForScope(SUBFOLDER)).toEqual(['swap'])
     expect(store.listForOrigin('https://name.github.io')).toEqual(['swap', 'swap'])
     store.removeForOrigin('https://name.github.io')
@@ -319,36 +359,23 @@ describe('adding, updating, removing', () => {
     expect(JSON.parse(memory.get('miniAppWidgets')!)).toMatchObject([{ network: 'testnet', scope: SUBFOLDER }])
   })
 
-  it('updates only widgets on Home, and null returns to the resting state', async () => {
+  it('updates only widgets in My Apps, and null returns to the resting state', async () => {
     const store = await setup()
     expect(await store.update(SCOPE, 'swap', live('Waiting'))).toBe(false)
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     expect(await store.update(SCOPE, 'swap', live('Waiting'))).toBe(true)
     expect(store.views[0]!.label).toBe('Waiting')
     store.update(SCOPE, 'swap', null)
     expect(store.views[0]!.value).toEqual({ text: 'Start a swap' })
   })
 
-  it('sets a size only among the supported sizes', async () => {
+  it('sets a shape only among the ones the file offers', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
-    store.setSize(SCOPE, 'swap', 'large')
-    expect(store.views[0]!.size).toBe('medium')
-    store.setSize(SCOPE, 'swap', 'small')
-    expect(store.views[0]!.size).toBe('small')
-  })
-
-  it('adds a widget in the first Home look its file\'s shapes give, and lets the user pick the icon', async () => {
-    const store = await setup()
-    const parsed = parseWidgetFile({ v: 1, widgets: [{ id: 'swap', name: 'Swap status', sizes: ['4x3', '4x2', '2x2'], content: { value: { text: 'Start a swap' } } }] }, { origin: 'https://swap.example', base: SCOPE, now: NOW })
-    if (!parsed.ok)
-      throw new Error(parsed.error)
-    store.add(SCOPE, parsed.value.widgets[0]!)
-    expect(store.views[0]).toMatchObject({ size: 'large', sizes: ['large', 'small', 'icon'] })
-    store.setSize(SCOPE, 'swap', 'icon')
-    expect(store.views[0]!.size).toBe('icon')
-    store.setSize(SCOPE, 'swap', 'medium')
-    expect(store.views[0]!.size).toBe('icon')
+    add(store, SCOPE, definition())
+    store.setSize(SCOPE, 'swap', '4x2')
+    expect(store.views[0]!.size).toBe('4x1')
+    store.setSize(SCOPE, 'swap', '2x2')
+    expect(store.views[0]!.size).toBe('2x2')
   })
 
   it('only shows widgets of the current network', async () => {
@@ -361,7 +388,7 @@ describe('adding, updating, removing', () => {
 describe('tick', () => {
   it('shows the resting state once expiresAt has passed', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { expiresAt: NOW - 1 }))
     await store.tick({ chain: fakeChain(), at: NOW })
     expect(store.views[0]!.value).toEqual({ text: 'Start a swap' })
@@ -370,7 +397,7 @@ describe('tick', () => {
 
   it('fires the first matching trigger and follows it to the next state', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { next: [{ on: { at: NOW + 1000 }, state: live('Expired') }] }))
     await store.tick({ chain: fakeChain(), at: NOW })
     expect(store.views[0]!.label).toBe('Waiting')
@@ -388,7 +415,7 @@ describe('tick', () => {
     const chain = fakeChain({ nimiqTransaction })
     const scopes = ['https://one.example/', 'https://two.example/', 'https://three.example/']
     scopes.forEach((scope, i) => {
-      store.add(scope, definition())
+      add(store, scope, definition())
       store.update(scope, 'swap', live('Waiting', { next: triggers(5, i + 1) }))
     })
     await store.tick({ chain, at: NOW })
@@ -413,7 +440,7 @@ describe('tick', () => {
     }
     const chain = fakeChain({ nimiqTransaction })
     for (const [i, scope] of ['https://one.example/', 'https://two.example/'].entries()) {
-      store.add(scope, definition())
+      add(store, scope, definition())
       store.update(scope, 'swap', live('Waiting', { next: triggers(8, i + 1) }))
     }
     for (let i = 0; i < 3; i++)
@@ -424,9 +451,9 @@ describe('tick', () => {
   it('evaluates no trigger of a state whose payment trigger cannot be looked up, so a time trigger never wins first', async () => {
     const store = await setup()
     const chain = fakeChain()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { next: triggers(8, 1) }))
-    store.add('https://other.example/', definition())
+    add(store, 'https://other.example/', definition())
     store.update('https://other.example/', 'swap', live('Waiting', { next: [{ on: { at: NOW }, state: live('Expired') }, ...triggers(3, 2)] }))
     await store.tick({ chain, at: NOW })
     expect(store.views[1]!.label).toBe('Waiting')
@@ -438,7 +465,7 @@ describe('tick', () => {
 
   it('holds back every later trigger while a payment lookup has no answer', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { next: [
       { on: { nimiqPayment: { to: ADDRESS, minValue: 100000, since: NOW - 3600_000 } }, state: live('Paid') },
       { on: { at: NOW - 1 }, state: live('Expired') },
@@ -453,7 +480,7 @@ describe('tick', () => {
 
   it('checks a reached block height on every tick, ahead of a later time trigger', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Locked', { next: [
       { on: { nimiqHeight: 1005 }, state: live('Unlocked') },
       { on: { at: NOW + 15_000 }, state: live('Expired') },
@@ -465,7 +492,7 @@ describe('tick', () => {
 
   it('waits for the head before any later trigger when it is not known yet', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Locked', { next: [
       { on: { nimiqHeight: 1005 }, state: live('Unlocked') },
       { on: { at: NOW }, state: live('Expired') },
@@ -476,9 +503,9 @@ describe('tick', () => {
 
   it('expires a widget from its current state, not from one replaced during an earlier widget\'s lookup', async () => {
     const store = await setup()
-    store.add('https://one.example/', definition())
+    add(store, 'https://one.example/', definition())
     store.update('https://one.example/', 'swap', live('W1', { next: triggers(1, 1) }))
-    store.add('https://two.example/', definition())
+    add(store, 'https://two.example/', definition())
     store.update('https://two.example/', 'swap', live('Old quote', { expiresAt: NOW + 1000 }))
     const slow = deferred<'pending'>()
     const nimiqTransaction = vi.fn(() => slow.promise)
@@ -492,7 +519,7 @@ describe('tick', () => {
 
   it('does not ask the Mini App again within 60 s of a refresh whose answer was dropped', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { refresh: { url: 'https://swap.example/w', every: 60 } }))
     const answer = deferred<{ ok: true, value: WidgetState }>()
     fetchWidgetRefresh.mockReturnValue(answer.promise)
@@ -508,7 +535,7 @@ describe('tick', () => {
 
   it('runs the queued forced tick with the options of the last forced call', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { next: triggers(1, 1) }))
     const used: string[] = []
     const named = (name: string, lookup?: Promise<'pending'>) => fakeChain({
@@ -528,7 +555,7 @@ describe('tick', () => {
 
   it('tries triggers in order, one step per tick', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     const nested = live('First', { next: [{ on: { at: NOW + 1000 }, state: live('Nested') }] })
     store.update(SCOPE, 'swap', live('Waiting', { next: [{ on: { at: NOW + 5000 }, state: live('Late') }, { on: { at: NOW }, state: nested }, { on: { at: NOW }, state: live('Second') }] }))
     await store.tick({ chain: fakeChain(), at: NOW })
@@ -539,7 +566,7 @@ describe('tick', () => {
 
   it('never fires a trigger whose lookup fails', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { next: [{ on: { nimiqTx: HASH, status: 'confirmed' }, state: live('Paid') }] }))
     await store.tick({ chain: fakeChain({ nimiqTransaction: () => Promise.reject(new Error('peer gone')) }), at: NOW })
     expect(store.views[0]!.label).toBe('Waiting')
@@ -547,7 +574,7 @@ describe('tick', () => {
 
   it('refreshes when due, replaces the state, and stops when the answer has no refresh', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { refresh: { url: 'https://swap.example/w', every: 60 } }))
     fetchWidgetRefresh.mockResolvedValueOnce({ ok: true, value: live('Exchanging') })
     await store.tick({ chain: fakeChain(), at: NOW + 59_000 })
@@ -561,7 +588,7 @@ describe('tick', () => {
 
   it('backs off after failures and marks the widget stale after three', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { refresh: { url: 'https://swap.example/w', every: 60 } }))
     fetchWidgetRefresh.mockResolvedValue({ ok: false, error: 'down', transient: true })
     await store.tick({ chain: fakeChain(), at: NOW + 60_000 })
@@ -577,7 +604,7 @@ describe('tick', () => {
 
   it('refreshes once when a countdown runs out', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     const state = live('Waiting', { refresh: { url: 'https://swap.example/w', every: 3600 } })
     state.content.countdown = { label: 'Deposit window', until: NOW + 5000 }
     store.update(SCOPE, 'swap', state)
@@ -589,7 +616,7 @@ describe('tick', () => {
 
   it('asks at most once a minute when every answer carries a countdown that ends a second later', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     const answer = (at: number) => {
       const state = live('Waiting', { refresh: { url: 'https://swap.example/w', every: 3600 } })
       state.content.countdown = { label: 'Deposit window', until: at + 1000 }
@@ -604,7 +631,7 @@ describe('tick', () => {
 
   it('keeps a widget when the file turns invalid, and removes it when the file drops it', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     fetchWidgetFile.mockResolvedValueOnce({ ok: false, error: 'not JSON', transient: false })
     await store.tick({ chain: fakeChain(), at: NOW + 25 * 3600_000 })
     expect(fetchWidgetFile).toHaveBeenCalledWith(SCOPE, NOW + 25 * 3600_000)
@@ -616,7 +643,7 @@ describe('tick', () => {
 
   it('runs a forced tick asked for during a running tick right after it, with its own options, and resolves when done', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { refresh: { url: 'https://swap.example/w', every: 3600 }, next: [{ on: { nimiqTx: HASH, status: 'confirmed' }, state: null }] }))
     const refresh = deferred<{ ok: false, error: string, transient: true }>()
     fetchWidgetRefresh.mockReturnValue(refresh.promise)
@@ -644,7 +671,7 @@ describe('tick', () => {
 
   it('lets a forced tick skip the interval but never refreshes within 60 s or checks the chain within 30 s', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { refresh: { url: 'https://swap.example/w', every: 3600 }, next: triggers(1, 1) }))
     fetchWidgetRefresh.mockResolvedValue({ ok: false, error: 'down', transient: true })
     const nimiqTransaction = vi.fn(async () => 'pending' as const)
@@ -660,7 +687,7 @@ describe('tick', () => {
 
   it('does not let a refresh answer replace a state pushed while it was in flight', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { refresh: { url: 'https://swap.example/w', every: 60 } }))
     const answer = deferred<{ ok: true, value: WidgetState }>()
     fetchWidgetRefresh.mockReturnValue(answer.promise)
@@ -674,7 +701,7 @@ describe('tick', () => {
 
   it('does not count a failed refresh against a state pushed while it was in flight', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { refresh: { url: 'https://swap.example/w', every: 60 } }))
     const answer = deferred<{ ok: false, error: string, transient: true }>()
     fetchWidgetRefresh.mockReturnValue(answer.promise)
@@ -688,7 +715,7 @@ describe('tick', () => {
 
   it('does not let a trigger fire over a state pushed while its lookup was running', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { next: [{ on: { nimiqTx: HASH, status: 'confirmed' }, state: live('Paid') }] }))
     const lookup = deferred<'confirmed'>()
     const nimiqTransaction = vi.fn(() => lookup.promise)
@@ -702,7 +729,7 @@ describe('tick', () => {
 
   it('resets failures and staleness when a refresh succeeds again', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { refresh: { url: 'https://swap.example/w', every: 60 } }))
     fetchWidgetRefresh.mockResolvedValue({ ok: false, error: 'down', transient: true })
     for (const seconds of [60, 180, 420])
@@ -717,8 +744,8 @@ describe('tick', () => {
 
   it('reads each widget file once per tick when rechecking definitions', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
-    store.add(SCOPE, definition({ id: 'second' }))
+    add(store, SCOPE, definition())
+    add(store, SCOPE, definition({ id: 'second' }))
     fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition(), definition({ id: 'second' })] } })
     await store.tick({ chain: fakeChain(), at: NOW + 25 * 3600_000 })
     expect(fetchWidgetFile).toHaveBeenCalledTimes(1)
@@ -727,8 +754,8 @@ describe('tick', () => {
 
   it('removes every widget of a scope when its valid file declares none', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
-    store.add(SCOPE, definition({ id: 'second' }))
+    add(store, SCOPE, definition())
+    add(store, SCOPE, definition({ id: 'second' }))
     fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [] } })
     await store.tick({ chain: fakeChain(), at: NOW + 25 * 3600_000 })
     expect(store.widgets).toHaveLength(0)
@@ -736,12 +763,12 @@ describe('tick', () => {
 
   it('counts a block-height countdown from the head seen at the last tick', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { content: { label: 'Waiting', value: { text: 'x' }, tone: 'neutral', rows: [], countdown: { label: 'Block', untilNimiqHeight: 1060 } } }))
     await store.tick({ chain: fakeChain(), at: NOW })
     expect(store.views[0]!.countdown).toEqual({ label: 'Block', until: NOW + 60_000 })
     nimiqNetwork.height = 1030
-    store.setSize(SCOPE, 'swap', 'small')
+    store.setSize(SCOPE, 'swap', '2x2')
     expect(store.views[0]!.countdown).toEqual({ label: 'Block', until: NOW + 60_000 })
   })
 })
@@ -749,8 +776,8 @@ describe('tick', () => {
 describe('removing and previewing', () => {
   it('removes one widget and leaves the others', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
-    store.add(SCOPE, definition({ id: 'other' }))
+    add(store, SCOPE, definition())
+    add(store, SCOPE, definition({ id: 'other' }))
     store.remove(SCOPE, 'swap')
     expect(store.listForScope(SCOPE)).toEqual(['other'])
     expect(store.isOnHome(SCOPE, 'swap')).toBe(false)
@@ -762,7 +789,7 @@ describe('removing and previewing', () => {
 
   it('counts every site as blocked until the saved block list is known, so a cold start reaches none', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
+    add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
     flags.blockedWidgetOriginsKnown = false
     await store.tick({ chain: fakeChain(), at: NOW + 120_000, force: true })
     expect(fetchWidgetRefresh).not.toHaveBeenCalled()
@@ -775,7 +802,7 @@ describe('removing and previewing', () => {
 
   it('builds a preview view of a definition without adding it', async () => {
     const store = await setup()
-    expect(store.previewView(SCOPE, definition())).toMatchObject({ appName: 'Swap', size: 'medium', value: { text: 'Start a swap' }, key: `${SCOPE}#swap` })
+    expect(store.previewView(SCOPE, definition())).toMatchObject({ appName: 'Swap', size: '4x1', value: { text: 'Start a swap' }, key: `${SCOPE}#swap` })
     expect(store.widgets).toHaveLength(0)
   })
 })
@@ -784,21 +811,21 @@ describe('analytics', () => {
   const DAY = 24 * 3600_000
   const refreshing = (id = 'swap') => definition({ id, refresh: { url: `${SCOPE}w`, every: 60 } })
 
-  it('counts each add to Home once, with where it came from', async () => {
+  it('counts each add to My Apps once, with where it came from', async () => {
     const store = await setup()
-    store.add(SUBFOLDER, definition(), [], 'mini_app')
-    store.add(SUBFOLDER, definition(), [], 'mini_app')
-    store.add(SCOPE, definition({ id: 'other' }), [], 'mini_app')
+    add(store, SUBFOLDER, definition(), [], 'mini_app')
+    add(store, SUBFOLDER, definition(), [], 'mini_app')
+    add(store, SCOPE, definition({ id: 'other' }), [], 'mini_app')
     flags.blockedWidgetOrigins = ['https://swap.example']
-    store.add(SCOPE, definition({ id: 'blocked' }), [], 'mini_app')
+    add(store, SCOPE, definition({ id: 'blocked' }), [], 'mini_app')
     expect(trackWidgetAdded.mock.calls).toEqual([[SUBFOLDER, 'swap', 'mini_app'], [SCOPE, 'other', 'mini_app']])
   })
 
-  it('counts each removal from Home by the user or the Mini App once, by widget id', async () => {
+  it('counts each removal from My Apps by the user or the Mini App once, by widget id', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
-    store.add(SUBFOLDER, definition())
-    store.add('https://name.github.io/other/', definition({ id: 'other' }))
+    add(store, SCOPE, definition())
+    add(store, SUBFOLDER, definition())
+    add(store, 'https://name.github.io/other/', definition({ id: 'other' }))
     store.remove(SCOPE, 'swap')
     store.remove(SCOPE, 'not-on-home')
     expect(trackWidgetRemoved.mock.calls).toEqual([[SCOPE, 'swap']])
@@ -808,8 +835,8 @@ describe('analytics', () => {
 
   it('counts no removal made by a widget file or a server', async () => {
     const store = await setup()
-    store.add(SCOPE, refreshing())
-    store.add(SCOPE, definition({ id: 'dropped' }))
+    add(store, SCOPE, refreshing())
+    add(store, SCOPE, definition({ id: 'dropped' }))
     fetchWidgetRefresh.mockResolvedValue({ ok: false, error: 'gone', transient: false, status: 410 })
     fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [refreshing()] } })
     await store.tick({ chain: fakeChain(), at: NOW + 2 * 3600_000 })
@@ -820,7 +847,7 @@ describe('analytics', () => {
 
   it('refresh failures are counted per day', async () => {
     const store = await setup()
-    store.add(SCOPE, refreshing())
+    add(store, SCOPE, refreshing())
     for (const result of [{ status: 503, transient: true }, { status: 503, transient: true }, { status: 503, transient: true }, { transient: true }])
       fetchWidgetRefresh.mockResolvedValueOnce({ ok: false, error: `${SCOPE}w?secret=1 failed`, kind: 'unreachable', ...result })
     for (const minutes of [0, 1, 2, 3])
@@ -840,10 +867,10 @@ describe('analytics', () => {
 
   it('names a failure by its HTTP status, as network, as invalid for a state it refused, or as refused, in the log too', async () => {
     const store = await setup()
-    store.add(SCOPE, refreshing())
-    store.add('https://a.example/', refreshing())
-    store.add('https://b.example/', refreshing())
-    store.add('https://c.example/', refreshing())
+    add(store, SCOPE, refreshing())
+    add(store, 'https://a.example/', refreshing())
+    add(store, 'https://b.example/', refreshing())
+    add(store, 'https://c.example/', refreshing())
     fetchWidgetRefresh.mockImplementation(async (_refresh, _params, scope: string) => ({
       'https://swap.example/': { ok: false, error: 'gone', transient: false, kind: 'refused', status: 410 },
       'https://a.example/': { ok: false, error: 'bad state', transient: false, kind: 'invalid' },
@@ -862,7 +889,7 @@ describe('analytics', () => {
     const midnight = new Date(NOW)
     midnight.setHours(24, 0, 0, 0)
     const store = await setup()
-    store.add(SCOPE, refreshing())
+    add(store, SCOPE, refreshing())
     fetchWidgetRefresh.mockResolvedValue({ ok: false, error: 'offline', transient: true, kind: 'unreachable' })
     await store.tick({ chain: fakeChain(), at: midnight.getTime() - 60_000 })
     await flushPromises()
@@ -887,9 +914,9 @@ describe('a widget\'s demo', () => {
     })
   })
 
-  it('never reaches Home: an added widget starts on its resting state', async () => {
+  it('never reaches My Apps: an added widget starts on its resting state', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ demo }))
+    add(store, SCOPE, definition({ demo }))
     expect(store.views[0]).toMatchObject({ value: { text: 'Start a swap' }, tone: 'neutral' })
     expect(store.views[0]!.countdown).toBeUndefined()
   })
@@ -900,7 +927,7 @@ describe('what a refresh server answers', () => {
   const refreshing = () => definition({ refresh: { url: `${SCOPE}w`, every: 60 } })
   const answered = async (result: object) => {
     const store = await setup()
-    store.add(SCOPE, refreshing())
+    add(store, SCOPE, refreshing())
     store.setToken(SCOPE, 'swap', 'token')
     fetchWidgetRefresh.mockResolvedValue({ ok: false, error: 'no', transient: false, ...result })
     await store.tick({ chain: fakeChain(), at: NOW })
@@ -938,7 +965,7 @@ describe('what a refresh server answers', () => {
 
   const heldRefresh = async (act: (store: Awaited<ReturnType<typeof setup>>) => void) => {
     const store = await setup()
-    store.add(SCOPE, refreshing())
+    add(store, SCOPE, refreshing())
     store.setToken(SCOPE, 'swap', 'old')
     let answer = (_result: object) => {}
     fetchWidgetRefresh.mockReturnValue(new Promise((resolve) => {
@@ -955,7 +982,7 @@ describe('what a refresh server answers', () => {
   it('ignores an old request\'s answer after the widget was removed, added again and updated', async () => {
     const polling = { content: { value: { text: 'Polling' }, tone: 'neutral', rows: [] }, next: [], refresh: { url: `${SCOPE}w`, every: 60 } } as never
     const store = await setup()
-    store.add(SCOPE, refreshing())
+    add(store, SCOPE, refreshing())
     store.setToken(SCOPE, 'swap', 'old')
     store.update(SCOPE, 'swap', polling)
     let answer = (_result: object) => {}
@@ -966,7 +993,7 @@ describe('what a refresh server answers', () => {
     await flushPromises()
     expect(fetchWidgetRefresh).toHaveBeenCalled()
     store.remove(SCOPE, 'swap')
-    store.add(SCOPE, refreshing())
+    add(store, SCOPE, refreshing())
     store.setToken(SCOPE, 'swap', 'new')
     store.update(SCOPE, 'swap', { content: { value: { text: 'Fresh' }, tone: 'neutral', rows: [] }, next: [] } as never)
     answer({ ok: false, error: 'expired', transient: false, status: 401 })
@@ -987,7 +1014,7 @@ describe('what a refresh server answers', () => {
 
   it('sends the stored token with every refresh, and none after it is cleared', async () => {
     const store = await setup()
-    store.add(SCOPE, refreshing())
+    add(store, SCOPE, refreshing())
     store.setToken(SCOPE, 'swap', 'secret')
     fetchWidgetRefresh.mockResolvedValue({ ok: true, value: null })
     await store.tick({ chain: fakeChain(), at: NOW })
@@ -997,13 +1024,13 @@ describe('what a refresh server answers', () => {
     expect(fetchWidgetRefresh.mock.calls[1]![4].token).toBeUndefined()
   })
 
-  it('answers false for a token on a widget not on Home', async () => {
+  it('answers false for a token on a widget not in My Apps', async () => {
     expect(await (await setup()).setToken(SCOPE, 'swap', 'x')).toBe(false)
   })
 
   it('treats a 401 without a token as an ordinary failure, since there is nothing to reconnect', async () => {
     const store = await setup()
-    store.add(SCOPE, refreshing())
+    add(store, SCOPE, refreshing())
     fetchWidgetRefresh.mockResolvedValue({ ok: false, error: 'no', transient: false, status: 403 })
     await store.tick({ chain: fakeChain(), at: NOW })
     expect(store.views[0]!.reconnect).toBe(false)
@@ -1054,7 +1081,7 @@ describe('what a refresh server answers', () => {
   it('looks up nothing for a widget that is no longer available', async () => {
     const store = await setup()
     const nimiqTransaction = vi.fn(async () => 'pending' as const)
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { refresh: { url: `${SCOPE}w`, every: 60 }, next: triggers(1, 1) }))
     fetchWidgetRefresh.mockResolvedValue({ ok: false, error: 'gone', transient: false, status: 410 })
     await store.tick({ chain: fakeChain({ nimiqTransaction }), at: NOW + 60_000 })
@@ -1089,7 +1116,7 @@ describe('clock moved back', () => {
     vi.setSystemTime(NOW + YEAR)
     const store = await setup()
     fetchWidgetImage.mockResolvedValue({ ok: false, error: 'offline', transient: true })
-    store.add(SCOPE, pictured({ refresh }))
+    add(store, SCOPE, pictured({ refresh }))
     await tickAt(store, NOW + YEAR)
     expect(fetchWidgetRefresh).toHaveBeenCalledTimes(1)
     expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
@@ -1151,8 +1178,8 @@ describe('clock moved back', () => {
     const store = await setup()
     const failing = 'https://failing.example/'
     fetchWidgetRefresh.mockImplementation(async (_refresh: unknown, _query: unknown, scope: string) => scope === failing ? { ok: false, error: 'down', transient: true, status: 503 } : { ok: true, value: null })
-    store.add(SCOPE, definition({ refresh }))
-    store.add(failing, definition({ refresh }))
+    add(store, SCOPE, definition({ refresh }))
+    add(store, failing, definition({ refresh }))
     for (let i = 0; i < 40; i++)
       await tickAt(store, NOW + i * 15_000)
     const asked = (scope: string) => fetchWidgetRefresh.mock.calls.filter(([, , from]) => from === scope).length
@@ -1166,8 +1193,8 @@ describe('clock moved back', () => {
     const waiting = 'https://waiting.example/'
     fetchWidgetRefresh.mockImplementation(async (_refresh: unknown, _query: unknown, scope: string) => scope === waiting ? { ok: false, error: 'busy', transient: true, status: 503, retryAfterMs: 24 * 3600_000 } : { ok: true, value: null })
     fetchWidgetImage.mockResolvedValue({ ok: false, error: 'busy', transient: true, status: 503, retryAfterMs: 20 * 3600_000 })
-    store.add(SCOPE, pictured({ refresh: { ...refresh, every: 24 * 3600 } }))
-    store.add(waiting, definition({ refresh }))
+    add(store, SCOPE, pictured({ refresh: { ...refresh, every: 24 * 3600 } }))
+    add(store, waiting, definition({ refresh }))
     await tickAt(store, NOW)
     const due = store.widgets.map(w => [w.refreshDueAt, w.retryNotBefore])
     await tickAt(store, NOW + 15_000)
@@ -1187,7 +1214,7 @@ describe('clock moved back', () => {
       vi.setSystemTime(at)
       await store.tick({ chain: fakeChain({ nimiqTransaction }), at })
     }
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { next: triggers(1, 1) }))
     await tickWithChain(NOW + YEAR)
     expect(nimiqTransaction).toHaveBeenCalledTimes(1)
@@ -1199,7 +1226,7 @@ describe('clock moved back', () => {
 
   it('keeps the longer wait of a shown state over its file\'s', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ refresh }))
+    add(store, SCOPE, definition({ refresh }))
     await tickAt(store, NOW)
     await store.update(SCOPE, 'swap', live('Waiting', { refresh: { url: `${SCOPE}w`, every: 3600 } }))
     fetchWidgetRefresh.mockClear()
@@ -1210,7 +1237,7 @@ describe('clock moved back', () => {
 
   it('writes the widgets on no tick of a correct clock that changes nothing', async () => {
     const store = await setup()
-    store.add(SCOPE, pictured({ refresh: { ...refresh, every: 24 * 3600 } }))
+    add(store, SCOPE, pictured({ refresh: { ...refresh, every: 24 * 3600 } }))
     await tickAt(store, NOW)
     const writes = vi.spyOn(memory, 'set')
     for (let at = NOW + 15_000; at < NOW + 30 * 60_000; at += 15_000)
@@ -1229,7 +1256,7 @@ describe('permissions', () => {
 
   it('sends addresses only when the user granted them at install, whatever the file asks', async () => {
     const store = await setup()
-    store.add(SCOPE, sharing)
+    add(store, SCOPE, sharing)
     expect(await refreshOnce(store)).toEqual([])
     expect(store.views[0]!.sharesAddresses).toBe(false)
     expect(store.missingPermissions(SCOPE, 'swap')).toEqual(['addresses'])
@@ -1237,7 +1264,7 @@ describe('permissions', () => {
 
   it('reads the addresses at each refresh, once granted', async () => {
     const store = await setup()
-    store.add(SCOPE, sharing, ['addresses'])
+    add(store, SCOPE, sharing, ['addresses'])
     expect(await refreshOnce(store)).toEqual(['NQ07 MINE', '0xmine'])
     expect(store.views[0]!.sharesAddresses).toBe(true)
     expect(store.missingPermissions(SCOPE, 'swap')).toEqual([])
@@ -1245,17 +1272,17 @@ describe('permissions', () => {
 
   it('stops at once when revoked, and removing the widget takes the grant with it', async () => {
     const store = await setup()
-    store.add(SCOPE, sharing, ['addresses'])
+    add(store, SCOPE, sharing, ['addresses'])
     store.revokePermissions(SCOPE, 'swap')
     expect(await refreshOnce(store)).toEqual([])
     store.remove(SCOPE, 'swap')
-    store.add(SCOPE, sharing)
+    add(store, SCOPE, sharing)
     expect(store.views[0]!.sharesAddresses).toBe(false)
   })
 
   it('grants what the Mini App asks for after install', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
+    add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
     fetchWidgetRefresh.mockResolvedValue({ ok: true, value: null })
     fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [sharing] } })
     await store.tick({ chain: fakeChain(), at: NOW + 25 * 3600_000 })
@@ -1268,7 +1295,7 @@ describe('permissions', () => {
 
   it('drops a grant the file no longer asks for', async () => {
     const store = await setup()
-    store.add(SCOPE, sharing, ['addresses'])
+    add(store, SCOPE, sharing, ['addresses'])
     fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition({ refresh: { url: `${SCOPE}w`, every: 60 } })] } })
     fetchWidgetRefresh.mockResolvedValue({ ok: true, value: null })
     await store.tick({ chain: fakeChain(), at: NOW + 25 * 3600_000 })
@@ -1277,13 +1304,13 @@ describe('permissions', () => {
 
   it('grants only what the file asks for', async () => {
     const store = await setup()
-    store.add(SCOPE, definition(), ['addresses'])
+    add(store, SCOPE, definition(), ['addresses'])
     expect(store.views[0]!.sharesAddresses).toBe(false)
   })
 
   it('does not count a permission the user stopped as waiting, though it can be given again', async () => {
     const store = await setup()
-    store.add(SCOPE, sharing, ['addresses'])
+    add(store, SCOPE, sharing, ['addresses'])
     store.revokePermissions(SCOPE, 'swap')
     expect(store.views[0]!.pendingPermissions).toBe(false)
     expect(store.views[0]!.stoppedPermissions).toBe(true)
@@ -1296,7 +1323,7 @@ describe('permissions', () => {
 
   it('says when a permission waits for the user', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
+    add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
     expect(store.views[0]!.pendingPermissions).toBe(false)
     fetchWidgetRefresh.mockResolvedValue({ ok: true, value: null })
     fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [sharing] } })
@@ -1306,7 +1333,7 @@ describe('permissions', () => {
 
   it('does not offer revoking on a blocked card', async () => {
     const store = await setup()
-    store.add(SCOPE, sharing, ['addresses'])
+    add(store, SCOPE, sharing, ['addresses'])
     flags.blockedWidgetOrigins = ['https://swap.example']
     expect(store.views[0]!.sharesAddresses).toBe(false)
   })
@@ -1348,7 +1375,7 @@ describe('images', () => {
 
   it('downloads a widget\'s images when added, stores them, and draws the one its state picks', async () => {
     const store = await setup()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await flushPromises()
     expect(fetchWidgetImage).toHaveBeenCalledWith({ url: url('old'), sha256: OLD }, SCOPE, undefined, expect.any(AbortSignal))
     expect(memory.get(IMAGE_KEY(OLD))).toBe(`data:image/png;base64,${OLD}`)
@@ -1358,7 +1385,7 @@ describe('images', () => {
   it('keeps the card plain for an image that failed', async () => {
     const store = await setup()
     fetchWidgetImage.mockResolvedValue({ ok: false, error: 'hash', transient: false })
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await flushPromises()
     expect(store.views[0]!.background).toBeUndefined()
     expect(memory.has(IMAGE_KEY(OLD))).toBe(false)
@@ -1366,7 +1393,7 @@ describe('images', () => {
 
   it('reads stored images on the next start, without contacting the site', async () => {
     const first = await setup()
-    first.add(SCOPE, old)
+    add(first, SCOPE, old)
     await flushPromises()
     await flushPromises()
     fetchWidgetImage.mockClear()
@@ -1378,7 +1405,7 @@ describe('images', () => {
 
   it('swaps to a changed image without approval, keeping the previous one until the new one is stored, then frees it', async () => {
     const store = await setup()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     const download = deferred<object>()
     fetchWidgetImage.mockReturnValue(download.promise)
@@ -1397,7 +1424,7 @@ describe('images', () => {
   it('drops and frees an image the file drops', async () => {
     const store = await setup()
     const two = pictured({ hero: { url: url('old'), sha256: OLD }, side: { url: url('new'), sha256: NEW } })
-    store.add(SCOPE, two)
+    add(store, SCOPE, two)
     await flushPromises()
     await recheck(store, old)
     expect(store.widgets[0]!.definition.images).toEqual(old.images)
@@ -1416,8 +1443,8 @@ describe('images', () => {
 
   it('frees an image with the last widget using it', async () => {
     const store = await setup()
-    store.add(SCOPE, old)
-    store.add(SCOPE, { ...old, id: 'other' })
+    add(store, SCOPE, old)
+    add(store, SCOPE, { ...old, id: 'other' })
     await flushPromises()
     await flushPromises()
     store.remove(SCOPE, 'swap')
@@ -1430,12 +1457,12 @@ describe('images', () => {
 
   it('contacts no blocked site, and a blocked card draws no image', async () => {
     const store = await setup()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await flushPromises()
     fetchWidgetImage.mockClear()
     flags.blockedWidgetOrigins = ['https://swap.example']
     expect(store.views[0]!.background).toBeUndefined()
-    store.add(SCOPE, { ...next, id: 'other' })
+    add(store, SCOPE, { ...next, id: 'other' })
     await flushPromises()
     expect(fetchWidgetImage).not.toHaveBeenCalled()
   })
@@ -1457,7 +1484,7 @@ describe('images', () => {
     expect(store.previewView(SCOPE, old).background).toEqual({ kind: 'image', src: `data:image/png;base64,${OLD}` })
     expect(memory.has(IMAGE_KEY(OLD))).toBe(false)
     fetchWidgetImage.mockClear()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await flushPromises()
     await flushPromises()
     expect(fetchWidgetImage).not.toHaveBeenCalled()
@@ -1496,7 +1523,7 @@ describe('images', () => {
   it('retries any failure, a hash mismatch included, after 5, 10, 20 minutes and so on, up to every 6 hours', async () => {
     const store = await setup()
     fetchWidgetImage.mockResolvedValue({ ok: false, error: 'hash', transient: false })
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
     for (const [i, minutes] of [5, 15, 35, 75, 155, 315, 635, 995, 1355].entries()) {
@@ -1510,7 +1537,7 @@ describe('images', () => {
   it('keeps the back-off of an image a state switches away from and back to', async () => {
     const store = await setup()
     fetchWidgetImage.mockResolvedValue({ ok: false, error: '404', transient: false, status: 404 })
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     for (const [name, hash] of [['old', OLD], ['new', NEW], ['old', OLD], ['new', NEW], ['old', OLD], ['new', NEW]] as const) {
       store.update(SCOPE, 'swap', showing({ image: image(name, hash) }))
       await settle()
@@ -1522,7 +1549,7 @@ describe('images', () => {
     const store = await setup()
     const saved = deferred<void>()
     storedRead.attemptSaves = saved.promise
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     isMiniAppActive.value = true
     saved.resolve()
@@ -1533,12 +1560,12 @@ describe('images', () => {
   it('tries a failed image at once when its file withdrew its widget and it is added again', async () => {
     const store = await setup()
     fetchWidgetImage.mockResolvedValueOnce({ ok: false, error: 'hash', transient: false })
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     fetchWidgetFile.mockResolvedValueOnce({ ok: true, value: { widgets: [] } })
     await store.tick({ chain: fakeChain(), at: NOW + 2 * 3600_000 })
     expect(store.widgets).toHaveLength(0)
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     expect(store.views[0]!.background).toEqual(drawn(OLD))
   })
@@ -1546,11 +1573,11 @@ describe('images', () => {
   it('tries a failed image at once when its widget is removed and added again', async () => {
     const store = await setup()
     fetchWidgetImage.mockResolvedValueOnce({ ok: false, error: 'hash', transient: false })
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     store.remove(SCOPE, 'swap')
     await settle()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     expect(store.views[0]!.background).toEqual(drawn(OLD))
   })
@@ -1558,11 +1585,11 @@ describe('images', () => {
   it('gives each site its own copy of an image, so naming another site\'s hash tells nothing', async () => {
     const store = await setup()
     const other = 'https://other.example/'
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     fetchWidgetImage.mockClear()
     fetchWidgetImage.mockResolvedValue({ ok: false, error: 'down', transient: true })
-    store.add(other, pictured({ hero: { url: `${other}guess.png`, sha256: OLD } }))
+    add(store, other, pictured({ hero: { url: `${other}guess.png`, sha256: OLD } }))
     await settle()
     expect(fetchWidgetImage).toHaveBeenCalledWith({ url: `${other}guess.png`, sha256: OLD }, other, undefined, expect.any(AbortSignal))
     expect(store.views.find(view => view.scope === other)!.background).toBeUndefined()
@@ -1571,13 +1598,13 @@ describe('images', () => {
 
   it('forgets an image with the last widget using it, so adding again downloads it again', async () => {
     const store = await setup()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await flushPromises()
     await flushPromises()
     store.remove(SCOPE, 'swap')
     await flushPromises()
     fetchWidgetImage.mockClear()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await flushPromises()
     await flushPromises()
     expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
@@ -1585,11 +1612,11 @@ describe('images', () => {
 
   it('reads what it has stored even while another image cannot be downloaded', async () => {
     const first = await setup()
-    first.add(SCOPE, old)
+    add(first, SCOPE, old)
     await flushPromises()
     await flushPromises()
     fetchWidgetImage.mockReturnValue(new Promise(() => {}))
-    first.add(SCOPE, { ...next, id: 'other' })
+    add(first, SCOPE, { ...next, id: 'other' })
     await flushPromises()
     const second = await setup()
     await flushPromises()
@@ -1597,13 +1624,13 @@ describe('images', () => {
     expect(second.views.find(view => view.widgetId === 'swap')!.background).toEqual({ kind: 'image', src: `data:image/png;base64,${OLD}` })
   })
 
-  it('does not download a failed image again when the set of images on Home changes', async () => {
+  it('does not download a failed image again when the set of images in My Apps changes', async () => {
     const store = await setup()
     fetchWidgetImage.mockResolvedValue({ ok: false, error: 'hash', transient: false })
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await flushPromises()
     expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
-    store.add(SCOPE, { ...next, id: 'other' })
+    add(store, SCOPE, { ...next, id: 'other' })
     await flushPromises()
     await flushPromises()
     expect(fetchWidgetImage).toHaveBeenCalledTimes(2)
@@ -1618,8 +1645,8 @@ describe('images', () => {
     expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
     store.clearPreviewImages()
     fetchWidgetImage.mockClear()
-    store.add(SCOPE, sharing[0]!)
-    store.add(SCOPE, sharing[1]!)
+    add(store, SCOPE, sharing[0]!)
+    add(store, SCOPE, sharing[1]!)
     await flushPromises()
     await flushPromises()
     expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
@@ -1630,8 +1657,8 @@ describe('images', () => {
     fetchWidgetImage.mockImplementation(async (image: { url: string, sha256: string }) => image.url === url('broken')
       ? { ok: false, error: 'hash', transient: false }
       : { ok: true, value: `data:image/png;base64,${image.sha256}` })
-    store.add(SCOPE, old)
-    store.add(SCOPE, pictured({ hero: { url: url('broken'), sha256: OLD } }, 'other'))
+    add(store, SCOPE, old)
+    add(store, SCOPE, pictured({ hero: { url: url('broken'), sha256: OLD } }, 'other'))
     await flushPromises()
     await flushPromises()
     expect(store.views[0]!.background).toEqual({ kind: 'image', src: `data:image/png;base64,${OLD}` })
@@ -1643,7 +1670,7 @@ describe('images', () => {
     await store.discover(SCOPE)
     await store.loadPreviewImages([SCOPE])
     fetchWidgetImage.mockClear()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     store.clearPreviewImages()
     await flushPromises()
     await flushPromises()
@@ -1654,7 +1681,7 @@ describe('images', () => {
 
   it('re-reads the widget file after an hour, or on pull to refresh after a minute', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition()] } })
     await tickAt(store, NOW + 59 * 60_000)
     await tickAt(store, NOW + 3600_000)
@@ -1667,7 +1694,7 @@ describe('images', () => {
 
   it('downloads and stores an image a Mini App pushes, without waiting for a tick', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', showing({ image: image('mine', NEW) }))
     await settle()
     expect(fetchWidgetImage).toHaveBeenCalledWith(image('mine', NEW), SCOPE, undefined, expect.any(AbortSignal))
@@ -1677,7 +1704,7 @@ describe('images', () => {
 
   it('downloads and draws an image a refresh answer carries', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
+    add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
     fetchWidgetRefresh.mockResolvedValue({ ok: true, value: showing({ image: image('mine', NEW) }) })
     await tickAt(store, NOW)
     expect(store.views[0]!.background).toEqual(drawn(NEW))
@@ -1685,7 +1712,7 @@ describe('images', () => {
 
   it('downloads the images of later states ahead, so a trigger switches without a network', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', showing({ image: image('now', OLD) }, { next: [{ on: { at: NOW + 60_000 }, state: showing({ image: image('then', NEW) }) }] }))
     await settle()
     expect(memory.has(IMAGE_KEY(NEW))).toBe(true)
@@ -1697,8 +1724,8 @@ describe('images', () => {
 
   it('downloads what every card shows before what later states need', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ id: 'a' }))
-    store.add(SCOPE, definition({ id: 'b' }))
+    add(store, SCOPE, definition({ id: 'a' }))
+    add(store, SCOPE, definition({ id: 'b' }))
     const later = ['c', 'd', 'e'].map(tag => ({ on: { at: NOW + 60_000 }, state: showing({ image: image(tag, tag.repeat(64)) }) }))
     store.update(SCOPE, 'a', showing({ image: image('old', OLD) }, { next: later }))
     store.update(SCOPE, 'b', showing({ image: image('new', NEW) }))
@@ -1708,7 +1735,7 @@ describe('images', () => {
 
   it('keeps the previous image while a pushed one loads, across a restart too', async () => {
     const store = await setup()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     fetchWidgetImage.mockReturnValue(new Promise(() => {}))
     store.update(SCOPE, 'swap', showing({ image: image('mine', NEW) }))
@@ -1721,7 +1748,7 @@ describe('images', () => {
 
   it('keeps the previous image through a state that came before stored images were read', async () => {
     const first = await setup()
-    first.add(SCOPE, old)
+    add(first, SCOPE, old)
     await settle()
     const read = deferred<void>()
     storedRead.images = read.promise
@@ -1735,9 +1762,9 @@ describe('images', () => {
 
   it('keeps an image it shares with another widget while its next one loads', async () => {
     const store = await setup()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
-    store.add(SCOPE, { ...old, id: 'other' })
+    add(store, SCOPE, { ...old, id: 'other' })
     await settle()
     fetchWidgetImage.mockReturnValue(new Promise(() => {}))
     store.update(SCOPE, 'other', showing({ image: image('mine', NEW) }))
@@ -1751,7 +1778,7 @@ describe('images', () => {
     ['a key every object inherits', { image: 'constructor' }],
   ])('turns plain at once for %s, and stays plain while a later image loads', async (_, background) => {
     const store = await setup()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     store.update(SCOPE, 'swap', showing(background as never))
     expect(store.views[0]!.background).toBeUndefined()
@@ -1764,7 +1791,7 @@ describe('images', () => {
 
   it('turns a chart background on at once', async () => {
     const store = await setup()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     store.update(SCOPE, 'swap', showing({ chart: { kind: 'bars', points: [1, 2] } }))
     expect(store.views[0]!.background).toEqual({ kind: 'chart', chart: { kind: 'bars', points: [1, 2] } })
@@ -1772,7 +1799,7 @@ describe('images', () => {
 
   it('returns to the resting image when a state expires, and frees the state\'s', async () => {
     const store = await setup()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     store.update(SCOPE, 'swap', showing({ image: image('mine', NEW) }, { expiresAt: NOW + 60_000 }))
     await settle()
     expect(store.views[0]!.background).toEqual(drawn(NEW))
@@ -1783,7 +1810,7 @@ describe('images', () => {
 
   it('draws again an image that was freed while it was being saved', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     const save = deferred<void>()
     storedRead.imageSaves = save.promise
     store.update(SCOPE, 'swap', showing({ image: image('mine', NEW) }))
@@ -1799,7 +1826,7 @@ describe('images', () => {
 
   it('draws a new image only once it is saved, so a state pushed meanwhile still has the one before', async () => {
     const store = await setup()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     storedRead.imageSaves = new Promise(() => {})
     store.update(SCOPE, 'swap', showing({ image: image('mine', NEW) }))
@@ -1813,11 +1840,11 @@ describe('images', () => {
 
   it('keeps the image of a state that expired but is still on screen, as the one to show while the next loads', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', showing({ image: image('mine', OLD) }, { expiresAt: NOW + 60_000 }))
     await settle()
     vi.setSystemTime(NOW + 70_000)
-    store.add(SCOPE, pictured({ hero: image('other', 'c'.repeat(64)) }, 'other'))
+    add(store, SCOPE, pictured({ hero: image('other', 'c'.repeat(64)) }, 'other'))
     await settle()
     fetchWidgetImage.mockReturnValue(new Promise(() => {}))
     store.update(SCOPE, 'swap', showing({ image: image('next', NEW) }))
@@ -1827,7 +1854,7 @@ describe('images', () => {
 
   it('never takes a preview for an image it keeps, so closing previews blanks no card', async () => {
     const store = await setup()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [pictured({ hero: image('new', NEW) }, 'other')] } } })
     await store.discover(SCOPE)
@@ -1842,7 +1869,7 @@ describe('images', () => {
 
   it('falls back to the image of the language on screen', async () => {
     const store = await setup()
-    store.add(SCOPE, {
+    add(store, SCOPE, {
       ...pictured({ hero: image('old', OLD), side: image('new', NEW) }),
       translations: { de: { content: { value: { text: 'x' }, tone: 'neutral', rows: [], background: { image: 'side' } } } },
     })
@@ -1859,9 +1886,9 @@ describe('images', () => {
     const store = await setup()
     const other = 'https://other.example/'
     fetchWidgetImage.mockImplementation((asked: { url: string, sha256: string }) => asked.url.startsWith(other) ? new Promise(() => {}) : Promise.resolve({ ok: true, value: drawn(asked.sha256).src }))
-    store.add(other, pictured({ hero: { url: `${other}slow.png`, sha256: OLD } }))
+    add(store, other, pictured({ hero: { url: `${other}slow.png`, sha256: OLD } }))
     await settle()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', showing({ image: image('mine', NEW) }))
     await settle()
     expect(store.views.find(view => view.scope === SCOPE)!.background).toEqual(drawn(NEW))
@@ -1869,8 +1896,8 @@ describe('images', () => {
 
   it('downloads the others, and the one whose stored copy cannot be read', async () => {
     const first = await setup()
-    first.add(SCOPE, old)
-    first.add(SCOPE, { ...next, id: 'other' })
+    add(first, SCOPE, old)
+    add(first, SCOPE, { ...next, id: 'other' })
     await settle()
     memory.delete(IMAGE_KEY(NEW))
     storedRead.failingRead = IMAGE_KEY(OLD)
@@ -1884,7 +1911,7 @@ describe('images', () => {
   it('retries an image that could not be saved, like one that could not be downloaded', async () => {
     const store = await setup()
     storedRead.failingWrite = IMAGE_KEY(OLD)
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     expect(store.views[0]!.background).toBeUndefined()
     storedRead.failingWrite = ''
@@ -1895,24 +1922,15 @@ describe('images', () => {
   it('does not read a missing image from the database', async () => {
     const store = await setup()
     fetchWidgetImage.mockResolvedValue({ ok: false, error: 'down', transient: true })
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     await tickAt(store, NOW + 15_000)
     expect(storedRead.reads).toEqual([])
   })
 
-  it('gives the last download to a card that draws a background, not to an icon', async () => {
-    memory.set('miniAppWidgetImageFetches', JSON.stringify({ 'https://swap.example': Array.from({ length: 59 }).fill(NOW) }))
+  it('waits while a Mini App is open, as the widgets are hidden and its pushes come as one download, and goes once it closes', async () => {
     const store = await setup()
-    store.add(SCOPE, { ...old, id: 'icon', sizes: ['icon', 'small'] })
-    store.add(SCOPE, { ...next, id: 'card' })
-    await settle()
-    expect(fetchWidgetImage.mock.calls.map(([asked]) => asked.sha256)).toEqual([NEW])
-  })
-
-  it('waits while a Mini App is open, as Home is hidden and its pushes come as one download, and goes once it closes', async () => {
-    const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     isMiniAppActive.value = true
     store.update(SCOPE, 'swap', showing({ image: image('mine', NEW) }))
     await settle()
@@ -1925,7 +1943,7 @@ describe('images', () => {
   it('waits while a hidden Mini App waits for the PIN', async () => {
     sessionStorage.setItem('miniAppSession', JSON.stringify({ url: SCOPE, hiddenAt: NOW }))
     const store = await setup()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     expect(fetchWidgetImage).not.toHaveBeenCalled()
     sessionStorage.clear()
@@ -1936,7 +1954,7 @@ describe('images', () => {
   it('keeps the back-off across restarts', async () => {
     const first = await setup()
     fetchWidgetImage.mockResolvedValue({ ok: false, error: 'hash', transient: false })
-    first.add(SCOPE, old)
+    add(first, SCOPE, old)
     await settle()
     fetchWidgetImage.mockClear()
     const second = await setup()
@@ -1949,7 +1967,7 @@ describe('images', () => {
   it('waits after a download that never ended, as when Nimiq Pay reloaded during it', async () => {
     const first = await setup()
     fetchWidgetImage.mockReturnValue(new Promise(() => {}))
-    first.add(SCOPE, old)
+    add(first, SCOPE, old)
     await settle()
     fetchWidgetImage.mockClear()
     await setup()
@@ -1964,7 +1982,7 @@ describe('images', () => {
       storedBefore = [memory.get('miniAppWidgetImageFetches'), memory.get('miniAppWidgetImageFailures')]
       return { ok: true, value: drawn(asked.sha256).src }
     })
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     expect(storedBefore[0]).toContain(String(NOW))
     expect(storedBefore[1]).toContain(sha256Hex(`https://swap.example ${OLD}`))
@@ -1973,14 +1991,14 @@ describe('images', () => {
   it('makes no attempt it could not store', async () => {
     const store = await setup()
     storedRead.failingWrite = 'miniAppWidgetImageFailures'
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     expect(fetchWidgetImage).not.toHaveBeenCalled()
   })
 
   it('keeps the saved copy of an image freed and wanted again while it was written', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     const save = deferred<void>()
     storedRead.imageSaves = save.promise
     store.update(SCOPE, 'swap', showing({ image: image('mine', NEW) }))
@@ -1997,7 +2015,7 @@ describe('images', () => {
 
   it('keeps the saved copy of an image freed and wanted again while it was read', async () => {
     const first = await setup()
-    first.add(SCOPE, definition())
+    add(first, SCOPE, definition())
     first.update(SCOPE, 'swap', showing({ image: image('mine', NEW) }))
     await settle()
     const read = deferred<void>()
@@ -2020,7 +2038,7 @@ describe('images', () => {
     await store.loadPreviewImages([SCOPE])
     fetchWidgetImage.mockClear()
     storedRead.failingWrite = IMAGE_KEY(OLD)
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     expect(store.views[0]!.background).toBeUndefined()
     storedRead.failingWrite = ''
@@ -2034,9 +2052,9 @@ describe('images', () => {
     const other = 'https://other.example/'
     fetchWidgetImage.mockImplementation((asked: { url: string, sha256: string }) => asked.url.startsWith(other) ? new Promise(() => {}) : Promise.resolve({ ok: true, value: drawn(asked.sha256).src }))
     const many = Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`i${i}`, { url: `${other}${i}.png`, sha256: String(i).repeat(64) }]))
-    store.add(other, definition({ images: many }))
+    add(store, other, definition({ images: many }))
     await settle()
-    store.add(SCOPE, old)
+    add(store, SCOPE, old)
     await settle()
     expect(store.views.find(view => view.scope === SCOPE)!.background).toEqual(drawn(OLD))
   })
@@ -2045,7 +2063,7 @@ describe('images', () => {
     const store = await setup()
     const secret = `${SCOPE}w/7f3c9a.png`
     fetchWidgetImage.mockResolvedValue({ ok: false, error: `${secret} answered 500`, transient: true, status: 500 })
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', showing({ image: { url: secret, sha256: NEW } }))
     await settle()
     expect(logged).toHaveBeenCalled()
@@ -2055,8 +2073,8 @@ describe('images', () => {
   describe('an image that asks for the token', () => {
     it('gets the token of its own widget, and no sibling\'s', async () => {
       const store = await setup()
-      store.add(SCOPE, pictured({ hero: asking('waits', OLD) }, 'waits'))
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }, 'mine'))
+      add(store, SCOPE, pictured({ hero: asking('waits', OLD) }, 'waits'))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }, 'mine'))
       await settle()
       store.setToken(SCOPE, 'mine', 'mine-token')
       await settle()
@@ -2065,8 +2083,8 @@ describe('images', () => {
 
     it('is fetched with the token of the widget that has one, when two show the same', async () => {
       const store = await setup()
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }, 'without'))
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }, 'with'))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }, 'without'))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }, 'with'))
       store.setToken(SCOPE, 'with', 'with-token')
       await settle()
       expect(tokensSent()).toEqual([[url('mine'), 'with-token']])
@@ -2074,7 +2092,7 @@ describe('images', () => {
 
     it('is the only kind that gets it', async () => {
       const store = await setup()
-      store.add(SCOPE, old)
+      add(store, SCOPE, old)
       store.setToken(SCOPE, 'swap', 'opaque-token')
       await settle()
       expect(tokensSent()).toEqual([[url('old'), undefined]])
@@ -2082,7 +2100,7 @@ describe('images', () => {
 
     it('waits for a token without spending the budget, then is fetched without a tick', async () => {
       const store = await setup()
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }))
       await settle()
       expect(fetchWidgetImage).not.toHaveBeenCalled()
       expect(memory.has('miniAppWidgetImageFetches')).toBe(false)
@@ -2094,7 +2112,7 @@ describe('images', () => {
 
     it('waits while the Mini App is open, then fetches only the newest image with the newest token', async () => {
       const store = await setup()
-      store.add(SCOPE, definition())
+      add(store, SCOPE, definition())
       await settle()
       isMiniAppActive.value = true
       for (const i of [1, 2, 3, 4, 5]) {
@@ -2112,7 +2130,7 @@ describe('images', () => {
 
     it('carries the token to an image of a later state', async () => {
       const store = await setup()
-      store.add(SCOPE, definition())
+      add(store, SCOPE, definition())
       store.setToken(SCOPE, 'swap', 'opaque-token')
       store.update(SCOPE, 'swap', showing({ chart: { kind: 'bars', points: [1, 2] } }, { next: [{ on: { at: NOW + 60_000 }, state: showing({ image: asking('then', NEW) }) }] }))
       await settle()
@@ -2121,8 +2139,8 @@ describe('images', () => {
 
     it('does not hold back a sibling\'s plain image of the same URL', async () => {
       const store = await setup()
-      store.add(SCOPE, pictured({ hero: image('same', NEW) }, 'plain'))
-      store.add(SCOPE, pictured({ hero: asking('same', NEW) }, 'asks'))
+      add(store, SCOPE, pictured({ hero: image('same', NEW) }, 'plain'))
+      add(store, SCOPE, pictured({ hero: asking('same', NEW) }, 'asks'))
       await settle()
       expect(tokensSent()).toEqual([[url('same'), undefined]])
     })
@@ -2139,8 +2157,8 @@ describe('images', () => {
 
     it('takes a token that reads "none" for a token', async () => {
       const store = await setup()
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }, 'with'))
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }, 'without'))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }, 'with'))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }, 'without'))
       store.setToken(SCOPE, 'with', 'none')
       await settle()
       expect(tokensSent()).toEqual([[url('mine'), 'none']])
@@ -2148,7 +2166,7 @@ describe('images', () => {
 
     it('carries the token from a refresh answer\'s image too', async () => {
       const store = await setup()
-      store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
+      add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
       store.setToken(SCOPE, 'swap', 'opaque-token')
       fetchWidgetRefresh.mockResolvedValue({ ok: true, value: showing({ image: asking('mine', NEW) }) })
       await tickAt(store, NOW)
@@ -2169,7 +2187,7 @@ describe('images', () => {
       const store = await setup()
       const refused = deferred<object>()
       fetchWidgetImage.mockReturnValueOnce(refused.promise)
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }))
       store.setToken(SCOPE, 'swap', 'old-token')
       await settle()
       isMiniAppActive.value = true
@@ -2192,7 +2210,7 @@ describe('images', () => {
       const store = await setup()
       const saved = deferred<void>()
       storedRead.attemptSaves = saved.promise
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }))
       store.setToken(SCOPE, 'swap', 'old-token')
       await settle()
       change(store)
@@ -2218,7 +2236,7 @@ describe('images', () => {
           signals.push(signal)
         return new Promise(() => {})
       })
-      store.add(SCOPE, { ...pictured({ hero: asking('mine', NEW) }), refresh: { url: `${SCOPE}w`, every: 60 } })
+      add(store, SCOPE, { ...pictured({ hero: asking('mine', NEW) }), refresh: { url: `${SCOPE}w`, every: 60 } })
       store.setToken(SCOPE, 'swap', 'old-token')
       await settle()
       await change(store)
@@ -2235,7 +2253,7 @@ describe('images', () => {
           : Promise.resolve({ ok: true, value: `data:image/png;base64,${asked.sha256}` })
       })
       const store = await setup()
-      store.add(SCOPE, definition())
+      add(store, SCOPE, definition())
       store.update(SCOPE, 'swap', showing({ image: image('old', OLD) }))
       await settle()
       store.update(SCOPE, 'swap', showing({ image: image('new', NEW) }))
@@ -2248,7 +2266,7 @@ describe('images', () => {
       const store = await setup()
       fetchWidgetImage.mockImplementationOnce((_image: unknown, _scope: string, _token?: string, signal?: AbortSignal) =>
         new Promise(resolve => signal?.addEventListener('abort', () => resolve({ ok: false, error: 'stopped', transient: true }))))
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }))
       store.setToken(SCOPE, 'swap', 'old-token')
       await settle()
       store.setToken(SCOPE, 'swap', 'new-token')
@@ -2261,7 +2279,7 @@ describe('images', () => {
       const store = await setup()
       const saved = deferred<void>()
       storedRead.attemptSaves = saved.promise
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }))
       store.setToken(SCOPE, 'swap', 'opaque-token')
       await settle()
       isMiniAppActive.value = true
@@ -2276,7 +2294,7 @@ describe('images', () => {
     it.each([404, 500, undefined])('keeps the back-off through a new token after a failure %s, which is not about the token', async (status) => {
       const store = await setup()
       fetchWidgetImage.mockResolvedValue({ ok: false, error: 'failed', transient: false, status })
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }))
       for (const token of ['one', 'two', 'three']) {
         store.setToken(SCOPE, 'swap', token)
         await settle()
@@ -2287,8 +2305,8 @@ describe('images', () => {
     it('tries each widget\'s token once when the site refuses them all', async () => {
       const store = await setup()
       fetchWidgetImage.mockResolvedValue({ ok: false, error: '403', transient: false, status: 403 })
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }, 'a'))
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }, 'b'))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }, 'a'))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }, 'b'))
       store.setToken(SCOPE, 'a', 'a-token')
       store.setToken(SCOPE, 'b', 'b-token')
       await settle()
@@ -2299,7 +2317,7 @@ describe('images', () => {
     it('does not try the refused token again when it is only set again', async () => {
       const store = await setup()
       fetchWidgetImage.mockResolvedValue({ ok: false, error: '401', transient: false, status: 401 })
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }))
       for (let i = 0; i < 3; i++) {
         store.setToken(SCOPE, 'swap', 'same-token')
         await settle()
@@ -2310,7 +2328,7 @@ describe('images', () => {
     it('stores nothing derived from the token with the failures', async () => {
       const store = await setup()
       fetchWidgetImage.mockResolvedValue({ ok: false, error: '401', transient: false, status: 401 })
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }))
       store.setToken(SCOPE, 'swap', '1234')
       await settle()
       expect(memory.get('miniAppWidgetImageFailures')).not.toContain(sha256Hex('1234'))
@@ -2319,7 +2337,7 @@ describe('images', () => {
     it('waits as long as the image\'s Retry-After says', async () => {
       const store = await setup()
       fetchWidgetImage.mockResolvedValue({ ok: false, error: '429', transient: true, status: 429, retryAfterMs: 3600_000 })
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }))
       store.setToken(SCOPE, 'swap', 'opaque-token')
       await settle()
       await tickAt(store, NOW + 30 * 60_000)
@@ -2340,7 +2358,7 @@ describe('images', () => {
     it('does not pause the refreshes when the site refuses it', async () => {
       const store = await setup()
       fetchWidgetImage.mockResolvedValue({ ok: false, error: '401', transient: false, status: 401 })
-      store.add(SCOPE, pictured({ hero: asking('mine', NEW) }))
+      add(store, SCOPE, pictured({ hero: asking('mine', NEW) }))
       store.setToken(SCOPE, 'swap', 'opaque-token')
       await settle()
       expect(store.views[0]!.reconnect).toBe(false)
@@ -2359,7 +2377,7 @@ describe('images', () => {
     const both = pictured({ hero: image('old', OLD), later: image('new', NEW) })
     const stored = async (failingRead = '') => {
       const first = await setup()
-      first.add(SCOPE, both)
+      add(first, SCOPE, both)
       await settle()
       expect([...memory.keys()]).toEqual(expect.arrayContaining([IMAGE_KEY(OLD), IMAGE_KEY(NEW)]))
       first.$dispose()
@@ -2404,7 +2422,7 @@ describe('images', () => {
 
     it('doesn\'t take what was downloaded for later', async () => {
       const store = await setup()
-      store.add(SCOPE, both)
+      add(store, SCOPE, both)
       await settle()
       storedRead.reads = []
       fetchWidgetImage.mockClear()
@@ -2442,13 +2460,13 @@ describe('images', () => {
       const store = await stored()
       const other = await previewed(store, NEW)
       const set = vi.spyOn(Map.prototype, 'set')
-      store.add(SCOPE, other)
+      add(store, SCOPE, other)
       const held = set.mock.calls.filter(([, value]) => value === drawn(NEW).src)
       set.mockRestore()
       expect(held).toEqual([])
     })
 
-    it('previews a widget on Home from its stored copy, whatever its card draws now', async () => {
+    it('previews a widget in My Apps from its stored copy, whatever its card draws now', async () => {
       const store = await stored()
       store.update(SCOPE, 'swap', showing({ image: 'later' }))
       await settle()
@@ -2459,7 +2477,7 @@ describe('images', () => {
       expect(fetchWidgetImage).not.toHaveBeenCalled()
     })
 
-    it('previews the demo of a widget on Home with its own image', async () => {
+    it('previews the demo of a widget in My Apps with its own image', async () => {
       const store = await stored()
       const demoed = { ...both, demo: { value: { text: 'd' }, tone: 'neutral', rows: [], background: { image: 'later' } } } as typeof both
       findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [demoed] } } })
@@ -2533,7 +2551,7 @@ describe('images', () => {
     const copies = (hash: string) => [...memory.keys()].filter(key => key.startsWith(IMAGE_KEY(hash)))
     const signedIn = async (resting: WidgetDefinition = definition()) => {
       const store = await setup()
-      store.add(SCOPE, resting)
+      add(store, SCOPE, resting)
       store.setToken(SCOPE, 'swap', 'token-a')
       store.update(SCOPE, 'swap', showing({ image: asking('a', OLD) }))
       await settle()
@@ -2595,14 +2613,14 @@ describe('images', () => {
 
     it('are not drawn by a widget that has another token or none', async () => {
       const store = await signedIn()
-      store.add(SCOPE, pictured({ hero: asking('a', OLD) }, 'other'))
+      add(store, SCOPE, pictured({ hero: asking('a', OLD) }, 'other'))
       await settle()
       expect(store.views.find(view => view.widgetId === 'other')!.background).toBeUndefined()
     })
 
     it('are shared by a site\'s widgets with the same token, and kept while one of them has it', async () => {
       const store = await signedIn()
-      store.add(SCOPE, pictured({ hero: asking('a', OLD) }, 'other'))
+      add(store, SCOPE, pictured({ hero: asking('a', OLD) }, 'other'))
       store.setToken(SCOPE, 'other', 'token-a')
       await settle()
       expect(fetchWidgetImage).not.toHaveBeenCalled()
@@ -2617,7 +2635,7 @@ describe('images', () => {
       const store = await setup()
       const download = deferred<object>()
       fetchWidgetImage.mockReturnValueOnce(download.promise)
-      store.add(SCOPE, pictured({ hero: asking('a', OLD) }))
+      add(store, SCOPE, pictured({ hero: asking('a', OLD) }))
       store.setToken(SCOPE, 'swap', 'token-a')
       await settle()
       store.setToken(SCOPE, 'swap', null)
@@ -2639,7 +2657,7 @@ describe('images', () => {
       expect(copies(OLD)).toEqual([])
     })
 
-    it('are not drawn in a preview from a copy on Home', async () => {
+    it('are not drawn in a preview from a copy in My Apps', async () => {
       const store = await signedIn()
       expect(store.previewView(SCOPE, pictured({ hero: asking('a', OLD) }, 'other')).background).toBeUndefined()
     })
@@ -2653,8 +2671,8 @@ describe('images', () => {
 
     it('still download for a widget whose sibling with the same token is paused', async () => {
       const store = await setup()
-      store.add(SCOPE, definition({ id: 'other' }))
-      store.add(SCOPE, definition())
+      add(store, SCOPE, definition({ id: 'other' }))
+      add(store, SCOPE, definition())
       store.setToken(SCOPE, 'other', 'token-a')
       store.setToken(SCOPE, 'swap', 'token-a')
       isMiniAppActive.value = true
@@ -2671,10 +2689,10 @@ describe('images', () => {
     it('keep their back-off when the widget with the token goes but another still names them', async () => {
       const store = await setup()
       fetchWidgetImage.mockResolvedValue({ ok: false, error: 'down', transient: true })
-      store.add(SCOPE, pictured({ hero: asking('a', OLD) }))
+      add(store, SCOPE, pictured({ hero: asking('a', OLD) }))
       store.setToken(SCOPE, 'swap', 'token-a')
       await settle()
-      store.add(SCOPE, pictured({ hero: asking('a', OLD) }, 'other'))
+      add(store, SCOPE, pictured({ hero: asking('a', OLD) }, 'other'))
       store.remove(SCOPE, 'swap')
       await settle()
       fetchWidgetImage.mockClear()
@@ -2685,8 +2703,8 @@ describe('images', () => {
 
     it('still download for a widget whose sibling with the same token was told to wait', async () => {
       const store = await setup()
-      store.add(SCOPE, definition({ id: 'other' }))
-      store.add(SCOPE, definition())
+      add(store, SCOPE, definition({ id: 'other' }))
+      add(store, SCOPE, definition())
       store.setToken(SCOPE, 'other', 'token-a')
       store.setToken(SCOPE, 'swap', 'token-a')
       isMiniAppActive.value = true
@@ -2713,7 +2731,7 @@ describe('images', () => {
   describe('what else is linked to a token', () => {
     const connected = async (resting: WidgetDefinition = definition()) => {
       const store = await setup()
-      store.add(SCOPE, resting)
+      add(store, SCOPE, resting)
       store.setToken(SCOPE, 'swap', 'token-a')
       store.update(SCOPE, 'swap', live('Balance of A', { next: [{ on: { at: NOW + 60_000 }, state: live('Later, of A') }] }))
       await settle()
@@ -2739,7 +2757,7 @@ describe('images', () => {
 
     it('is nothing before a first token, so the first state can be pushed before it', async () => {
       const store = await setup()
-      store.add(SCOPE, definition())
+      add(store, SCOPE, definition())
       store.update(SCOPE, 'swap', live('Order A-42'))
       store.setToken(SCOPE, 'swap', 'token-a')
       expect(store.views[0]!.label).toBe('Order A-42')
@@ -2761,7 +2779,7 @@ describe('images', () => {
 
     it('makes way for the file\'s refresh at the next check, with the new token', async () => {
       const store = await setup()
-      store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 3600 } }))
+      add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 3600 } }))
       store.setToken(SCOPE, 'swap', 'token-a')
       fetchWidgetRefresh.mockResolvedValue({ ok: true, value: live('Balance of A') })
       await tickAt(store, NOW)
@@ -2775,14 +2793,14 @@ describe('images', () => {
     it('leaves no image URL in the back-off records, as one can be a secret', async () => {
       const store = await setup()
       fetchWidgetImage.mockResolvedValue({ ok: false, error: 'down', transient: true })
-      store.add(SCOPE, pictured({ hero: image('secret-of-a', OLD) }))
+      add(store, SCOPE, pictured({ hero: image('secret-of-a', OLD) }))
       await settle()
       expect(memory.get('miniAppWidgetImageFailures')).not.toContain('secret-of-a')
     })
 
     it('leaves no image behind a delete that never happened', async () => {
       const first = await setup()
-      first.add(SCOPE, pictured({ hero: image('rest', NEW) }))
+      add(first, SCOPE, pictured({ hero: image('rest', NEW) }))
       await settle()
       const left = `${IMAGE_KEY(OLD)} 12345`
       memory.set(left, drawn(OLD).src)
@@ -2805,7 +2823,7 @@ describe('images', () => {
 
     it('doesn\'t keep the next account waiting for the refresh after a clear', async () => {
       const store = await setup()
-      store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 86_400 } }))
+      add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 86_400 } }))
       store.setToken(SCOPE, 'swap', 'token-a')
       fetchWidgetRefresh.mockResolvedValue({ ok: true, value: null })
       await tickAt(store, NOW)
@@ -2820,7 +2838,7 @@ describe('images', () => {
 
     it('asks a failing server about renewed tokens no more than the budget allows', async () => {
       const store = await setup()
-      store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
+      add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
       fetchWidgetRefresh.mockResolvedValue({ ok: false, error: '500', transient: true, status: 500 })
       for (let i = 0; i < 100; i++) {
         store.setToken(SCOPE, 'swap', `token-${i}`)
@@ -2832,7 +2850,7 @@ describe('images', () => {
 
     it('never takes an answer back after a restart, even with the clock where it was', async () => {
       const first = await setup()
-      first.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
+      add(first, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
       first.setToken(SCOPE, 'swap', 'token-a')
       await settle()
       const second = await setup()
@@ -2849,7 +2867,7 @@ describe('images', () => {
 
     it('is not looked up on the chain any more', async () => {
       const store = await setup()
-      store.add(SCOPE, definition())
+      add(store, SCOPE, definition())
       store.setToken(SCOPE, 'swap', 'token-a')
       store.update(SCOPE, 'swap', live('Of A', { next: triggers(2, 7) }))
       await settle()
@@ -2866,7 +2884,7 @@ describe('images', () => {
     it('leaves nothing legible of its images in the back-off records', async () => {
       const store = await setup()
       fetchWidgetImage.mockResolvedValue({ ok: false, error: '401', transient: false, status: 401 })
-      store.add(SCOPE, definition())
+      add(store, SCOPE, definition())
       store.setToken(SCOPE, 'swap', 'token-a')
       store.update(SCOPE, 'swap', showing({ image: asking('a', OLD) }))
       await settle()
@@ -2878,7 +2896,7 @@ describe('images', () => {
     it('leaves a server\'s Retry-After in place for the next token', async () => {
       const store = await setup()
       fetchWidgetImage.mockResolvedValue({ ok: false, error: '503', transient: true, status: 503, retryAfterMs: 20 * 3600_000 })
-      store.add(SCOPE, definition())
+      add(store, SCOPE, definition())
       store.setToken(SCOPE, 'swap', 'token-a')
       store.update(SCOPE, 'swap', showing({ image: asking('a', OLD) }))
       await settle()
@@ -2893,9 +2911,9 @@ describe('images', () => {
     it('resets no other copy\'s back-off when a token\'s image arrives', async () => {
       const store = await setup()
       fetchWidgetImage.mockImplementation(async (asked: { sendToken?: boolean }) => asked.sendToken ? { ok: true, value: drawn(OLD).src } : { ok: false, error: '404', transient: false, status: 404 })
-      store.add(SCOPE, pictured({ hero: image('plain', OLD) }))
+      add(store, SCOPE, pictured({ hero: image('plain', OLD) }))
       await settle()
-      store.add(SCOPE, pictured({ hero: asking('a', OLD) }, 'other'))
+      add(store, SCOPE, pictured({ hero: asking('a', OLD) }, 'other'))
       for (const token of ['t1', 't2', 't3']) {
         store.setToken(SCOPE, 'other', token)
         await settle()
@@ -2905,7 +2923,7 @@ describe('images', () => {
 
     it('never reaches the log through a refresh URL, as the log can be shared', async () => {
       const store = await setup()
-      store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w?id=secret-of-a`, every: 60 } }))
+      add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w?id=secret-of-a`, every: 60 } }))
       fetchWidgetRefresh.mockResolvedValue({ ok: false, error: `${SCOPE}w?id=secret-of-a answered 500`, transient: true, status: 500 })
       await tickAt(store, NOW)
       expect(logged).toHaveBeenCalled()
@@ -2914,7 +2932,7 @@ describe('images', () => {
 
     it('is told apart after a restart, even with the clock where it was', async () => {
       const first = await setup()
-      first.add(SCOPE, definition())
+      add(first, SCOPE, definition())
       first.setToken(SCOPE, 'swap', 'token-a')
       first.update(SCOPE, 'swap', showing({ image: asking('a', OLD) }))
       await settle()
@@ -2938,7 +2956,7 @@ describe('images', () => {
     const pushed = async (token?: string) => {
       const store = await setup()
       fetchWidgetImage.mockImplementation(async (asked: { sha256: string }) => asked.sha256 === NEW ? { ok: false, error: 'down', transient: true } : { ok: true, value: drawn(asked.sha256).src })
-      store.add(SCOPE, pictured({ hero: image('rest', NEW) }))
+      add(store, SCOPE, pictured({ hero: image('rest', NEW) }))
       if (token)
         await store.setToken(SCOPE, 'swap', token)
       store.update(SCOPE, 'swap', showing({ image: image('of-a', OLD) }, { next: [{ on: { at: NOW + 60_000 }, state: live('Later, of A') }] }))
@@ -2973,7 +2991,7 @@ describe('images', () => {
         expect(memory.get('miniAppWidgets')).not.toContain('of A')
       })
 
-      it('answers true with nothing on Home to clear, as a sign-out can\'t list offline', async () => {
+      it('answers true with nothing in My Apps to clear, as a sign-out can\'t list offline', async () => {
         expect(await clear(await setup())).toBe(true)
       })
 
@@ -2987,7 +3005,7 @@ describe('images', () => {
 
       it('fetches nothing back at once', async () => {
         const store = await setup()
-        store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 86_400 } }), ['addresses'])
+        add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 86_400 } }), ['addresses'])
         store.setToken(SCOPE, 'swap', 'token-a')
         fetchWidgetRefresh.mockResolvedValue({ ok: true, value: live('Balance of A') })
         await tickAt(store, NOW)
@@ -3012,14 +3030,14 @@ describe('images', () => {
       ['setToken(id, null)', (store: Store, page: string) => store.setToken(page, 'swap', null)],
     ] as const)('%s takes that id on the whole site, as no path tells a moved Mini App from a nested one', (_, clear) => {
       it.each([
-        ['it is on Home in two folders', ['games/', ''], 'games/chess/'],
+        ['it is in My Apps in two folders', ['games/', ''], 'games/chess/'],
         ['the page is deeper than a search goes', ['app/'], 'app/a/b/c/d'],
         ['the page is above it', ['app/'], ''],
         ['its file moved below it', [''], 'app/'],
       ])('also when %s', async (__, folders, page) => {
         const store = await setup()
         for (const folder of folders) {
-          store.add(`${SCOPE}${folder}`, definition())
+          add(store, `${SCOPE}${folder}`, definition())
           store.update(`${SCOPE}${folder}`, 'swap', live('Balance of A'))
         }
         findWidgetFile.mockResolvedValue({ ok: true, value: { scope: `${SCOPE}${page}`, file: { widgets: [definition()] } } })
@@ -3032,8 +3050,8 @@ describe('images', () => {
 
       it('and nothing of another id or another site', async () => {
         const store = await setup()
-        store.add(SCOPE, definition({ id: 'other' }))
-        store.add(SUBFOLDER, definition())
+        add(store, SCOPE, definition({ id: 'other' }))
+        add(store, SUBFOLDER, definition())
         store.update(SCOPE, 'other', live('Another id'))
         store.update(SUBFOLDER, 'swap', live('Another site'))
         await clear(store, `${SCOPE}app/`)
@@ -3052,7 +3070,7 @@ describe('images', () => {
         expect(memory.get('miniAppWidgets')).toBe(stored)
       })
 
-      it('answers false when the widget left Home and that could not be stored', async () => {
+      it('answers false when the widget left My Apps and that could not be stored', async () => {
         const store = await pushed('token-a')
         storedRead.failingWrite = 'miniAppWidgets'
         store.remove(SCOPE, 'swap')
@@ -3061,7 +3079,7 @@ describe('images', () => {
 
       it('fetches nothing back when an answer from before it arrives late', async () => {
         const store = await setup()
-        store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 86_400 }, content: { value: { text: 'x' }, tone: 'neutral', rows: [], countdown: { label: 'Sale ends', until: NOW + 5000 } } }), ['addresses'])
+        add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 86_400 }, content: { value: { text: 'x' }, tone: 'neutral', rows: [], countdown: { label: 'Sale ends', until: NOW + 5000 } } }), ['addresses'])
         const answer = deferred<object>()
         fetchWidgetRefresh.mockReturnValueOnce(answer.promise)
         const ticked = store.tick({ chain: fakeChain(), at: NOW })
@@ -3079,7 +3097,7 @@ describe('images', () => {
 
       it('fetches nothing back at once for a countdown of the file that has ended', async () => {
         const store = await setup()
-        store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 86_400 }, content: { value: { text: 'x' }, tone: 'neutral', rows: [], countdown: { label: 'Sale ends', until: NOW + 60_000 } } }), ['addresses'])
+        add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 86_400 }, content: { value: { text: 'x' }, tone: 'neutral', rows: [], countdown: { label: 'Sale ends', until: NOW + 60_000 } } }), ['addresses'])
         fetchWidgetRefresh.mockResolvedValue({ ok: true, value: live('Balance of A') })
         await tickAt(store, NOW)
         fetchWidgetRefresh.mockClear()
@@ -3100,7 +3118,7 @@ describe('images', () => {
 
     it('lets 60 through in an hour, and the next once the hour is over', async () => {
       const store = await setup()
-      store.add(SCOPE, definition())
+      add(store, SCOPE, definition())
       for (let i = 0; i < 61; i++)
         await push(store, i)
       expect(fetchWidgetImage).toHaveBeenCalledTimes(60)
@@ -3111,7 +3129,7 @@ describe('images', () => {
 
     it('lets 120 through in a day, and the next once the day is over', async () => {
       const store = await setup()
-      store.add(SCOPE, definition())
+      add(store, SCOPE, definition())
       for (let i = 0; i < 121; i++) {
         vi.setSystemTime(NOW + Math.floor(i / 60) * 2 * 3600_000)
         await push(store, i)
@@ -3123,7 +3141,7 @@ describe('images', () => {
 
     it('is stored, so a restart does not reset it', async () => {
       const first = await setup()
-      first.add(SCOPE, definition())
+      add(first, SCOPE, definition())
       await push(first, 1)
       expect(JSON.parse(memory.get('miniAppWidgetImageFetches')!)).toEqual({ 'https://swap.example': [NOW] })
       memory.set('miniAppWidgetImageFetches', JSON.stringify({ 'https://swap.example': Array.from({ length: 60 }).fill(NOW) }))
@@ -3136,7 +3154,7 @@ describe('images', () => {
       const read = deferred<void>()
       storedRead.imageFetches = read.promise
       const store = await setup()
-      store.add(SCOPE, old)
+      add(store, SCOPE, old)
       await settle()
       expect(fetchWidgetImage).not.toHaveBeenCalled()
       read.resolve()
@@ -3156,7 +3174,7 @@ describe('images', () => {
 
   it('draws a chart background, with no download', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ content: { value: { text: 'x' }, tone: 'neutral', rows: [], background: { chart: { kind: 'bars', points: [1, 2] } } } }))
+    add(store, SCOPE, definition({ content: { value: { text: 'x' }, tone: 'neutral', rows: [], background: { chart: { kind: 'bars', points: [1, 2] } } } }))
     await flushPromises()
     expect(store.views[0]!.background).toEqual({ kind: 'chart', chart: { kind: 'bars', points: [1, 2] } })
     expect(fetchWidgetImage).not.toHaveBeenCalled()
@@ -3174,7 +3192,7 @@ describe('approving a new name', () => {
 
   it('keeps showing the approved name when the file changes it, while the rest of the file applies', async () => {
     const store = await setup()
-    store.add(NAMED, named('Old'))
+    add(store, NAMED, named('Old'))
     await dailyCheck(store, [named('New', { description: 'Changed' })])
     expect(store.views[0]).toMatchObject({ appName: 'Old', pendingAppName: 'New' })
     expect(store.widgets[0]!.definition.description).toBe('Changed')
@@ -3182,16 +3200,16 @@ describe('approving a new name', () => {
 
   it('asks too when a Mini App that showed its address starts declaring a name', async () => {
     const store = await setup()
-    store.add(NAMED, named())
+    add(store, NAMED, named())
     await dailyCheck(store, [named('Bank of Nimiq')])
     expect(store.views[0]).toMatchObject({ appName: 'named.example', pendingAppName: 'Bank of Nimiq' })
   })
 
   it('treats a folder as one Mini App: a re-check of one widget offers the name on all, and approving covers them', async () => {
     const store = await setup()
-    store.add(NAMED, named('Old'))
+    add(store, NAMED, named('Old'))
     vi.setSystemTime(NOW + DAY)
-    store.add(NAMED, named('Old', { id: 'other' }))
+    add(store, NAMED, named('Old', { id: 'other' }))
     await dailyCheck(store, [named('New'), named('New', { id: 'other' })])
     expect(store.views.map(view => view.pendingAppName)).toEqual(['New', 'New'])
     store.approveName(NAMED, 'New')
@@ -3201,7 +3219,7 @@ describe('approving a new name', () => {
 
   it('applies only the name the user saw', async () => {
     const store = await setup()
-    store.add(NAMED, named('Old'))
+    add(store, NAMED, named('Old'))
     await dailyCheck(store, [named('Seen')])
     await dailyCheck(store, [named('Newer')], 2)
     store.approveName(NAMED, 'Seen')
@@ -3210,8 +3228,8 @@ describe('approving a new name', () => {
 
   it('does not touch another folder', async () => {
     const store = await setup()
-    store.add(NAMED, named('Old'))
-    store.add('https://else.example/', named('Elsewhere', { id: 'else' }))
+    add(store, NAMED, named('Old'))
+    add(store, 'https://else.example/', named('Elsewhere', { id: 'else' }))
     await dailyCheck(store, [named('New'), named('Elsewhere', { id: 'else' })])
     store.approveName(NAMED, 'New')
     expect(store.views[1]!.appName).toBe('Elsewhere')
@@ -3219,8 +3237,8 @@ describe('approving a new name', () => {
 
   it('gives a widget added later the folder\'s approved name, leaving the new one waiting', async () => {
     const store = await setup()
-    store.add(NAMED, named('Old'))
-    store.add(NAMED, named('New', { id: 'other' }))
+    add(store, NAMED, named('Old'))
+    add(store, NAMED, named('New', { id: 'other' }))
     expect(store.views.map(view => view.appName)).toEqual(['Old', 'Old'])
     expect(store.views.map(view => view.pendingAppName)).toEqual(['New', 'New'])
     expect(store.previewView(NAMED, named('New', { id: 'third' })).appName).toBe('Old')
@@ -3229,7 +3247,7 @@ describe('approving a new name', () => {
 
   it('stops asking when the file goes back to the approved name', async () => {
     const store = await setup()
-    store.add(NAMED, named('Old'))
+    add(store, NAMED, named('Old'))
     await dailyCheck(store, [named('New')])
     await dailyCheck(store, [named('Old')], 2)
     expect(store.views[0]).toMatchObject({ appName: 'Old' })
@@ -3238,7 +3256,7 @@ describe('approving a new name', () => {
 
   it.each([['dropping the name', undefined], ['declaring only the address', 'named.example']])('needs no approval for %s, as that only shows the address', async (_name, offered) => {
     const store = await setup()
-    store.add(NAMED, named('Old'))
+    add(store, NAMED, named('Old'))
     await dailyCheck(store, [named(offered)])
     expect(store.views[0]).toMatchObject({ appName: 'named.example' })
     expect(store.views[0]!.pendingAppName).toBeUndefined()
@@ -3246,7 +3264,7 @@ describe('approving a new name', () => {
 
   it('offers nothing for a catalog Mini App, which shows its catalog name', async () => {
     const store = await setup()
-    store.add(SCOPE, named('Old'))
+    add(store, SCOPE, named('Old'))
     await dailyCheck(store, [named('New')])
     expect(store.views[0]).toMatchObject({ appName: 'Swap' })
     expect(store.views[0]!.pendingAppName).toBeUndefined()
@@ -3256,7 +3274,7 @@ describe('approving a new name', () => {
   it('tells the host what to ask about, with the folder\'s full address', async () => {
     const store = await setup()
     const FOLDER = 'https://name.github.io/my-app/'
-    store.add(FOLDER, named('Old'))
+    add(store, FOLDER, named('Old'))
     await dailyCheck(store, [named('New')])
     expect(store.pendingName(FOLDER)).toEqual({ to: 'New', address: 'name.github.io/my-app' })
   })
@@ -3275,7 +3293,7 @@ describe('approving a new name', () => {
 
   it('offers nothing on a blocked card', async () => {
     const store = await setup()
-    store.add(NAMED, named('Old'))
+    add(store, NAMED, named('Old'))
     await dailyCheck(store, [named('New')])
     flags.blockedWidgetOrigins = ['https://named.example']
     expect(store.views[0]!.pendingAppName).toBeUndefined()
@@ -3289,7 +3307,7 @@ describe('the remote kill switch', () => {
 
   it('shows only that it is not available, opening nothing, and comes back when lifted', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ content: { label: 'Secret', value: { text: 'Start a swap' }, tone: 'attention', rows: [], path: `${SCOPE}x` } }))
+    add(store, SCOPE, definition({ content: { label: 'Secret', value: { text: 'Start a swap' }, tone: 'attention', rows: [], path: `${SCOPE}x` } }))
     blockSwap()
     expect(store.isBlocked(SCOPE)).toBe(true)
     expect(store.views[0]).toMatchObject({ value: { text: 'Not available' }, tone: 'neutral' })
@@ -3303,7 +3321,7 @@ describe('the remote kill switch', () => {
   it('asks nothing for a blocked widget: no refresh, no file, no chain', async () => {
     const store = await setup()
     const nimiqTransaction = vi.fn(async () => 'pending' as const)
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Waiting', { refresh: { url: `${SCOPE}w`, every: 60 }, next: triggers(1, 1) }))
     blockSwap()
     await store.tick({ chain: fakeChain({ nimiqTransaction }), at: NOW + 25 * 3600_000 })
@@ -3315,9 +3333,9 @@ describe('the remote kill switch', () => {
 
   it('refuses adding it', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     blockSwap()
-    expect(store.add(SCOPE, definition({ id: 'other' }))).toBe('blocked')
+    expect(add(store, SCOPE, definition({ id: 'other' }))).toBe('blocked')
   })
 
   it('searches nothing for a Mini App\'s calls, even after a search that found its file', async () => {
@@ -3330,15 +3348,13 @@ describe('the remote kill switch', () => {
     expect(findWidgetFile).not.toHaveBeenCalled()
   })
 
-  it('shows neither a declared name nor a stale note, and says it on an icon too', async () => {
+  it('shows neither a declared name nor a stale note', async () => {
     const store = await setup()
-    store.add('https://named.example/', definition({ appName: 'Bad name', sizes: ['medium', 'icon'] }))
+    add(store, 'https://named.example/', definition({ appName: 'Bad name' }))
     flags.blockedWidgetOrigins = ['https://named.example']
     expect(store.views[0]).toMatchObject({ appName: 'named.example', value: { text: 'Not available' } })
     expect(store.views[0]!.appAddress).toBeUndefined()
     expect(store.views[0]!.staleSince).toBeUndefined()
-    store.setSize('https://named.example/', 'swap', 'icon')
-    expect(store.views[0]).toMatchObject({ appName: 'Not available', appAddress: 'named.example', value: { text: 'named.example' } })
   })
 
   it('reads the block on each chain check, so it lands without a restart', async () => {
@@ -3355,7 +3371,7 @@ describe('the remote kill switch', () => {
 
   it('lets the user still remove it', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     blockSwap()
     store.remove(SCOPE, 'swap')
     expect(store.widgets).toHaveLength(0)
@@ -3465,7 +3481,7 @@ describe('turned off', () => {
 
   it('is off for everyone while Nimiq switches widgets off, and on again once that is lifted', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     flags.widgetsSwitchedOff = true
     expect(store.active).toBe(false)
     expect(store.widgets).toHaveLength(1)
@@ -3476,11 +3492,11 @@ describe('turned off', () => {
   it('refuses adding with disabled before any other reason', async () => {
     const store = await setup()
     for (let i = 0; i < 10; i++)
-      store.add(`https://app${i}.example/`, definition())
+      add(store, `https://app${i}.example/`, definition())
     flags.blockedWidgetOrigins = ['https://swap.example']
     app.widgetsEnabled = false
     expect(store.addRefusal(SCOPE)).toBe('disabled')
-    expect(store.add('https://eleven.example/', definition())).toBe('disabled')
+    expect(add(store, 'https://eleven.example/', definition())).toBe('disabled')
     expect(store.widgets).toHaveLength(10)
   })
 
@@ -3505,9 +3521,9 @@ describe('turned off', () => {
   ])('turned off by %s while work runs', (_, turn) => {
     it.each(['confirmed', 'pending'] as const)('looks nothing more up and changes no state after a lookup that answers %s', async (answer) => {
       const store = await setup()
-      store.add('https://one.example/', definition())
+      add(store, 'https://one.example/', definition())
       store.update('https://one.example/', 'swap', live('One', { next: [{ on: { nimiqTx: HASH, status: 'confirmed' }, state: live('Paid') }, ...triggers(1, 2)] }))
-      store.add('https://two.example/', definition())
+      add(store, 'https://two.example/', definition())
       store.update('https://two.example/', 'swap', live('Two', { next: triggers(1, 3) }))
       const lookup = deferred<typeof answer>()
       const nimiqTransaction = vi.fn(() => lookup.promise)
@@ -3542,7 +3558,7 @@ describe('turned off', () => {
       const store = await setup()
       const download = deferred<{ ok: true, value: string }>()
       fetchWidgetImage.mockReturnValueOnce(download.promise)
-      store.add(SCOPE, pictured)
+      add(store, SCOPE, pictured)
       await vi.waitFor(() => expect(fetchWidgetImage).toHaveBeenCalledOnce())
       turn(false)
       download.resolve({ ok: true, value: `data:image/png;base64,${HASH}` })
@@ -3558,8 +3574,8 @@ describe('turned off', () => {
 
     it('still lands a Mini App\'s clears and its removal', async () => {
       const store = await setup()
-      store.add(SCOPE, definition())
-      store.add('https://two.example/', definition())
+      add(store, SCOPE, definition())
+      add(store, 'https://two.example/', definition())
       store.update(SCOPE, 'swap', live('Signed in'))
       await store.setToken(SCOPE, 'swap', 'secret')
       turn(false)
@@ -3593,9 +3609,9 @@ describe('turned off', () => {
 
   it('removes an id from every folder of a site without its file, as a Mini App\'s removal does while off', async () => {
     const store = await setup()
-    store.add(SUBFOLDER, definition())
-    store.add('https://name.github.io/other/', definition())
-    store.add(SUBFOLDER, definition({ id: 'kept' }))
+    add(store, SUBFOLDER, definition())
+    add(store, 'https://name.github.io/other/', definition())
+    add(store, SUBFOLDER, definition({ id: 'kept' }))
     app.widgetsEnabled = false
     expect(store.removeForOrigin('https://name.github.io', 'swap')).toBeUndefined()
     expect(store.widgets.map(w => w.widgetId)).toEqual(['kept'])
@@ -3606,7 +3622,7 @@ describe('turned off', () => {
 describe('where widgets are stored', () => {
   it('keeps states in the database, which logout deletes', async () => {
     const store = await setup()
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     store.update(SCOPE, 'swap', live('Invoice 4821'))
     await flushPromises()
     expect(memory.get('miniAppWidgets')).toContain('Invoice 4821')
@@ -3629,7 +3645,7 @@ describe('widgets stored by a build that had live values', () => {
     ['a live row', content({ rows: [{ label: 'Balance', value: { live: { nimiqBalance: ADDRESS } } }] })],
     ['a price history', content({ chart: priceHistory })],
     ['a price history behind it', content({ background: { chart: priceHistory } })],
-  ])('drops one with %s, in its declaration or its state, as Home could not draw it', async (_, removed) => {
+  ])('drops one with %s, in its declaration or its state, as no card could draw it', async (_, removed) => {
     memory.set('miniAppWidgets', JSON.stringify([
       { ...storedWidget('mainnet', 'declared'), definition: { ...definition({ id: 'declared' }), content: removed } },
       { ...storedWidget('mainnet', 'pushed'), state: { content: content({}), next: [{ on: { at: NOW }, state: { content: removed, next: [] } }] } },
@@ -3638,7 +3654,7 @@ describe('widgets stored by a build that had live values', () => {
     setActivePinia(createPinia())
     const { useMiniAppWidgets } = await import('./mini-app-widgets')
     const store = useMiniAppWidgets()
-    // Home draws whatever the store holds, so the state between the read and `ready` counts too.
+    // The cards draw whatever the store holds, so the state between the read and `ready` counts too.
     const drawn: string[][] = []
     watch(() => store.widgets.map(w => w.widgetId), ids => drawn.push(ids), { flush: 'sync' })
     await flushPromises()
@@ -3656,65 +3672,56 @@ describe('widgets stored by a build that had live values', () => {
   })
 })
 
-describe('widgets stored before widget files listed shapes', () => {
-  const read = (sizes: string[]) => parseWidgetFile({ v: 1, widgets: [{ id: 'swap', name: 'Changed', sizes, content: { value: { text: 'Start a swap' } } }] }, { origin: 'https://swap.example', base: SCOPE, now: NOW })
+describe('widgets stored on Home before My Apps', () => {
+  const legacy = (widgetId: string, size: string, sizes: string[]) => ({ ...storedWidget('mainnet', widgetId), size, definition: { ...definition({ id: widgetId }), sizes } })
 
-  it('keeps them in the look they had, from the device and from the account\'s saved copy', async () => {
-    memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'kept'), size: 'large', definition: definition({ id: 'kept', sizes: ['small', 'large'] }) }]))
-    accounts.saved.set('account-a', [{ scope: SCOPE, widgetId: 'restored', network: 'mainnet', size: 'icon', definition: definition({ id: 'restored', sizes: ['icon', 'small'] }) }])
+  it.each([
+    ['medium', '4x1'],
+    ['small', '2x2'],
+    ['large', '4x2'],
+  ])('reads a stored Home widget with an old size as a shape and remembers the old size: %s', async (size, shape) => {
+    memory.set('miniAppWidgets', JSON.stringify([legacy('swap', size, ['medium', 'small', 'large', 'icon'])]))
     const store = await setup()
-    expect(store.views.map(view => [view.widgetId, view.size, view.sizes])).toEqual([['restored', 'icon', ['icon', 'small']], ['kept', 'large', ['small', 'large']]])
+    expect(store.widgets[0]).toMatchObject({ size: shape, legacySize: size, definition: { sizes: ['4x1', '2x2', '4x2'] } })
+    expect(store.widgets[0]).not.toHaveProperty('appUrl')
+    expect(store.views[0]!.size).toBe(shape)
   })
 
-  it('offers the icon once the file, now listing shapes, is read again', async () => {
-    memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'swap'), size: 'large', definition: definition({ sizes: ['small', 'large'] }) }]))
+  it('reads an icon-size widget with its first shape and legacySize icon', async () => {
+    memory.set('miniAppWidgets', JSON.stringify([legacy('swap', 'icon', ['icon', 'large', 'small']), legacy('bare', 'icon', ['icon'])]))
     const store = await setup()
-    fetchWidgetFile.mockResolvedValue(read(['2x2', '4x2']))
-    await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
-    expect(store.views[0]).toMatchObject({ size: 'large', sizes: ['small', 'large', 'icon'] })
+    expect(store.widgets.map(w => [w.widgetId, w.size, w.legacySize, w.definition.sizes])).toEqual([['swap', '4x2', 'icon', ['4x2', '2x2']], ['bare', '2x2', 'icon', []]])
   })
 
-  it('moves one to the file\'s default look when a re-read file no longer gives its look', async () => {
-    memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'swap'), size: 'large', definition: definition({ sizes: ['small', 'large'] }) }]))
+  it('reads a widget stored with shapes as it is', async () => {
+    const placed = { ...storedWidget('mainnet', 'swap'), size: '2x2', legacySize: 'medium', appUrl: 'https://swap.example/', isDefault: true, definition: definition({ sizes: ['4x1'] }) }
+    memory.set('miniAppWidgets', JSON.stringify([placed]))
     const store = await setup()
-    fetchWidgetFile.mockResolvedValue(read(['2x1', '2x2']))
-    await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
-    expect(store.views[0]!.size).toBe('small')
-    fetchWidgetFile.mockResolvedValue(read(['4x3']))
-    await store.tick({ chain: fakeChain(), at: NOW + 2 * 3600_000 })
-    expect(store.views[0]).toMatchObject({ size: 'medium', sizes: ['medium', 'icon'] })
-  })
-
-  it('keeps one as last read while its site still lists the old size names', async () => {
-    memory.set('miniAppWidgets', JSON.stringify([storedWidget('mainnet', 'swap')]))
-    const store = await setup()
-    fetchWidgetFile.mockResolvedValue(read(['medium', 'small', 'icon']))
-    await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
-    expect(store.widgets.map(w => [w.size, w.definition.name, w.definition.sizes])).toEqual([['medium', 'Swap status', ['medium', 'small']]])
+    expect(store.widgets).toEqual([placed])
   })
 })
 
 describe('limits per Mini App', () => {
   const refreshing = (id: string) => definition({ id, refresh: { url: `${SCOPE}w?id=${id}`, every: 60 } })
 
-  it('lets one Mini App fill only part of Home, across its folders', async () => {
+  it('lets one Mini App fill only part of My Apps, across its folders', async () => {
     const store = await setup()
     for (let i = 0; i < WIDGET_LIMITS.widgetsPerMiniApp; i++)
-      expect(store.add(i % 2 ? `${SCOPE}a/` : SCOPE, definition({ id: `w${i}` }))).toBeUndefined()
+      expect(add(store, i % 2 ? `${SCOPE}a/` : SCOPE, definition({ id: `w${i}` }))).toBeUndefined()
     expect(store.addRefusal(SCOPE)).toBe('mini_app_limit')
-    expect(store.add(SCOPE, definition({ id: 'one-more' }))).toBe('mini_app_limit')
+    expect(add(store, SCOPE, definition({ id: 'one-more' }))).toBe('mini_app_limit')
     expect(store.addRefusal('https://other.example/')).toBeUndefined()
-    expect(store.add('https://other.example/', definition({ id: 'other' }))).toBeUndefined()
+    expect(add(store, 'https://other.example/', definition({ id: 'other' }))).toBeUndefined()
   })
 
-  it('says why a widget cannot be added: a block first, then a full Home, then this Mini App\'s share', async () => {
+  it('says why a widget cannot be added: a block first, then a full My Apps, then this Mini App\'s share', async () => {
     const store = await setup()
-    for (let i = 0; i < WIDGET_LIMITS.widgetsOnHome; i++)
-      store.add(`https://site${i}.example/`, definition())
-    expect(store.addRefusal('https://site0.example/')).toBe('home_full')
+    for (let i = 0; i < WIDGET_LIMITS.widgetsInMyApps; i++)
+      add(store, `https://site${i}.example/`, definition())
+    expect(store.addRefusal('https://site0.example/')).toBe('my_apps_full')
     flags.blockedWidgetOrigins = ['https://site0.example']
     expect(store.addRefusal('https://site0.example/')).toBe('blocked')
-    expect(store.add('https://site0.example/', definition({ id: 'other' }))).toBe('blocked')
+    expect(add(store, 'https://site0.example/', definition({ id: 'other' }))).toBe('blocked')
   })
 
   it('keeps some chain lookups for other Mini Apps, while any valid state still fits', async () => {
@@ -3727,10 +3734,10 @@ describe('limits per Mini App', () => {
       return 'pending' as const
     }
     for (const [id, tag, count] of [['first', 1, 5], ['second', 2, 5]] as const) {
-      store.add(SCOPE, definition({ id }))
+      add(store, SCOPE, definition({ id }))
       store.update(SCOPE, id, live('Waiting', { next: triggers(count, tag) }))
     }
-    store.add('https://other.example/', definition())
+    add(store, 'https://other.example/', definition())
     store.update('https://other.example/', 'swap', live('Waiting', { next: triggers(5, 3) }))
     await store.tick({ chain: fakeChain({ nimiqTransaction }), at: NOW })
     expect([...seen]).toEqual(['1', '3'])
@@ -3740,7 +3747,7 @@ describe('limits per Mini App', () => {
     const store = await setup()
     fetchWidgetRefresh.mockResolvedValue({ ok: true, value: null })
     for (const id of ['a', 'b', 'c'])
-      store.add(SCOPE, refreshing(id))
+      add(store, SCOPE, refreshing(id))
     for (let minute = 0; minute < 40; minute++)
       await store.tick({ chain: fakeChain(), at: NOW + minute * 61_000 })
     expect(fetchWidgetRefresh).toHaveBeenCalledTimes(WIDGET_LIMITS.refreshBudgets[0]!.max)
@@ -3753,7 +3760,7 @@ describe('limits per Mini App', () => {
     memory.set('miniAppWidgetFetches', JSON.stringify({ [new URL(SCOPE).origin]: Array.from({ length: 30 }, (_, i) => NOW - i * 1000) }))
     const store = await setup()
     fetchWidgetRefresh.mockResolvedValue({ ok: true, value: null })
-    store.add(SCOPE, refreshing('a'))
+    add(store, SCOPE, refreshing('a'))
     await store.tick({ chain: fakeChain(), at: NOW + 1000 })
     expect(fetchWidgetRefresh).toHaveBeenCalledTimes(1)
     await store.tick({ chain: fakeChain(), at: NOW + 70_000 })
@@ -3795,7 +3802,7 @@ describe('limits per Mini App', () => {
   it('stores what it counted, so a restart does not reset the budget', async () => {
     const store = await setup()
     fetchWidgetRefresh.mockResolvedValue({ ok: true, value: null })
-    store.add(SCOPE, refreshing('a'))
+    add(store, SCOPE, refreshing('a'))
     await store.tick({ chain: fakeChain(), at: NOW })
     await flushPromises()
     expect(JSON.parse(memory.get('miniAppWidgetFetches')!)[new URL(SCOPE).origin]).toEqual([NOW])
@@ -3805,7 +3812,7 @@ describe('limits per Mini App', () => {
     const store = await setup()
     fetchWidgetRefresh.mockResolvedValue({ ok: true, value: null })
     vi.mocked(Math.random).mockReturnValue(0.5)
-    store.add(SCOPE, refreshing('a'))
+    add(store, SCOPE, refreshing('a'))
     await store.tick({ chain: fakeChain(), at: NOW })
     expect(store.widgets[0]!.refreshDueAt).toBe(NOW + 60_000 + 15_000)
   })
@@ -3829,9 +3836,9 @@ describe('a widget\'s icon', () => {
     miniApps.iconForUrl = (url: string) => new URL(url).origin === 'https://swap.example' ? 'https://catalog.example/swap.png' : `${url}icon.png`
     try {
       const store = await setup()
-      store.add(SCOPE, definition({ id: 'listed' }))
-      store.add(`${SCOPE}tools/`, definition({ id: 'tools', appName: 'Tools' }))
-      store.add(SUBFOLDER, definition({ id: 'elsewhere' }))
+      add(store, SCOPE, definition({ id: 'listed' }))
+      add(store, `${SCOPE}tools/`, definition({ id: 'tools', appName: 'Tools' }))
+      add(store, SUBFOLDER, definition({ id: 'elsewhere' }))
       expect(store.views.map(view => [view.appName, view.appIcon])).toEqual([
         ['Swap', 'https://catalog.example/swap.png'],
         ['Tools', 'https://swap.example/favicon.ico'],
@@ -3845,11 +3852,19 @@ describe('a widget\'s icon', () => {
 })
 
 describe('a re-check of a widget file', () => {
+  it('keeps a re-checked widget\'s shape when the file stops offering it', async () => {
+    const store = await setup()
+    store.add(SCOPE, definition({ sizes: ['4x1', '2x2'] }), [], undefined, { appUrl: SCOPE, isDefault: true, shape: '2x2' })
+    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition({ sizes: ['4x1'] })] } })
+    await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
+    expect(store.widgets[0]).toMatchObject({ size: '2x2', definition: { sizes: ['4x1'] } })
+  })
+
   it('reads a folder\'s file once for all its widgets, and applies it to all', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ id: 'a' }))
+    add(store, SCOPE, definition({ id: 'a' }))
     vi.setSystemTime(NOW + 15 * 60_000)
-    store.add(SCOPE, definition({ id: 'b' }))
+    add(store, SCOPE, definition({ id: 'b' }))
     const changed = (id: string) => definition({ id, name: 'Changed' })
     fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [changed('a'), changed('b')] } })
     await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
@@ -3860,8 +3875,8 @@ describe('a re-check of a widget file', () => {
 
   it('keeps a widget whose entry only a later Nimiq Pay can draw, with the definition it last read', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ id: 'a' }))
-    store.add(SCOPE, definition({ id: 'b' }))
+    add(store, SCOPE, definition({ id: 'a' }))
+    add(store, SCOPE, definition({ id: 'b' }))
     fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [], later: ['a'] } })
     await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
     expect(store.widgets.map(w => [w.widgetId, w.definition.name, w.definitionCheckedAt])).toEqual([['a', definition().name, NOW + 3600_000]])
@@ -3871,7 +3886,7 @@ describe('a re-check of a widget file', () => {
     const store = await setup()
     findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [definition()] } } })
     await store.discover(SCOPE)
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     const file = { widgets: [definition({ name: 'Changed' }), definition({ id: 'new' })] }
     fetchWidgetFile.mockResolvedValue({ ok: true, value: file })
     await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
@@ -3885,14 +3900,14 @@ describe('a re-check of a widget file', () => {
     await store.discover(SCOPE)
     const later = NOW + 2 * 3600_000
     vi.setSystemTime(later)
-    store.add(SCOPE, definition())
+    add(store, SCOPE, definition())
     await store.tick({ chain: fakeChain(), at: later })
     expect(fetchWidgetFile).toHaveBeenCalledOnce()
   })
 
   it('does not wait for a refresh on pull to refresh', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
+    add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
     const answer = deferred<object>()
     fetchWidgetRefresh.mockReturnValue(answer.promise)
     const pulled = store.tick({ chain: fakeChain(), at: NOW + 61_000, force: true })
@@ -3988,13 +4003,13 @@ describe('"Allow local Mini Apps" turned off', () => {
     expect(store.widgetFiles.get(LOCAL)).toEqual({ widgets: [definition()] })
     setLocalDevHostsEnabled(false)
     expect(store.addRefusal(LOCAL)).toBe('cannot_serve')
-    expect(store.add(LOCAL, definition())).toBe('cannot_serve')
+    expect(add(store, LOCAL, definition())).toBe('cannot_serve')
     expect(store.widgets).toEqual([])
   })
 
-  it('leaves a widget on Home that contacts nothing, counts no failure and opens nothing', async () => {
+  it('leaves a widget in My Apps that contacts nothing, counts no failure and opens nothing', async () => {
     const store = await setup()
-    store.add(LOCAL, local())
+    add(store, LOCAL, local())
     expect(store.views[0]!.url).toBe(`${LOCAL}status`)
     setLocalDevHostsEnabled(false)
     expect(store.views[0]).toMatchObject({ value: { text: 'Not available' }, url: undefined })
@@ -4014,7 +4029,7 @@ describe('"Allow local Mini Apps" turned off', () => {
   it('picks up where it left off once it is on again: refreshes, images, triggers and taps', async () => {
     const store = await setup()
     const nimiqTransaction = vi.fn(async () => 'pending' as const)
-    store.add(LOCAL, local())
+    add(store, LOCAL, local())
     await store.update(LOCAL, 'swap', live('Waiting', { refresh: { url: `${LOCAL}w`, every: 60 }, next: [{ on: { nimiqTx: 'a'.repeat(64), status: 'confirmed' }, state: null }] }))
     setLocalDevHostsEnabled(false)
     await store.tick({ chain: fakeChain({ nimiqTransaction }), at: NOW + 61_000, force: true })
@@ -4037,14 +4052,40 @@ describe('per account', () => {
   // `@/lib` is mocked as mainnet.
   const here = 'mainnet'
   const elsewhere = 'testnet'
-  const saved = (extra: object = {}) => ({ scope: SCOPE, widgetId: 'swap', network: here, size: 'small', definition: definition({ refresh: { url: `${SCOPE}w`, every: 60 } }), grants: ['addresses'], stopped: [], ...extra })
+  const saved = (extra: object = {}) => ({ scope: SCOPE, widgetId: 'swap', network: here, size: '2x2', definition: definition({ refresh: { url: `${SCOPE}w`, every: 60 } }), grants: ['addresses'], stopped: [], ...extra })
   const other = (extra: object = {}) => saved({ widgetId: 'other', definition: definition({ id: 'other', name: 'Other' }), grants: undefined, ...extra })
 
+  it('restores a copy saved on Home before My Apps, its sizes read as shapes', async () => {
+    accounts.saved.set('account-a', [
+      saved({ size: 'large', definition: { ...definition(), sizes: ['medium', 'small', 'large'] } }),
+      other({ size: 'icon', definition: { ...definition({ id: 'other' }), sizes: ['icon', 'medium'] } }),
+    ])
+    const store = await setup()
+    expect(store.widgets.map(w => [w.widgetId, w.size, w.legacySize, w.definition.sizes])).toEqual([['swap', '4x2', 'large', ['4x1', '2x2', '4x2']], ['other', '4x1', 'icon', ['4x1']]])
+  })
+
+  it('saves which app each widget belongs to, whether it is the default and its old size, and restores them after a logout', async () => {
+    memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'old', 'https://old.example/'), size: 'small', definition: { ...definition({ id: 'old' }), sizes: ['small'] } }]))
+    const first = await setup()
+    first.add(SCOPE, definition({ sizes: ['4x1', '2x2'] }), [], undefined, { appUrl: 'https://swap.example/', isDefault: true, shape: '2x2' })
+    fetchWidgetFile.mockImplementation(async (scope: string) => scope === SCOPE ? { ok: true, value: { widgets: [definition({ sizes: ['4x1'] })] } } : { ok: false, error: 'offline', transient: true })
+    await first.tick({ chain: fakeChain(), at: NOW + 3600_000 })
+    await flushPromises()
+    expect(accounts.saved.get('account-a')).toEqual([
+      expect.objectContaining({ widgetId: 'old', size: '2x2', legacySize: 'small' }),
+      expect.objectContaining({ widgetId: 'swap', size: '2x2', appUrl: 'https://swap.example/', isDefault: true }),
+    ])
+    first.$dispose()
+    memory.clear()
+    const again = await setup()
+    expect(again.widgets.map(w => [w.widgetId, w.size, w.appUrl, w.isDefault, w.legacySize])).toEqual([['old', '2x2', undefined, undefined, 'small'], ['swap', '2x2', 'https://swap.example/', true, undefined]])
+  })
+
   it('restores the account\'s widgets into a fresh database, at rest and asking nothing', async () => {
-    accounts.saved.set('account-a', [saved({ connected: true }), other({ size: 'medium', stopped: ['addresses'] }), saved({ network: elsewhere })])
+    accounts.saved.set('account-a', [saved({ connected: true }), other({ size: '4x1', stopped: ['addresses'] }), saved({ network: elsewhere })])
     const store = await setup()
     expect(store.ready).toBe(true)
-    expect(store.widgets.map(w => [w.widgetId, w.size, w.grants, w.stopped])).toEqual([['swap', 'small', ['addresses'], []], ['other', 'medium', undefined, ['addresses']]])
+    expect(store.widgets.map(w => [w.widgetId, w.size, w.grants, w.stopped])).toEqual([['swap', '2x2', ['addresses'], []], ['other', '4x1', undefined, ['addresses']]])
     const [swap] = store.widgets
     expect(swap).toMatchObject({ definitionCheckedAt: 0, failures: 0, halted: 'reconnect', refreshDueAt: NOW })
     expect(swap).not.toHaveProperty('state')
@@ -4083,7 +4124,7 @@ describe('per account', () => {
     expect(store.widgets).toEqual([])
   })
 
-  it('keeps a Home the user emptied empty after logging in again', async () => {
+  it('keeps My Apps empty after logging in again when the user emptied it', async () => {
     accounts.saved.set('account-a', [saved()])
     const first = await setup()
     first.remove(SCOPE, 'swap')
@@ -4100,7 +4141,7 @@ describe('per account', () => {
     const store = await setup()
     expect(store.ready).toBe(true)
     expect(memory.has(MARKER)).toBe(false)
-    store.add(SCOPE, definition(), [])
+    add(store, SCOPE, definition(), [])
     await flushPromises()
     expect(accounts.writes).toEqual([])
   })
@@ -4123,7 +4164,7 @@ describe('per account', () => {
     const { useMiniAppWidgets } = await import('./mini-app-widgets')
     const store = useMiniAppWidgets()
     running.push(store)
-    store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
+    add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }))
     await flushPromises()
     expect(store.widgetsUnreadable).toBe(true)
     expect(store.views).toEqual([])
@@ -4173,7 +4214,7 @@ describe('per account', () => {
     it('keeps the copy this install saved through a start that read nothing, and restores it at the next', async () => {
       const first = await setup()
       expect(first.widgets).toEqual([])
-      first.add(SCOPE, definition({ id: 'new' }))
+      add(first, SCOPE, definition({ id: 'new' }))
       await flushPromises()
       expect(memory.has(MARKER)).toBe(false)
       expect(accounts.writes).toEqual([])
@@ -4191,7 +4232,7 @@ describe('per account', () => {
       expect(memory.has(MARKER)).toBe(false)
       const third = await setup()
       expect(memory.has(MARKER)).toBe(true)
-      third.add(SCOPE, definition({ id: 'new' }))
+      add(third, SCOPE, definition({ id: 'new' }))
       await flushPromises()
       expect(accounts.writes.map(({ widgets }) => widgets.map(w => w.widgetId))).toEqual([['new']])
       expect(logged.mock.calls.filter(([message]) => String(message).includes('three starts in a row'))).toHaveLength(1)
@@ -4201,7 +4242,7 @@ describe('per account', () => {
       preferences.values.delete(misses)
       const store = await setup()
       expect(memory.has(MARKER)).toBe(true)
-      store.add(SCOPE, definition({ id: 'new' }))
+      add(store, SCOPE, definition({ id: 'new' }))
       await flushPromises()
       expect(accounts.writes.map(({ widgets }) => widgets.map(w => w.widgetId))).toEqual([['new']])
       expect(preferences.values.get(misses)).toBe('0')
@@ -4237,7 +4278,7 @@ describe('per account', () => {
     const before = new Map(memory)
     expect(store.widgetsUnreadable).toBe(true)
     expect(store.addRefusal(SCOPE)).toBe('unreadable')
-    expect(store.add(SCOPE, definition(), [])).toBe('unreadable')
+    expect(add(store, SCOPE, definition(), [])).toBe('unreadable')
     expect(store.remove(SCOPE, 'kept')).toBe('unreadable')
     await flushPromises()
     expect(memory).toEqual(before)
@@ -4300,23 +4341,23 @@ describe('per account', () => {
     accounts.reading = reading.promise
     accounts.saved.set('account-a', [saved()])
     const store = await setup()
-    store.add(SCOPE, definition(), [])
+    add(store, SCOPE, definition(), [])
     reading.resolve()
     await flushPromises()
     expect(store.widgets.map(w => w.widgetId)).toEqual(['swap'])
   })
 
-  it('restores no more than Home and a Mini App may hold, Home\'s own first', async () => {
+  it('restores no more than My Apps and a Mini App may hold, the widgets already there first', async () => {
     const many = (origin: string, count: number) => Array.from({ length: count }, (_, i) => saved({ scope: `https://${origin}.example/`, widgetId: `${origin}${i}`, definition: definition({ id: `${origin}${i}` }) }))
     const first = await setup()
-    first.add('https://own.example/', definition({ id: 'own' }), [])
+    add(first, 'https://own.example/', definition({ id: 'own' }), [])
     await flushPromises()
     first.$dispose()
     memory.delete(MARKER)
     accounts.saved.set('account-a', [...many('a', 8), ...many('b', 8)])
     const store = await setup()
     const ids = store.widgets.map(w => w.widgetId)
-    expect(ids).toHaveLength(WIDGET_LIMITS.widgetsOnHome)
+    expect(ids).toHaveLength(WIDGET_LIMITS.widgetsInMyApps)
     expect(ids).toContain('own')
     expect(ids.filter(id => id.startsWith('a'))).toHaveLength(WIDGET_LIMITS.widgetsPerMiniApp)
   })
@@ -4330,7 +4371,7 @@ describe('per account', () => {
     expect(accounts.saved.get('account-a')).toEqual([expect.objectContaining({ gone: true })])
   })
 
-  it('leaves out saved entries that could not be a widget of Home', async () => {
+  it('leaves out saved entries that could not be a widget of My Apps', async () => {
     accounts.saved.set('account-a', [
       saved({ scope: 'data:x/' }),
       saved({ widgetId: 'other', definition: definition({ id: 'other' }), grants: 'addresses' }),
@@ -4356,7 +4397,7 @@ describe('per account', () => {
     expect(accounts.saved.get('account-a')).toEqual([])
   })
 
-  it('keeps the saved copy when its read finds nothing for an empty Home, as iOS answers a failed read with nothing', async () => {
+  it('keeps the saved copy when its read finds nothing for an empty My Apps, as iOS answers a failed read with nothing', async () => {
     accounts.saved.set('account-a', [saved()])
     accounts.readsNothing = true
     await setup()
@@ -4372,7 +4413,7 @@ describe('per account', () => {
     account.key = 'account-b'
     await flushPromises()
     expect(store.widgets).toEqual([])
-    store.add(SCOPE, definition({ id: 'new' }), [])
+    add(store, SCOPE, definition({ id: 'new' }), [])
     await flushPromises()
     expect(accounts.saved.get('account-a')).toHaveLength(1)
     expect(accounts.saved.has('account-b')).toBe(false)
@@ -4383,7 +4424,7 @@ describe('per account', () => {
     await flushPromises()
     const writing = deferred<void>()
     accounts.writing = writing.promise
-    store.add(SCOPE, definition(), [])
+    add(store, SCOPE, definition(), [])
     await flushPromises()
     store.remove(SCOPE, 'swap')
     await flushPromises()
@@ -4394,7 +4435,7 @@ describe('per account', () => {
 
   it('takes back only what it restored, not the same widget on the other network', async () => {
     const first = await setup()
-    first.add(SCOPE, definition(), [])
+    add(first, SCOPE, definition(), [])
     await flushPromises()
     first.$dispose()
     memory.delete(MARKER)
@@ -4409,7 +4450,7 @@ describe('per account', () => {
   it('saves on this device only, readable while it is unlocked', async () => {
     const { KeychainAccess } = await import('@aparajita/capacitor-secure-storage')
     const store = await setup()
-    store.add(SCOPE, definition(), [])
+    add(store, SCOPE, definition(), [])
     await flushPromises()
     expect(accounts.writes.at(-1)!.options).toEqual([false, false, KeychainAccess.whenUnlockedThisDeviceOnly])
   })
@@ -4428,18 +4469,18 @@ describe('per account', () => {
 
   it('keeps a database from before as it is, and adds what is saved without doubling it', async () => {
     const first = await setup()
-    first.add(SCOPE, definition(), [])
+    add(first, SCOPE, definition(), [])
     await flushPromises()
     first.$dispose()
     memory.delete(MARKER)
     accounts.saved.set('account-a', [saved(), other()])
     const store = await setup()
-    expect(store.widgets.map(w => [w.widgetId, w.size])).toEqual([['other', 'small'], ['swap', 'medium']])
+    expect(store.widgets.map(w => [w.widgetId, w.size])).toEqual([['other', '2x2'], ['swap', '4x1']])
   })
 
   it('saves the configuration only: not ticks, states or a token\'s value', async () => {
     const store = await setup()
-    store.add(SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }), [])
+    add(store, SCOPE, definition({ refresh: { url: `${SCOPE}w`, every: 60 } }), [])
     await flushPromises()
     const added = accounts.writes.length
     expect(added).toBeGreaterThan(0)
@@ -4457,7 +4498,7 @@ describe('per account', () => {
     await store.setToken(SCOPE, 'swap', 'second-token')
     await flushPromises()
     expect(accounts.writes).toHaveLength(withToken)
-    store.setSize(SCOPE, 'swap', 'small')
+    store.setSize(SCOPE, 'swap', '2x2')
     await flushPromises()
     expect(accounts.writes).toHaveLength(withToken + 1)
   })
@@ -4465,7 +4506,7 @@ describe('per account', () => {
   it('saves nothing when the hourly re-check finds the same file', async () => {
     const declared = definition()
     const store = await setup()
-    store.add(SCOPE, declared, [])
+    store.add(SCOPE, declared, [], undefined, { appUrl: SCOPE, isDefault: true })
     await flushPromises()
     const written = accounts.writes.length
     fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [structuredClone(declared)] } })
@@ -4478,11 +4519,11 @@ describe('per account', () => {
 
   it('saves nothing once another account is unlocked', async () => {
     const store = await setup()
-    store.add(SCOPE, definition(), [])
+    add(store, SCOPE, definition(), [])
     await flushPromises()
     const written = accounts.writes.length
     account.key = 'account-b'
-    store.setSize(SCOPE, 'swap', 'small')
+    store.setSize(SCOPE, 'swap', '2x2')
     await flushPromises()
     expect(accounts.writes).toHaveLength(written)
   })
@@ -4492,7 +4533,7 @@ describe('per account', () => {
     const store = await setup()
     expect(accounts.readAs).toBe('this-install')
     expect(store.widgets).toHaveLength(1)
-    store.add(SCOPE, definition({ id: 'new' }), [])
+    add(store, SCOPE, definition({ id: 'new' }), [])
     await flushPromises()
     expect(accounts.writes.at(-1)).toMatchObject({ install: 'this-install', widgets: [expect.objectContaining({ widgetId: 'swap' }), expect.objectContaining({ widgetId: 'new' })] })
   })
@@ -4502,7 +4543,7 @@ describe('per account', () => {
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) })
     try {
       const first = await setup()
-      first.add(SCOPE, definition(), [])
+      add(first, SCOPE, definition(), [])
       await flushPromises()
       const { install } = accounts.writes.at(-1)!
       expect(install).toMatch(/^[0-9a-f]{32}$/)
@@ -4529,7 +4570,7 @@ describe('per account', () => {
     expect(store.ready).toBe(true)
     expect(accounts.reads).toBe(0)
     expect(memory.has(MARKER)).toBe(restored)
-    store.add(SCOPE, definition({ id: 'new' }), [])
+    add(store, SCOPE, definition({ id: 'new' }), [])
     await flushPromises()
     expect(accounts.writes).toEqual([])
     expect(accounts.saved.get('account-a')).toEqual([saved()])
@@ -4544,9 +4585,9 @@ describe('per account', () => {
     vi.setSystemTime(NOW)
     const store = await setup()
     accounts.writeError = new Error('keystore')
-    store.add(SCOPE, definition({ sizes: ['medium', 'small', 'large'] }), [])
+    add(store, SCOPE, definition({ sizes: ['4x1', '2x2', '4x2'] }), [])
     await flushPromises()
-    for (const size of ['small', 'large', 'medium', 'small', 'large', 'medium', 'small', 'large'] as const) {
+    for (const size of ['2x2', '4x2', '4x1', '2x2', '4x2', '4x1', '2x2', '4x2'] as const) {
       store.setSize(SCOPE, 'swap', size)
       await flushPromises()
     }
@@ -4554,9 +4595,9 @@ describe('per account', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     expect(vi.getTimerCount()).toBe(1)
     accounts.writeError = undefined
-    store.setSize(SCOPE, 'swap', 'medium')
+    store.setSize(SCOPE, 'swap', '4x1')
     await flushPromises()
     expect(vi.getTimerCount()).toBe(0)
-    expect(accounts.saved.get('account-a')).toEqual([expect.objectContaining({ size: 'medium' })])
+    expect(accounts.saved.get('account-a')).toEqual([expect.objectContaining({ size: '4x1' })])
   })
 })

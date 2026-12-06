@@ -54,13 +54,13 @@ vi.mock('@/stores/nimiq-network', () => ({ STAKING_CONTRACT_ADDRESS: 'NQ00', use
 vi.mock('@/stores/polygon-usdt', () => ({ usePolygonUsdt: vi.fn() }))
 vi.mock('@/stores/remote-signer', () => ({ useRemoteSigner: vi.fn() }))
 vi.mock('@/stores/transactions', () => ({ useTransactions: vi.fn() }))
-vi.mock('@/stores/mini-apps', () => ({ useMiniApps: () => ({ hasDeviceIdConsent: vi.fn(), grantDeviceIdConsent: vi.fn() }) }))
+vi.mock('@/stores/mini-apps', () => ({ useMiniApps: () => ({ hasDeviceIdConsent: vi.fn(), grantDeviceIdConsent: vi.fn(), popularDApps: [{ name: 'Swap', url: 'https://swap.example' }] }) }))
 vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => widgets }))
 vi.mock('@/stores/app', async importOriginal => ({ ...await importOriginal<typeof import('@/stores/app')>(), useApp: () => ({ language: 'en' }) }))
 vi.mock('../../web3-provider/src/utils', () => ({ generateUUID: () => 'test-uuid' }))
 vi.mock('./useLogger', () => ({ useLogger: () => ({ error: logged, log: logged, warn: logged }) }))
 
-const DEFINITION = { id: 'swap', name: 'Swap status', description: 'Follows your swap.', sizes: ['medium'], content: { value: { text: 'Start' }, tone: 'neutral', rows: [] }, translations: {} }
+const DEFINITION = { id: 'swap', name: 'Swap status', description: 'Follows your swap.', sizes: ['4x1'], content: { value: { text: 'Start' }, tone: 'neutral', rows: [] }, translations: {} }
 const SCOPE = 'https://swap.example/app/'
 // A clear goes by the site the Mini App was opened on.
 const SITE = 'https://swap.example'
@@ -142,7 +142,7 @@ describe('widgets.add', () => {
     await expect(request('widgets.add', { id: 'swap' })).resolves.toBe(true)
     expect(widgets.discover).toHaveBeenCalledWith('https://Swap.Example/app')
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'widget', widgetName: 'Swap status', url: SCOPE }), expect.any(Number))
-    expect(widgets.add).toHaveBeenCalledWith(SCOPE, DEFINITION, [], 'mini_app')
+    expect(widgets.add).toHaveBeenCalledWith(SCOPE, DEFINITION, [], 'mini_app', { appUrl: 'https://swap.example', isDefault: true })
     expect(trackWeb3Request).toHaveBeenCalledWith(expect.objectContaining({ requestType: 'widget_add', approved: true }))
   })
 
@@ -159,7 +159,7 @@ describe('widgets.add', () => {
     widgets.pendingName.mockReturnValue({ to: 'New', address: 'swap.example/app' })
   }
 
-  it('asks about a new name when the Mini App calls add for a widget on Home, and applies it on yes', async () => {
+  it('asks about a new name when the Mini App calls add for a widget in My Apps, and applies it on yes', async () => {
     pendingRename()
     const { confirm, request } = createHost()
     confirm.mockResolvedValue(true)
@@ -187,7 +187,7 @@ describe('widgets.add', () => {
     expect(confirm).toHaveBeenCalledTimes(1)
   })
 
-  it('answers true without asking when the widget is already on Home', async () => {
+  it('answers true without asking when the widget is already in My Apps', async () => {
     widgets.isOnHome.mockReturnValue(true)
     const { confirm, request } = createHost()
     await expect(request('widgets.add', { id: 'swap' })).resolves.toBe(true)
@@ -232,7 +232,7 @@ describe('widgets.add', () => {
     confirm.mockResolvedValue(true)
     await request('widgets.add', { id: 'swap' })
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'widget', permissions: ['addresses'] }), expect.any(Number))
-    expect(widgets.add).toHaveBeenCalledWith(SCOPE, expect.anything(), ['addresses'], 'mini_app')
+    expect(widgets.add).toHaveBeenCalledWith(SCOPE, expect.anything(), ['addresses'], 'mini_app', { appUrl: 'https://swap.example', isDefault: true })
   })
 
   it('asks about a permission added after install when the Mini App calls add, once if declined', async () => {
@@ -302,7 +302,7 @@ describe('widgets.add', () => {
     expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', approved: true, success: false }))
   })
 
-  it('reads the block list PostHog has cached before searching, so a new block refuses an add without waiting for Home', async () => {
+  it('reads the block list PostHog has cached before searching, so a new block refuses an add without waiting for the widget store', async () => {
     const flags = useFeatureFlags()
     await flushPromises()
     widgets.discover.mockImplementation(async (url: string) => isWidgetOriginBlocked(url, flags.blockedWidgetOrigins)
@@ -332,7 +332,7 @@ describe('widgets.add', () => {
 
   it.each([
     ['its site was blocked', 'blocked', 'WIDGETS_BLOCKED'],
-    ['Home filled up', 'home_full', 'HOME_FULL'],
+    ['My Apps filled up', 'my_apps_full', 'MY_APPS_FULL'],
     ['"Allow local Mini Apps" went off', 'cannot_serve', 'NO_WIDGET_FILE'],
   ])('refuses a widget when %s while the sheet was open, as the add says', async (_, refusal, type) => {
     const sheet = held()
@@ -346,7 +346,7 @@ describe('widgets.add', () => {
     expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', approved: true, success: false }))
   })
 
-  it('asks nothing about images, and leaves the Mini App in front, when it calls add for a widget on Home', async () => {
+  it('asks nothing about images, and leaves the Mini App in front, when it calls add for a widget in My Apps', async () => {
     widgets.isOnHome.mockReturnValue(true)
     const images = { hero: { url: 'https://swap.example/app/hero.png', sha256: 'b'.repeat(64) } }
     widgets.discover.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [{ ...DEFINITION, images }] } } })
@@ -399,22 +399,22 @@ describe('widgets.add', () => {
     }
   })
 
-  it('fails when the Mini App\'s site has all the widgets it may have on Home', async () => {
+  it('fails when the Mini App\'s site has all the widgets it may have in My Apps', async () => {
     widgets.addRefusal.mockReturnValue('mini_app_limit')
     const { request } = createHost()
-    await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ message: 'This site already has 6 widgets on Home' })
+    await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ message: 'This site already has 6 widgets in My Apps' })
   })
 
-  it('fails when Home is full', async () => {
-    widgets.addRefusal.mockReturnValue('home_full')
+  it('fails when My Apps is full', async () => {
+    widgets.addRefusal.mockReturnValue('my_apps_full')
     const { request } = createHost()
     await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject({ message: expect.stringContaining('10 widgets') })
   })
 
-  it('fails as unavailable, asking nothing, while Home\'s widgets cannot be read', async () => {
+  it('fails as unavailable, asking nothing, while the widgets in My Apps cannot be read', async () => {
     widgets.addRefusal.mockReturnValue('unreadable')
     const { confirm, request } = createHost()
-    await expect(request('widgets.add', { id: 'swap' })).rejects.toEqual({ code: -32602, message: 'Home widgets can\'t be changed right now', type: 'WIDGETS_UNAVAILABLE_HERE' })
+    await expect(request('widgets.add', { id: 'swap' })).rejects.toEqual({ code: -32602, message: 'Widgets in My Apps can\'t be changed right now', type: 'WIDGETS_UNAVAILABLE_HERE' })
     expect(confirm).not.toHaveBeenCalled()
     expect(widgets.add).not.toHaveBeenCalled()
   })
@@ -451,7 +451,7 @@ describe('analytics', () => {
   it('adds as the Mini App, which the store counts', async () => {
     const { request } = createHost()
     await request('widgets.add', { id: 'swap' })
-    expect(widgets.add).toHaveBeenCalledExactlyOnceWith(SCOPE, DEFINITION, [], 'mini_app')
+    expect(widgets.add).toHaveBeenCalledExactlyOnceWith(SCOPE, DEFINITION, [], 'mini_app', { appUrl: 'https://swap.example', isDefault: true })
     expect(trackWidgetAdded).not.toHaveBeenCalled()
   })
 })
@@ -646,15 +646,15 @@ describe('widgets.update, remove and list', () => {
     expect(widgets.discover).not.toHaveBeenCalled()
   })
 
-  it('fails as unavailable on remove while Home\'s widgets cannot be read', async () => {
+  it('fails as unavailable on remove while the widgets in My Apps cannot be read', async () => {
     widgets.ready = false
     widgets.widgetsUnreadable = true
     widgets.removeForOrigin.mockReturnValue('unreadable')
     const { request } = createHost()
-    await expect(request('widgets.remove', { id: 'swap' })).rejects.toEqual({ code: -32602, message: 'Home widgets can\'t be changed right now', type: 'WIDGETS_UNAVAILABLE_HERE' })
+    await expect(request('widgets.remove', { id: 'swap' })).rejects.toEqual({ code: -32602, message: 'Widgets in My Apps can\'t be changed right now', type: 'WIDGETS_UNAVAILABLE_HERE' })
   })
 
-  it('answers false on remove and removes nothing before Home\'s widgets are first read, as the clears do', async () => {
+  it('answers false on remove and removes nothing before the widgets in My Apps are first read, as the clears do', async () => {
     widgets.ready = false
     const { request } = createHost()
     await expect(request('widgets.remove', { id: 'swap' })).resolves.toBe(false)
@@ -695,8 +695,8 @@ describe('rejections carry a type', () => {
     ['INVALID_WIDGET_FILE', finds('invalid')],
     ['WIDGETS_BLOCKED', finds('blocked')],
     ['NO_SUCH_WIDGET', host => add(host, 'nope')],
-    ['HOME_FULL', (host) => {
-      widgets.addRefusal.mockReturnValue('home_full')
+    ['MY_APPS_FULL', (host) => {
+      widgets.addRefusal.mockReturnValue('my_apps_full')
       return add(host)
     }],
     ['MINI_APP_LIMIT', (host) => {
@@ -746,7 +746,7 @@ describe('while widgets are off', () => {
     expect(widgets.discover).not.toHaveBeenCalled()
   })
 
-  it('fails as unavailable on remove while Home\'s widgets cannot be read', async () => {
+  it('fails as unavailable on remove while the widgets in My Apps cannot be read', async () => {
     widgets.ready = false
     widgets.widgetsUnreadable = true
     widgets.removeForOrigin.mockReturnValue('unreadable')
@@ -805,7 +805,7 @@ describe('when widgets turn off', () => {
     })
   })
 
-  it('asks and applies nothing for an add on Home queued behind an open sheet', async () => {
+  it('asks and applies nothing for an add in My Apps queued behind an open sheet', async () => {
     widgets.discover.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [{ ...DEFINITION, id: 'new' }, { ...DEFINITION, id: 'home', permissions: ['addresses'] }] } } })
     widgets.isOnHome.mockImplementation((_scope: string, id: string) => id === 'home')
     widgets.missingPermissions.mockReturnValue(['addresses'])
@@ -1033,7 +1033,7 @@ describe('popups', () => {
 
 async function expectRefused(request: (name: string, params?: unknown) => Promise<unknown>) {
   const calls = { add: widgets.add.mock.calls.length, setToken: widgets.setToken.mock.calls.length, update: widgets.update.mock.calls.length, remove: widgets.removeForOrigin.mock.calls.length, list: widgets.listForScope.mock.calls.length }
-  const unavailable = { code: -32602, message: 'This page cannot change Home widgets', type: 'WIDGETS_UNAVAILABLE_HERE' }
+  const unavailable = { code: -32602, message: 'This page cannot change widgets in My Apps', type: 'WIDGETS_UNAVAILABLE_HERE' }
   await expect(request('widgets.add', { id: 'swap' })).rejects.toMatchObject(unavailable)
   await expect(request('widgets.update', { id: 'swap', state: null })).rejects.toMatchObject(unavailable)
   await expect(request('widgets.setToken', { id: 'swap', token: null })).rejects.toMatchObject(unavailable)

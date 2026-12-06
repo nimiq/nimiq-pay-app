@@ -64,8 +64,8 @@ describe('settingsExperimental', () => {
 
     expect(app.widgetsEnabled).toBe(false)
     expect(toggle.element.checked).toBe(false)
-    expect(wrapper.text()).toContain('Home screen widgets')
-    expect(wrapper.text()).toContain('Let Mini Apps show live updates on your Home screen. This feature is still being tested and may change.')
+    expect(wrapper.text()).toContain('My Apps widgets')
+    expect(wrapper.text()).toContain('Let Mini Apps show live updates in My Apps. This feature is still being tested and may change.')
 
     await toggle.trigger('click')
     await flushPromises()

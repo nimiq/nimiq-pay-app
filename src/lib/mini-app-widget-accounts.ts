@@ -1,4 +1,4 @@
-import type { WidgetDefinition, WidgetPermission, WidgetSize } from '@/lib/mini-app-widgets'
+import type { LegacySize, WidgetDefinition, WidgetPermission, WidgetShape } from '@/lib/mini-app-widgets'
 import type { NetworkMode } from '@/lib/network'
 import { KeychainAccess, SecureStorage, StorageError, StorageErrorType } from '@aparajita/capacitor-secure-storage'
 import { Preferences } from '@capacitor/preferences'
@@ -14,7 +14,10 @@ export interface SavedWidget {
   scope: string
   widgetId: string
   network: NetworkMode
-  size: WidgetSize
+  size: WidgetShape
+  appUrl?: string
+  isDefault?: true
+  legacySize?: LegacySize
   definition: WidgetDefinition
   grants?: WidgetPermission[]
   stopped?: WidgetPermission[]

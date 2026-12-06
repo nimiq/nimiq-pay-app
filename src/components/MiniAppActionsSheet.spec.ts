@@ -2,7 +2,6 @@ import type { MiniAppMenuContext } from '@/stores/mini-apps'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { miniAppOpenDeeplink } from '@/lib/mini-app-deeplink'
-import { parseWidgetFile } from '@/lib/mini-app-widgets'
 import MiniAppActionsSheet from './MiniAppActionsSheet.vue'
 
 const REPORT_URL = 'https://nimpay.app/miniapps/evm/evm-mini-wallet/report'
@@ -26,8 +25,7 @@ vi.mock('@capacitor/haptics', () => ({
 
 const { translate } = vi.hoisted(() => {
   const german: Record<string, string> = {
-    'Small': 'Klein',
-    'Large': 'Groß',
+    '{w} × {h}': '{w}×{h}',
     'Size': 'Größe',
     'Widget size': 'Widget-Größe',
     'Remove from Home': 'Von Home entfernen',
@@ -123,29 +121,19 @@ describe('miniAppActionsSheet', () => {
     expect(w.emitted('update:open')?.at(-1)).toEqual([false])
   })
 
-  it('offers the widget sizes and Remove from Home for a widget', async () => {
-    const wrapper = await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['large', 'small'] } })
+  it('offers the widget shapes and Remove from Home for a widget', async () => {
+    const wrapper = await mountSheet({ app, removable: false, widget: { size: '2x2', sizes: ['4x2', '2x2'] } })
     const sizes = Array.from(document.body.querySelectorAll('[data-testid^="mini-app-widget-size-"]'), button => button.textContent?.trim())
-    expect(sizes).toEqual(['Klein', 'Groß'])
-    expect(action('mini-app-widget-size-small')?.getAttribute('aria-pressed')).toBe('true')
-    action('mini-app-widget-size-large')!.click()
+    expect(sizes).toEqual(['2×2', '4×2'])
+    expect(action('mini-app-widget-size-2x2')?.getAttribute('aria-pressed')).toBe('true')
+    action('mini-app-widget-size-4x2')!.click()
     action('mini-app-remove-widget-action')!.click()
-    expect(wrapper.emitted('size')).toEqual([['large']])
+    expect(wrapper.emitted('size')).toEqual([['4x2']])
     expect(wrapper.emitted('removeWidget')).toHaveLength(1)
   })
 
-  it('offers the looks a widget file\'s shapes give on Home, and the icon', async () => {
-    const parsed = parseWidgetFile({ v: 1, widgets: [{ id: 'swap', name: 'Swap', sizes: ['4x2', '2x1', '2x2', '4x3'], content: { value: { text: 'Start a swap' } } }] }, { origin: 'https://swap.example', base: 'https://swap.example/', now: Date.now() })
-    if (!parsed.ok)
-      throw new Error(parsed.error)
-    const { sizes } = parsed.value.widgets[0]!
-    await mountSheet({ app, removable: false, widget: { size: sizes[0]!, sizes } })
-    expect(Array.from(document.body.querySelectorAll('[data-testid^="mini-app-widget-size-"]'), button => button.textContent?.trim())).toEqual(['Icon', 'Klein', 'Groß'])
-    expect(action('mini-app-widget-size-large')?.getAttribute('aria-pressed')).toBe('true')
-  })
-
   it('names the widget rows in the user\'s language', async () => {
-    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['small', 'large'] } })
+    await mountSheet({ app, removable: false, widget: { size: '2x2', sizes: ['2x2', '4x2'] } })
     const sizeRow = document.body.querySelector('[data-testid="mini-app-widget-size"]')!
     expect(sizeRow.querySelector('span')!.textContent!.trim()).toBe('Größe')
     expect(sizeRow.querySelector('[role="group"]')!.getAttribute('aria-label')).toBe('Widget-Größe')
@@ -153,43 +141,43 @@ describe('miniAppActionsSheet', () => {
   })
 
   it('names the widget\'s site under its name', async () => {
-    await mountSheet({ app, removable: false, address: 'swapspace.example', widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, address: 'swapspace.example', widget: { size: '2x2', sizes: ['2x2'] } })
     expect(action('mini-app-address')!.textContent!.trim()).toBe('swapspace.example')
   })
 
   it('offers no Share for a blocked widget', async () => {
-    await mountSheet({ app, removable: false, shareable: false, widget: { size: 'small', sizes: ['small', 'large'] } })
+    await mountSheet({ app, removable: false, shareable: false, widget: { size: '2x2', sizes: ['2x2', '4x2'] } })
     expect(action('mini-app-share-action')).toBeNull()
     expect(action('mini-app-remove-widget-action')).not.toBeNull()
   })
 
   it('offers a widget\'s new name when there is one, and emits when chosen', async () => {
-    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, widget: { size: '2x2', sizes: ['2x2'] } })
     expect(action('mini-app-use-new-name-action')).toBeNull()
     wrapper?.unmount()
-    await mountSheet({ app, removable: false, newName: 'SwapSpace', widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, newName: 'SwapSpace', widget: { size: '2x2', sizes: ['2x2'] } })
     action('mini-app-use-new-name-action')!.click()
     expect(wrapper!.emitted('useNewName')).toHaveLength(1)
     expect(wrapper!.emitted('update:open')).toEqual([[false]])
   })
 
   it('offers to stop sharing addresses when the widget shares them, and emits when chosen', async () => {
-    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, widget: { size: '2x2', sizes: ['2x2'] } })
     expect(action('mini-app-stop-sharing-action')).toBeNull()
     wrapper?.unmount()
-    await mountSheet({ app, removable: false, sharesAddresses: true, widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, sharesAddresses: true, widget: { size: '2x2', sizes: ['2x2'] } })
     action('mini-app-stop-sharing-action')!.click()
     expect(wrapper!.emitted('stopSharing')).toHaveLength(1)
   })
 
   it('offers a permission waiting for the user, and emits when chosen', async () => {
-    await mountSheet({ app, removable: false, newPermissions: true, widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, newPermissions: true, widget: { size: '2x2', sizes: ['2x2'] } })
     action('mini-app-new-permissions-action')!.click()
     expect(wrapper!.emitted('usePermissions')).toHaveLength(1)
   })
 
   it('groups what waits for the user apart from the usual actions', async () => {
-    await mountSheet({ app, removable: false, shareable: true, newName: 'New', newPermissions: true, sharesAddresses: true, widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, shareable: true, newName: 'New', newPermissions: true, sharesAddresses: true, widget: { size: '2x2', sizes: ['2x2'] } })
     const updates = action('mini-app-updates')!
     for (const testid of ['mini-app-use-new-name-action', 'mini-app-new-permissions-action'])
       expect(updates.querySelector(`[data-testid="${testid}"]`)).not.toBeNull()
@@ -198,14 +186,14 @@ describe('miniAppActionsSheet', () => {
   })
 
   it('offers to share addresses again after the user stopped, among the usual actions', async () => {
-    await mountSheet({ app, removable: false, stoppedPermissions: true, widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, stoppedPermissions: true, widget: { size: '2x2', sizes: ['2x2'] } })
     expect(action('mini-app-updates')).toBeNull()
     action('mini-app-share-again-action')!.click()
     expect(wrapper!.emitted('usePermissions')).toHaveLength(1)
   })
 
   it('closes on Android\'s back button while open, and lets it through while closed', async () => {
-    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, widget: { size: '2x2', sizes: ['2x2'] } })
     const next = vi.fn()
     backHandlers.at(-1)!.handler(next)
     expect(wrapper!.emitted('update:open')).toEqual([[false]])
@@ -216,20 +204,20 @@ describe('miniAppActionsSheet', () => {
   })
 
   it('has no updates block when nothing waits', async () => {
-    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, widget: { size: '2x2', sizes: ['2x2'] } })
     expect(action('mini-app-updates')).toBeNull()
   })
 
   it('shows no Size row for a single-size widget, but still offers Remove', async () => {
-    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, widget: { size: '2x2', sizes: ['2x2'] } })
     expect(document.body.querySelector('[data-testid="mini-app-widget-size"]')).toBeNull()
     expect(action('mini-app-remove-widget-action')).not.toBeNull()
   })
 
   it('extends the size buttons hit area without growing them', async () => {
-    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['small', 'large'] } })
-    expect(action('mini-app-widget-size-small')!.classList.contains('before:-inset-y-1.5')).toBe(true)
-    expect(action('mini-app-widget-size-small')!.classList.contains('min-h-11')).toBe(false)
+    await mountSheet({ app, removable: false, widget: { size: '2x2', sizes: ['2x2', '4x2'] } })
+    expect(action('mini-app-widget-size-2x2')!.classList.contains('before:-inset-y-1.5')).toBe(true)
+    expect(action('mini-app-widget-size-2x2')!.classList.contains('min-h-11')).toBe(false)
   })
 
   it('shows no widget rows for a plain Mini App menu', async () => {
@@ -239,7 +227,7 @@ describe('miniAppActionsSheet', () => {
   })
 
   it('puts the size label above its buttons, and lets a widget menu scroll within the screen', async () => {
-    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['icon', 'small', 'medium', 'large'] } })
+    await mountSheet({ app, removable: false, widget: { size: '2x2', sizes: ['2x1', '2x2', '4x1', '4x2'] } })
     const sizeRow = action('mini-app-widget-size')!
     expect(sizeRow.classList).toContain('flex-col')
     expect(sizeRow.classList).not.toContain('justify-between')
@@ -250,12 +238,12 @@ describe('miniAppActionsSheet', () => {
   })
 
   it('wraps the size buttons onto another line rather than past the screen\'s edge, keeping hit areas apart', async () => {
-    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['icon', 'small', 'medium', 'large'] } })
+    await mountSheet({ app, removable: false, widget: { size: '2x2', sizes: ['2x1', '2x2', '4x1', '4x2'] } })
     const group = action('mini-app-widget-size')!.querySelector('[role="group"]')!
     expect(group.classList).toContain('flex-wrap')
     expect(group.classList).not.toContain('rounded-full')
     expect(group.classList).toContain('gap-y-3')
-    expect(action('mini-app-widget-size-small')!.classList).toContain('before:-inset-y-1.5')
+    expect(action('mini-app-widget-size-2x2')!.classList).toContain('before:-inset-y-1.5')
   })
 
   it('leaves the plain Mini App menu\'s height and title alone', async () => {
@@ -266,20 +254,20 @@ describe('miniAppActionsSheet', () => {
   })
 
   it('names the widget it acts on, on screen and for screen readers', async () => {
-    await mountSheet({ app, removable: false, address: 'evm-mini-wallet.vercel.app', widget: { name: 'Bean subscription', size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, address: 'evm-mini-wallet.vercel.app', widget: { name: 'Bean subscription', size: '2x2', sizes: ['2x2'] } })
     expect(action('mini-app-widget-name')!.textContent!.trim()).toBe('Bean subscription')
     expect(document.body.textContent).toContain('Aktionen für Bean subscription')
     expect(document.body.textContent).not.toContain('Aktionen für EVM Mini Wallet')
   })
 
   it('names only the Mini App for a widget without a name of its own', async () => {
-    await mountSheet({ app, removable: false, widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app, removable: false, widget: { size: '2x2', sizes: ['2x2'] } })
     expect(action('mini-app-widget-name')).toBeNull()
     expect(document.body.textContent).toContain('Aktionen für EVM Mini Wallet')
   })
 
   it('lets right-to-left names in the header set their own direction', async () => {
-    await mountSheet({ app: { ...app, name: 'مقهى لومن' }, removable: false, address: 'lumen.example', widget: { name: 'קפה', size: 'small', sizes: ['small'] } })
+    await mountSheet({ app: { ...app, name: 'مقهى لومن' }, removable: false, address: 'lumen.example', widget: { name: 'קפה', size: '2x2', sizes: ['2x2'] } })
     const dialog = document.body.querySelector('[role="dialog"]')!
     const title = Array.from(dialog.querySelectorAll('h2')).find(el => el.textContent!.trim() === 'مقهى لومن')!
     expect(title.getAttribute('dir')).toBe('auto')
@@ -288,7 +276,7 @@ describe('miniAppActionsSheet', () => {
   })
 
   it('loads a widget\'s icon without cookies, and falls back to the generic icon, never to Google\'s favicon service', async () => {
-    await mountSheet({ app: { ...app, icon: 'https://evm-mini-wallet.vercel.app/icon.png' }, removable: false, widget: { size: 'small', sizes: ['small'] } })
+    await mountSheet({ app: { ...app, icon: 'https://evm-mini-wallet.vercel.app/icon.png' }, removable: false, widget: { size: '2x2', sizes: ['2x2'] } })
     const icon = document.body.querySelector<HTMLImageElement>('[role="dialog"] img')!
     expect(icon.getAttribute('crossorigin')).toBe('anonymous')
     icon.dispatchEvent(new Event('error'))

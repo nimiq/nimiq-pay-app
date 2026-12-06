@@ -1,13 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   isPublicHttpsHost,
   localizeDefinition,
   normalizeNimiqAddress,
   parseWidgetFile,
   parseWidgetState,
+  shapeLabel,
+  shapeOf,
+  shapeSize,
   WIDGET_LIMITS,
+  WIDGET_SHAPES,
   widgetScopeCandidates,
 } from './mini-app-widgets'
+
+vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (message: string, params: Record<string, unknown> = {}) => Object.entries(params).reduce((text, [key, value]) => text.replace(`{${key}}`, String(value)), message) } }))
 
 const NOW = Date.UTC(2026, 9, 19, 12)
 const ctx = { origin: 'https://swap.example', base: 'https://swap.example/', now: NOW }
@@ -35,7 +41,7 @@ describe('parseWidgetFile', () => {
         widgets: [{
           id: 'swap',
           name: 'Swap status',
-          sizes: ['medium', 'small', 'icon'],
+          sizes: ['4x1', '2x2'],
           content: { label: 'Swap', value: { text: 'Start a swap' }, info: 'Any coin', tone: 'neutral', rows: [] },
           translations: {},
         }],
@@ -68,21 +74,15 @@ describe('parseWidgetFile', () => {
     expectError(parseWidgetFile(file({ sizes: [42] }), ctx), 'widgets[0].sizes[0]')
   })
 
-  it('offers the Home look of each shape a file lists, in its order with the first as default, and the icon last', () => {
-    const result = parseWidgetFile(file({ sizes: ['4x2', '2x1', '2x2', '4x1'] }), ctx)
-    expect(result.ok && result.value.widgets[0]!.sizes).toEqual(['large', 'small', 'medium', 'icon'])
-  })
-
-  it('offers a widget with no shape Home draws in the medium look', () => {
-    const result = parseWidgetFile(file({ sizes: ['2x1', '4x3', '4x4'] }), ctx)
-    expect(result.ok && result.value.widgets[0]!.sizes).toEqual(['medium', 'icon'])
+  it('keeps the shapes a file lists, the first as default', () => {
+    const result = parseWidgetFile(file({ sizes: ['4x2', '2x1'] }), ctx)
+    expect(result.ok && result.value.widgets[0]!.sizes).toEqual(['4x2', '2x1'])
   })
 
   it('drops the old size names like any unknown size', () => {
     const result = parseWidgetFile(file({ sizes: ['small', '2x2'] }), ctx)
-    expect(result.ok && result.value.widgets[0]!.sizes).toEqual(['small', 'icon'])
+    expect(result.ok && result.value.widgets[0]!.sizes).toEqual(['2x2'])
     expect(parseWidgetFile(file({ sizes: ['small'] }), ctx)).toEqual({ ok: true, value: { widgets: [], later: ['swap'] } })
-    expect(parseWidgetFile(file({ sizes: ['icon', 'small', 'medium', 'large'] }), ctx)).toEqual(parseWidgetFile(file({ sizes: ['huge'] }), ctx))
   })
 
   it('refuses a size that is not a string', () => {
@@ -112,6 +112,20 @@ describe('parseWidgetFile', () => {
   })
 })
 
+describe('widget shapes', () => {
+  it('labels a shape by its width and height, and 1 × 1 as the icon', () => {
+    expect(shapeLabel({ w: 1, h: 1 })).toBe('Icon')
+    expect(shapeLabel({ w: 4, h: 3 })).toBe('4 × 3')
+  })
+
+  it('turns a shape into its width and height and back, knowing only the shapes a widget can take', () => {
+    expect(shapeSize('4x2')).toEqual({ w: 4, h: 2 })
+    expect(WIDGET_SHAPES.map(shape => shapeOf(shapeSize(shape)))).toEqual(WIDGET_SHAPES)
+    expect(shapeOf({ w: 1, h: 1 })).toBeUndefined()
+    expect(shapeOf({ w: 3, h: 3 })).toBeUndefined()
+  })
+})
+
 describe('what a later Nimiq Pay may add', () => {
   const parsed = (raw: unknown) => {
     const result = parseWidgetFile(raw, ctx)
@@ -127,7 +141,7 @@ describe('what a later Nimiq Pay may add', () => {
   }
 
   it('lenient: drops unknown sizes', () => {
-    expect(parsed(file({ sizes: ['4x2', 'huge'] }))[0]!.sizes).toEqual(['large', 'icon'])
+    expect(parsed(file({ sizes: ['4x1', 'huge'] }))[0]!.sizes).toEqual(['4x1'])
   })
 
   it('lenient: leaves out a widget with no known size', () => {

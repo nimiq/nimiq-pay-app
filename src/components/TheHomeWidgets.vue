@@ -8,7 +8,7 @@ import MiniAppActionsSheet from '@/components/MiniAppActionsSheet.vue'
 import MiniAppWidget from '@/components/MiniAppWidget.vue'
 import { requestUserConfirmation } from '@/lib/mini-app-confirmation'
 import { launchMiniApp } from '@/lib/mini-app-launcher'
-import { WIDGET_GRID_CLASS } from '@/lib/mini-app-widgets'
+import { shapeSize } from '@/lib/mini-app-widgets'
 import { useApp } from '@/stores/app'
 import { useLocks } from '@/stores/locks'
 import { TICK_MS, useMiniAppWidgets } from '@/stores/mini-app-widgets'
@@ -80,11 +80,14 @@ function open(view: WidgetView, url: string) {
     <h2 class="text-lg font-bold text-space">
       {{ $t('Widgets') }}
     </h2>
-    <div :class="WIDGET_GRID_CLASS">
+    <div class="grid auto-rows-[90px] grid-cols-4 gap-2.5">
       <MiniAppWidget
         v-for="view in views"
         :key="view.key"
         :view="view"
+        :shape="view.size"
+        :row-height="100"
+        :style="{ gridColumn: `span ${shapeSize(view.size).w}`, gridRow: `span ${shapeSize(view.size).h}` }"
         @open="url => open(view, url)"
         @menu="openMenu(view)"
       />

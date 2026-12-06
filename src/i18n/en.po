@@ -62,13 +62,13 @@ msgstr ""
 msgid "{count} of {total} remaining."
 msgstr ""
 
-#. A label on a Home widget and its value, read out by screen readers, e.g. "Balance: 12 NIM"
-#: src/components/MiniAppWidget.vue:135
+#. A label on a widget and its value, read out by screen readers, e.g. "Balance: 12 NIM"
+#: src/components/MiniAppWidget.vue:213
 msgid "{label}: {value}"
 msgstr ""
 
-#. Joins what screen readers read for a Home widget, one part at a time: {list} is the parts so far, {item} the next one
-#: src/components/MiniAppWidget.vue:147
+#. Joins what screen readers read for a widget, one part at a time: {list} is the parts so far, {item} the next one
+#: src/components/MiniAppWidget.vue:226
 msgid "{list}, {item}"
 msgstr ""
 
@@ -85,14 +85,19 @@ msgstr ""
 msgid "{name} screenshot {number}"
 msgstr ""
 
-#. What screen readers read for a Home widget: the Mini App's name, then the widget's details
-#: src/components/MiniAppWidget.vue:147
+#. What screen readers read for a widget: the Mini App's name, then the widget's details
+#: src/components/MiniAppWidget.vue:226
 msgid "{name}: {details}"
 msgstr ""
 
-#. How far a Home widget's progress bar has got, read out by screen readers, e.g. "40% done"
-#: src/components/MiniAppWidget.vue:143
+#. How far a widget's progress bar has got, read out by screen readers, e.g. "40% done"
+#: src/components/MiniAppWidget.vue:222
 msgid "{percent} done"
+msgstr ""
+
+#. A tile's shape in My Apps, {w} columns wide and {h} rows high, e.g. "2 × 1"
+#: src/lib/mini-app-widgets.ts:276
+msgid "{w} × {h}"
 msgstr ""
 
 #: src/components/NimAddressInput.vue:25
@@ -147,7 +152,7 @@ msgid "Activating scanner"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:431
-msgid "Add {name} to Home?"
+msgid "Add {name} to My Apps?"
 msgstr ""
 
 #: src/components/WithdrawalAddressList.vue:45
@@ -169,7 +174,7 @@ msgid "Add to address book"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:439
-msgid "Add to Home"
+msgid "Add to My Apps"
 msgstr ""
 
 #: src/components/AddressDisplay.vue:50
@@ -225,7 +230,7 @@ msgstr ""
 msgid "Allow face unlock and screen lock"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:135
+#: src/components/MiniAppActionsSheet.vue:133
 msgid "Allow sending your addresses"
 msgstr ""
 
@@ -281,7 +286,7 @@ msgid "App Settings"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:432
-msgid "Appears as {name} on Home"
+msgid "Appears as {name} in My Apps"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:404
@@ -390,7 +395,7 @@ msgstr ""
 #: src/components/TheHomeTransactions.vue:68
 #: src/components/WithdrawalAddressList.vue:21
 #: src/composables/useBiometric.ts:48
-#: src/composables/useMiniAppHost.ts:2442
+#: src/composables/useMiniAppHost.ts:2443
 #: src/lib/mini-app-confirmation.ts:177
 #: src/lib/mini-app-confirmation.ts:38
 #: src/lib/mini-app-confirmation.ts:405
@@ -451,7 +456,7 @@ msgstr ""
 msgid "Check back when the next entries arrive."
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:56
+#: src/components/MiniAppActionsSheet.vue:54
 msgid "Check out {name}! You can try this Mini App in Nimiq Pay."
 msgstr ""
 
@@ -968,8 +973,8 @@ msgstr ""
 msgid "GoCrypto refused connecting"
 msgstr ""
 
-#. Status of a Home widget, read out by screen readers
-#: src/components/MiniAppWidget.vue:29
+#. Status of a widget, read out by screen readers
+#: src/components/MiniAppWidget.vue:33
 msgid "Good"
 msgstr ""
 
@@ -1006,10 +1011,6 @@ msgstr ""
 msgid "Home"
 msgstr ""
 
-#: src/components/settings/SettingsExperimental.vue:6
-msgid "Home screen widgets"
-msgstr ""
-
 #: src/components/ChangelogEntry.vue:20
 msgid "How to use:"
 msgstr ""
@@ -1022,7 +1023,7 @@ msgstr ""
 msgid "I have turned it off"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:36
+#: src/lib/mini-app-widgets.ts:276
 msgid "Icon"
 msgstr ""
 
@@ -1060,7 +1061,7 @@ msgstr ""
 
 #: src/components/NimWithdraw.vue:170
 #: src/components/PaymentAmountInput.vue:155
-#: src/composables/useMiniAppHost.ts:2646
+#: src/composables/useMiniAppHost.ts:2647
 msgid "Insufficient funds"
 msgstr ""
 
@@ -1256,10 +1257,6 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:36
-msgid "Large"
-msgstr ""
-
 #: src/components/PhoneInput.vue:39
 msgid "Learn more"
 msgstr ""
@@ -1277,7 +1274,7 @@ msgid "Let {name} send your addresses to {host}?"
 msgstr ""
 
 #: src/components/settings/SettingsExperimental.vue:14
-msgid "Let Mini Apps show live updates on your Home screen. This feature is still being tested and may change."
+msgid "Let Mini Apps show live updates in My Apps. This feature is still being tested and may change."
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:188
@@ -1362,10 +1359,6 @@ msgstr ""
 msgid "May contact {host} regularly to stay up to date"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:36
-msgid "Medium"
-msgstr ""
-
 #: src/components/competition/MiniAppsCompetitionView.vue:40
 msgid "Meet the builders creating new experiences for Nimiq Pay."
 msgstr ""
@@ -1398,11 +1391,11 @@ msgstr ""
 msgid "Minimum NIM Decimals"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:131
+#: src/components/MiniAppWidget.vue:209
 msgid "More actions for {name}"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:131
+#: src/components/MiniAppWidget.vue:209
 msgid "More actions for {widget} ({app})"
 msgstr ""
 
@@ -1410,12 +1403,16 @@ msgstr ""
 msgid "My Apps"
 msgstr ""
 
+#: src/components/settings/SettingsExperimental.vue:6
+msgid "My Apps widgets"
+msgstr ""
+
 #: src/components/MyAppsPager.vue:29
 msgid "My Apps, page {page}"
 msgstr ""
 
-#. Status of a Home widget, read out by screen readers
-#: src/components/MiniAppWidget.vue:29
+#. Status of a widget, read out by screen readers
+#: src/components/MiniAppWidget.vue:33
 msgid "Needs attention"
 msgstr ""
 
@@ -1524,7 +1521,7 @@ msgstr ""
 msgid "No expiry"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:810
+#: src/stores/mini-app-widgets.ts:841
 msgid "No longer available"
 msgstr ""
 
@@ -1594,7 +1591,7 @@ msgstr ""
 msgid "Not a pending payment request"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:790
+#: src/stores/mini-app-widgets.ts:825
 msgid "Not available"
 msgstr ""
 
@@ -1602,8 +1599,7 @@ msgstr ""
 msgid "Not now"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:111
-#: src/components/MiniAppWidget.vue:145
+#: src/components/MiniAppWidget.vue:112
 msgid "Not updated since {time}"
 msgstr ""
 
@@ -1639,8 +1635,7 @@ msgstr ""
 msgid "Open this mini app?"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:108
-#: src/components/MiniAppWidget.vue:145
+#: src/components/MiniAppWidget.vue:112
 msgid "Open to reconnect"
 msgstr ""
 
@@ -1888,7 +1883,7 @@ msgstr ""
 msgid "Position {position}: {glyph} ({code}). {reason}."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2442
+#: src/composables/useMiniAppHost.ts:2443
 msgid "Preparing your Lightning payment"
 msgstr ""
 
@@ -1904,8 +1899,8 @@ msgstr ""
 msgid "Privacy Policy"
 msgstr ""
 
-#. Status of a Home widget, read out by screen readers
-#: src/components/MiniAppWidget.vue:29
+#. Status of a widget, read out by screen readers
+#: src/components/MiniAppWidget.vue:33
 msgid "Problem"
 msgstr ""
 
@@ -1990,11 +1985,11 @@ msgstr ""
 msgid "Relay"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:117
+#: src/components/MiniAppActionsSheet.vue:115
 msgid "Remove from Home"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:120
+#: src/components/MiniAppActionsSheet.vue:118
 msgid "Remove from Recently Viewed"
 msgstr ""
 
@@ -2011,7 +2006,7 @@ msgstr ""
 msgid "Reopen Mini App on unlock"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:108
+#: src/components/MiniAppActionsSheet.vue:106
 msgid "Report"
 msgstr ""
 
@@ -2220,7 +2215,7 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:106
+#: src/components/MiniAppActionsSheet.vue:104
 #: src/lib/mini-app-confirmation.ts:421
 msgid "Share"
 msgstr ""
@@ -2229,7 +2224,7 @@ msgstr ""
 msgid "Share device ID with {appName}?"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:111
+#: src/components/MiniAppActionsSheet.vue:109
 msgid "Share your addresses again"
 msgstr ""
 
@@ -2242,7 +2237,7 @@ msgid "Show hidden transactions"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:450
-msgid "Shown on its widgets on Home"
+msgid "Shown on its widgets in My Apps"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:433
@@ -2269,10 +2264,6 @@ msgstr ""
 #: src/components/EnableNotifications.vue:9
 #: src/components/PhoneInput.vue:46
 msgid "Skip for now"
-msgstr ""
-
-#: src/components/MiniAppActionsSheet.vue:36
-msgid "Small"
 msgstr ""
 
 #: src/components/Flow.vue:413
@@ -2333,7 +2324,7 @@ msgstr ""
 
 #: src/composables/useApi.ts:337
 #: src/composables/useApi.ts:345
-#: src/composables/useMiniAppHost.ts:2647
+#: src/composables/useMiniAppHost.ts:2648
 #: src/lib/tx.ts:205
 #: src/lib/tx.ts:275
 #: src/lib/tx.ts:378
@@ -2401,7 +2392,7 @@ msgstr ""
 msgid "Stop any time from its menu"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:114
+#: src/components/MiniAppActionsSheet.vue:112
 msgid "Stop sharing your addresses"
 msgstr ""
 
@@ -2443,7 +2434,7 @@ msgstr ""
 msgid "Switch Network"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:659
+#: src/composables/useMiniAppHost.ts:660
 msgid "Switched to {chain}"
 msgstr ""
 
@@ -2483,7 +2474,7 @@ msgstr ""
 msgid "The exchange rate is unfavorable. Please try again later"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2438
+#: src/composables/useMiniAppHost.ts:2439
 msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
 
@@ -2575,7 +2566,7 @@ msgstr ""
 msgid "This merchant is not registered to receive Points payments."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:636
+#: src/composables/useMiniAppHost.ts:637
 msgid "This network is not supported by Nimiq Pay"
 msgstr ""
 
@@ -2766,7 +2757,7 @@ msgstr ""
 msgid "Use {amount}"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:132
+#: src/components/MiniAppActionsSheet.vue:130
 msgid "Use the new name: {name}"
 msgstr ""
 

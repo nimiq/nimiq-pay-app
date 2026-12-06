@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { WidgetSize } from '@/lib/mini-app-widgets'
+import type { WidgetShape } from '@/lib/mini-app-widgets'
 import type { MiniAppMenuContext } from '@/stores/mini-apps'
 import { Browser } from '@capacitor/browser'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
@@ -14,7 +14,7 @@ import ShareIcon from '@/components/icons/share.vue'
 import { i18n } from '@/i18n/i18n-setup'
 import { miniAppOpenDeeplink } from '@/lib/mini-app-deeplink'
 import { applyIconFallback, MINI_APP_FALLBACK_ICON as FALLBACK_ICON, WIDGET_ICON_ATTRS } from '@/lib/mini-app-icons'
-import { WIDGET_SIZES } from '@/lib/mini-app-widgets'
+import { shapeLabel, shapeSize, WIDGET_SHAPES } from '@/lib/mini-app-widgets'
 
 const props = defineProps<{
   open: boolean
@@ -24,16 +24,14 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
   (e: 'remove'): void
-  (e: 'size', size: WidgetSize): void
+  (e: 'size', size: WidgetShape): void
   (e: 'removeWidget'): void
   (e: 'useNewName'): void
   (e: 'stopSharing'): void
   (e: 'usePermissions'): void
 }>()
 
-const widgetSizes = computed(() => WIDGET_SIZES.filter(size => props.context?.widget?.sizes.includes(size)))
-// Literal calls, so the i18n extraction finds every size name.
-const sizeLabels = computed<Record<WidgetSize, string>>(() => ({ icon: i18n.t('Icon'), small: i18n.t('Small'), medium: i18n.t('Medium'), large: i18n.t('Large') }))
+const widgetSizes = computed(() => WIDGET_SHAPES.filter(size => props.context?.widget?.sizes.includes(size)))
 
 // Reka's sheet only knows Escape; Android's back button goes to Ionic, ahead of any modal underneath while open.
 const { unregister: unregisterBack } = useBackButton(110, (next) => {
@@ -71,7 +69,7 @@ function onRemove() {
   close()
 }
 
-function onSize(size: WidgetSize) {
+function onSize(size: WidgetShape) {
   emit('size', size)
   close()
 }
@@ -214,7 +212,7 @@ watch(() => props.open, (isOpen) => {
                 :class="size === context.widget.size ? 'bg-white text-space shadow' : 'text-space/60'"
                 @click="onSize(size)"
               >
-                {{ sizeLabels[size] }}
+                {{ shapeLabel(shapeSize(size)) }}
               </button>
             </div>
           </div>

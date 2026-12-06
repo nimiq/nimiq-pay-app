@@ -4,13 +4,13 @@ import { onMounted, ref } from 'vue'
 
 const props = defineProps<{ provider: NimiqProvider | null }>()
 
-const onHome = ref<string[]>([])
+const inMyApps = ref<string[]>([])
 const status = ref('')
 
 const widgets = () => window.nimiqPay?.widgets
 
 async function refreshList() {
-  onHome.value = (await widgets()?.list()) ?? []
+  inMyApps.value = (await widgets()?.list()) ?? []
 }
 
 async function run(label: string, action: () => Promise<unknown>) {
@@ -65,7 +65,7 @@ async function pushChainTrigger() {
     throw new Error(hash.error.message)
   return widgets()!.update('lab', {
     content: { label: 'Chain trigger', value: { text: 'Waiting for confirmation' }, tone: 'attention' },
-    // Give a state with lookup triggers an expiry, so it can never stay on Home forever.
+    // Give a state with lookup triggers an expiry, so it can never stay in My Apps forever.
     expiresAt: Date.now() + 30 * 60_000,
     next: [
       { on: { nimiqTx: hash, status: 'confirmed' }, state: { content: { label: 'Chain trigger', value: { text: 'Confirmed' }, tone: 'positive' }, expiresAt: Date.now() + 10 * 60_000 } },
@@ -89,8 +89,8 @@ onMounted(async () => {
     <p v-if="!widgets()" role="alert">
       window.nimiqPay.widgets is unavailable: open this demo inside a Nimiq Pay build with widgets.
     </p>
-    <p data-testid="widgets-on-home">
-      On Home: {{ onHome.join(', ') || 'none' }}
+    <p data-testid="widgets-in-my-apps">
+      In My Apps: {{ inMyApps.join(', ') || 'none' }}
     </p>
     <button type="button" @click="run('add lab', () => widgets()!.add('lab'))">Add widget lab</button>
     <button type="button" @click="run('lab scheduled', pushScheduled)">Lab: scheduled state</button>
