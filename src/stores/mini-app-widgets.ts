@@ -1324,7 +1324,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
         ? []
         : file.widgets.flatMap((definition) => {
             const image = imageIn(previewContent(definition), definition.images)
-            return image && !image.sendToken && definition.sizes[0] !== 'icon' ? [{ image, id: imageId(image), scope }] : []
+            return image && !image.sendToken ? [{ image, id: imageId(image), scope }] : []
           })
     })
     const listed = await listing

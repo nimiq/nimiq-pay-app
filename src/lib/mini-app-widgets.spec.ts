@@ -15,7 +15,7 @@ const ADDRESS = 'NQ07 0000 0000 0000 0000 0000 0000 0000 0000'
 const content = { label: 'Swap', value: { text: 'Start a swap' }, info: 'Any coin' }
 
 function file(widget: Record<string, unknown> = {}) {
-  return { v: 1, widgets: [{ id: 'swap', name: 'Swap status', sizes: ['medium', 'small'], content, ...widget }] }
+  return { v: 1, widgets: [{ id: 'swap', name: 'Swap status', sizes: ['4x1', '2x2'], content, ...widget }] }
 }
 
 function state(extra: Record<string, unknown> = {}, contentExtra: Record<string, unknown> = {}) {
@@ -35,7 +35,7 @@ describe('parseWidgetFile', () => {
         widgets: [{
           id: 'swap',
           name: 'Swap status',
-          sizes: ['medium', 'small'],
+          sizes: ['medium', 'small', 'icon'],
           content: { label: 'Swap', value: { text: 'Start a swap' }, info: 'Any coin', tone: 'neutral', rows: [] },
           translations: {},
         }],
@@ -66,6 +66,31 @@ describe('parseWidgetFile', () => {
   it('refuses ids that are not lower-case slugs, and sizes that are not strings', () => {
     expectError(parseWidgetFile(file({ id: 'Swap Status' }), ctx), 'widgets[0].id')
     expectError(parseWidgetFile(file({ sizes: [42] }), ctx), 'widgets[0].sizes[0]')
+  })
+
+  it('offers the Home look of each shape a file lists, in its order with the first as default, and the icon last', () => {
+    const result = parseWidgetFile(file({ sizes: ['4x2', '2x1', '2x2', '4x1'] }), ctx)
+    expect(result.ok && result.value.widgets[0]!.sizes).toEqual(['large', 'small', 'medium', 'icon'])
+  })
+
+  it('offers a widget with no shape Home draws in the medium look', () => {
+    const result = parseWidgetFile(file({ sizes: ['2x1', '4x3', '4x4'] }), ctx)
+    expect(result.ok && result.value.widgets[0]!.sizes).toEqual(['medium', 'icon'])
+  })
+
+  it('drops the old size names like any unknown size', () => {
+    const result = parseWidgetFile(file({ sizes: ['small', '2x2'] }), ctx)
+    expect(result.ok && result.value.widgets[0]!.sizes).toEqual(['small', 'icon'])
+    expect(parseWidgetFile(file({ sizes: ['small'] }), ctx)).toEqual({ ok: true, value: { widgets: [], later: ['swap'] } })
+    expect(parseWidgetFile(file({ sizes: ['icon', 'small', 'medium', 'large'] }), ctx)).toEqual(parseWidgetFile(file({ sizes: ['huge'] }), ctx))
+  })
+
+  it('refuses a size that is not a string', () => {
+    expectError(parseWidgetFile(file({ sizes: ['2x2', 42] }), ctx), 'file.widgets[0].sizes[1]: expected one of 2x1, 3x1, 4x1')
+  })
+
+  it('asks for at least one shape', () => {
+    expectError(parseWidgetFile(file({ sizes: [] }), ctx), 'file.widgets[0].sizes: expected at least one shape')
   })
 
   it('drops unknown fields', () => {
@@ -102,16 +127,16 @@ describe('what a later Nimiq Pay may add', () => {
   }
 
   it('lenient: drops unknown sizes', () => {
-    expect(parsed(file({ sizes: ['medium', 'huge'] }))[0]!.sizes).toEqual(['medium'])
+    expect(parsed(file({ sizes: ['4x2', 'huge'] }))[0]!.sizes).toEqual(['large', 'icon'])
   })
 
   it('lenient: leaves out a widget with no known size', () => {
     const widget = file().widgets[0]
     const unknown = { ...widget, id: 'a', sizes: ['huge'], content: { value: { gauge: 0.5 } } }
-    expect(parsed({ v: 1, widgets: [unknown, { ...widget, id: 'b', sizes: ['small'] }] }).map(w => w.id)).toEqual(['b'])
-    expect(parseWidgetFile({ v: 1, widgets: [unknown, { ...widget, id: 'b', sizes: ['small'] }] }, ctx)).toMatchObject({ ok: true, value: { later: ['a'] } })
+    expect(parsed({ v: 1, widgets: [unknown, { ...widget, id: 'b', sizes: ['2x2'] }] }).map(w => w.id)).toEqual(['b'])
+    expect(parseWidgetFile({ v: 1, widgets: [unknown, { ...widget, id: 'b', sizes: ['2x2'] }] }, ctx)).toMatchObject({ ok: true, value: { later: ['a'] } })
     expect(parseWidgetFile(file(), ctx)).not.toHaveProperty('value.later')
-    expectError(parseWidgetFile({ v: 1, widgets: [unknown, { ...widget, id: 'a', sizes: ['small'] }] }, ctx), 'declared twice')
+    expectError(parseWidgetFile({ v: 1, widgets: [unknown, { ...widget, id: 'a', sizes: ['2x2'] }] }, ctx), 'declared twice')
     expectError(parseWidgetFile(file({ sizes: [] }), ctx), 'file.widgets[0].sizes')
   })
 

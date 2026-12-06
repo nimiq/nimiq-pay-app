@@ -2,6 +2,7 @@ import type { MiniAppMenuContext } from '@/stores/mini-apps'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { miniAppOpenDeeplink } from '@/lib/mini-app-deeplink'
+import { parseWidgetFile } from '@/lib/mini-app-widgets'
 import MiniAppActionsSheet from './MiniAppActionsSheet.vue'
 
 const REPORT_URL = 'https://nimpay.app/miniapps/evm/evm-mini-wallet/report'
@@ -131,6 +132,16 @@ describe('miniAppActionsSheet', () => {
     action('mini-app-remove-widget-action')!.click()
     expect(wrapper.emitted('size')).toEqual([['large']])
     expect(wrapper.emitted('removeWidget')).toHaveLength(1)
+  })
+
+  it('offers the looks a widget file\'s shapes give on Home, and the icon', async () => {
+    const parsed = parseWidgetFile({ v: 1, widgets: [{ id: 'swap', name: 'Swap', sizes: ['4x2', '2x1', '2x2', '4x3'], content: { value: { text: 'Start a swap' } } }] }, { origin: 'https://swap.example', base: 'https://swap.example/', now: Date.now() })
+    if (!parsed.ok)
+      throw new Error(parsed.error)
+    const { sizes } = parsed.value.widgets[0]!
+    await mountSheet({ app, removable: false, widget: { size: sizes[0]!, sizes } })
+    expect(Array.from(document.body.querySelectorAll('[data-testid^="mini-app-widget-size-"]'), button => button.textContent?.trim())).toEqual(['Icon', 'Klein', 'Groß'])
+    expect(action('mini-app-widget-size-large')?.getAttribute('aria-pressed')).toBe('true')
   })
 
   it('names the widget rows in the user\'s language', async () => {

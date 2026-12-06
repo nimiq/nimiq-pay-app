@@ -7,6 +7,10 @@ export const WIDGET_FILE_NAME = 'nimiq-pay-widgets.json'
 export const WIDGET_FORMAT = 1
 
 export const WIDGET_SIZES = ['icon', 'small', 'medium', 'large'] as const
+/** Columns × rows. */
+export const WIDGET_SHAPES = ['2x1', '3x1', '4x1', '2x2', '3x2', '4x2', '2x3', '4x3', '2x4', '4x4'] as const
+export type WidgetShape = (typeof WIDGET_SHAPES)[number]
+export const SHAPES_OF_SIZES = { small: '2x2', medium: '4x1', large: '4x2' } as const satisfies Record<Exclude<WidgetSize, 'icon'>, WidgetShape>
 export const WIDGET_PERMISSIONS = ['addresses'] as const
 export type WidgetPermission = (typeof WIDGET_PERMISSIONS)[number]
 export const WIDGET_GRID_CLASS = 'grid auto-rows-[minmax(4.75rem,auto)] grid-cols-4 gap-3'
@@ -593,17 +597,18 @@ export function parseWidgetFile(raw: unknown, ctx: ParseContext): ParseResult<Wi
         ids.add(w.id)
         const listed = list(w.sizes, `${path}.sizes`)
         if (!listed.length)
-          fail(`${path}.sizes`, 'expected at least one size')
-        const sizes = [...new Set(listed.map((s, j) => known(s, WIDGET_SIZES, `${path}.sizes[${j}]`)))].filter(size => size !== undefined)
+          fail(`${path}.sizes`, 'expected at least one shape')
+        const sizes = [...new Set(listed.map((s, j) => known(s, WIDGET_SHAPES, `${path}.sizes[${j}]`)))].filter(size => size !== undefined)
         // Only a later Nimiq Pay can draw it, and the rest of it may be written for that version too.
         if (!sizes.length) {
           later.push(w.id)
           return []
         }
+        const looks = sizes.flatMap(shape => WIDGET_SIZES.filter(size => size !== 'icon' && SHAPES_OF_SIZES[size] === shape))
         const definition: WidgetDefinition = {
           id: w.id,
           name: text(w.name, L.name, `${path}.name`),
-          sizes,
+          sizes: [...(looks.length ? looks : ['medium'] as const), 'icon'],
           content: content(w.content, ctx, `${path}.content`),
           translations: {},
         }

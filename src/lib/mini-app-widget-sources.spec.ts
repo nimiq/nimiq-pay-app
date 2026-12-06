@@ -9,7 +9,7 @@ const { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile, i
 
 const NOW = Date.UTC(2026, 9, 19, 12)
 const SCOPE = 'https://swap.example/'
-const FILE = { v: 1, widgets: [{ id: 'swap', name: 'Swap status', sizes: ['medium'], content: { value: { text: 'Start a swap' }, path: 'status' } }] }
+const FILE = { v: 1, widgets: [{ id: 'swap', name: 'Swap status', sizes: ['4x1'], content: { value: { text: 'Start a swap' }, path: 'status' } }] }
 
 function streamed(chunks: (string | Uint8Array)[], init: { status?: number, type?: string } = {}) {
   const cancel = vi.fn(async () => {})
@@ -620,7 +620,7 @@ describe('a local Mini App over http, with "Allow local Mini Apps" on', () => {
   })
 
   it('serves its widget file, keeping its http URLs', async () => {
-    const file = { v: 1, widgets: [{ id: 'lab', name: 'Lab', sizes: ['medium'], images: { hero: { url: 'hero.png', sha256: 'b'.repeat(64) } }, refresh: { url: 'w', every: 60 }, content: { value: { text: 'Ready' }, path: 'status' } }] }
+    const file = { v: 1, widgets: [{ id: 'lab', name: 'Lab', sizes: ['4x1'], images: { hero: { url: 'hero.png', sha256: 'b'.repeat(64) } }, refresh: { url: 'w', every: 60 }, content: { value: { text: 'Ready' }, path: 'status' } }] }
     fetchMock.mockResolvedValueOnce(streamed([JSON.stringify(file)]))
     const result = await fetchWidgetFile(LOCAL, NOW)
     expect(fetchMock).toHaveBeenCalledExactlyOnceWith(`${LOCAL}nimiq-pay-widgets.json?nimiqPayWidgets=1`, expect.anything())
