@@ -32,7 +32,7 @@ import { accountKey, currentAccountKey, installId, readSavedWidgets, saveCopy } 
 import { catalogEntry, widgetIcon } from '@/lib/mini-app-widget-catalog'
 import { createWidgetChain, evaluateTrigger, needsLookup } from '@/lib/mini-app-widget-chain'
 import { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile, isWidgetOrigin } from '@/lib/mini-app-widget-sources'
-import { imageIn, imagesInState, localizeDefinition, WIDGET_LIMITS, WIDGET_SHAPES } from '@/lib/mini-app-widgets'
+import { imageIn, imagesInState, localizeDefinition, SHAPES_OF_SIZES, WIDGET_LIMITS, WIDGET_SHAPES, widgetKey } from '@/lib/mini-app-widgets'
 import { SQLQuery } from '@/lib/sql-queries'
 import { safeOrigin, withoutQuery } from '@/lib/url-safety'
 import { kv, useApp } from '@/stores/app'
@@ -168,8 +168,6 @@ function copyId(image: WidgetImage, { token, tokenId }: HomeWidget): string | un
   return token ? `${imageId(image)} ${tokenId ?? 0}` : undefined
 }
 
-const SHAPES_OF_SIZES = { small: '2x2', medium: '4x1', large: '4x2' } as const satisfies Record<Exclude<LegacySize, 'icon'>, WidgetShape>
-
 function isShape(size: unknown): size is WidgetShape {
   return (WIDGET_SHAPES as readonly unknown[]).includes(size)
 }
@@ -243,10 +241,6 @@ async function inTurns<T>(items: T[], work: (item: T) => Promise<unknown>) {
     for (let item = waiting.shift(); item !== undefined; item = waiting.shift())
       await work(item)
   }))
-}
-
-export function widgetKey(scope: string, widgetId: string): string {
-  return `${scope}#${widgetId}`
 }
 
 export function shownState(widget: HomeWidget, now: number): WidgetState | undefined {
