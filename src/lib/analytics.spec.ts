@@ -11,6 +11,8 @@ import {
   trackDeepLinkReplayedAfterUnlock,
   trackFeatureOpened,
   trackFundsBlocked,
+  trackMyAppKept,
+  trackMyAppRemoved,
   trackPaymentFailed,
   trackPaymentUnknown,
   trackSwapFailed,
@@ -84,6 +86,11 @@ vi.mock('@/stores/conn', () => ({
   useConn: () => ({
     dbExists: true,
   }),
+}))
+
+vi.mock('@/stores/mini-apps', () => ({
+  stripTrailingSlash: (url: string) => url.replace(/\/$/, ''),
+  useMiniApps: () => ({ popularDApps: [{ url: 'https://swap.example/trade' }] }),
 }))
 
 vi.mock('@/i18n/i18n-setup', () => ({
@@ -553,6 +560,18 @@ describe('widget events', () => {
       { event: 'miniapp_widget_added', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap', source: 'mini_app' } },
       { event: 'miniapp_widget_removed', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap' } },
       { event: 'miniapp_widget_refresh_failures', properties: { dapp_origin: 'https://swap.example', status: '503', count: 3 } },
+    ])
+  })
+
+  it('captures kept and removed apps by catalog URL, or by origin outside the catalog', () => {
+    trackMyAppKept('https://swap.example/trade/', 'catalog_tile')
+    trackMyAppKept('https://plain.example/user/42/', 'widget')
+    trackMyAppRemoved('https://plain.example/user/42/')
+
+    expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
+      { event: 'miniapp_kept', properties: { dapp_url: 'https://swap.example/trade', source: 'catalog_tile' } },
+      { event: 'miniapp_kept', properties: { dapp_url: 'https://plain.example', source: 'widget' } },
+      { event: 'miniapp_removed', properties: { dapp_url: 'https://plain.example' } },
     ])
   })
 

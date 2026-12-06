@@ -11,6 +11,7 @@ import { Asset, assetRegistry } from '@/lib/assets'
 import { safeOrigin } from '@/lib/url-safety'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
+import { stripTrailingSlash, useMiniApps } from '@/stores/mini-apps'
 import { Transfer } from '@/types/transactions'
 
 const logger = useLogger('Analytics')
@@ -26,7 +27,7 @@ export function reportCriticalError(error: unknown, context?: Record<string, unk
   reportException(err, { message: err.message, name: err.name, properties: context })
 }
 
-export type DAppOpenSource = 'featured' | 'recent' | 'search' | 'deeplink' | 'competition' | 'home_widget' | 'resume'
+export type DAppOpenSource = 'featured' | 'recent' | 'search' | 'deeplink' | 'competition' | 'home_widget' | 'resume' | 'my_apps'
 
 export type AppOpenSource = 'cold_start' | 'resume'
 
@@ -338,8 +339,21 @@ export function trackDAppOpened(url: string, name: string, source: DAppOpenSourc
   capture('miniapp_opened', { dapp_url: url, dapp_name: name, source })
 }
 
+function catalogUrlOrOrigin(appUrl: string): string {
+  const target = stripTrailingSlash(appUrl)
+  return useMiniApps().popularDApps.find(dapp => stripTrailingSlash(dapp.url) === target)?.url ?? safeOrigin(appUrl, '')
+}
+
+export function trackMyAppKept(appUrl: string, source: 'keep_toast' | 'catalog_tile' | 'widget'): void {
+  capture('miniapp_kept', { dapp_url: catalogUrlOrOrigin(appUrl), source })
+}
+
+export function trackMyAppRemoved(appUrl: string): void {
+  capture('miniapp_removed', { dapp_url: catalogUrlOrOrigin(appUrl) })
+}
+
 // By origin only: a widget's folder can name the user, as a path can.
-export function trackWidgetAdded(scope: string, widgetId: string, source: 'mini_app'): void {
+export function trackWidgetAdded(scope: string, widgetId: string, source: 'mini_app' | 'widgets_sheet'): void {
   capture('miniapp_widget_added', { dapp_origin: safeOrigin(scope, ''), widget_id: widgetId, source })
 }
 

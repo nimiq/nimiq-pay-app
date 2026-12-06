@@ -4,9 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 const visibility = await vi.hoisted(async () => (await import('vue')).ref<'visible' | 'hidden'>('visible'))
-const { background, confirm, launchMiniApp, store, visible } = await vi.hoisted(async () => {
+const { background, confirm, launchMiniApp, myApps, store, visible } = await vi.hoisted(async () => {
   const { ref } = await import('vue')
   return {
+    myApps: { startTicking: vi.fn() },
     launchMiniApp: vi.fn(),
     confirm: vi.fn(),
     visible: ref(true),
@@ -15,7 +16,8 @@ const { background, confirm, launchMiniApp, store, visible } = await vi.hoisted(
   }
 })
 
-vi.mock('@/stores/mini-app-widgets', () => ({ TICK_MS: 15_000, useMiniAppWidgets: () => store }))
+vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => store }))
+vi.mock('@/stores/my-apps', () => ({ useMyApps: () => myApps }))
 vi.mock('@/stores/locks', () => ({ useLocks: () => ({ isHomeVisible: visible, isAppInBackground: background }) }))
 vi.mock('@vueuse/core', async o => ({ ...await o<object>(), useDocumentVisibility: () => visibility }))
 vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en', selectedFiat: 'EUR' }) }))
@@ -58,33 +60,31 @@ describe('theHomeWidgets', () => {
     expect(render({ class: 'mt-2 mb-8' }).find('[data-testid="home-widgets"]').classes()).toEqual(expect.arrayContaining(['mt-2', 'mb-8']))
   })
 
-  it('asks for the stored widgets again each time Home shows', async () => {
+  it('ticks the widgets through My Apps while Home is visible, in front and in a visible document', async () => {
     visible.value = false
     render()
+    expect(myApps.startTicking).toHaveBeenCalledOnce()
+    const [isShown] = myApps.startTicking.mock.calls[0]!
+    expect(isShown.value).toBe(false)
     visible.value = true
     await nextTick()
+    expect(isShown.value).toBe(true)
     background.value = true
     await nextTick()
+    expect(isShown.value).toBe(false)
     background.value = false
+    visibility.value = 'hidden'
     await nextTick()
-    expect(store.readAgain).toHaveBeenCalledTimes(2)
+    expect(isShown.value).toBe(false)
+    visibility.value = 'visible'
+    await nextTick()
+    expect(isShown.value).toBe(true)
   })
 
   it('lays widgets out by shape', () => {
     store.views.value = [view('2x1'), view('2x2'), view('4x3')]
     const styles = render().findAll('[data-testid^="mini-app-widget-"]').map(w => w.attributes('style'))
     expect(styles).toEqual(['grid-column: span 2; grid-row: span 1;', 'grid-column: span 2; grid-row: span 2;', 'grid-column: span 4; grid-row: span 3;'])
-  })
-
-  it('ticks while Home is visible and stops when it is not', async () => {
-    store.views.value = [view('2x2')]
-    render()
-    expect(store.tick).toHaveBeenCalledTimes(1)
-    vi.advanceTimersByTime(15_000)
-    expect(store.tick).toHaveBeenCalledTimes(2)
-    visible.value = false
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(store.tick).toHaveBeenCalledTimes(2)
   })
 
   it('keeps the document order and a plain four-column grid of 100 px rows', () => {
@@ -95,24 +95,6 @@ describe('theHomeWidgets', () => {
     expect(grid.classes()).not.toContain('grid-flow-row-dense')
     const cards = wrapper.findAllComponents({ name: 'MiniAppWidget' })
     expect(cards.map(card => [card.props('shape'), card.props('rowHeight')])).toEqual([['2x2', 100], ['4x3', 100], ['2x1', 100]])
-  })
-
-  it('does not tick without widgets, in a hidden document or with the app in the background', async () => {
-    store.views.value = [view('2x2')]
-    render()
-    expect(store.tick).toHaveBeenCalledTimes(1)
-    visibility.value = 'hidden'
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(store.tick).toHaveBeenCalledTimes(1)
-    visibility.value = 'visible'
-    background.value = true
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(store.tick).toHaveBeenCalledTimes(1)
-    store.tick.mockClear()
-    background.value = false
-    store.views.value = []
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(store.tick).not.toHaveBeenCalled()
   })
 
   it('opens the menu sheet from a widget', async () => {
@@ -189,17 +171,14 @@ describe('theHomeWidgets', () => {
     await vi.waitFor(() => expect(store.grantPermissions).toHaveBeenCalledWith('https://swap.example/', 'swap', ['addresses']))
   })
 
-  it('shows no widgets and ticks nothing while widgets are off, and starts once they are on', async () => {
+  it('shows no widgets while widgets are off, and shows them once they are on', async () => {
     store.active.value = false
     store.views.value = [view('2x2')]
     const wrapper = render()
-    await vi.advanceTimersByTimeAsync(60_000)
     expect(wrapper.find('[data-testid="home-widgets"]').exists()).toBe(false)
-    expect(store.tick).not.toHaveBeenCalled()
     store.active.value = true
     await nextTick()
     expect(wrapper.find('[data-testid="home-widgets"]').exists()).toBe(true)
-    expect(store.tick).toHaveBeenCalledTimes(1)
   })
 
   it('renders nothing while Home has no widgets', () => {

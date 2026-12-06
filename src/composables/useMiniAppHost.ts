@@ -34,6 +34,7 @@ import { useFeatureFlags } from '@/stores/feature-flags'
 import { useLocalWallet } from '@/stores/local-wallet'
 import { useMiniAppWidgets } from '@/stores/mini-app-widgets'
 import { useMiniApps } from '@/stores/mini-apps'
+import { useMyApps } from '@/stores/my-apps'
 import { STAKING_CONTRACT_ADDRESS, useNimiqNetwork } from '@/stores/nimiq-network'
 import { usePolygonUsdt } from '@/stores/polygon-usdt'
 import { useRemoteSigner } from '@/stores/remote-signer'
@@ -1660,7 +1661,7 @@ export class MiniAppHost {
     const confirmed = await this.config.requestUserConfirmation({ url: scope, type: 'widget', ...widgets.consentFor(scope, definition) }, deadline)
     const applies = confirmed && this.mayAskAboutWidgets()
     // Refused again by the add itself: a block or another add can land while the sheet is open.
-    const lateRefusal = applies ? widgets.add(scope, definition, definition.permissions ?? [], 'mini_app', { appUrl: appUrlFor(this.sessionUrl), isDefault: file.widgets[0]?.id === id }) : undefined
+    const lateRefusal = applies ? widgets.add(scope, definition, definition.permissions ?? [], 'mini_app', { appUrl: appUrlFor(this.config.url, useMyApps().appTiles.map(tile => tile.appUrl)), isDefault: file.widgets[0]?.id === id }) : undefined
     const added = applies && !lateRefusal
     trackWeb3Request({ requestType: 'widget_add', blockchain: 'host', ...this.analytics, approved: confirmed, success: added, timedOut: !confirmed && timedOutBy(deadline) })
     if (!confirmed)

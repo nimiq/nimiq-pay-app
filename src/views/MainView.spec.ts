@@ -298,6 +298,11 @@ vi.mock('@/stores/locks', () => ({
   }),
 }))
 
+vi.mock('@/stores/mini-apps', () => ({
+  stripTrailingSlash: (url: string) => url.replace(/\/$/, ''),
+  useMiniApps: () => ({ popularDApps: [] }),
+}))
+
 vi.mock('@/stores/nimiq-network', () => ({
   useNimiqNetwork: () => ({
     consensus,

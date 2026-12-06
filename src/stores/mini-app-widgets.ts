@@ -322,6 +322,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
   // The account whose saved copy this list is written to, once it has been read.
   const savedAs = ref<{ key: string, install: string }>()
+  /** This account's saved widgets could not be restored: the list lacks widgets that a later start brings back. */
+  const restoreFailed = ref(false)
   let saving = Promise.resolve()
   let saveRetry: ReturnType<typeof setTimeout> | undefined
   // What the saved copy holds, once written.
@@ -336,6 +338,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     // The setup flow can unlock another wallet without a reload: it must not get this one's widgets, nor their address grants.
     if (before !== undefined && key !== before) {
       savedAs.value = undefined
+      restoreFailed.value = false
       // That wallet's own list, empty, replaces one that could not be read too, and the widgets are ready with it as after any switch.
       const unreadable = widgetsUnreadable.value
       widgetsUnreadable.value = false
@@ -403,12 +406,14 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
           // Not restored after all, or a widget removed now would come back with the next restore.
           const back = new Set(restored.map(w => w.revision))
           stored.value = stored.value.filter(w => !back.has(w.revision))
+          restoreFailed.value = true
           return
         }
       }
       savedAs.value = { key, install }
     }
     catch (error) {
+      restoreFailed.value = true
       logger.warn('Could not restore the widgets of this account', error)
     }
   }
@@ -570,7 +575,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   /** Counted in analytics only with a `source`. `shape` is one the user picked while adding it. */
-  function add(scope: string, definition: WidgetDefinition, grants: WidgetPermission[], source: 'mini_app' | undefined, placement: { appUrl: string, isDefault: boolean, shape?: WidgetShape }): WidgetRefusal | undefined {
+  function add(scope: string, definition: WidgetDefinition, grants: WidgetPermission[], source: 'mini_app' | 'widgets_sheet' | undefined, placement: { appUrl: string, isDefault: boolean, shape?: WidgetShape }): WidgetRefusal | undefined {
     if (isOnHome(scope, definition.id))
       return undefined
     const refusal = addRefusal(scope)
@@ -695,6 +700,11 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   function setSize(scope: string, widgetId: string, size: WidgetShape) {
     if (find(scope, widgetId)?.definition.sizes.includes(size))
       patch(scope, widgetId, () => ({ size }))
+  }
+
+  function clearLegacySize(keys: string[]) {
+    if (stored.value.some(w => w.network === network && w.legacySize && keys.includes(widgetKey(w.scope, w.widgetId))))
+      stored.value = stored.value.map(w => w.network === network && keys.includes(widgetKey(w.scope, w.widgetId)) ? { ...w, legacySize: undefined } : w)
   }
 
   function cacheFile(scope: string, file: WidgetFile, readAt: number) {
@@ -1448,6 +1458,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     ready,
     active,
     widgetsUnreadable,
+    restoreFailed,
     readAgain,
     widgets,
     views,
@@ -1473,6 +1484,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     removeForOrigin,
     saveWidgets,
     setSize,
+    clearLegacySize,
     tick,
     discover,
     widgetFiles,

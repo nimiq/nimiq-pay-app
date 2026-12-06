@@ -6,6 +6,10 @@ msgstr ""
 msgid "\"{word}\" is an invalid recovery word"
 msgstr ""
 
+#: src/stores/my-apps.ts:377
+msgid "{app} no longer offers a size that fits here"
+msgstr ""
+
 #: src/lib/mini-app-confirmation.ts:156
 msgid "{appName} asks to send this transaction:"
 msgstr ""
@@ -51,12 +55,12 @@ msgid "{count} of {total} remaining."
 msgstr ""
 
 #. A label on a widget and its value, read out by screen readers, e.g. "Balance: 12 NIM"
-#: src/components/MiniAppWidget.vue:197
+#: src/components/MiniAppWidget.vue:213
 msgid "{label}: {value}"
 msgstr ""
 
 #. Joins what screen readers read for a widget, one part at a time: {list} is the parts so far, {item} the next one
-#: src/components/MiniAppWidget.vue:210
+#: src/components/MiniAppWidget.vue:226
 msgid "{list}, {item}"
 msgstr ""
 
@@ -74,18 +78,22 @@ msgid "{name} screenshot {number}"
 msgstr ""
 
 #. What screen readers read for a widget: the Mini App's name, then the widget's details
-#: src/components/MiniAppWidget.vue:210
+#: src/components/MiniAppWidget.vue:226
 msgid "{name}: {details}"
 msgstr ""
 
 #. How far a widget's progress bar has got, read out by screen readers, e.g. "40% done"
-#: src/components/MiniAppWidget.vue:206
+#: src/components/MiniAppWidget.vue:222
 msgid "{percent} done"
 msgstr ""
 
 #. A tile's shape in My Apps, {w} columns wide and {h} rows high, e.g. "2 × 1"
-#: src/lib/mini-app-widgets.ts:276
+#: src/lib/mini-app-widgets.ts:283
 msgid "{w} × {h}"
+msgstr ""
+
+#: src/stores/my-apps.ts:377
+msgid "{widget} was removed"
 msgstr ""
 
 #: src/components/NimAddressInput.vue:25
@@ -371,7 +379,7 @@ msgstr ""
 #: src/components/TheHomeTransactions.vue:68
 #: src/components/WithdrawalAddressList.vue:21
 #: src/composables/useBiometric.ts:40
-#: src/composables/useMiniAppHost.ts:2332
+#: src/composables/useMiniAppHost.ts:2333
 #: src/lib/mini-app-confirmation.ts:176
 #: src/lib/mini-app-confirmation.ts:364
 #: src/lib/mini-app-confirmation.ts:37
@@ -997,7 +1005,7 @@ msgstr ""
 msgid "I have turned it off"
 msgstr ""
 
-#: src/lib/mini-app-widgets.ts:276
+#: src/lib/mini-app-widgets.ts:283
 msgid "Icon"
 msgstr ""
 
@@ -1035,7 +1043,7 @@ msgstr ""
 
 #: src/components/NimWithdraw.vue:170
 #: src/components/PaymentAmountInput.vue:155
-#: src/composables/useMiniAppHost.ts:2536
+#: src/composables/useMiniAppHost.ts:2537
 msgid "Insufficient funds"
 msgstr ""
 
@@ -1353,11 +1361,11 @@ msgstr ""
 msgid "Minimum NIM Decimals"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:193
+#: src/components/MiniAppWidget.vue:209
 msgid "More actions for {name}"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:193
+#: src/components/MiniAppWidget.vue:209
 msgid "More actions for {widget} ({app})"
 msgstr ""
 
@@ -1479,7 +1487,7 @@ msgstr ""
 msgid "No entries in this cycle yet"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:841
+#: src/stores/mini-app-widgets.ts:845
 msgid "No longer available"
 msgstr ""
 
@@ -1549,7 +1557,7 @@ msgstr ""
 msgid "Not a pending payment request"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:825
+#: src/stores/mini-app-widgets.ts:829
 msgid "Not available"
 msgstr ""
 
@@ -1557,7 +1565,7 @@ msgstr ""
 msgid "Not now"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:107
+#: src/components/MiniAppWidget.vue:112
 msgid "Not updated since {time}"
 msgstr ""
 
@@ -1593,7 +1601,7 @@ msgstr ""
 msgid "Open this mini app?"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:107
+#: src/components/MiniAppWidget.vue:112
 msgid "Open to reconnect"
 msgstr ""
 
@@ -1843,7 +1851,7 @@ msgstr ""
 msgid "Position {position}: {glyph} ({code}). {reason}."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2332
+#: src/composables/useMiniAppHost.ts:2333
 msgid "Preparing your Lightning payment"
 msgstr ""
 
@@ -2270,7 +2278,7 @@ msgstr ""
 
 #: src/composables/useApi.ts:332
 #: src/composables/useApi.ts:340
-#: src/composables/useMiniAppHost.ts:2537
+#: src/composables/useMiniAppHost.ts:2538
 #: src/lib/tx.ts:205
 #: src/lib/tx.ts:275
 #: src/lib/tx.ts:378
@@ -2380,7 +2388,7 @@ msgstr ""
 msgid "Switch Network"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:554
+#: src/composables/useMiniAppHost.ts:555
 msgid "Switched to {chain}"
 msgstr ""
 
@@ -2420,7 +2428,7 @@ msgstr ""
 msgid "The exchange rate is unfavorable. Please try again later"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2328
+#: src/composables/useMiniAppHost.ts:2329
 msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
 
@@ -2500,7 +2508,7 @@ msgstr ""
 msgid "This merchant is not registered to receive Points payments."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:531
+#: src/composables/useMiniAppHost.ts:532
 msgid "This network is not supported by Nimiq Pay"
 msgstr ""
 

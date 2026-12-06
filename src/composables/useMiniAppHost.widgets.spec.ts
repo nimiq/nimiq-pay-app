@@ -5,8 +5,9 @@ import { isWidgetOriginBlocked, useFeatureFlags } from '@/stores/feature-flags'
 import { useRemoteSigner } from '@/stores/remote-signer'
 import { getActiveMiniAppSession, MiniAppHost } from './useMiniAppHost'
 
-const { logged, createBirpc, posthog, toastShow, trackWeb3Request, trackWidgetAdded, widgets } = vi.hoisted(() => ({
+const { logged, createBirpc, myApps, posthog, toastShow, trackWeb3Request, trackWidgetAdded, widgets } = vi.hoisted(() => ({
   logged: vi.fn(),
+  myApps: { appTiles: [] as { appUrl: string }[] },
   posthog: { getFeatureFlag: vi.fn(async () => ({ value: null })), getFeatureFlagPayload: vi.fn(async (_flag: { key: string }): Promise<{ value: unknown }> => ({ value: null })), reloadFeatureFlags: vi.fn(async () => undefined) },
   createBirpc: vi.fn(() => ({
     $close: vi.fn(),
@@ -56,6 +57,7 @@ vi.mock('@/stores/remote-signer', () => ({ useRemoteSigner: vi.fn() }))
 vi.mock('@/stores/transactions', () => ({ useTransactions: vi.fn() }))
 vi.mock('@/stores/mini-apps', () => ({ useMiniApps: () => ({ hasDeviceIdConsent: vi.fn(), grantDeviceIdConsent: vi.fn(), popularDApps: [{ name: 'Swap', url: 'https://swap.example' }] }) }))
 vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => widgets }))
+vi.mock('@/stores/my-apps', () => ({ useMyApps: () => myApps }))
 vi.mock('@/stores/app', async importOriginal => ({ ...await importOriginal<typeof import('@/stores/app')>(), useApp: () => ({ language: 'en' }) }))
 vi.mock('../../web3-provider/src/utils', () => ({ generateUUID: () => 'test-uuid' }))
 vi.mock('./useLogger', () => ({ useLogger: () => ({ error: logged, log: logged, warn: logged }) }))
@@ -128,6 +130,7 @@ beforeEach(() => {
   widgets.pendingName.mockReturnValue(undefined)
   widgets.missingPermissions.mockReturnValue([])
   widgets.discover.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [DEFINITION] } } })
+  myApps.appTiles = []
   vi.mocked(useRemoteSigner).mockReturnValue({ remoteAddress: undefined } as never)
 })
 
@@ -144,6 +147,21 @@ describe('widgets.add', () => {
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'widget', widgetName: 'Swap status', url: SCOPE }), expect.any(Number))
     expect(widgets.add).toHaveBeenCalledWith(SCOPE, DEFINITION, [], 'mini_app', { appUrl: 'https://swap.example', isDefault: true })
     expect(trackWeb3Request).toHaveBeenCalledWith(expect.objectContaining({ requestType: 'widget_add', approved: true }))
+  })
+
+  it('adds the widget to the kept app whose page the Mini App is on', async () => {
+    myApps.appTiles = [{ appUrl: 'https://swap.example/app' }]
+    const { request } = createHost(undefined, { url: 'https://swap.example/app/trade?pair=nim' })
+    await expect(request('widgets.add', { id: 'swap' })).resolves.toBe(true)
+    expect(widgets.add).toHaveBeenCalledWith(SCOPE, DEFINITION, [], 'mini_app', { appUrl: 'https://swap.example/app', isDefault: true })
+  })
+
+  it('adds the widget to the app as it was launched, which the keep offer names too, after a redirect to another folder', async () => {
+    const { load, navigate, request } = createHost(undefined, { url: 'https://other.example/start' })
+    await navigate('https://other.example/app/home')
+    await load()
+    await expect(request('widgets.add', { id: 'swap' })).resolves.toBe(true)
+    expect(widgets.add).toHaveBeenCalledWith(SCOPE, DEFINITION, [], 'mini_app', { appUrl: 'https://other.example/start', isDefault: true })
   })
 
   it('declines once and stops asking', async () => {

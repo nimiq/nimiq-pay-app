@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { WidgetView } from '@/stores/mini-app-widgets'
 import type { MiniAppMenuContext } from '@/stores/mini-apps'
-import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
+import { useDocumentVisibility } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, ref, watch } from 'vue'
+import { computed, ref } from 'vue'
 import MiniAppActionsSheet from '@/components/MiniAppActionsSheet.vue'
 import MiniAppWidget from '@/components/MiniAppWidget.vue'
 import { requestUserConfirmation } from '@/lib/mini-app-confirmation'
@@ -11,29 +11,16 @@ import { launchMiniApp } from '@/lib/mini-app-launcher'
 import { shapeSize } from '@/lib/mini-app-widgets'
 import { useApp } from '@/stores/app'
 import { useLocks } from '@/stores/locks'
-import { TICK_MS, useMiniAppWidgets } from '@/stores/mini-app-widgets'
+import { useMiniAppWidgets } from '@/stores/mini-app-widgets'
 import { useMiniApps } from '@/stores/mini-apps'
+import { useMyApps } from '@/stores/my-apps'
 
 const widgets = useMiniAppWidgets()
 const { active, views } = storeToRefs(widgets)
 const { isAppInBackground, isHomeVisible } = storeToRefs(useLocks())
 const documentVisibility = useDocumentVisibility()
 const isShown = computed(() => isHomeVisible.value && !isAppInBackground.value && documentVisibility.value === 'visible')
-const isActive = computed(() => active.value && views.value.length > 0 && isShown.value)
-
-watch(isShown, (shown) => {
-  if (shown)
-    void widgets.readAgain()
-})
-
-watch(isActive, (on) => {
-  if (on)
-    void widgets.tick()
-}, { immediate: true })
-useIntervalFn(() => {
-  if (isActive.value)
-    void widgets.tick()
-}, TICK_MS)
+useMyApps().startTicking(isShown)
 
 const menuView = ref<WidgetView>()
 const menuOpen = ref(false)
