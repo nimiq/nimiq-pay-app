@@ -4,15 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 const visibility = await vi.hoisted(async () => (await import('vue')).ref<'visible' | 'hidden'>('visible'))
-const { background, confirm, launchMiniApp, showModal, store, visible } = await vi.hoisted(async () => {
+const { background, confirm, launchMiniApp, store, visible } = await vi.hoisted(async () => {
   const { ref } = await import('vue')
   return {
     launchMiniApp: vi.fn(),
     confirm: vi.fn(),
-    showModal: vi.fn(),
     visible: ref(true),
     background: ref(false),
-    store: { active: ref(true), ready: ref(true), views: ref<WidgetView[]>([]), tick: vi.fn(), readAgain: vi.fn(), approveName: vi.fn(), revokePermissions: vi.fn(), grantPermissions: vi.fn(), askablePermissions: vi.fn(() => ['addresses']), widgetName: vi.fn(() => 'Swap status'), setSize: vi.fn(), remove: vi.fn() },
+    store: { active: ref(true), views: ref<WidgetView[]>([]), tick: vi.fn(), readAgain: vi.fn(), approveName: vi.fn(), revokePermissions: vi.fn(), grantPermissions: vi.fn(), askablePermissions: vi.fn(() => ['addresses']), widgetName: vi.fn(() => 'Swap status'), setSize: vi.fn(), remove: vi.fn() },
   }
 })
 
@@ -23,7 +22,6 @@ vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en', selectedFiat: 
 vi.mock('@/stores/mini-apps', () => ({ useMiniApps: () => ({ getMiniAppReportUrl: () => undefined }) }))
 vi.mock('@/lib/mini-app-launcher', () => ({ launchMiniApp }))
 vi.mock('@/lib/mini-app-confirmation', () => ({ requestUserConfirmation: confirm }))
-vi.mock('@/composables/useModal', () => ({ Modal: { MiniApps: 'MiniApps' }, useModal: () => ({ showModal }) }))
 
 const { default: TheHomeWidgets } = await import('./TheHomeWidgets.vue')
 
@@ -46,7 +44,6 @@ beforeEach(() => {
   background.value = false
   visibility.value = 'visible'
   store.active.value = true
-  store.ready.value = true
   store.views.value = []
 })
 
@@ -56,24 +53,9 @@ afterEach(() => {
 })
 
 describe('theHomeWidgets', () => {
-  it('offers the gallery while Home has no widgets', async () => {
-    const wrapper = render()
-    expect(wrapper.find('[data-testid="home-widgets"]').exists()).toBe(false)
-    await wrapper.find('[data-testid="home-widgets-add-empty"]').trigger('click')
-    expect(showModal).toHaveBeenCalledWith('MiniApps', expect.objectContaining({ componentProps: { initialStep: 'widgets' }, analytics: expect.objectContaining({ source: 'home_widgets_empty' }) }))
-  })
-
-  it.each([
-    ['its widgets', [view('small')], 'home-widgets'],
-    ['the Add widgets pill', [], 'home-widgets-add-empty'],
-  ])('takes the spacing Home gives it on %s', (_, views, testId) => {
-    store.views.value = views
-    expect(render({ class: 'mt-2 mb-8' }).find(`[data-testid="${testId}"]`).classes()).toEqual(expect.arrayContaining(['mt-2', 'mb-8']))
-  })
-
-  it('waits for the stored widgets before offering the gallery', () => {
-    store.ready.value = false
-    expect(render().find('[data-testid="home-widgets-add-empty"]').exists()).toBe(false)
+  it('takes the spacing Home gives it on its widgets', () => {
+    store.views.value = [view('small')]
+    expect(render({ class: 'mt-2 mb-8' }).find('[data-testid="home-widgets"]').classes()).toEqual(expect.arrayContaining(['mt-2', 'mb-8']))
   })
 
   it('asks for the stored widgets again each time Home shows', async () => {
@@ -208,29 +190,27 @@ describe('theHomeWidgets', () => {
     await vi.waitFor(() => expect(store.grantPermissions).toHaveBeenCalledWith('https://swap.example/', 'swap', ['addresses']))
   })
 
-  it('shows no widgets, no Add widgets pill and ticks nothing while widgets are off, and starts once they are on', async () => {
+  it('shows no widgets and ticks nothing while widgets are off, and starts once they are on', async () => {
     store.active.value = false
     store.views.value = [view('small')]
     const wrapper = render()
     await vi.advanceTimersByTimeAsync(60_000)
     expect(wrapper.find('[data-testid="home-widgets"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="home-widgets-add-empty"]').exists()).toBe(false)
     expect(store.tick).not.toHaveBeenCalled()
-    store.views.value = []
-    await nextTick()
-    expect(wrapper.find('[data-testid="home-widgets-add-empty"]').exists()).toBe(false)
-    store.views.value = [view('small')]
     store.active.value = true
     await nextTick()
     expect(wrapper.find('[data-testid="home-widgets"]').exists()).toBe(true)
     expect(store.tick).toHaveBeenCalledTimes(1)
   })
 
-  it('opens the gallery from Add', async () => {
+  it('renders nothing while Home has no widgets', () => {
+    expect(render().html()).toBe('<!--v-if-->')
+  })
+
+  it('shows its widgets without an Add button', () => {
     store.views.value = [view('small')]
     const wrapper = render()
-    expect(wrapper.find('[data-testid="home-widgets-add-empty"]').exists()).toBe(false)
-    await wrapper.find('[data-testid="home-widgets-add"]').trigger('click')
-    expect(showModal).toHaveBeenCalledWith('MiniApps', expect.objectContaining({ componentProps: { initialStep: 'widgets' }, analytics: expect.objectContaining({ source: 'home_widgets' }) }))
+    expect(wrapper.find('[data-testid="home-widgets"]').exists()).toBe(true)
+    expect(wrapper.findAll('button').map(button => button.text())).not.toContain('Add')
   })
 })

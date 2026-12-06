@@ -1,9 +1,9 @@
 import type { WidgetChain } from '@/lib/mini-app-widget-chain'
 import type { WidgetDefinition, WidgetState } from '@/lib/mini-app-widgets'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { computed, ref, watch } from 'vue'
+import { watch } from 'vue'
 import { sha256Hex } from '@/lib/crypto'
 import { setLocalDevHostsEnabled } from '@/lib/local-dev-hosts'
 import { isMiniAppActive } from '@/lib/mini-app-active'
@@ -786,12 +786,12 @@ describe('analytics', () => {
 
   it('counts each add to Home once, with where it came from', async () => {
     const store = await setup()
-    store.add(SUBFOLDER, definition(), [], 'gallery')
-    store.add(SUBFOLDER, definition(), [], 'gallery')
+    store.add(SUBFOLDER, definition(), [], 'mini_app')
+    store.add(SUBFOLDER, definition(), [], 'mini_app')
     store.add(SCOPE, definition({ id: 'other' }), [], 'mini_app')
     flags.blockedWidgetOrigins = ['https://swap.example']
     store.add(SCOPE, definition({ id: 'blocked' }), [], 'mini_app')
-    expect(trackWidgetAdded.mock.calls).toEqual([[SUBFOLDER, 'swap', 'gallery'], [SCOPE, 'other', 'mini_app']])
+    expect(trackWidgetAdded.mock.calls).toEqual([[SUBFOLDER, 'swap', 'mini_app'], [SCOPE, 'other', 'mini_app']])
   })
 
   it('counts each removal from Home by the user or the Mini App once, by widget id', async () => {
@@ -877,7 +877,7 @@ describe('analytics', () => {
 describe('a widget\'s demo', () => {
   const demo: WidgetDefinition['demo'] = { label: 'Waiting', value: { amount: '0.05', currency: 'ETH' }, tone: 'attention', rows: [], countdown: { label: 'Deposit window', in: 1740 } }
 
-  it('is what the gallery shows, its countdown frozen', async () => {
+  it('is what a preview shows, its countdown frozen', async () => {
     const store = await setup()
     expect(store.previewView(SCOPE, definition({ demo }))).toMatchObject({
       label: 'Waiting',
@@ -1197,34 +1197,6 @@ describe('clock moved back', () => {
     expect(nimiqTransaction).toHaveBeenCalledTimes(2)
   })
 
-  it('searches again at launch for a folder last searched after where the clock now is', async () => {
-    const url = 'https://none.example/app'
-    findWidgetFile.mockResolvedValue({ ok: false, error: 'none', transient: false, kind: 'refused' })
-    vi.setSystemTime(NOW + YEAR)
-    ;(await setup()).noteLaunch(url)
-    await settle()
-    vi.setSystemTime(NOW)
-    ;(await setup()).noteLaunch(url)
-    await settle()
-    expect(findWidgetFile).toHaveBeenCalledTimes(2)
-    expect(JSON.parse(memory.get('miniAppWidgetChecks')!)).toEqual({ 'https://none.example/app/': { scope: null, checkedAt: NOW } })
-  })
-
-  it('searches again at launch and in the gallery once the clock went back past a network error', async () => {
-    const store = await setup()
-    findWidgetFile.mockResolvedValue({ ok: false, error: 'offline', transient: true, kind: 'unreachable' })
-    fetchWidgetFile.mockResolvedValue({ ok: false, error: 'offline', transient: true, kind: 'unreachable' })
-    vi.setSystemTime(NOW + YEAR)
-    store.noteLaunch(`${SCOPE}app`)
-    await store.loadGallery([SCOPE])
-    vi.setSystemTime(NOW + 60_000)
-    store.noteLaunch(`${SCOPE}app`)
-    await store.loadGallery([SCOPE])
-    await settle()
-    expect(findWidgetFile).toHaveBeenCalledTimes(2)
-    expect(fetchWidgetFile).toHaveBeenCalledTimes(2)
-  })
-
   it('keeps the longer wait of a shown state over its file\'s', async () => {
     const store = await setup()
     store.add(SCOPE, definition({ refresh }))
@@ -1468,35 +1440,19 @@ describe('images', () => {
     expect(fetchWidgetImage).not.toHaveBeenCalled()
   })
 
-  it.each(['before the gallery opens', 'while it is open'])('counts a preview\'s block-height countdown from a height first known %s', async (arrives) => {
+  it('counts a preview\'s block-height countdown from a height first known later', async () => {
     nimiqNetwork.height = -1
     const store = await setup()
     const counting = definition({ content: { value: { text: 'Next draw' }, tone: 'neutral', rows: [], countdown: { label: 'Draw', untilNimiqHeight: 1060 } } })
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [counting] } })
-    if (arrives === 'before the gallery opens')
-      nimiqNetwork.height = 1000
-    await store.loadGallery([SCOPE])
     nimiqNetwork.height = 1000
     await flushPromises()
     expect(store.previewView(SCOPE, counting).countdown).toEqual({ label: 'Draw', until: NOW + 60_000 })
   })
 
-  it('counts a preview\'s block-height countdown from a head that moved on while the chain synced', async () => {
-    nimiqNetwork.height = 10
+  it('shows a preview without storing it', async () => {
     const store = await setup()
-    const counting = definition({ content: { value: { text: 'Next draw' }, tone: 'neutral', rows: [], countdown: { label: 'Draw', untilNimiqHeight: 1060 } } })
-    fetchWidgetFile.mockImplementation(async () => {
-      nimiqNetwork.height = 1000
-      return { ok: true, value: { widgets: [counting] } }
-    })
-    await store.loadGallery([SCOPE])
-    expect(store.previewView(SCOPE, counting).countdown).toEqual({ label: 'Draw', until: NOW + 60_000 })
-  })
-
-  it('shows a gallery preview without storing it', async () => {
-    const store = await setup()
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [old] } })
-    await store.loadGallery([SCOPE])
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [old] } } })
+    await store.discover(SCOPE)
     await store.loadPreviewImages([SCOPE])
     expect(store.previewView(SCOPE, old).background).toEqual({ kind: 'image', src: `data:image/png;base64,${OLD}` })
     expect(memory.has(IMAGE_KEY(OLD))).toBe(false)
@@ -1511,17 +1467,17 @@ describe('images', () => {
   it('downloads for a preview only the image it shows', async () => {
     const store = await setup()
     const two = pictured({ hero: { url: url('old'), sha256: OLD }, side: { url: url('new'), sha256: NEW } })
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [two] } })
-    await store.loadGallery([SCOPE])
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [two] } } })
+    await store.discover(SCOPE)
     expect(fetchWidgetImage).not.toHaveBeenCalled()
     await store.loadPreviewImages([SCOPE])
     expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
   })
 
-  it('forgets previews when the gallery closes, also one still downloading', async () => {
+  it('forgets previews when they close, also one still downloading', async () => {
     const store = await setup()
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [old] } })
-    await store.loadGallery([SCOPE])
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [old] } } })
+    await store.discover(SCOPE)
     await store.loadPreviewImages([SCOPE])
     store.clearPreviewImages()
     expect(store.previewView(SCOPE, old).background).toBeUndefined()
@@ -1656,8 +1612,8 @@ describe('images', () => {
   it('downloads an image two widgets share once, for previews and when kept', async () => {
     const store = await setup()
     const sharing = [old, { ...old, id: 'other' }, { ...old, id: 'third' }]
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: sharing } })
-    await store.loadGallery([SCOPE])
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: sharing } } })
+    await store.discover(SCOPE)
     await store.loadPreviewImages([SCOPE])
     expect(fetchWidgetImage).toHaveBeenCalledTimes(1)
     store.clearPreviewImages()
@@ -1681,10 +1637,10 @@ describe('images', () => {
     expect(store.views[0]!.background).toEqual({ kind: 'image', src: `data:image/png;base64,${OLD}` })
   })
 
-  it('keeps a preview the user just added, even if the gallery closes before it is stored', async () => {
+  it('keeps a preview the user just added, even if its preview closes before it is stored', async () => {
     const store = await setup()
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [old] } })
-    await store.loadGallery([SCOPE])
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [old] } } })
+    await store.discover(SCOPE)
     await store.loadPreviewImages([SCOPE])
     fetchWidgetImage.mockClear()
     store.add(SCOPE, old)
@@ -1869,12 +1825,12 @@ describe('images', () => {
     expect(store.views[0]!.background).toEqual(drawn(OLD))
   })
 
-  it('never takes a gallery preview for an image it keeps, so closing the gallery blanks no card', async () => {
+  it('never takes a preview for an image it keeps, so closing previews blanks no card', async () => {
     const store = await setup()
     store.add(SCOPE, old)
     await settle()
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [pictured({ hero: image('new', NEW) }, 'other')] } })
-    await store.loadGallery([SCOPE])
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [pictured({ hero: image('new', NEW) }, 'other')] } } })
+    await store.discover(SCOPE)
     await store.loadPreviewImages([SCOPE])
     fetchWidgetImage.mockResolvedValue({ ok: false, error: 'down', transient: true })
     store.update(SCOPE, 'swap', showing({ image: image('new', NEW) }))
@@ -2059,8 +2015,8 @@ describe('images', () => {
 
   it('draws an added widget\'s preview only once it is saved, and downloads it when that save fails', async () => {
     const store = await setup()
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [old] } })
-    await store.loadGallery([SCOPE])
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [old] } } })
+    await store.discover(SCOPE)
     await store.loadPreviewImages([SCOPE])
     fetchWidgetImage.mockClear()
     storedRead.failingWrite = IMAGE_KEY(OLD)
@@ -2390,10 +2346,10 @@ describe('images', () => {
       expect(store.views[0]!.reconnect).toBe(false)
     })
 
-    it('is left out of gallery previews, which have no token', async () => {
+    it('is left out of previews, which have no token', async () => {
       const store = await setup()
-      fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [pictured({ hero: asking('mine', NEW) })] } })
-      await store.loadGallery([SCOPE])
+      findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [pictured({ hero: asking('mine', NEW) })] } } })
+      await store.discover(SCOPE)
       await store.loadPreviewImages([SCOPE])
       expect(fetchWidgetImage).not.toHaveBeenCalled()
     })
@@ -2460,13 +2416,13 @@ describe('images', () => {
 
     const previewed = async (store: Awaited<ReturnType<typeof setup>>, sha256: string) => {
       const other = pictured({ hero: image(sha256 === OLD ? 'old' : 'new', sha256) }, 'other')
-      fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [other] } })
-      await store.loadGallery([SCOPE])
+      findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [other] } } })
+      await store.discover(SCOPE)
       await store.loadPreviewImages([SCOPE])
       return other
     }
 
-    it('still previews a stored one in the gallery without a request', async () => {
+    it('still previews a stored one without a request', async () => {
       const store = await stored()
       const other = await previewed(store, NEW)
       expect(fetchWidgetImage).not.toHaveBeenCalled()
@@ -2496,8 +2452,8 @@ describe('images', () => {
       const store = await stored()
       store.update(SCOPE, 'swap', showing({ image: 'later' }))
       await settle()
-      fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [both] } })
-      await store.loadGallery([SCOPE])
+      findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [both] } } })
+      await store.discover(SCOPE)
       await store.loadPreviewImages([SCOPE])
       expect(store.previewView(SCOPE, both).background).toEqual(drawn(OLD))
       expect(fetchWidgetImage).not.toHaveBeenCalled()
@@ -2506,8 +2462,8 @@ describe('images', () => {
     it('previews the demo of a widget on Home with its own image', async () => {
       const store = await stored()
       const demoed = { ...both, demo: { value: { text: 'd' }, tone: 'neutral', rows: [], background: { image: 'later' } } } as typeof both
-      fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [demoed] } })
-      await store.loadGallery([SCOPE])
+      findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [demoed] } } })
+      await store.discover(SCOPE)
       await store.loadPreviewImages([SCOPE])
       expect(store.previewView(SCOPE, demoed).background).toEqual(drawn(NEW))
       expect(fetchWidgetImage).not.toHaveBeenCalled()
@@ -2530,7 +2486,7 @@ describe('images', () => {
       expect(fetchWidgetImage).toHaveBeenCalledOnce()
     })
 
-    it('starts no download for a gallery closed while it read a stored copy', async () => {
+    it('starts no download for previews closed while they read a stored copy', async () => {
       const store = await stored()
       memory.delete(IMAGE_KEY(NEW))
       let release!: () => void
@@ -2538,8 +2494,8 @@ describe('images', () => {
         release = () => resolve(undefined)
       })
       const other = pictured({ hero: image('new', NEW) }, 'other')
-      fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [other] } })
-      await store.loadGallery([SCOPE])
+      findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [other] } } })
+      await store.discover(SCOPE)
       const loading = store.loadPreviewImages([SCOPE])
       await settle()
       store.clearPreviewImages()
@@ -2548,15 +2504,15 @@ describe('images', () => {
       expect(fetchWidgetImage).not.toHaveBeenCalled()
     })
 
-    it('stops a preview download when the gallery closes', async () => {
+    it('stops a preview download when previews close', async () => {
       const signals: (AbortSignal | undefined)[] = []
       fetchWidgetImage.mockImplementation((_image: unknown, _scope: string, _token?: string, signal?: AbortSignal) => {
         signals.push(signal)
         return new Promise(() => {})
       })
       const store = await setup()
-      fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [pictured({ hero: image('new', NEW) }, 'other')] } })
-      await store.loadGallery([SCOPE])
+      findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [pictured({ hero: image('new', NEW) }, 'other')] } } })
+      await store.discover(SCOPE)
       void store.loadPreviewImages([SCOPE])
       await settle()
       store.clearPreviewImages()
@@ -2683,7 +2639,7 @@ describe('images', () => {
       expect(copies(OLD)).toEqual([])
     })
 
-    it('are not drawn in the gallery from a copy on Home', async () => {
+    it('are not drawn in a preview from a copy on Home', async () => {
       const store = await signedIn()
       expect(store.previewView(SCOPE, pictured({ hero: asking('a', OLD) }, 'other')).background).toBeUndefined()
     })
@@ -3188,11 +3144,11 @@ describe('images', () => {
       expect(store.views[0]!.background).toEqual(drawn(OLD))
     })
 
-    it('does not count gallery previews, which the user opens', async () => {
+    it('does not count previews, which the user opens', async () => {
       memory.set('miniAppWidgetImageFetches', JSON.stringify({ 'https://swap.example': Array.from({ length: 60 }).fill(NOW) }))
       const store = await setup()
-      fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [old] } })
-      await store.loadGallery([SCOPE])
+      findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [old] } } })
+      await store.discover(SCOPE)
       await store.loadPreviewImages([SCOPE])
       expect(store.previewView(SCOPE, old).background).toEqual(drawn(OLD))
     })
@@ -3357,22 +3313,20 @@ describe('the remote kill switch', () => {
     expect(store.widgets).toHaveLength(1)
   })
 
-  it('keeps it out of the gallery, and refuses adding it', async () => {
+  it('refuses adding it', async () => {
     const store = await setup()
     store.add(SCOPE, definition())
     blockSwap()
-    expect(store.galleryScopesFor(['https://swap.example', 'https://other.example'])).toEqual(['https://other.example/'])
     expect(store.add(SCOPE, definition({ id: 'other' }))).toBe('blocked')
   })
 
-  it('searches nothing for a Mini App\'s calls or launch, even after a search that found its file', async () => {
+  it('searches nothing for a Mini App\'s calls, even after a search that found its file', async () => {
     const store = await setup()
     findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [definition()] } } })
     await store.discover(`${SCOPE}app`)
     findWidgetFile.mockClear()
     blockSwap()
     expect(await store.discover(`${SCOPE}app`)).toMatchObject({ ok: false, error: expect.stringContaining('not available') })
-    store.noteLaunch(`${SCOPE}other`)
     expect(findWidgetFile).not.toHaveBeenCalled()
   })
 
@@ -3479,9 +3433,8 @@ describe('turned off', () => {
     const chain = fakeChain({ nimiqTransaction })
     for (let i = 0; i < 40; i++)
       await store.tick({ chain, at: NOW + i * 15_000 })
-    store.noteLaunch(`${SCOPE}app`)
+    await store.discover(`${SCOPE}app`)
     await store.tick({ chain, at: NOW + 3 * 3600_000, force: true })
-    await store.loadGallery([SCOPE])
     await settle()
     expect(store.active).toBe(false)
     expect(store.widgets).toHaveLength(1)
@@ -3531,120 +3484,14 @@ describe('turned off', () => {
     expect(store.widgets).toHaveLength(10)
   })
 
-  it('downloads no gallery preview once off, also for a file read before', async () => {
+  it('downloads no preview once off, also for a file read before', async () => {
     const store = await setup()
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [pictured] } })
-    await store.loadGallery([SCOPE])
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [pictured] } } })
+    await store.discover(SCOPE)
     app.widgetsEnabled = false
     await store.loadPreviewImages([SCOPE])
     expect(fetchWidgetImage).not.toHaveBeenCalled()
     expect(store.previewView(SCOPE, pictured).background).toBeUndefined()
-  })
-
-  it('searches a folder opened while off only once widgets are on, so the gallery offers it', async () => {
-    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SUBFOLDER, file: { widgets: [definition()] } } })
-    app.widgetsEnabled = false
-    const store = await setup()
-    store.noteLaunch(`${SUBFOLDER}orders`)
-    await settle()
-    expect(findWidgetFile).not.toHaveBeenCalled()
-    app.widgetsEnabled = true
-    await settle()
-    expect(findWidgetFile).toHaveBeenCalledExactlyOnceWith(`${SUBFOLDER}orders/`, expect.any(Number), expect.any(Function))
-    expect(store.galleryScopesFor(['https://name.github.io'])).toEqual([SUBFOLDER, 'https://name.github.io/'])
-    await store.loadGallery([SUBFOLDER])
-    expect(findWidgetFile).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps a folder opened while off across restarts, and searches it once a launch while it cannot be reached', async () => {
-    app.widgetsEnabled = false
-    const off = await setup()
-    off.noteLaunch(`${SUBFOLDER}orders`)
-    await settle()
-    off.$dispose()
-    findWidgetFile.mockResolvedValue({ ok: false, error: 'offline', transient: true, kind: 'unreachable' })
-    app.widgetsEnabled = true
-    const store = await setup()
-    await store.loadGallery([])
-    await settle()
-    expect(findWidgetFile).toHaveBeenCalledTimes(1)
-    vi.setSystemTime(NOW + 600_000)
-    await store.loadGallery([])
-    await settle()
-    expect(findWidgetFile).toHaveBeenCalledTimes(1)
-    store.$dispose()
-    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SUBFOLDER, file: { widgets: [definition()] } } })
-    const next = await setup()
-    await next.loadGallery([])
-    await settle()
-    expect(findWidgetFile).toHaveBeenCalledTimes(2)
-    expect(next.galleryScopesFor(['https://name.github.io'])).toEqual([SUBFOLDER, 'https://name.github.io/'])
-  })
-
-  it('searches the folders opened while off a few at a time, however often a search starts', async () => {
-    app.widgetsEnabled = false
-    const store = await setup()
-    for (let i = 0; i < 8; i++)
-      store.noteLaunch(`https://app${i}.example/`)
-    await settle()
-    const searches = Array.from({ length: 8 }, () => deferred<object>())
-    findWidgetFile.mockImplementation(() => searches[findWidgetFile.mock.calls.length - 1]!.promise)
-    app.widgetsEnabled = true
-    await settle()
-    void store.loadGallery([])
-    void store.loadGallery([])
-    await settle()
-    expect(findWidgetFile).toHaveBeenCalledTimes(6)
-    searches[0]!.resolve({ ok: false, error: 'none', transient: false, kind: 'refused' })
-    await settle()
-    expect(findWidgetFile).toHaveBeenCalledTimes(7)
-    searches.forEach(search => search.resolve({ ok: false, error: 'none', transient: false, kind: 'refused' }))
-    await settle()
-    expect(findWidgetFile).toHaveBeenCalledTimes(8)
-  })
-
-  it('forgets a folder opened while off a month before widgets are on, without searching it', async () => {
-    findWidgetFile.mockResolvedValue({ ok: false, error: 'none', transient: false, kind: 'refused' })
-    app.widgetsEnabled = false
-    const store = await setup()
-    store.noteLaunch(`${SUBFOLDER}orders`)
-    await settle()
-    vi.setSystemTime(NOW + 31 * 24 * 3600_000)
-    app.widgetsEnabled = true
-    await settle()
-    expect(findWidgetFile).not.toHaveBeenCalled()
-    expect(JSON.parse(memory.get('miniAppWidgetChecks') ?? '{}')).toEqual({})
-  })
-
-  it('forgets a folder opened while off a month later once on too, when it could never be reached', async () => {
-    app.widgetsEnabled = false
-    const store = await setup()
-    store.noteLaunch(`${SUBFOLDER}orders`)
-    await settle()
-    findWidgetFile.mockResolvedValue({ ok: false, error: 'offline', transient: true, kind: 'unreachable' })
-    app.widgetsEnabled = true
-    await settle()
-    expect(findWidgetFile).toHaveBeenCalledTimes(1)
-    vi.setSystemTime(NOW + 31 * 24 * 3600_000)
-    findWidgetFile.mockResolvedValue({ ok: false, error: 'none', transient: false, kind: 'refused' })
-    store.noteLaunch('https://other.example/app')
-    await settle()
-    expect(Object.keys(JSON.parse(memory.get('miniAppWidgetChecks') ?? '{}'))).toEqual(['https://other.example/app/'])
-  })
-
-  it('forgets a folder opened while off after a month, and keeps one the clock went back on', async () => {
-    findWidgetFile.mockResolvedValue({ ok: false, error: 'none', transient: false, kind: 'refused' })
-    app.widgetsEnabled = false
-    const store = await setup()
-    store.noteLaunch(`${SUBFOLDER}orders`)
-    vi.setSystemTime(NOW + 31 * 24 * 3600_000)
-    store.noteLaunch('https://other.example/app')
-    await settle()
-    expect(Object.keys(JSON.parse(memory.get('miniAppWidgetChecks') ?? '{}'))).toEqual(['https://other.example/app/'])
-    vi.setSystemTime(NOW)
-    app.widgetsEnabled = true
-    await settle()
-    expect(findWidgetFile).toHaveBeenCalledExactlyOnceWith('https://other.example/app/', expect.any(Number), expect.any(Function))
   })
 
   describe.each([
@@ -3737,13 +3584,10 @@ describe('turned off', () => {
       nearest.resolve()
       expect(await found).toMatchObject({ ok: false, kind: 'blocked' })
       expect(asked).toEqual([false])
-      expect(memory.get('miniAppWidgetChecks')).toBeUndefined()
       turn(true)
       findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SUBFOLDER, file: { widgets: [definition()] } } })
-      store.noteLaunch(`${SUBFOLDER}orders`)
-      await settle()
+      expect(await store.discover(`${SUBFOLDER}orders`)).toMatchObject({ ok: true, value: { scope: SUBFOLDER } })
       expect(findWidgetFile).toHaveBeenCalledTimes(2)
-      expect(store.galleryScopesFor(['https://name.github.io'])).toEqual([SUBFOLDER, 'https://name.github.io/'])
     })
   })
 
@@ -3766,6 +3610,12 @@ describe('where widgets are stored', () => {
     store.update(SCOPE, 'swap', live('Invoice 4821'))
     await flushPromises()
     expect(memory.get('miniAppWidgets')).toContain('Invoice 4821')
+  })
+
+  it('deletes the folder checks the gallery stored', async () => {
+    memory.set('miniAppWidgetChecks', JSON.stringify({ [SCOPE]: { scope: SCOPE, checkedAt: NOW } }))
+    await setup()
+    expect(memory.has('miniAppWidgetChecks')).toBe(false)
   })
 })
 
@@ -3961,59 +3811,15 @@ describe('limits per Mini App', () => {
   })
 })
 
-describe('a block arriving while the gallery loads', () => {
-  it('leaves sites still waiting uncontacted', async () => {
-    const store = await setup()
-    const scopes = Array.from({ length: 8 }, (_, i) => `https://site${i}.example/`)
-    fetchWidgetFile.mockImplementationOnce(async () => {
-      flags.blockedWidgetOrigins = ['https://site7.example']
-      return { ok: false, error: 'none', transient: false }
-    })
-    fetchWidgetFile.mockResolvedValue({ ok: false, error: 'none', transient: false })
-    await store.loadGallery(scopes)
-    expect(fetchWidgetFile).not.toHaveBeenCalledWith('https://site7.example/')
-  })
-
+describe('a block arriving after a file was read', () => {
   it('downloads no preview image from a site that has since been blocked', async () => {
     const store = await setup()
     fetchWidgetImage.mockReset()
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition({ images: { hero: { url: `${SCOPE}a.png`, sha256: 'a'.repeat(64) } }, content: { value: { text: 'x' }, tone: 'neutral', rows: [], background: { image: 'hero' } } })] } })
-    await store.loadGallery([SCOPE])
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [definition({ images: { hero: { url: `${SCOPE}a.png`, sha256: 'a'.repeat(64) } }, content: { value: { text: 'x' }, tone: 'neutral', rows: [], background: { image: 'hero' } } })] } } })
+    await store.discover(SCOPE)
     flags.blockedWidgetOrigins = ['https://swap.example']
     await store.loadPreviewImages([SCOPE])
     expect(fetchWidgetImage).not.toHaveBeenCalled()
-  })
-})
-
-describe('catalog Mini Apps in the gallery', () => {
-  it('offers the catalog\'s folders, without the blocked ones', async () => {
-    const store = await setup()
-    expect(store.catalogScopes()).toEqual(['https://swap.example/'])
-    flags.blockedWidgetOrigins = ['https://swap.example']
-    expect(store.catalogScopes()).toEqual([])
-  })
-
-  it('takes a catalog URL\'s folder, without its query', async () => {
-    const catalog = miniApps.popularDApps
-    miniApps.popularDApps = [{ url: 'https://other.example/app?ref=pay', name: 'Other' }]
-    const store = await setup()
-    expect(store.catalogScopes()).toEqual(['https://other.example/app/'])
-    miniApps.popularDApps = catalog
-  })
-
-  it('asks a few sites at a time, not the whole catalog at once', async () => {
-    const store = await setup()
-    let running = 0
-    let most = 0
-    fetchWidgetFile.mockImplementation(async () => {
-      most = Math.max(most, ++running)
-      await flushPromises()
-      running--
-      return { ok: false, error: 'none', transient: false }
-    })
-    await store.loadGallery(Array.from({ length: 20 }, (_, i) => `https://site${i}.example/`))
-    expect(fetchWidgetFile).toHaveBeenCalledTimes(20)
-    expect(most).toBeLessThanOrEqual(6)
   })
 })
 
@@ -4061,7 +3867,7 @@ describe('a re-check of a widget file', () => {
     expect(store.widgets.map(w => [w.widgetId, w.definition.name, w.definitionCheckedAt])).toEqual([['a', definition().name, NOW + 3600_000]])
   })
 
-  it('replaces the copy the gallery and add use', async () => {
+  it('replaces the copy previews and add use', async () => {
     const store = await setup()
     findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [definition()] } } })
     await store.discover(SCOPE)
@@ -4069,19 +3875,19 @@ describe('a re-check of a widget file', () => {
     const file = { widgets: [definition({ name: 'Changed' }), definition({ id: 'new' })] }
     fetchWidgetFile.mockResolvedValue({ ok: true, value: file })
     await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
-    expect(store.galleryFiles.get(SCOPE)).toEqual(file)
+    expect(store.widgetFiles.get(SCOPE)).toEqual(file)
     expect(await store.discover(SCOPE)).toEqual({ ok: true, value: { scope: SCOPE, file } })
   })
 
   it('is due right away for a widget added from a copy read over an hour ago', async () => {
     const store = await setup()
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition()] } })
-    await store.loadGallery([SCOPE])
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [definition()] } } })
+    await store.discover(SCOPE)
     const later = NOW + 2 * 3600_000
     vi.setSystemTime(later)
     store.add(SCOPE, definition())
     await store.tick({ chain: fakeChain(), at: later })
-    expect(fetchWidgetFile).toHaveBeenCalledTimes(2)
+    expect(fetchWidgetFile).toHaveBeenCalledOnce()
   })
 
   it('does not wait for a refresh on pull to refresh', async () => {
@@ -4097,7 +3903,7 @@ describe('a re-check of a widget file', () => {
   })
 })
 
-describe('discovery and gallery', () => {
+describe('discovery', () => {
   it.each([
     ['none', { ok: false, error: 'no valid nimiq-pay-widgets.json in https://swap.example/', transient: false, kind: 'refused' }],
     ['unreachable', { ok: false, error: 'could not reach https://swap.example/nimiq-pay-widgets.json', transient: true, kind: 'unreachable' }],
@@ -4124,154 +3930,22 @@ describe('discovery and gallery', () => {
     expect(findWidgetFile).not.toHaveBeenCalled()
   })
 
-  it('discovers a Mini App\'s scope once per session and offers it to the gallery', async () => {
+  it('discovers a Mini App\'s scope once per session and keeps its file', async () => {
     const store = await setup()
     findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SUBFOLDER, file: { widgets: [definition()] } } })
     await store.discover('https://name.github.io/my-app/orders/12')
     await store.discover('https://name.github.io/my-app/orders/12')
     expect(findWidgetFile).toHaveBeenCalledTimes(1)
-    expect(store.galleryScopesFor(['https://name.github.io'])).toEqual([SUBFOLDER, 'https://name.github.io/'])
-    expect(store.galleryFiles.get(SUBFOLDER)).toEqual({ widgets: [definition()] })
+    expect(store.widgetFiles.get(SUBFOLDER)).toEqual({ widgets: [definition()] })
   })
 
-  it('lets a Mini App\'s own calls search again after a network error, while launches wait 10 minutes', async () => {
+  it('lets a Mini App\'s own calls search again after a network error', async () => {
     const store = await setup()
     findWidgetFile.mockResolvedValueOnce({ ok: false, error: 'offline', transient: true })
     expect((await store.discover('https://swap.example/')).ok).toBe(false)
-    vi.setSystemTime(NOW + 599_999)
-    store.noteLaunch('https://swap.example/')
-    await flushPromises()
-    expect(findWidgetFile).toHaveBeenCalledTimes(1)
     findWidgetFile.mockResolvedValueOnce({ ok: true, value: { scope: SCOPE, file: { widgets: [definition()] } } })
     expect((await store.discover('https://swap.example/')).ok).toBe(true)
     expect(findWidgetFile).toHaveBeenCalledTimes(2)
-  })
-
-  it('searches again on a launch 10 minutes after a network error', async () => {
-    const store = await setup()
-    findWidgetFile.mockResolvedValueOnce({ ok: false, error: 'offline', transient: true })
-    store.noteLaunch('https://swap.example/')
-    await flushPromises()
-    vi.setSystemTime(NOW + 600_000)
-    findWidgetFile.mockResolvedValueOnce({ ok: false, error: 'offline', transient: true })
-    store.noteLaunch('https://swap.example/')
-    await flushPromises()
-    expect(findWidgetFile).toHaveBeenCalledTimes(2)
-  })
-
-  it('skips discovery on launch within a day of checking the same folder', async () => {
-    memory.set('miniAppWidgetChecks', JSON.stringify({ 'https://swap.example/': { scope: SCOPE, checkedAt: NOW - 3600_000 } }))
-    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [definition()] } } })
-    const store = await setup()
-    store.noteLaunch('https://swap.example/?swap=abc')
-    await flushPromises()
-    expect(findWidgetFile).not.toHaveBeenCalled()
-    vi.setSystemTime(NOW + 24 * 3600_000)
-    store.noteLaunch('https://swap.example/?swap=abc')
-    expect(findWidgetFile).toHaveBeenCalledWith('https://swap.example/', expect.any(Number), expect.any(Function))
-  })
-
-  it('does not let a known root hide a Mini App in a subfolder', async () => {
-    memory.set('miniAppWidgetChecks', JSON.stringify({ 'https://name.github.io/': { scope: 'https://name.github.io/', checkedAt: NOW } }))
-    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SUBFOLDER, file: { widgets: [definition()] } } })
-    const store = await setup()
-    store.noteLaunch('https://name.github.io/my-app/')
-    await flushPromises()
-    expect(findWidgetFile).toHaveBeenCalledWith('https://name.github.io/my-app/', expect.any(Number), expect.any(Function))
-    expect(store.galleryScopesFor(['https://name.github.io'])).toEqual([SUBFOLDER, 'https://name.github.io/'])
-  })
-
-  it('remembers a definite miss for a day, but never stores a network error', async () => {
-    const store = await setup()
-    findWidgetFile.mockResolvedValueOnce({ ok: false, error: 'offline', transient: true })
-    store.noteLaunch('https://none.example/')
-    await flushPromises()
-    vi.setSystemTime(NOW + 60_000)
-    findWidgetFile.mockResolvedValueOnce({ ok: false, error: 'no valid nimiq-pay-widgets.json in https://none.example/', transient: false })
-    store.noteLaunch('https://none.example/')
-    await flushPromises()
-    const nextSession = await setup()
-    nextSession.noteLaunch('https://none.example/')
-    await flushPromises()
-    expect(findWidgetFile).toHaveBeenCalledTimes(2)
-  })
-
-  it('loads each scope once per session and hides scopes without a file', async () => {
-    const store = await setup()
-    fetchWidgetFile.mockResolvedValueOnce({ ok: true, value: { widgets: [definition()] } })
-    fetchWidgetFile.mockResolvedValueOnce({ ok: false, error: '404', transient: false })
-    await store.loadGallery([SCOPE, 'https://none.example/'])
-    await store.loadGallery([SCOPE])
-    expect(fetchWidgetFile).toHaveBeenCalledTimes(2)
-    expect(store.galleryFiles.get('https://none.example/')).toBeNull()
-  })
-
-  it('asks again 10 minutes after a network error, not at each opening, and remembers no file', async () => {
-    const store = await setup()
-    fetchWidgetFile.mockResolvedValueOnce({ ok: false, error: 'offline', transient: true })
-    await store.loadGallery([SCOPE])
-    expect(store.galleryFiles.has(SCOPE)).toBe(false)
-    vi.setSystemTime(NOW + 599_999)
-    await store.loadGallery([SCOPE])
-    expect(fetchWidgetFile).toHaveBeenCalledTimes(1)
-    expect(store.galleryFiles.has(SCOPE)).toBe(false)
-    vi.setSystemTime(NOW + 600_000)
-    fetchWidgetFile.mockResolvedValueOnce({ ok: true, value: { widgets: [definition()] } })
-    await store.loadGallery([SCOPE])
-    expect(fetchWidgetFile).toHaveBeenCalledTimes(2)
-    expect(store.galleryFiles.get(SCOPE)).toEqual({ widgets: [definition()] })
-    expect(store.isGalleryUnreachable(SCOPE)).toBe(false)
-  })
-
-  it('names the sites it could not reach until they are asked again, and asks only the ones it is told to again at once', async () => {
-    const store = await setup()
-    const other = 'https://other.example/'
-    const held = computed(() => [store.isGalleryUnreachable(SCOPE), store.isGalleryUnreachable(other)])
-    expect(held.value).toEqual([false, false])
-    fetchWidgetFile.mockResolvedValue({ ok: false, error: 'offline', transient: true })
-    await store.loadGallery([SCOPE, other])
-    expect(held.value).toEqual([true, true])
-    fetchWidgetFile.mockClear()
-    fetchWidgetFile.mockResolvedValueOnce({ ok: true, value: { widgets: [definition()] } })
-    const retry = store.retryGallery([SCOPE])
-    expect(held.value).toEqual([false, true])
-    await retry
-    expect(fetchWidgetFile).toHaveBeenCalledExactlyOnceWith(SCOPE)
-    expect(store.galleryFiles.get(SCOPE)).toEqual({ widgets: [definition()] })
-    expect(held.value).toEqual([false, true])
-  })
-
-  it.each<[string, (store: Awaited<ReturnType<typeof setup>>, file: { widgets: WidgetDefinition[] }) => Promise<unknown>]>([
-    ['the Mini App\'s own search', (store, file) => {
-      findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file } })
-      return store.discover(SCOPE)
-    }],
-    ['the re-check of its widget on Home', (store, file) => {
-      store.add(SCOPE, definition())
-      fetchWidgetFile.mockResolvedValue({ ok: true, value: file })
-      return store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
-    }],
-  ])('lets go of a site it could not reach once %s reads its file', async (_, readFile) => {
-    const store = await setup()
-    await store.loadGallery([SCOPE])
-    expect(store.isGalleryUnreachable(SCOPE)).toBe(true)
-    const file = { widgets: [definition()] }
-    await readFile(store, file)
-    expect(store.galleryFiles.get(SCOPE)).toEqual(file)
-    expect(store.isGalleryUnreachable(SCOPE)).toBe(false)
-  })
-
-  it('drops misses older than a day from the remembered checks, and keeps found folders', async () => {
-    memory.set('miniAppWidgetChecks', JSON.stringify({
-      'https://old-miss.example/': { scope: null, checkedAt: NOW - 2 * 24 * 3600_000 },
-      'https://new-miss.example/': { scope: null, checkedAt: NOW - 3600_000 },
-      'https://old-found.example/': { scope: 'https://old-found.example/', checkedAt: NOW - 2 * 24 * 3600_000 },
-    }))
-    const store = await setup()
-    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: SCOPE, file: { widgets: [definition()] } } })
-    await store.discover('https://swap.example/')
-    await flushPromises()
-    expect(Object.keys(JSON.parse(memory.get('miniAppWidgetChecks')!)).sort()).toEqual(['https://new-miss.example/', 'https://old-found.example/', SCOPE])
   })
 })
 
@@ -4307,28 +3981,15 @@ describe('"Allow local Mini Apps" turned off', () => {
     expect(findWidgetFile).toHaveBeenCalledTimes(1)
   })
 
-  it('offers no file the gallery read while it was on, and refuses to add one', async () => {
+  it('refuses to add a widget from a file read while it was on', async () => {
     const store = await setup()
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition()] } })
-    await store.loadGallery(store.galleryScopesFor([ORIGIN]))
-    expect(store.galleryFiles.get(LOCAL)).toEqual({ widgets: [definition()] })
+    findWidgetFile.mockResolvedValue({ ok: true, value: { scope: LOCAL, file: { widgets: [definition()] } } })
+    await store.discover(LOCAL)
+    expect(store.widgetFiles.get(LOCAL)).toEqual({ widgets: [definition()] })
     setLocalDevHostsEnabled(false)
-    expect(store.galleryScopesFor([ORIGIN])).toEqual([])
     expect(store.addRefusal(LOCAL)).toBe('cannot_serve')
     expect(store.add(LOCAL, definition())).toBe('cannot_serve')
     expect(store.widgets).toEqual([])
-  })
-
-  it('keeps no refusal in the gallery, so the file is read once it is on again', async () => {
-    setLocalDevHostsEnabled(false)
-    const store = await setup()
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition()] } })
-    await store.loadGallery([LOCAL])
-    expect(fetchWidgetFile).not.toHaveBeenCalled()
-    expect(store.galleryFiles.has(LOCAL)).toBe(false)
-    setLocalDevHostsEnabled(true)
-    await store.loadGallery([LOCAL])
-    expect(store.galleryFiles.get(LOCAL)).toEqual({ widgets: [definition()] })
   })
 
   it('leaves a widget on Home that contacts nothing, counts no failure and opens nothing', async () => {
@@ -4368,32 +4029,6 @@ describe('"Allow local Mini Apps" turned off', () => {
     expect(fetchWidgetRefresh).toHaveBeenCalledOnce()
     expect(fetchWidgetImage).toHaveBeenCalled()
     expect(store.views[0]).toMatchObject({ label: 'Refreshed', url: LOCAL })
-  })
-
-  it('shows and hides a local Mini App in an open gallery as the setting changes, with nothing else changing', async () => {
-    setLocalDevHostsEnabled(false)
-    Object.assign(miniApps, { recentlyViewedDApps: ref([{ url: LOCAL, name: 'Lab', icon: '' }]) })
-    try {
-      await setup()
-      fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [definition()] } })
-      const { default: MiniAppWidgetGallery } = await import('@/components/MiniAppWidgetGallery.vue')
-      const gallery = mount(MiniAppWidgetGallery, { props: { active: true }, global: { mocks: { $t: (message: string) => message } } })
-      const shown = () => gallery.find(`[data-testid="gallery-app-${LOCAL}"]`).exists()
-      await flushPromises()
-      expect(shown()).toBe(false)
-      expect(fetchWidgetFile).not.toHaveBeenCalled()
-      setLocalDevHostsEnabled(true)
-      await flushPromises()
-      expect(fetchWidgetFile).toHaveBeenCalledExactlyOnceWith(LOCAL)
-      expect(shown()).toBe(true)
-      setLocalDevHostsEnabled(false)
-      await flushPromises()
-      expect(shown()).toBe(false)
-      gallery.unmount()
-    }
-    finally {
-      delete (miniApps as { recentlyViewedDApps?: unknown }).recentlyViewedDApps
-    }
   })
 })
 
@@ -4582,7 +4217,7 @@ describe('per account', () => {
     expect(memory.get('miniAppWidgets')).toBe('[]')
   })
 
-  it('takes the empty list of another wallet unlocked after a failed read as read: it offers the gallery and frees the images', async () => {
+  it('takes the empty list of another wallet unlocked after a failed read as read: it is ready and frees the images', async () => {
     memory.set('miniAppWidgets', JSON.stringify([storedWidget(here, 'kept')]))
     memory.set(`miniAppWidgetImage:https://swap.example ${'a'.repeat(64)}`, 'data:image/png;base64,AAAA')
     storedRead.failingRead = 'miniAppWidgets'

@@ -4,10 +4,8 @@ import type { MiniAppMenuContext } from '@/stores/mini-apps'
 import { useDocumentVisibility, useIntervalFn } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref, watch } from 'vue'
-import AddWidgetsPill from '@/components/AddWidgetsPill.vue'
 import MiniAppActionsSheet from '@/components/MiniAppActionsSheet.vue'
 import MiniAppWidget from '@/components/MiniAppWidget.vue'
-import { Modal, useModal } from '@/composables/useModal'
 import { requestUserConfirmation } from '@/lib/mini-app-confirmation'
 import { launchMiniApp } from '@/lib/mini-app-launcher'
 import { WIDGET_GRID_CLASS } from '@/lib/mini-app-widgets'
@@ -17,9 +15,8 @@ import { TICK_MS, useMiniAppWidgets } from '@/stores/mini-app-widgets'
 import { useMiniApps } from '@/stores/mini-apps'
 
 const widgets = useMiniAppWidgets()
-const { active, ready, views } = storeToRefs(widgets)
+const { active, views } = storeToRefs(widgets)
 const { isAppInBackground, isHomeVisible } = storeToRefs(useLocks())
-const { showModal } = useModal()
 const documentVisibility = useDocumentVisibility()
 const isShown = computed(() => isHomeVisible.value && !isAppInBackground.value && documentVisibility.value === 'visible')
 const isActive = computed(() => active.value && views.value.length > 0 && isShown.value)
@@ -71,10 +68,6 @@ async function allowPermissions(view: WidgetView) {
     widgets.grantPermissions(view.scope, view.widgetId, permissions)
 }
 
-function openGallery(source: 'home_widgets' | 'home_widgets_empty') {
-  showModal(Modal.MiniApps, { componentProps: { initialStep: 'widgets' }, analytics: { featureName: 'mini_apps', source } })
-}
-
 function open(view: WidgetView, url: string) {
   const app = useApp()
   // A widget's folder, path and query can be the user's: analytics get only its site.
@@ -84,19 +77,9 @@ function open(view: WidgetView, url: string) {
 
 <template>
   <section v-if="active && views.length" data-testid="home-widgets" class="flex flex-col gap-3">
-    <div class="flex items-center justify-between">
-      <h2 class="text-lg font-bold text-space">
-        {{ $t('Widgets') }}
-      </h2>
-      <button
-        type="button"
-        data-testid="home-widgets-add"
-        class="relative rounded-full px-3 py-1 text-sm font-bold before:absolute before:inset-x-0 before:content-[''] before:-inset-y-2 text-sky transition-colors active:bg-sky/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky"
-        @click="openGallery('home_widgets')"
-      >
-        {{ $t('Add') }}
-      </button>
-    </div>
+    <h2 class="text-lg font-bold text-space">
+      {{ $t('Widgets') }}
+    </h2>
     <div :class="WIDGET_GRID_CLASS">
       <MiniAppWidget
         v-for="view in views"
@@ -116,11 +99,4 @@ function open(view: WidgetView, url: string) {
       @use-new-name="menuView?.pendingAppName && widgets.approveName(menuView.scope, menuView.pendingAppName)"
     />
   </section>
-  <AddWidgetsPill
-    v-else-if="active && ready"
-    data-testid="home-widgets-add-empty"
-    @click="openGallery('home_widgets_empty')"
-  >
-    {{ $t('Add widgets') }}
-  </AddWidgetsPill>
 </template>

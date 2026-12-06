@@ -123,7 +123,7 @@ export interface WidgetState {
   refresh?: WidgetRefresh
 }
 
-/** What the gallery shows instead of the resting state. A duration, as a time written in a file would go stale. */
+/** What a preview shows instead of the resting state. A duration, as a time written in a file would go stale. */
 export interface WidgetDemo extends Omit<WidgetContent, 'countdown'> {
   countdown?: { label: string, in: number }
 }
