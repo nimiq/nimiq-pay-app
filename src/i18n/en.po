@@ -80,12 +80,16 @@ msgstr ""
 msgid "{minutes} min left at most"
 msgstr ""
 
+#: src/components/MyAppsPage.vue:487
+msgid "{name} is an icon again"
+msgstr ""
+
 #: src/components/competition/CompetitionAppDetail.vue:12
 #: src/components/competition/CompetitionAppPoster.vue:15
 msgid "{name} preview"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:406
+#: src/components/MyAppsPage.vue:559
 msgid "{name} removed"
 msgstr ""
 
@@ -103,8 +107,13 @@ msgstr ""
 msgid "{percent} done"
 msgstr ""
 
+#. A tile's shape while it is resized in My Apps, when the page has no room for a bigger one, e.g. "2 × 2 · Page full"
+#: src/components/MyAppsPage.vue:262
+msgid "{shape} · Page full"
+msgstr ""
+
 #. A tile's shape in My Apps, {w} columns wide and {h} rows high, e.g. "2 × 1"
-#: src/lib/mini-app-widgets.ts:283
+#: src/lib/mini-app-widgets.ts:284
 msgid "{w} × {h}"
 msgstr ""
 
@@ -114,6 +123,10 @@ msgstr ""
 
 #: src/components/NimAddressInput.vue:25
 msgid "0x..."
+msgstr ""
+
+#: src/lib/mini-app-widgets.ts:294
+msgid "A Mini App can have at most {count} widgets in My Apps"
 msgstr ""
 
 #: src/stores/polygon-usdt.ts:1407
@@ -1046,6 +1059,10 @@ msgstr ""
 msgid "Hide transaction?"
 msgstr ""
 
+#: src/components/MyAppsPage.vue:487
+msgid "Hold it to pick a widget any time"
+msgstr ""
+
 #: src/components/HoldCardToReader.vue:58
 msgid "Hold your phone near the terminal"
 msgstr ""
@@ -1066,7 +1083,7 @@ msgstr ""
 msgid "I have turned it off"
 msgstr ""
 
-#: src/lib/mini-app-widgets.ts:283
+#: src/lib/mini-app-widgets.ts:284
 msgid "Icon"
 msgstr ""
 
@@ -1417,7 +1434,7 @@ msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:27
 #: src/components/MyAppsHoldCard.vue:45
-#: src/components/MyAppsPage.vue:184
+#: src/components/MyAppsPage.vue:176
 msgid "Mini App Catalog"
 msgstr ""
 
@@ -1440,11 +1457,11 @@ msgstr ""
 msgid "Minimum NIM Decimals"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:185
+#: src/components/MyAppsPage.vue:177
 msgid "More actions for {name}"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:183
+#: src/components/MyAppsPage.vue:175
 msgid "More actions for {widget} ({app})"
 msgstr ""
 
@@ -1453,8 +1470,16 @@ msgstr ""
 msgid "My Apps"
 msgstr ""
 
+#: src/lib/mini-app-widgets.ts:293
+msgid "My Apps holds at most {count} widgets"
+msgstr ""
+
 #: src/components/settings/SettingsExperimental.vue:6
 msgid "My Apps widgets"
+msgstr ""
+
+#: src/lib/mini-app-widgets.ts:292
+msgid "My Apps widgets cannot be changed right now. Please try again later."
 msgstr ""
 
 #: src/components/MyAppsPager.vue:29
@@ -2743,7 +2768,7 @@ msgstr ""
 msgid "Unable to connect to the Points server"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:415
+#: src/components/MyAppsPage.vue:541
 msgid "Undo"
 msgstr ""
 
@@ -3021,7 +3046,13 @@ msgid "Widgets"
 msgstr ""
 
 #: src/components/settings/SettingsExperimental.vue:11
+#: src/lib/mini-app-widgets.ts:289
 msgid "Widgets are paused for now."
+msgstr ""
+
+#: src/lib/mini-app-widgets.ts:290
+#: src/lib/mini-app-widgets.ts:291
+msgid "Widgets of this Mini App are not available"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:444
@@ -3081,7 +3112,7 @@ msgstr ""
 msgid "You"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:411
+#: src/components/MyAppsPage.vue:559
 msgid "You can add it again from the catalog"
 msgstr ""
 

@@ -1,4 +1,5 @@
 import type { Ref } from 'vue'
+import type { Handle } from '@/lib/my-apps-grid'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { tryOnScopeDispose, useEventListener } from '@vueuse/core'
 import { ref, shallowRef } from 'vue'
@@ -29,25 +30,37 @@ export interface TileDrag {
   overRemove: boolean
 }
 
+export interface TileResize {
+  id: string
+  handle: Handle
+  /** How far the finger has moved since the press, in px. */
+  dx: number
+  dy: number
+}
+
 interface Press { pointerId: number, x: number, y: number, tile: HTMLElement, timer?: ReturnType<typeof setTimeout>, held: boolean }
 
 const isHoldUi = (target: EventTarget | null) => target instanceof Element && !!target.closest('[data-hold-ui]')
 
 /**
- * Press and hold on the tiles of a My Apps grid: `[data-tile]` elements, held after 420 ms unless they carry `data-no-hold`.
+ * Press and hold on the tiles of a My Apps grid: `[data-tile]` elements, held after 420 ms unless they carry `data-no-hold`. Holding the held tile again calls `onHold` again.
  * The card and the More actions buttons carry `data-hold-ui`: pressing them neither taps a tile nor lets the held one go.
  * Moving the finger on after the hold, or pressing the held tile again and moving, drags it: `onDrop` gets the drag as the last move left it
  * when the finger lifts, and `onEdge` the screen edge the finger holds, after 550 ms and then every 900 ms. Anything else ends the press,
  * and the drag as cancelled.
+ * Pressing a `[data-handle]` of the held tile resizes it: `resize` follows the finger's movement, and `onResize` gets the last move when
+ * the finger lifts. The tile stays held; anything that ends a press ends the resize as cancelled.
  */
 export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: {
   onTap: (id: string) => void
   onHold: (id: string) => void
   onDrop?: (drag: TileDrag) => void
   onEdge?: (edge: -1 | 1) => void
+  onResize?: (resize: TileResize) => void
 }) {
   const heldId = ref<string>()
   const drag = shallowRef<TileDrag>()
+  const resize = shallowRef<TileResize>()
   let press: Press | undefined
   let swallowsClick = false
   let movedAway = false
@@ -61,8 +74,13 @@ export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: 
     return inGrid(target) && !isHoldUi(target) ? target.closest<HTMLElement>('[data-tile]') ?? undefined : undefined
   }
 
-  function hold(id: string) {
-    if (heldId.value === id || drag.value)
+  function heldHandleOf(target: EventTarget | null): HTMLElement | undefined {
+    const handle = inGrid(target) ? target.closest<HTMLElement>('[data-handle]') : null
+    return handle && heldId.value !== undefined && handle.closest<HTMLElement>('[data-tile]')?.dataset.tile === heldId.value ? handle : undefined
+  }
+
+  function hold(id: string, again = false) {
+    if ((heldId.value === id && !again) || drag.value)
       return
     heldId.value = id
     Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
@@ -82,6 +100,7 @@ export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: 
 
   function cancel() {
     endDrag()
+    resize.value = undefined
     endPress()
   }
 
@@ -127,6 +146,13 @@ export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: 
     trackEdge(event.clientX)
   }
 
+  function startResize(event: PointerEvent, handle: HTMLElement) {
+    const tile = handle.closest<HTMLElement>('[data-tile]')!
+    press = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, tile, held: true }
+    swallowsClick = true
+    resize.value = { id: tile.dataset.tile!, handle: handle.dataset.handle as Handle, dx: 0, dy: 0 }
+  }
+
   useEventListener(window, 'pointerdown', (event: PointerEvent) => {
     if (event.isPrimary === false) {
       cancel()
@@ -139,15 +165,23 @@ export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: 
       release()
       swallowsClick = true
     }
-    if (!tile || press || event.button > 0)
+    if (press || event.button > 0)
+      return
+    const handle = heldHandleOf(event.target)
+    if (handle) {
+      startResize(event, handle)
+      return
+    }
+    if (!tile)
       return
     const id = tile.dataset.tile!
     press = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, tile, held: heldId.value === id }
     if (!tile.hasAttribute('data-no-hold')) {
       press.timer = setTimeout(() => {
+        const again = press!.held
         press!.held = true
         swallowsClick = true
-        hold(id)
+        hold(id, again)
       }, HOLD_MS)
     }
   }, { capture: true })
@@ -155,6 +189,11 @@ export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: 
   useEventListener(window, 'pointermove', (event: PointerEvent) => {
     if (!press || event.pointerId !== press.pointerId)
       return
+    if (resize.value) {
+      const { dx, dy } = moved(event)
+      resize.value = { ...resize.value, dx, dy }
+      return
+    }
     if (drag.value) {
       drag.value = { ...drag.value, ...moved(event) }
       trackEdge(event.clientX)
@@ -178,9 +217,12 @@ export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: 
     if (!press || event.pointerId !== press.pointerId)
       return
     const dropped = event.type === 'pointerup' ? drag.value : undefined
+    const resized = event.type === 'pointerup' ? resize.value : undefined
     cancel()
     if (dropped)
       options.onDrop?.(dropped)
+    if (resized)
+      options.onResize?.(resized)
   })
 
   useEventListener(document.documentElement, 'pointerleave', (event: PointerEvent) => {
@@ -229,5 +271,5 @@ export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: 
 
   tryOnScopeDispose(cancel)
 
-  return { heldId, drag, hold, release }
+  return { heldId, drag, resize, hold, release }
 }

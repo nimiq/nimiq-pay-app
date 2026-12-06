@@ -14,7 +14,7 @@ function _useToast() {
   let presentPromise: Promise<void> | null = null
   let toastId = 0
 
-  async function setToast({ message, subtitle, type = 'success', keepOpen, duration = 3 * 1e3, action, position = 'top', positionAnchor, onDidDismiss }: Toast) {
+  async function setToast({ message, subtitle, type = 'success', keepOpen, duration = 3 * 1e3, action, position = 'top', positionAnchor, htmlAttributes, onDidDismiss }: Toast) {
     if (message === toastMessage.value && subtitle === toastSubtitle)
       return
     const previousCleared = clearToast()
@@ -43,6 +43,7 @@ function _useToast() {
       // Ionic measures a hidden anchor at the top of the screen and puts the toast off screen above it
       positionAnchor: positionAnchor && document.getElementById(positionAnchor)?.offsetParent ? positionAnchor : undefined,
       swipeGesture: 'vertical',
+      htmlAttributes,
     })
     if (id !== toastId) {
       // Never presented, so dismiss() would be a no-op and leave the element in the DOM

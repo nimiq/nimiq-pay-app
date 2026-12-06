@@ -170,7 +170,8 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
         role="tab"
         :aria-selected="page === index"
         :aria-label="index === 0 ? $t('Home') : $t('My Apps, page {page}', { page: index })"
-        class="pointer-events-auto grid h-full place-items-center rounded-full px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky"
+        class="grid h-full place-items-center rounded-full px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky"
+        :class="grab.owner === undefined ? 'pointer-events-auto' : 'pointer-events-none'"
         @click="goTo(index)"
       >
         <HomeIcon

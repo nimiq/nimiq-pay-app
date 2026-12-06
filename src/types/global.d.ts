@@ -29,6 +29,8 @@ interface Toast {
   position?: 'top' | 'bottom'
   /** The id of the element the toast sits next to. */
   positionAnchor?: string
+  /** Set on the toast element. */
+  htmlAttributes?: Record<string, string>
   /** Called once the toast is gone, also when a newer toast replaced it before it showed. */
   onDidDismiss?: () => void
 }

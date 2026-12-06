@@ -12,16 +12,17 @@ const onTap = vi.fn()
 const onHold = vi.fn()
 const onDrop = vi.fn()
 const onEdge = vi.fn()
+const onResize = vi.fn()
 
 const Grid = defineComponent({
   setup() {
     const grid = ref<HTMLElement>()
-    return { grid, ...useMyAppsGesture(grid, { onTap, onHold, onDrop, onEdge }) }
+    return { grid, ...useMyAppsGesture(grid, { onTap, onHold, onDrop, onEdge, onResize }) }
   },
   template: `
     <div>
       <div ref="grid">
-        <div data-tile="a"><button data-testid="a">A</button><button data-hold-ui data-testid="a-more">More</button></div>
+        <div data-tile="a"><button data-testid="a">A</button><button data-hold-ui data-testid="a-more">More</button><span data-hold-ui data-handle="br" data-testid="a-br" /></div>
         <div data-tile="b"><button data-testid="b">B</button></div>
         <div data-tile="add" data-no-hold><button data-testid="add">Add</button></div>
         <div data-testid="gap">gap</div>
@@ -34,7 +35,7 @@ const Grid = defineComponent({
 function render() {
   const wrapper = mount(Grid, { attachTo: document.body })
   const el = (testid: string) => wrapper.get(`[data-testid="${testid}"]`).element
-  return { wrapper, el, heldId: () => wrapper.vm.heldId, drag: () => wrapper.vm.drag }
+  return { wrapper, el, heldId: () => wrapper.vm.heldId, drag: () => wrapper.vm.drag, resize: () => wrapper.vm.resize }
 }
 
 function pointer(target: Element, type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', x = 100, y = 100) {
@@ -64,6 +65,7 @@ beforeEach(() => {
   onHold.mockClear()
   onDrop.mockClear()
   onEdge.mockClear()
+  onResize.mockClear()
   impact.mockClear()
 })
 
@@ -134,10 +136,15 @@ describe('useMyAppsGesture', () => {
     el('b').dispatchEvent(first)
     expect(first.defaultPrevented).toBe(true)
     expect(heldId()).toBe('b')
-    press(el('b'))
+    press(el('a'))
+    el('a').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    pointer(el('a'), 'pointerup')
+    click(el('a'))
+    pointer(el('b'), 'pointerdown')
     el('b').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
-    expect(onHold).toHaveBeenCalledExactlyOnceWith('b')
-    expect(impact).toHaveBeenCalledOnce()
+    vi.advanceTimersByTime(420)
+    expect(onHold.mock.calls).toEqual([['b'], ['a'], ['b']])
+    expect(impact).toHaveBeenCalledTimes(3)
   })
 
   it('opens nothing from a long press\'s context menu once the finger has moved away', () => {
@@ -262,6 +269,21 @@ describe('useMyAppsGesture', () => {
     pointer(el('a'), 'pointermove', 120, 100)
     expect(drag()?.id).toBe('a')
     expect(onHold).toHaveBeenCalledOnce()
+  })
+
+  it('holds a held tile again when it is pressed and held again, and that press still drags it', () => {
+    const { el, heldId, drag } = render()
+    press(el('a'))
+    pointer(el('a'), 'pointerup')
+    click(el('a'))
+    press(el('a'))
+    el('a').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    expect(onHold.mock.calls).toEqual([['a'], ['a']])
+    expect(impact).toHaveBeenCalledTimes(2)
+    expect(heldId()).toBe('a')
+    pointer(el('a'), 'pointermove', 120, 100)
+    expect(drag()?.id).toBe('a')
+    expect(heldId()).toBeUndefined()
   })
 
   it('marks the band above the grid as Remove', () => {
@@ -443,6 +465,78 @@ describe('useMyAppsGesture', () => {
     expect(heldId()).toBeUndefined()
     expect(drag()).toBeUndefined()
     expect(onHold).toHaveBeenCalledTimes(3)
+  })
+
+  it('resizes the held tile from a handle by how far the finger has moved since the press, and hands over the last move when the finger lifts', () => {
+    const { el, heldId, drag, resize } = render()
+    press(el('a'))
+    pointer(el('a'), 'pointerup')
+    impact.mockClear()
+
+    pointer(el('a-br'), 'pointerdown', 180, 500)
+    expect(resize()).toEqual({ id: 'a', handle: 'br', dx: 0, dy: 0 })
+    pointer(el('a-br'), 'pointermove', 264, 395)
+    expect(resize()).toEqual({ id: 'a', handle: 'br', dx: 84, dy: -105 })
+    vi.advanceTimersByTime(1000)
+    expect(heldId()).toBe('a')
+    expect(drag()).toBeUndefined()
+    expect(onHold).toHaveBeenCalledOnce()
+
+    pointer(el('a-br'), 'pointerup', 300, 300)
+    expect(onResize).toHaveBeenCalledExactlyOnceWith({ id: 'a', handle: 'br', dx: 84, dy: -105 })
+    expect(resize()).toBeUndefined()
+    expect(heldId()).toBe('a')
+    expect(click(el('a-br')).defaultPrevented).toBe(true)
+    expect(onTap).not.toHaveBeenCalled()
+    expect(impact).not.toHaveBeenCalled()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('ends a resize with no onResize on pointercancel, a second finger, losing focus or leaving the window, keeping the tile held, and on Escape or release, letting it go', () => {
+    const second = (target: Element) => {
+      const event = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
+      Object.defineProperty(event, 'isPrimary', { value: false })
+      target.dispatchEvent(event)
+    }
+    const enders: Array<[(target: Element, wrapper: ReturnType<typeof render>['wrapper']) => void, boolean]> = [
+      [target => pointer(target, 'pointercancel', 200, 200), true],
+      [second, true],
+      [() => window.dispatchEvent(new Event('blur')), true],
+      [() => document.documentElement.dispatchEvent(new MouseEvent('pointerleave', { clientX: 200, clientY: 200 })), true],
+      [() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })), false],
+      [(_, wrapper) => wrapper.vm.release(), false],
+    ]
+    for (const [end, keepsHeld] of enders) {
+      const { wrapper, el, heldId, resize } = render()
+      press(el('a'))
+      pointer(el('a'), 'pointerup')
+      pointer(el('a-br'), 'pointerdown', 100, 100)
+      pointer(el('a-br'), 'pointermove', 200, 200)
+      expect(resize()?.id).toBe('a')
+      end(el('a-br'), wrapper)
+      expect(resize()).toBeUndefined()
+      expect(heldId()).toBe(keepsHeld ? 'a' : undefined)
+      pointer(el('a-br'), 'pointermove', 250, 250)
+      expect(resize()).toBeUndefined()
+      pointer(el('a-br'), 'pointerup', 250, 250)
+      wrapper.unmount()
+    }
+    expect(onResize).not.toHaveBeenCalled()
+    expect(onDrop).not.toHaveBeenCalled()
+  })
+
+  it('starts no resize from a handle while its tile is not held', () => {
+    const { el, heldId, drag, resize } = render()
+    pointer(el('a-br'), 'pointerdown', 100, 100)
+    vi.advanceTimersByTime(1000)
+    pointer(el('a-br'), 'pointermove', 200, 200)
+    pointer(el('a-br'), 'pointerup', 200, 200)
+    click(el('a-br'))
+    expect(resize()).toBeUndefined()
+    expect(drag()).toBeUndefined()
+    expect(heldId()).toBeUndefined()
+    expect(onResize).not.toHaveBeenCalled()
+    expect(onTap).not.toHaveBeenCalled()
   })
 
   it('stops the context menu, and dragging images, anywhere on the grid', () => {

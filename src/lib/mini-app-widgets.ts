@@ -1,6 +1,7 @@
 /** Untrusted input: Nimiq Pay draws widget files and states itself, so every field is parsed here first. Format: docs/MINI-APP-WIDGETS.md. */
 
 import type { Shape } from '@/lib/my-apps-grid'
+import type { WidgetRefusal } from '@/stores/mini-app-widgets'
 import { ValidationUtils } from '@nimiq/utils/validation-utils'
 import { i18n } from '@/i18n/i18n-setup'
 
@@ -281,6 +282,17 @@ export function shapeOf({ w, h }: Shape): WidgetShape | undefined {
 
 export function shapeLabel({ w, h }: Shape): string {
   return w === 1 && h === 1 ? i18n.t('Icon') : i18n.t('{w} × {h}', { w, h }) /* A tile's shape in My Apps, {w} columns wide and {h} rows high, e.g. "2 × 1" */
+}
+
+export function refusalText(refusal: WidgetRefusal): string {
+  return {
+    disabled: i18n.t('Widgets are paused for now.'),
+    cannot_serve: i18n.t('Widgets of this Mini App are not available'),
+    blocked: i18n.t('Widgets of this Mini App are not available'),
+    unreadable: i18n.t('My Apps widgets cannot be changed right now. Please try again later.'),
+    my_apps_full: i18n.t('My Apps holds at most {count} widgets', { count: WIDGET_LIMITS.widgetsInMyApps }),
+    mini_app_limit: i18n.t('A Mini App can have at most {count} widgets in My Apps', { count: WIDGET_LIMITS.widgetsPerMiniApp }),
+  }[refusal]
 }
 
 export function normalizeNimiqAddress(raw: string): string | undefined {

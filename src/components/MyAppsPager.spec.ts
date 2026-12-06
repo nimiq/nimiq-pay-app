@@ -242,6 +242,18 @@ describe('myAppsPager', () => {
     expect(wrapper.props('page')).toBe(1)
   })
 
+  it('takes no press on the dots while a page holds a tile, so the tile\'s handles over them get it', async () => {
+    const wrapper = await mountPager()
+    const pressable = () => wrapper.findAll('[role="tab"]').map(tab => [tab.classes('pointer-events-auto'), tab.classes('pointer-events-none')])
+    expect(pressable()).toEqual([[true, false], [true, false], [true, false]])
+    grab!.owner = 0
+    await nextTick()
+    expect(pressable()).toEqual([[false, true], [false, true], [false, true]])
+    grab!.owner = undefined
+    await nextTick()
+    expect(pressable()).toEqual([[true, false], [true, false], [true, false]])
+  })
+
   it('keeps the page that holds a tile reachable while a drag shows another page', async () => {
     const wrapper = await mountPager()
     const isInert = (index: number) => wrapper.get(`[data-testid="page-${index}"]`).element.parentElement!.getAttribute('inert') === 'true'
