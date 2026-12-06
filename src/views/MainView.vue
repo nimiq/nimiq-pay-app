@@ -3,14 +3,16 @@ import type { PaymentRequestData } from '@/lib/flows/steps.types'
 import { App } from '@capacitor/app'
 import { Clipboard } from '@capacitor/clipboard'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
-import { IonPage, IonRouterOutlet, IonTabs } from '@ionic/vue'
-import { refDebounced, refThrottled, until, useSwipe } from '@vueuse/core'
+import { IonPage, IonRouterOutlet, IonTabs, useBackButton } from '@ionic/vue'
+import { refDebounced, refThrottled, until, useElementVisibility, useEventListener, useSwipe } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, markRaw, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
+import { computed, markRaw, onBeforeUnmount, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import AlertIcon from '@/components/icons/alert.vue'
 import InfoIcon from '@/components/icons/info.vue'
 import WorldIcon from '@/components/icons/WorldIcon.vue'
+import MyAppsPage from '@/components/MyAppsPage.vue'
+import MyAppsPager from '@/components/MyAppsPager.vue'
 import PaymentRequestDetectedNotification from '@/components/PaymentRequestDetectedNotification.vue'
 import StatusMessage from '@/components/StatusMessage.vue'
 import TheHomeFooter from '@/components/TheHomeFooter.vue'
@@ -18,15 +20,17 @@ import { useDevice } from '@/composables/useDevice'
 import { useLogger } from '@/composables/useLogger'
 import { useNotifications } from '@/composables/useNotifications'
 import { i18n } from '@/i18n/i18n-setup'
-import { debounceDelay, debounceMaxWait, isTestnet } from '@/lib'
+import { debounceDelay, debounceMaxWait, isMiniAppsEnabled, isTestnet } from '@/lib'
 import { trackFundsProcessing } from '@/lib/analytics'
 import { Chain } from '@/lib/assets'
 import { addressesEqual } from '@/lib/ethereum'
+import { isMiniAppActive } from '@/lib/mini-app-active'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { sleep } from '@/lib/utils'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
 import { useFeatureFlags } from '@/stores/feature-flags'
+import { useLiveChat } from '@/stores/livechat'
 import { useLocalWallet } from '@/stores/local-wallet'
 import { useLocks } from '@/stores/locks'
 import { useNimiqNetwork } from '@/stores/nimiq-network'
@@ -48,10 +52,35 @@ const { updatePointsBalance, updateTasks, updateStatus: updatePointsStatus } = u
 const { consensus, isConsensusDelayed } = storeToRefs(useNimiqNetwork())
 const { balance: polygonBalance, consensus: polygonConsensus } = storeToRefs(usePolygonUsdt())
 const { isTransactionPending, hasPendingHtlcCreation, pendingHtlcCreationTransactions, htlcCanBeExtended, blocksUntilNextMacroBlock, htlcHistoryChecked, htlcCheckHoldStartedAt, lastFundsBlockReason } = storeToRefs(useSync())
-const { isProcessingRemote, isSyncingWallets, isConsensusNeeded, isScannerActive } = storeToRefs(useLocks())
+const { isProcessingRemote, isSyncingWallets, isConsensusNeeded, isScannerActive, isAppInBackground, isMyAppsVisible } = storeToRefs(useLocks())
 const { localBalance } = storeToRefs(useLocalWallet())
+const { shown: isLiveChatShown } = storeToRefs(useLiveChat())
 
 const isFirstRender = ref(true)
+
+const myAppsPagerPage = ref(0)
+const pagerArea = ref<HTMLElement | null>(null)
+const isPagerAreaVisible = useElementVisibility(pagerArea)
+const openModalCount = ref(0)
+useEventListener(document, 'ionModalDidPresent', () => {
+  openModalCount.value++
+})
+useEventListener(document, 'ionModalDidDismiss', () => {
+  openModalCount.value = Math.max(0, openModalCount.value - 1)
+})
+watchEffect(() => {
+  isMyAppsVisible.value = myAppsPagerPage.value > 0 && isPagerAreaVisible.value && openModalCount.value === 0 && !isMiniAppActive.value && !isAppInBackground.value
+})
+const { unregister: unregisterMyAppsBack } = useBackButton(1, (processNextHandler) => {
+  if (isMyAppsVisible.value)
+    myAppsPagerPage.value = 0
+  else
+    processNextHandler()
+})
+onBeforeUnmount(() => {
+  unregisterMyAppsBack()
+  isMyAppsVisible.value = false
+})
 
 const isPaymentDisabled = computed(() =>
   isNimiqAsset.value
@@ -355,46 +384,62 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
 
 <template>
   <IonPage>
-    <IonTabs>
-      <IonRouterOutlet v-show="!isScannerActive" />
-      <div
-        class="absolute left-0 w-full bottom-0"
-      >
-        <Transition name="slide-left" style="--slide-left-distance: 100vw">
-          <div
-            v-if="detectedPaymentRequest"
-            ref="prNotificationRef"
-            class="w-full px-2 py-3"
-            :class="{ 'transition-all': !isSwiping }"
-          >
-            <PaymentRequestDetectedNotification :invoice="detectedPaymentRequest" :disabled="isPaymentDisabled" @on-continue="detectedPaymentRequest = null" />
-          </div>
-        </Transition>
+    <div class="absolute inset-0 flex flex-col">
+      <div ref="pagerArea" class="relative min-h-0 flex-1">
+        <MyAppsPager v-if="isMiniAppsEnabled" v-show="!isScannerActive" v-model:page="myAppsPagerPage" :page-count="1" :disabled="isLiveChatShown">
+          <template #home>
+            <IonTabs>
+              <IonRouterOutlet />
+            </IonTabs>
+          </template>
+          <template #page>
+            <MyAppsPage />
+          </template>
+        </MyAppsPager>
+        <IonTabs v-else>
+          <IonRouterOutlet v-show="!isScannerActive" />
+        </IonTabs>
 
-        <Transition name="slide-fade">
-          <StatusMessage
-            v-if="isStatusMessageShownDebounced"
-            :message="statusMessageText"
-            :text-color="statusMessageTextColorDebounced"
-            :bg-color="statusMessageBgColorDebounced"
-            :icon-color="statusMessageIconColorDebounced"
-            :icon="statusMessageIconDebounced"
-            class="w-full px-2 py-3"
-          />
-        </Transition>
+        <div
+          class="absolute left-0 w-full bottom-0"
+        >
+          <Transition name="slide-left" style="--slide-left-distance: 100vw">
+            <div
+              v-if="detectedPaymentRequest"
+              ref="prNotificationRef"
+              data-pager-ignore
+              class="w-full px-2 py-3"
+              :class="{ 'transition-all': !isSwiping }"
+            >
+              <PaymentRequestDetectedNotification :invoice="detectedPaymentRequest" :disabled="isPaymentDisabled" @on-continue="detectedPaymentRequest = null" />
+            </div>
+          </Transition>
 
-        <Transition name="slide-fade">
-          <div v-if="isConsensusMessageShownDebounced" class="flex justify-center items-center font-semibold gap-2 pt-3 bg-white">
-            <!-- Using rem breaks the svg in iOS -->
-            <WorldIcon class="size-[16px]" />
-            <span class="text-space/50">
-              {{ `${$t('Establishing consensus')}...` }}
-            </span>
-          </div>
-        </Transition>
+          <Transition name="slide-fade">
+            <StatusMessage
+              v-if="isStatusMessageShownDebounced"
+              :message="statusMessageText"
+              :text-color="statusMessageTextColorDebounced"
+              :bg-color="statusMessageBgColorDebounced"
+              :icon-color="statusMessageIconColorDebounced"
+              :icon="statusMessageIconDebounced"
+              class="w-full px-2 py-3"
+            />
+          </Transition>
+
+          <Transition name="slide-fade">
+            <div v-if="isConsensusMessageShownDebounced" class="flex justify-center items-center font-semibold gap-2 pt-3 bg-white">
+              <!-- Using rem breaks the svg in iOS -->
+              <WorldIcon class="size-[16px]" />
+              <span class="text-space/50">
+                {{ `${$t('Establishing consensus')}...` }}
+              </span>
+            </div>
+          </Transition>
+        </div>
       </div>
 
       <TheHomeFooter :is-payment-disabled="isPaymentDisabled" />
-    </IonTabs>
+    </div>
   </IonPage>
 </template>

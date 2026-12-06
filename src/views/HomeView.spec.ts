@@ -1,8 +1,10 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
+import { myAppsPagerPageKey } from '@/lib/my-apps-pager'
 
 const localNotifications = ref([{ id: 'first', title: 'First notification' }])
+const isHomeVisible = ref(false)
 
 enableAutoUnmount(afterEach)
 
@@ -73,7 +75,7 @@ vi.mock('@/stores/livechat', () => ({
   useLiveChat: () => ({ enabled: ref(false), shown: ref(false), initFromBackground: vi.fn() }),
 }))
 vi.mock('@/stores/locks', () => ({
-  useLocks: () => ({ isUpdatingTransactions: ref(false), isHomeVisible: ref(false) }),
+  useLocks: () => ({ isUpdatingTransactions: ref(false), isHomeVisible }),
 }))
 vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => ({ active: false, widgets: [] }) }))
 vi.mock('@/stores/points', () => ({
@@ -128,5 +130,41 @@ describe('homeView notifications', () => {
     expect(errors).toEqual([])
     expect(scrollTo).toHaveBeenCalledWith({ left: expect.any(Number), behavior: 'smooth' })
     expect(scrollTo.mock.contexts[0]).toBeInstanceOf(HTMLUListElement)
+  })
+})
+
+describe('homeView visibility', () => {
+  it('stops counting Home as visible while the pager shows My Apps', async () => {
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe(target: Element) {
+        this.callback([{ target, isIntersecting: true, time: 1 } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver)
+      }
+
+      unobserve() {}
+      disconnect() {}
+    })
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    const pagerPage = ref(0)
+
+    const { default: HomeView } = await import('./HomeView.vue')
+    mount(HomeView, {
+      global: {
+        provide: { [myAppsPagerPageKey as symbol]: pagerPage },
+        mocks: { $t: (value: string) => value, $tc: (value: string) => value },
+      },
+    })
+    await flushPromises()
+    expect(isHomeVisible.value).toBe(true)
+
+    pagerPage.value = 1
+    await flushPromises()
+    expect(isHomeVisible.value).toBe(false)
+
+    pagerPage.value = 0
+    await flushPromises()
+    expect(isHomeVisible.value).toBe(true)
   })
 })

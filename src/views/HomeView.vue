@@ -4,7 +4,7 @@ import { IonBackdrop, IonButton, IonButtons, IonContent, IonGrid, IonHeader, Ion
 import { computedAsync, useElementVisibility, useEventListener, useResizeObserver } from '@vueuse/core'
 import { motion } from 'motion-v'
 import { storeToRefs } from 'pinia'
-import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import BackupNotification from '@/components/BackupNotification.vue'
 import CryptoCityLogo from '@/components/icons/cryptocity-logo.vue'
 import MenuIcon from '@/components/icons/menu.vue'
@@ -26,6 +26,7 @@ import { trackUpdatingConnection } from '@/lib/analytics'
 import { initializeFlow } from '@/lib/flows'
 import { FlowName } from '@/lib/flows/steps.types'
 import { isMockEnabled } from '@/lib/mock-mode'
+import { myAppsPagerPageKey } from '@/lib/my-apps-pager'
 import { promiseWithTimeout, sleep } from '@/lib/utils'
 import { Crypto, useApp } from '@/stores/app'
 import { useFeatureFlags } from '@/stores/feature-flags'
@@ -55,9 +56,10 @@ const notificationList = ref<ComponentPublicInstance>()
 const isReferralCardShown = ref(true)
 const isRecoveryWordsShown = computed(() => !hasDoneBackup.value && !isMockEnabled)
 
-// `isHomeVisible` combines three signals because IntersectionObserver alone misses
-// Ionic modals (geometric intersection, not occlusion) and the native InAppBrowser
-// webview (separate from the Vue tree).
+// `isHomeVisible` combines four signals because IntersectionObserver alone misses
+// Ionic modals (geometric intersection, not occlusion), the native InAppBrowser
+// webview (separate from the Vue tree) and the My Apps pager (a page that ends at
+// the viewport's edge still counts as intersecting).
 const homeRoot = ref<HTMLElement | null>(null)
 // The chat badge sits outside IonHeader so it can stay above the chat backdrop (Ionic header/toolbar
 // have their own stacking contexts). Align it to the main toolbar, which banners above it push down.
@@ -78,6 +80,7 @@ useResizeObserver([headerRef, chatBadgeRef], () => {
   chatBadgeBottom.value = chatBadgeTop.value + badge.offsetHeight
 })
 const homeElementVisible = useElementVisibility(homeRoot)
+const myAppsPagerPage = inject(myAppsPagerPageKey, ref(0))
 const openModalCount = ref(0)
 useEventListener(document, 'ionModalDidPresent', () => {
   openModalCount.value++
@@ -87,7 +90,7 @@ useEventListener(document, 'ionModalDidDismiss', () => {
 })
 const { isHomeVisible } = storeToRefs(useLocks())
 watchEffect(() => {
-  const next = homeElementVisible.value && openModalCount.value === 0 && !isMiniAppActive.value
+  const next = homeElementVisible.value && myAppsPagerPage.value === 0 && openModalCount.value === 0 && !isMiniAppActive.value
   if (isHomeVisible.value !== next)
     isHomeVisible.value = next
 })
@@ -310,6 +313,7 @@ onMounted(() => {
         <IonRow v-if="localNotifications.length" class="ml-[-21px] w-screen">
           <motion.ul
             ref="notificationList"
+            data-pager-ignore
             :initial="{ opacity: 0, y: 50 }"
             :while-in-view="{ opacity: 1, y: 0 }"
             :transition="{ duration: showAnimations ? 0.4 : 0, ease: 'easeOut' }"

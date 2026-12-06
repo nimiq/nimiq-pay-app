@@ -32,6 +32,10 @@ const isProcessingRemote = ref(false)
 const isSyncingWallets = ref(false)
 const isConsensusNeeded = ref(false)
 const isScannerActive = ref(false)
+const isAppInBackground = ref(false)
+const isMyAppsVisible = ref(false)
+const isMiniAppActive = ref(false)
+const isLiveChatShown = ref(false)
 const localBalance = ref(0)
 const htlcThreshold = ref(0)
 const isUsdtMaintenanceActive = ref(false)
@@ -46,6 +50,10 @@ const loggerError = vi.fn()
 const routerReplace = vi.fn()
 const libState = vi.hoisted(() => ({
   isTestnet: false,
+  isMiniAppsEnabled: false,
+}))
+const backButton = vi.hoisted(() => ({
+  handlers: [] as Array<{ priority: number, handler: (processNextHandler: () => void) => void }>,
 }))
 const capture = vi.hoisted(() => vi.fn())
 const capacitor = vi.hoisted(() => ({
@@ -98,6 +106,10 @@ vi.mock('@ionic/vue', () => ({
   IonTabs: defineComponent({
     template: '<div><slot /></div>',
   }),
+  useBackButton: (priority: number, handler: (processNextHandler: () => void) => void) => {
+    backButton.handlers.push({ priority, handler })
+    return { unregister: vi.fn() }
+  },
 }))
 
 vi.mock('@vueuse/core', async () => {
@@ -113,6 +125,8 @@ vi.mock('@vueuse/core', async () => {
       lengthX: ref(0),
       isSwiping: ref(false),
     }),
+    useElementVisibility: () => ref(true),
+    useEventListener: () => {},
   }
 })
 
@@ -141,6 +155,25 @@ vi.mock('@/components/icons/info.vue', () => ({
 vi.mock('@/components/icons/WorldIcon.vue', () => ({
   default: defineComponent({
     template: '<div data-testid="world-icon" />',
+  }),
+}))
+
+vi.mock('@/components/MyAppsPage.vue', () => ({
+  default: defineComponent({
+    template: '<div data-testid="my-apps-page" />',
+  }),
+}))
+
+vi.mock('@/components/MyAppsPager.vue', () => ({
+  default: defineComponent({
+    name: 'MyAppsPager',
+    props: {
+      page: { type: Number, default: 0 },
+      pageCount: { type: Number, required: true },
+      disabled: { type: Boolean, default: false },
+    },
+    emits: ['update:page'],
+    template: '<div data-testid="my-apps-pager" :data-page="page" :data-disabled="String(disabled)"><slot name="home" /><slot name="page" :index="0" /></div>',
   }),
 }))
 
@@ -210,6 +243,13 @@ vi.mock('@/lib', () => ({
   get isTestnet() {
     return libState.isTestnet
   },
+  get isMiniAppsEnabled() {
+    return libState.isMiniAppsEnabled
+  },
+}))
+
+vi.mock('@/lib/mini-app-active', () => ({
+  isMiniAppActive,
 }))
 
 vi.mock('@/lib/utils', () => ({
@@ -236,6 +276,10 @@ vi.mock('@/stores/conn', () => ({
   }),
 }))
 
+vi.mock('@/stores/livechat', () => ({
+  useLiveChat: () => ({ shown: isLiveChatShown }),
+}))
+
 vi.mock('@/stores/local-wallet', () => ({
   useLocalWallet: () => ({
     localBalance,
@@ -249,6 +293,8 @@ vi.mock('@/stores/locks', () => ({
     isSyncingWallets,
     isConsensusNeeded,
     isScannerActive,
+    isAppInBackground,
+    isMyAppsVisible,
   }),
 }))
 
@@ -339,6 +385,11 @@ describe('mainView', () => {
     isSyncingWallets.value = false
     isConsensusNeeded.value = false
     isScannerActive.value = false
+    isAppInBackground.value = false
+    isMyAppsVisible.value = false
+    isMiniAppActive.value = false
+    isLiveChatShown.value = false
+    backButton.handlers = []
     localBalance.value = 0
     htlcThreshold.value = 0
     isUsdtMaintenanceActive.value = false
@@ -352,6 +403,7 @@ describe('mainView', () => {
     loggerError.mockReset()
     routerReplace.mockReset()
     libState.isTestnet = false
+    libState.isMiniAppsEnabled = false
     capture.mockClear()
     capacitor.addListener.mockReset()
     capacitor.addListener.mockResolvedValue({ remove: capacitor.removeListener })
@@ -681,5 +733,73 @@ describe('mainView', () => {
 
     expect(capacitor.addListener).toHaveBeenCalledWith('resume', expect.any(Function))
     expect(capacitor.removeListener).toHaveBeenCalledOnce()
+  })
+
+  it('keeps Home in the outlet without a pager while Mini Apps are off', async () => {
+    const wrapper = await mountComponent()
+
+    expect(wrapper.find('[data-testid="router-outlet"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="my-apps-pager"]').exists()).toBe(false)
+  })
+
+  it('puts Home before a My Apps page in the pager, with the footer outside it', async () => {
+    libState.isMiniAppsEnabled = true
+    const wrapper = await mountComponent()
+    const pager = wrapper.get('[data-testid="my-apps-pager"]')
+
+    expect(pager.find('[data-testid="router-outlet"]').exists()).toBe(true)
+    expect(pager.find('[data-testid="my-apps-page"]').exists()).toBe(true)
+    expect(pager.find('[data-testid="home-footer"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="home-footer"]').exists()).toBe(true)
+  })
+
+  it('counts My Apps as visible only while the pager shows it and the app is in front', async () => {
+    libState.isMiniAppsEnabled = true
+    const wrapper = await mountComponent()
+    expect(isMyAppsVisible.value).toBe(false)
+
+    wrapper.findComponent({ name: 'MyAppsPager' }).vm.$emit('update:page', 1)
+    await flushPromises()
+    expect(isMyAppsVisible.value).toBe(true)
+
+    isMiniAppActive.value = true
+    await flushPromises()
+    expect(isMyAppsVisible.value).toBe(false)
+
+    isMiniAppActive.value = false
+    isAppInBackground.value = true
+    await flushPromises()
+    expect(isMyAppsVisible.value).toBe(false)
+  })
+
+  it('keeps the pager still while Live Chat is open on Home', async () => {
+    libState.isMiniAppsEnabled = true
+    const wrapper = await mountComponent()
+    const pager = wrapper.get('[data-testid="my-apps-pager"]')
+    expect(pager.attributes('data-disabled')).toBe('false')
+
+    isLiveChatShown.value = true
+    await flushPromises()
+    expect(pager.attributes('data-disabled')).toBe('true')
+  })
+
+  it('goes back to Home from My Apps on Android back, and leaves back on Home to the app', async () => {
+    libState.isMiniAppsEnabled = true
+    const wrapper = await mountComponent()
+    const { priority, handler } = backButton.handlers[0]!
+    const processNextHandler = vi.fn()
+    expect(priority).toBeGreaterThan(0)
+    expect(priority).toBeLessThan(100)
+
+    wrapper.findComponent({ name: 'MyAppsPager' }).vm.$emit('update:page', 1)
+    await flushPromises()
+    handler(processNextHandler)
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="my-apps-pager"]').attributes('data-page')).toBe('0')
+    expect(processNextHandler).not.toHaveBeenCalled()
+
+    handler(processNextHandler)
+    expect(processNextHandler).toHaveBeenCalledOnce()
   })
 })
