@@ -80,8 +80,17 @@ msgstr ""
 msgid "{minutes} min left at most"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:487
+#: src/components/MyAppsPage.vue:508
+#: src/components/MyAppsPage.vue:587
 msgid "{name} is an icon again"
+msgstr ""
+
+#: src/components/MyAppsPage.vue:580
+msgid "{name} is now {w} × {h}"
+msgstr ""
+
+#: src/components/MyAppsPage.vue:591
+msgid "{name} is now a widget"
 msgstr ""
 
 #: src/components/competition/CompetitionAppDetail.vue:12
@@ -89,12 +98,31 @@ msgstr ""
 msgid "{name} preview"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:559
+#: src/components/MyAppsPage.vue:701
 msgid "{name} removed"
 msgstr ""
 
 #: src/components/competition/CompetitionAppDetail.vue:71
 msgid "{name} screenshot {number}"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:59
+msgid "{name} widgets"
+msgstr ""
+
+#. A Widgets sheet entry for screen readers, e.g. "Price, 2 by 1"
+#: src/components/MyAppsWidgetsSheet.vue:164
+msgid "{name}, {w} by {h}"
+msgstr ""
+
+#. A Widgets sheet entry for screen readers, e.g. "Price, 4 by 2, no room on this page"
+#: src/components/MyAppsWidgetsSheet.vue:170
+msgid "{name}, {w} by {h}, no room on this page"
+msgstr ""
+
+#. A Widgets sheet entry for screen readers, e.g. "Price, 2 by 1, on your page"
+#: src/components/MyAppsWidgetsSheet.vue:167
+msgid "{name}, {w} by {h}, on your page"
 msgstr ""
 
 #. What screen readers read for a widget: the Mini App's name, then the widget's details
@@ -107,12 +135,23 @@ msgstr ""
 msgid "{percent} done"
 msgstr ""
 
+#. Under a Widgets sheet entry: its shape and what it shows, e.g. "2 × 1 · The NIM rate"
+#: src/components/MyAppsWidgetsSheet.vue:165
+msgid "{shape} · {description}"
+msgstr ""
+
+#. Under a Widgets sheet entry, e.g. "4 × 2 · No room on this page"
+#: src/components/MyAppsWidgetsSheet.vue:171
+msgid "{shape} · No room on this page"
+msgstr ""
+
 #. A tile's shape while it is resized in My Apps, when the page has no room for a bigger one, e.g. "2 × 2 · Page full"
-#: src/components/MyAppsPage.vue:262
+#: src/components/MyAppsPage.vue:276
 msgid "{shape} · Page full"
 msgstr ""
 
 #. A tile's shape in My Apps, {w} columns wide and {h} rows high, e.g. "2 × 1"
+#: src/components/MyAppsWidgetsSheet.vue:163
 #: src/lib/mini-app-widgets.ts:284
 msgid "{w} × {h}"
 msgstr ""
@@ -127,6 +166,10 @@ msgstr ""
 
 #: src/lib/mini-app-widgets.ts:294
 msgid "A Mini App can have at most {count} widgets in My Apps"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:112
+msgid "A money app to add"
 msgstr ""
 
 #: src/stores/polygon-usdt.ts:1407
@@ -183,6 +226,14 @@ msgstr ""
 
 #: src/components/QRScanner.vue:63
 msgid "Activating scanner"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:164
+msgid "Add"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:160
+msgid "Add {name} to My Apps"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:431
@@ -376,6 +427,10 @@ msgstr ""
 msgid "Backup your account before logging out"
 msgstr ""
 
+#: src/components/MyAppsWidgetsSheet.vue:113
+msgid "Banner"
+msgstr ""
+
 #: src/modals/HtlcHistoryCheckModal.vue:16
 msgid "Before securing new funds, Nimiq Pay checks your account history so no earlier deposit is left behind. Your funds stay safe in your wallet meanwhile. This can take up to {minutes} minutes."
 msgstr ""
@@ -489,7 +544,12 @@ msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:2
 #: src/components/MyAppsCatalogTile.vue:27
+#: src/components/MyAppsWidgetsSheet.vue:117
 msgid "Catalog"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:59
+msgid "Catalog widgets"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:390
@@ -538,6 +598,7 @@ msgstr ""
 msgid "Claim Promo Code"
 msgstr ""
 
+#: src/components/MyAppsWidgetsSheet.vue:77
 #: src/modals/ChangelogModal.vue:5
 #: src/modals/MiniAppWarningModal.vue:5
 msgid "Close"
@@ -771,6 +832,10 @@ msgstr ""
 msgid "Don't open"
 msgstr ""
 
+#: src/components/MyAppsPage.vue:581
+msgid "Drag a corner to fine-tune it"
+msgstr ""
+
 #: src/modals/PointsModal.vue:60
 msgid "Earn Points"
 msgstr ""
@@ -944,8 +1009,17 @@ msgstr ""
 msgid "Faucet error - please try again."
 msgstr ""
 
+#: src/components/MyAppsWidgetsSheet.vue:112
 #: src/modals/PointsModal.vue:43
 msgid "Featured"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:114
+msgid "Featured app with ♡ Add"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:114
+msgid "Featured, wide"
 msgstr ""
 
 #: src/modals/MenuModal.vue:34
@@ -1059,8 +1133,14 @@ msgstr ""
 msgid "Hide transaction?"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:487
+#: src/components/MyAppsPage.vue:508
+#: src/components/MyAppsPage.vue:584
+#: src/components/MyAppsPage.vue:588
 msgid "Hold it to pick a widget any time"
+msgstr ""
+
+#: src/components/MyAppsPage.vue:584
+msgid "Hold it to pick another size"
 msgstr ""
 
 #: src/components/HoldCardToReader.vue:58
@@ -1083,6 +1163,8 @@ msgstr ""
 msgid "I have turned it off"
 msgstr ""
 
+#: src/components/MyAppsWidgetsSheet.vue:111
+#: src/components/MyAppsWidgetsSheet.vue:143
 #: src/lib/mini-app-widgets.ts:284
 msgid "Icon"
 msgstr ""
@@ -1305,6 +1387,14 @@ msgstr ""
 msgid "Is this your phone number?"
 msgstr ""
 
+#: src/components/MyAppsWidgetsSheet.vue:143
+msgid "Just the app"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:111
+msgid "Just the catalog"
+msgstr ""
+
 #: src/components/LongPressButton.vue:26
 msgid "Keep pressing…"
 msgstr ""
@@ -1353,6 +1443,14 @@ msgstr ""
 
 #: src/components/LiveChat.vue:8
 msgid "Live Chat"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:69
+msgid "Live now · tap one to add it to your page"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:66
+msgid "Live now · tap one to change the size"
 msgstr ""
 
 #: src/components/ShowWords.vue:5
@@ -1434,7 +1532,7 @@ msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:27
 #: src/components/MyAppsHoldCard.vue:45
-#: src/components/MyAppsPage.vue:176
+#: src/components/MyAppsPage.vue:185
 msgid "Mini App Catalog"
 msgstr ""
 
@@ -1457,12 +1555,20 @@ msgstr ""
 msgid "Minimum NIM Decimals"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:177
+#: src/components/MyAppsPage.vue:186
 msgid "More actions for {name}"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:175
+#: src/components/MyAppsPage.vue:184
 msgid "More actions for {widget} ({app})"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:141
+msgid "More widgets"
+msgstr ""
+
+#: src/components/MyAppsPage.vue:556
+msgid "Move or remove an app, or pick a smaller size"
 msgstr ""
 
 #: src/components/MyAppsPage.vue:42
@@ -1640,6 +1746,10 @@ msgstr ""
 msgid "No room"
 msgstr ""
 
+#: src/components/MyAppsPage.vue:556
+msgid "No room for {w} × {h} on this page"
+msgstr ""
+
 #: src/components/WithdrawalAddressList.vue:42
 msgid "No saved addresses"
 msgstr ""
@@ -1694,6 +1804,11 @@ msgstr ""
 msgid "Notifications cannot be enabled, skipping this step."
 msgstr ""
 
+#: src/components/MyAppsWidgetsSheet.vue:131
+#: src/components/MyAppsWidgetsSheet.vue:156
+msgid "On your page"
+msgstr ""
+
 #: src/modals/ReferralModal.vue:20
 msgid "Only {count} out of {total} remaining."
 msgstr ""
@@ -1724,6 +1839,10 @@ msgstr ""
 
 #: src/components/competition/CompetitionAppDetail.vue:136
 msgid "Opening…"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:113
+msgid "Opens the catalog"
 msgstr ""
 
 #: src/components/PaymentRequestManualInput.vue:9
@@ -1857,6 +1976,10 @@ msgstr ""
 #: src/stores/points.ts:223
 #: src/stores/points.ts:86
 msgid "Phone number not verified"
+msgstr ""
+
+#: src/components/MyAppsWidgetsSheet.vue:63
+msgid "Pick how the catalog shows on your page"
 msgstr ""
 
 #: src/lib/flows/index.ts:620
@@ -2321,6 +2444,10 @@ msgstr ""
 msgid "Show hidden transactions"
 msgstr ""
 
+#: src/components/MyAppsPage.vue:592
+msgid "Shown as {w} × {h}. Drag a corner to resize it."
+msgstr ""
+
 #: src/lib/mini-app-confirmation.ts:450
 msgid "Shown on its widgets in My Apps"
 msgstr ""
@@ -2551,6 +2678,14 @@ msgstr ""
 msgid "The backup is a list of 12 English words. Please make sure no one can see your screen before continuing."
 msgstr ""
 
+#: src/components/MyAppsPage.vue:583
+msgid "The catalog is an icon again"
+msgstr ""
+
+#: src/components/MyAppsPage.vue:583
+msgid "The catalog is now {w} × {h}"
+msgstr ""
+
 #: src/components/MyAppsRemoveTarget.vue:7
 msgid "The catalog stays"
 msgstr ""
@@ -2768,7 +2903,7 @@ msgstr ""
 msgid "Unable to connect to the Points server"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:541
+#: src/components/MyAppsPage.vue:683
 msgid "Undo"
 msgstr ""
 
@@ -3050,6 +3185,7 @@ msgstr ""
 msgid "Widgets are paused for now."
 msgstr ""
 
+#: src/components/MyAppsWidgetsSheet.vue:94
 #: src/lib/mini-app-widgets.ts:290
 #: src/lib/mini-app-widgets.ts:291
 msgid "Widgets of this Mini App are not available"
@@ -3112,7 +3248,7 @@ msgstr ""
 msgid "You"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:559
+#: src/components/MyAppsPage.vue:701
 msgid "You can add it again from the catalog"
 msgstr ""
 

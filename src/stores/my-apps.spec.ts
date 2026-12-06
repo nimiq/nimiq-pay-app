@@ -567,6 +567,15 @@ describe('held widgets and undo', () => {
     expect(myApps.canUndo).toBe(false)
   })
 
+  it('names the change whose Undo is offered, until it ends', async () => {
+    const { myApps } = await setup()
+    expect(myApps.undoToken).toBeUndefined()
+    const token = myApps.removeTile(tileIdForApp(SWAP_SPACE))
+    expect(myApps.undoToken).toBe(token)
+    myApps.flushHeld(token!)
+    expect(myApps.undoToken).toBeUndefined()
+  })
+
   it('sizes a tile from the Widgets sheet, and undo puts the old size back', async () => {
     const { myApps, widgets } = await setup()
     widgets.add(X, definition('main', ['2x2', '4x2']), [], 'mini_app', { appUrl: X, isDefault: true })
@@ -601,6 +610,37 @@ describe('held widgets and undo', () => {
     await flushPromises()
     expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON])
     expect(widgets.widgets).toEqual([])
+  })
+
+  it('sizes the catalog from the Widgets sheet, and undo puts the old size back', async () => {
+    const { myApps } = await setup()
+    expect(await myApps.setTileShape('catalog', { shape: { w: 4, h: 2 } })).toEqual({ done: false })
+    expect(myApps.canUndo).toBe(false)
+    const shaped = await myApps.setTileShape('catalog', { shape: { w: 2, h: 2 } })
+    expect(shaped).toEqual({ done: true, undoToken: expect.any(Number) })
+    await flushPromises()
+    expect(drawn(myApps.tiles)).toEqual(['catalog p0 r0 c0 2x2', SWAP_SPACE_ICON])
+    myApps.undo(shaped.undoToken!)
+    await flushPromises()
+    expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON])
+  })
+
+  it('leaves the catalog as it is when the size picked has no room', async () => {
+    const tiles = [
+      { kind: 'catalog', id: 'catalog', p: 0, r: 0, c: 0, w: 4, h: 2 },
+      { kind: 'app', id: tileIdForApp(X), appUrl: X, name: 'X', widget: { scope: X, widgetId: 'main' }, p: 0, r: 2, c: 0, w: 4, h: 4 },
+    ]
+    memory.set('myAppsLayout', JSON.stringify({ mainnet: { rows: 6, hidden: {}, tiles } }))
+    memory.set('myAppsLayoutRestored', String(NOW))
+    memory.set('miniAppWidgets', JSON.stringify([storedWidget(X, 'main', '4x4', ['4x4'], { appUrl: X, isDefault: true })]))
+    memory.set('miniAppWidgetsRestored', String(NOW))
+    const { myApps } = await setup()
+    const before = [CATALOG, `app ${X} [main] p0 r2 c0 4x4`]
+    expect(drawn(myApps.tiles)).toEqual(before)
+    expect(await myApps.setTileShape('catalog', { shape: { w: 4, h: 3 } })).toEqual({ done: false })
+    await flushPromises()
+    expect(drawn(myApps.tiles)).toEqual(before)
+    expect(myApps.canUndo).toBe(false)
   })
 })
 

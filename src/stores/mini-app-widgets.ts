@@ -1486,6 +1486,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     setSize,
     clearLegacySize,
     tick,
+    observe,
     discover,
     widgetFiles,
     previewView,
