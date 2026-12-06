@@ -19,6 +19,7 @@ import { safeHostname, withoutQuery } from '@/lib/url-safety'
 import { normalizeMiniAppUrl } from '@/modals/mini-app-search'
 import { Fiat } from '@/stores/app'
 import { useMiniApps } from '@/stores/mini-apps'
+import { useMyApps } from '@/stores/my-apps'
 
 const logger = useLogger('MiniAppLauncher')
 
@@ -40,6 +41,7 @@ const IOS_PRESENT_TRANSITION_MS = 600
 export const openingMiniAppUrl = ref<string | null>(null)
 
 let web3ProviderScript: Promise<string> | null = null
+let closingForLaunch = false
 
 function getWeb3ProviderScript(): Promise<string> {
   if (!web3ProviderScript) {
@@ -133,6 +135,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
   let pageErrorHandle: { remove: () => Promise<void> } | null = null
   let watchdog: ReturnType<typeof setTimeout> | null = null
   let guardCleared = false
+  let wasPresented = false
   let openCalled = false
   let settlePresentation!: (presented: boolean) => void
   const presentation = new Promise<boolean>(resolve => settlePresentation = resolve)
@@ -153,6 +156,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
     if (guardCleared)
       return
     guardCleared = true
+    wasPresented = presented
     // iOS emits browserPageLoaded as the animated present starts and has no event for
     // its end. UIKit drops a sheet presented mid-transition, so wait the animation out.
     if (presented && Capacitor.getPlatform() === 'ios')
@@ -192,8 +196,10 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
         clearPersistedSession()
       else if (pendingSession)
         await clearSession()
+      closingForLaunch = true
       await closeActiveMiniApp({ animated: false }).catch(err => logger.log('close before launch failed (likely no webview):', err))
       await until(isMiniAppActive).toBe(false, { timeout: 3000 })
+      closingForLaunch = false
     }
 
     // The provider runs at documentStart, but Android shows the webview dialog only
@@ -239,6 +245,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
       if (h === null)
         return
       handle = null
+      const offer = wasPresented && !closingForLaunch
       settlePresentation(false)
       logger.log('Mini-app webview closed, destroying host')
       trackDAppClosed(analyticsUrl, analyticsName, Date.now() - openedAt)
@@ -246,6 +253,8 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
       await ScreenOrientation.lock({ orientation: 'portrait' })
       await h.remove()
       clearGuard()
+      if (offer)
+        useMyApps().offerKeep({ url: targetUrl, name: appTitle })
     })
     // "Presented" = openWebView resolved AND browserPageLoaded fired. Android
     // resolves at show() (its pageLoaded event reaches JS earlier); iOS resolves at

@@ -31,6 +31,7 @@ const {
   loggerError,
   loggerLog,
   loggerWarn,
+  offerKeep,
   openWebView,
   screenOrientationLock,
   screenOrientationUnlock,
@@ -51,6 +52,7 @@ const {
   loggerError: vi.fn(),
   loggerLog: vi.fn(),
   loggerWarn: vi.fn(),
+  offerKeep: vi.fn(),
   getFaviconUrl: vi.fn((url: string) => `https://icons.example/${encodeURIComponent(url)}`),
   hostDestroy: vi.fn(() => Promise.resolve()),
   hostIsMainWebview: vi.fn((id: string) => id === MAIN_WEBVIEW_ID),
@@ -100,6 +102,8 @@ vi.mock('@capgo/capacitor-inappbrowser', () => ({
 vi.mock('@/composables/useLogger', () => ({
   useLogger: () => ({ error: loggerError, log: loggerLog, warn: loggerWarn }),
 }))
+
+vi.mock('@/stores/my-apps', () => ({ useMyApps: () => ({ offerKeep }) }))
 
 vi.mock('@/composables/useToast', () => ({
   useToast: () => ({ setToast, clearToast }),
@@ -173,6 +177,7 @@ describe('mini-app-launcher', () => {
     loggerError.mockReset()
     loggerLog.mockReset()
     loggerWarn.mockReset()
+    offerKeep.mockReset()
     hostDestroy.mockReset()
     hostDestroy.mockImplementation(() => Promise.resolve())
     screenOrientationUnlock.mockReset()
@@ -331,6 +336,87 @@ describe('mini-app-launcher', () => {
     expect(hostDestroy).toHaveBeenCalledTimes(1)
     expect(screenOrientationLock).toHaveBeenCalledWith({ orientation: 'portrait' })
     expect(trackDAppClosed).toHaveBeenCalledTimes(1)
+  })
+
+  describe('offering to keep the app', () => {
+    function listen() {
+      const handlers: Record<string, (event?: unknown) => unknown> = {}
+      addListener.mockImplementation(((event: string, handler: (event?: unknown) => unknown) => {
+        handlers[event] ??= handler
+        return Promise.resolve({ remove: vi.fn() })
+      }) as never)
+      return handlers
+    }
+    const mainClosed = (url = 'https://app.uniswap.org/elsewhere') => ({ id: MAIN_WEBVIEW_ID, url })
+
+    it('offers to keep the app it launched once its presented main webview closed', async () => {
+      const { launchMiniApp } = await importLauncher()
+      const handlers = listen()
+
+      await launchMiniApp({ url: 'https://app.uniswap.org/swap', title: 'Uniswap', source: 'deeplink' })
+      handlers.browserPageLoaded?.()
+      await handlers.closeEvent?.({ id: 'popup-webview', url: 'https://accounts.example/' })
+      expect(offerKeep).not.toHaveBeenCalled()
+
+      await handlers.closeEvent?.(mainClosed())
+      await handlers.closeEvent?.(mainClosed())
+      expect(offerKeep).toHaveBeenCalledExactlyOnceWith({ url: 'https://app.uniswap.org/swap', name: 'Uniswap' })
+      expect(hostDestroy.mock.invocationCallOrder[0]).toBeLessThan(offerKeep.mock.invocationCallOrder[0]!)
+    })
+
+    it('does not offer after a page load error', async () => {
+      const { launchMiniApp } = await importLauncher()
+      const handlers = listen()
+
+      await launchMiniApp({ url: 'https://app.uniswap.org', title: 'Uniswap', source: 'deeplink' })
+      handlers.pageLoadError?.()
+      await handlers.closeEvent?.(mainClosed())
+      expect(setToast).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }))
+      expect(offerKeep).not.toHaveBeenCalled()
+    })
+
+    it('does not offer after the launch timed out', async () => {
+      vi.useFakeTimers()
+      try {
+        const { launchMiniApp } = await importLauncher()
+        const handlers = listen()
+        openWebView.mockImplementationOnce(() => new Promise(() => {}))
+        void launchMiniApp({ url: 'https://app.uniswap.org', title: 'Uniswap', source: 'deeplink' })
+        await vi.advanceTimersByTimeAsync(0)
+        await vi.advanceTimersByTimeAsync(15_000)
+        await handlers.closeEvent?.(mainClosed())
+        expect(offerKeep).not.toHaveBeenCalled()
+      }
+      finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('does not offer for an app a new launch closed', async () => {
+      const { launchMiniApp } = await importLauncher()
+      const { isMiniAppActive } = await import('@/composables/useMiniAppHost')
+      const handlers = listen()
+      hostDestroy.mockImplementation(() => {
+        isMiniAppActive.value = false
+        return Promise.resolve()
+      })
+      await launchMiniApp({ url: 'https://app.uniswap.org', title: 'Uniswap', source: 'featured' })
+      handlers.browserPageLoaded?.()
+      await flushPromises()
+      isMiniAppActive.value = true
+      closeActiveMiniApp.mockImplementationOnce(async () => {
+        await handlers.closeEvent?.(mainClosed('https://app.uniswap.org/'))
+      })
+
+      vi.useFakeTimers()
+      const launch = launchMiniApp({ url: 'https://other.example', source: 'deeplink' })
+      await vi.advanceTimersByTimeAsync(3000)
+      vi.useRealTimers()
+      await launch
+
+      expect(hostDestroy).toHaveBeenCalledOnce()
+      expect(offerKeep).not.toHaveBeenCalled()
+    })
   })
 
   it('keeps the host alive when a popup closes, then destroys it once on main close', async () => {

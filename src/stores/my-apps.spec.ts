@@ -53,7 +53,14 @@ const { trackMyAppKept, trackMyAppRemoved, trackWidgetAdded, trackWidgetRefreshF
   trackWidgetRemoved: vi.fn(),
 }))
 
-vi.mock('@/lib', () => ({ isTestnet: false, isDev: false }))
+const build = vi.hoisted(() => ({ miniApps: true }))
+vi.mock('@/lib', () => ({
+  isTestnet: false,
+  isDev: false,
+  get isMiniAppsEnabled() {
+    return build.miniApps
+  },
+}))
 vi.mock('@/lib/mini-app-widget-sources', async original => ({ isWidgetOrigin: (await original<typeof import('@/lib/mini-app-widget-sources')>()).isWidgetOrigin, fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile }))
 vi.mock('@/stores/app', () => ({
   kv: () => ({
@@ -353,6 +360,110 @@ describe('keeping apps', () => {
   })
 })
 
+describe('offering to keep a closed Mini App', () => {
+  const PLAIN = { url: 'https://plain.example/', name: 'Plain' }
+  const offerToast = (name = 'Plain') => ({ message: `Keep ${name} close?`, duration: 4000, position: 'bottom', positionAnchor: 'my-apps-dots', htmlAttributes: { 'data-hold-ui': '' }, action: { label: 'Add', run: expect.any(Function) } })
+
+  afterEach(() => {
+    build.miniApps = true
+  })
+
+  it('offers to keep an app that was closed and is not kept', async () => {
+    const { myApps } = await setup()
+    myApps.offerKeep(PLAIN)
+    expect(setToast).toHaveBeenCalledExactlyOnceWith(offerToast())
+    expect(trackMyAppKept).not.toHaveBeenCalled()
+  })
+
+  it('offers each app at most once per launch', async () => {
+    const { myApps } = await setup()
+    myApps.offerKeep(PLAIN)
+    myApps.offerKeep(PLAIN)
+    myApps.offerKeep({ url: 'https://plain.example/game?level=2', name: 'Plain' })
+    expect(setToast).toHaveBeenCalledOnce()
+    myApps.offerKeep({ url: 'https://other.example/', name: 'Other' })
+    expect(setToast).toHaveBeenCalledTimes(2)
+    account.name = 'b'
+    await flushPromises()
+    setToast.mockClear()
+    myApps.offerKeep(PLAIN)
+    expect(setToast).toHaveBeenCalledOnce()
+  })
+
+  it('does not offer an app removed this launch', async () => {
+    const { myApps } = await setup()
+    myApps.keep(PLAIN, 'catalog_tile')
+    myApps.removeTile(tileIdForApp(PLAIN.url))
+    setToast.mockClear()
+    myApps.offerKeep({ url: 'https://plain.example/game', name: 'Plain' })
+    expect(setToast).not.toHaveBeenCalled()
+
+    const token = myApps.removeTile(tileIdForApp(SWAP_SPACE))
+    myApps.undo(token!)
+    myApps.offerKeep({ url: SWAP_SPACE, name: 'SwapSpace' })
+    expect(setToast).not.toHaveBeenCalled()
+  })
+
+  it('names the app as the catalog does, and as the Added toast will', async () => {
+    const { myApps } = await setup()
+    myApps.offerKeep({ url: 'https://swap.example/', name: 'swap.example' })
+    myApps.offerKeep({ url: 'https://plain.example/', name: 'plain.example' })
+    expect(setToast.mock.calls.map(([toast]) => toast.message)).toEqual(['Keep Swap close?', 'Keep plain.example close?'])
+  })
+
+  it('does not offer a deeper page of a kept app', async () => {
+    const { myApps } = await setup()
+    myApps.offerKeep({ url: 'https://swapspace.nimpay.app/status/abc123?from=nim', name: 'SwapSpace' })
+    myApps.offerKeep({ url: SWAP_SPACE, name: 'SwapSpace' })
+    expect(setToast).not.toHaveBeenCalled()
+  })
+
+  it('does not offer an app kept without its folder\'s slash', async () => {
+    const old = 'https://host.example/old-app'
+    memory.set('myAppsLayout', JSON.stringify({ mainnet: { rows: 6, hidden: {}, tiles: [
+      { kind: 'catalog', id: 'catalog', p: 0, r: 0, c: 0, w: 4, h: 2 },
+      { kind: 'app', id: tileIdForApp(old), appUrl: old, name: 'Old', p: 0, r: 2, c: 0, w: 1, h: 1 },
+    ] } }))
+    memory.set('myAppsLayoutRestored', String(NOW))
+    const { myApps } = await setup()
+    myApps.offerKeep({ url: `${old}/`, name: 'Old' })
+    expect(setToast).not.toHaveBeenCalled()
+  })
+
+  it('keeps the app from the toast and says on which page', async () => {
+    const { myApps } = await setup()
+    myApps.offerKeep(PLAIN)
+    const add = setToast.mock.calls[0]![0].action.run as () => void
+    setToast.mockClear()
+    add()
+    expect(trackMyAppKept).toHaveBeenCalledExactlyOnceWith('https://plain.example/', 'keep_toast')
+    expect(setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'Added to My Apps', subtitle: 'Plain is on page 1 of My Apps' }))
+    expect(myApps.isKept(PLAIN.url)).toBe(true)
+  })
+
+  it('offers nothing before My Apps is read, with Mini Apps off, or while the app is in the background', async () => {
+    setActivePinia(createPinia())
+    const { useMiniAppWidgets } = await import('./mini-app-widgets')
+    const { useMyApps } = await import('./my-apps')
+    const { useLocks } = await import('./locks')
+    const widgets = useMiniAppWidgets()
+    const myApps = useMyApps()
+    running.push(myApps, widgets)
+    myApps.offerKeep(PLAIN)
+    expect(setToast).not.toHaveBeenCalled()
+    await flushPromises()
+    build.miniApps = false
+    myApps.offerKeep(PLAIN)
+    build.miniApps = true
+    useLocks().isAppInBackground = true
+    myApps.offerKeep(PLAIN)
+    expect(setToast).not.toHaveBeenCalled()
+    useLocks().isAppInBackground = false
+    myApps.offerKeep(PLAIN)
+    expect(setToast).toHaveBeenCalledOnce()
+  })
+})
+
 describe('widgets off', () => {
   it('restores hidden widgets after an edit made while off', async () => {
     const fetching = vi.spyOn(globalThis, 'fetch')
@@ -586,16 +697,40 @@ describe('held widgets and undo', () => {
     await flushPromises()
     expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON])
     expect(widgets.widgets.map(w => w.widgetId)).toEqual(['main', 'more'])
-    expect(trackMyAppRemoved).toHaveBeenCalledExactlyOnceWith(X)
     myApps.undo(token!)
     await flushPromises()
     expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, `app ${X} [main] p0 r2 c1 2x2`, 'extra more p0 r4 c0 4x1'])
+    expect(trackMyAppRemoved).not.toHaveBeenCalled()
     myApps.removeTile(tileIdForApp(X))
     events.app.pause!()
     await flushPromises()
     expect(widgets.widgets).toEqual([])
     expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON])
     expect(trackWidgetRemoved).toHaveBeenCalledTimes(2)
+    expect(trackMyAppRemoved).toHaveBeenCalledExactlyOnceWith(X)
+  })
+
+  it('counts an app removed once its Undo is no longer offered, also one without widgets', async () => {
+    const { myApps } = await setup()
+    const token = myApps.removeTile(tileIdForApp(SWAP_SPACE))
+    expect(trackMyAppRemoved).not.toHaveBeenCalled()
+    myApps.flushHeld(token!)
+    expect(trackMyAppRemoved).toHaveBeenCalledExactlyOnceWith(SWAP_SPACE)
+    myApps.flushHeld(token!)
+    myApps.moveTile('catalog', { p: 0, r: 1, c: 0 })
+    expect(trackMyAppRemoved).toHaveBeenCalledOnce()
+  })
+
+  it('counts an app removed when another change or a wallet switch ends its Undo', async () => {
+    const { myApps } = await setup()
+    myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'keep_toast')
+    myApps.removeTile(tileIdForApp(SWAP_SPACE))
+    myApps.removeTile(tileIdForApp('https://plain.example/'))
+    expect(trackMyAppRemoved).toHaveBeenCalledExactlyOnceWith(SWAP_SPACE)
+    account.name = 'b'
+    await flushPromises()
+    expect(trackMyAppRemoved).toHaveBeenCalledTimes(2)
+    expect(trackMyAppRemoved).toHaveBeenLastCalledWith('https://plain.example/')
   })
 
   it('removes only its widget with an extra tile, for good before the next held change', async () => {

@@ -30,6 +30,9 @@ export const MY_APPS_TOAST_ANCHOR = 'my-apps-dots'
 /** How long toasts for My Apps actions stay, with their Undo or View. */
 export const MY_APPS_TOAST_MS = 4000
 
+/** Where toasts for My Apps actions sit, marked so that a tap on them does not end a hold. */
+export const MY_APPS_TOAST = { position: 'bottom', positionAnchor: MY_APPS_TOAST_ANCHOR, htmlAttributes: { 'data-hold-ui': '' } } as const
+
 /** The id of the Widgets sheet's top edge, which toasts sit above while the sheet is open. */
 export const WIDGETS_SHEET_TOAST_ANCHOR = 'my-apps-widgets-sheet-top'
 
