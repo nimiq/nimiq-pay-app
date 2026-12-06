@@ -39,9 +39,15 @@ vi.mock('@/composables/useLogger', () => ({ useLogger: () => ({ log: vi.fn(), er
 
 const flush = () => new Promise(resolve => setTimeout(resolve, 0))
 
+function shownAnchor() {
+  const anchor = document.getElementById('my-apps-dots') ?? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'my-apps-dots' }))
+  Object.defineProperty(anchor, 'offsetParent', { value: document.body })
+}
+
 describe('useToast', () => {
   beforeEach(() => {
     state.creates.length = 0
+    document.getElementById('my-apps-dots')?.remove()
     vi.resetModules()
   })
 
@@ -130,6 +136,7 @@ describe('useToast', () => {
     const { setToast } = useToast()
     const run = vi.fn()
     const onDidDismiss = vi.fn()
+    shownAnchor()
 
     setToast({ message: 'Price widget was removed', subtitle: 'Swap no longer offers a size that fits here', action: { label: 'Undo', run }, position: 'bottom', positionAnchor: 'my-apps-dots', onDidDismiss })
     await flush()
@@ -143,6 +150,22 @@ describe('useToast', () => {
     await toast.dismiss()
     await flush()
     expect(onDidDismiss).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the default place while the anchor is missing or hidden, where Ionic would put the toast off screen', async () => {
+    const { useToast } = await import('./useToast')
+    const { setToast } = useToast()
+    setToast({ message: 'Missing', position: 'bottom', positionAnchor: 'my-apps-dots' })
+    await flush()
+    const anchor = Object.assign(document.createElement('div'), { id: 'my-apps-dots' })
+    document.body.append(anchor)
+    setToast({ message: 'Hidden', position: 'bottom', positionAnchor: 'my-apps-dots' })
+    await flush()
+    shownAnchor()
+    setToast({ message: 'Shown', position: 'bottom', positionAnchor: 'my-apps-dots' })
+    await flush()
+
+    expect(state.creates.map(({ options }) => [options.message, options.positionAnchor])).toEqual([['Missing', undefined], ['Hidden', undefined], ['Shown', 'my-apps-dots']])
   })
 
   it('shows a toast with the same title and another subtitle, and still dedupes an identical one', async () => {

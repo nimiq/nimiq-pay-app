@@ -142,6 +142,7 @@ describe('myAppsPager', () => {
   it('lists Home and each My Apps page as tabs that go to their page', async () => {
     const wrapper = await mountPager()
     const tabs = wrapper.get('[role="tablist"]').findAll('button')
+    expect(wrapper.get('[role="tablist"]').attributes('id')).toBe('my-apps-dots')
 
     expect(tabs.map(tab => tab.attributes('aria-label'))).toEqual(['Home', 'My Apps, page 1', 'My Apps, page 2'])
     expect(tabs[0].attributes('aria-selected')).toBe('true')

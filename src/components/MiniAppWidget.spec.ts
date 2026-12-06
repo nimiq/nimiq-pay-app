@@ -1,6 +1,6 @@
 import type { WidgetShape } from '@/lib/mini-app-widgets'
 import type { WidgetView } from '@/stores/mini-app-widgets'
-import { flushPromises, mount } from '@vue/test-utils'
+import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import MiniAppWidget from './MiniAppWidget.vue'
 
@@ -45,7 +45,7 @@ afterEach(() => {
     delete translations[key]
 })
 
-function render(props: { view: WidgetView, preview?: boolean }) {
+function render(props: { view: WidgetView, preview?: boolean, lifted?: boolean }) {
   return mount(MiniAppWidget, { props: { ...props, shape: props.view.size, rowHeight: 100 }, global: { mocks: { $t: translate } } })
 }
 
@@ -61,10 +61,6 @@ function shownValue(wrapper: ReturnType<typeof render>) {
 }
 
 const IMAGE = { kind: 'image', src: 'data:image/png;base64,AAAA' } as const
-
-function click(element: Element, detail: number) {
-  element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }))
-}
 
 describe('the Mini App\'s icon', () => {
   it.each(['2x2', '4x1'] as const)('loads without cookies on a %s widget, and shows the generic icon when the site does not allow that', async (size) => {
@@ -154,12 +150,17 @@ describe('miniAppWidget', () => {
     expect(shownValue(render({ view: view({ value: { amount: '12500.5', currency: 'NIM' } }) }))).toBe('12\u202F500.5 NIM')
   })
 
-  it('opens the widget URL on tap and the menu from ⋯', async () => {
+  it('opens the widget URL on tap', async () => {
     const wrapper = render({ view: view() })
     await wrapper.find('[data-testid="widget-open"]').trigger('click')
-    await wrapper.find('[data-testid="widget-menu"]').trigger('click')
     expect(wrapper.emitted('open')).toEqual([['https://swap.example/?swap=abc']])
-    expect(wrapper.emitted('menu')).toHaveLength(1)
+  })
+
+  it('casts a deeper shadow while lifted', () => {
+    expect(render({ view: view() }).classes()).toContain('shadow-card')
+    const lifted = render({ view: view(), lifted: true }).classes()
+    expect(lifted).not.toContain('shadow-card')
+    expect(lifted).toContain('shadow-[0_20px_44px_rgba(31,35,72,0.24),0_4px_10px_rgba(31,35,72,0.1)]')
   })
 
   it('is a picture with the card\'s label as a preview, which cannot be opened and has no menu', async () => {
@@ -205,43 +206,6 @@ describe('miniAppWidget', () => {
     }
   })
 
-  it('opens the menu on a long press or the context menu on every size, without opening the Mini App', async () => {
-    vi.useFakeTimers()
-    for (const size of ['2x1', '4x1', '2x2', '4x4'] as const) {
-      const wrapper = render({ view: view({ size }) })
-      // The long-press listeners attach after the first render.
-      await flushPromises()
-      const contextMenu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
-      wrapper.element.dispatchEvent(contextMenu)
-      expect(contextMenu.defaultPrevented).toBe(true)
-      expect(wrapper.emitted('menu')).toHaveLength(1)
-      const card = wrapper.find('[data-testid="widget-open"]')
-      await card.trigger('pointerdown')
-      await vi.advanceTimersByTimeAsync(500)
-      await card.trigger('pointerup')
-      click(card.element, 1)
-      expect(wrapper.emitted('menu')).toHaveLength(2)
-      expect(wrapper.emitted('open')).toBeUndefined()
-      await card.trigger('pointerdown')
-      await card.trigger('pointerup')
-      click(card.element, 1)
-      expect(wrapper.emitted('open')).toHaveLength(1)
-    }
-  })
-
-  it('opens the Mini App on a keyboard or assistive click right after a long press', async () => {
-    vi.useFakeTimers()
-    const wrapper = render({ view: view() })
-    await flushPromises()
-    const card = wrapper.find('[data-testid="widget-open"]')
-    await card.trigger('pointerdown')
-    await vi.advanceTimersByTimeAsync(500)
-    await card.trigger('pointerup')
-    click(card.element, 0)
-    expect(wrapper.emitted('menu')).toHaveLength(1)
-    expect(wrapper.emitted('open')).toEqual([['https://swap.example/?swap=abc']])
-  })
-
   it('reads a widget without a URL from screen-reader-only text, not from a label on the card that a screen reader may skip', () => {
     const card = render({ view: view({ url: undefined }) })
     expect(card.attributes('role')).toBeUndefined()
@@ -250,32 +214,10 @@ describe('miniAppWidget', () => {
     expect(render({ view: view() }).find('.sr-only').exists()).toBe(false)
   })
 
-  it('opens nothing for a widget without a URL, while a long press still opens its menu', async () => {
-    vi.useFakeTimers()
+  it('opens nothing for a widget without a URL', () => {
     const wrapper = render({ view: view({ url: undefined }) })
-    await flushPromises()
     expect(wrapper.find('[data-testid="widget-open"]').exists()).toBe(false)
-    wrapper.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
-    await vi.advanceTimersByTimeAsync(500)
-    expect(wrapper.emitted('menu')).toHaveLength(1)
-  })
-
-  it('opens no menu on a long press or the context menu as a preview', async () => {
-    vi.useFakeTimers()
-    const wrapper = render({ view: view(), preview: true })
-    await flushPromises()
-    wrapper.element.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
-    wrapper.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
-    await vi.advanceTimersByTimeAsync(500)
-    expect(wrapper.emitted('menu')).toBeUndefined()
-  })
-
-  it('shows its ⋯ menu button only on keyboard focus, on every shape', () => {
-    for (const size of ['2x1', '4x1', '2x2', '4x4'] as const) {
-      const card = render({ view: view({ size }) })
-      expect(card.classes()).toEqual(expect.arrayContaining(['bg-white', 'h-full']))
-      expect(card.find('[data-testid="widget-menu"]').classes()).toEqual(expect.arrayContaining(['opacity-0', 'pointer-events-none', 'focus-visible:opacity-100', 'focus-visible:pointer-events-auto']))
-    }
+    expect(wrapper.find('button').exists()).toBe(false)
   })
 
   it('asks to reconnect when the server wants a new token, without a stale note', () => {
@@ -572,13 +514,12 @@ describe('fitting long values', () => {
 })
 
 describe('over an image', () => {
-  it('lays a stronger scrim and darker secondary text and ⋯', () => {
+  it('lays a stronger scrim and darker secondary text', () => {
     const wrapper = render({ view: view({ size: '4x4', background: IMAGE }) })
     expect(wrapper.find('[data-testid="widget-background-scrim"]').classes()).toContain('bg-white/85')
     for (const text of ['Waiting for your deposit', 'for about 1,234 NIM', 'You send'])
       expect(byText(wrapper, text)[0]!.closest('.text-space\\/80')).not.toBeNull()
     expect(byText(render({ view: view({ size: '4x4', background: IMAGE, reconnect: true }) }), 'Open to reconnect')[0]!.closest('.text-space\\/80')).not.toBeNull()
-    expect(wrapper.find('[data-testid="widget-menu"]').classes()).toContain('text-space/60')
   })
 
   it('keeps today\'s lighter text without one, or when the image cannot be drawn', async () => {
@@ -586,7 +527,6 @@ describe('over an image', () => {
     for (const background of backgrounds) {
       const wrapper = render({ view: view({ size: '4x1', background }) })
       expect(byText(wrapper, 'for about 1,234 NIM')[0]!.classList).toContain('text-space/60')
-      expect(wrapper.find('[data-testid="widget-menu"]').classes()).toContain('text-space/40')
     }
     const broken = render({ view: view({ size: '4x1', background: IMAGE }) })
     await broken.find('[data-testid="widget-background"] img').trigger('error')
@@ -652,14 +592,6 @@ describe('for screen readers', () => {
       'Needs attention': 'Wartet auf dich',
     })
     expect(label({ size: '4x1', chart: undefined, widgetName: 'Swap-Status' })).toBe('Swap-Status · Wartet auf dich · Waiting for your deposit · 0.05 ETH · for about 1,234 NIM · 23 min Deposit window · 25% erledigt (Swap)')
-  })
-
-  it('names the widget and its Mini App on the menu button, which opens a dialog', () => {
-    const menu = (extra: Partial<WidgetView>) => render({ view: view(extra) }).find('[data-testid="widget-menu"]')
-    expect(menu({ widgetName: 'Swap status' }).attributes('aria-label')).toBe('More actions for Swap status (Swap)')
-    expect(menu({ size: '2x1' }).attributes('aria-label')).toBe('More actions for Swap')
-    expect(menu({}).attributes('aria-label')).toBe('More actions for Swap')
-    expect(menu({}).attributes('aria-haspopup')).toBe('dialog')
   })
 
   it('leaves the progress bar and the › of row links to the card\'s label', () => {

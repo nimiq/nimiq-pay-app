@@ -6,7 +6,7 @@ msgstr ""
 msgid "\"{word}\" is an invalid recovery word"
 msgstr ""
 
-#: src/stores/my-apps.ts:373
+#: src/stores/my-apps.ts:374
 msgid "{app} no longer offers a size that fits here"
 msgstr ""
 
@@ -55,12 +55,12 @@ msgid "{count} of {total} remaining."
 msgstr ""
 
 #. A label on a widget and its value, read out by screen readers, e.g. "Balance: 12 NIM"
-#: src/components/MiniAppWidget.vue:213
+#: src/components/MiniAppWidget.vue:211
 msgid "{label}: {value}"
 msgstr ""
 
 #. Joins what screen readers read for a widget, one part at a time: {list} is the parts so far, {item} the next one
-#: src/components/MiniAppWidget.vue:226
+#: src/components/MiniAppWidget.vue:224
 msgid "{list}, {item}"
 msgstr ""
 
@@ -73,17 +73,21 @@ msgstr ""
 msgid "{name} preview"
 msgstr ""
 
+#: src/components/MyAppsPage.vue:258
+msgid "{name} removed"
+msgstr ""
+
 #: src/components/competition/CompetitionAppDetail.vue:71
 msgid "{name} screenshot {number}"
 msgstr ""
 
 #. What screen readers read for a widget: the Mini App's name, then the widget's details
-#: src/components/MiniAppWidget.vue:226
+#: src/components/MiniAppWidget.vue:224
 msgid "{name}: {details}"
 msgstr ""
 
 #. How far a widget's progress bar has got, read out by screen readers, e.g. "40% done"
-#: src/components/MiniAppWidget.vue:222
+#: src/components/MiniAppWidget.vue:220
 msgid "{percent} done"
 msgstr ""
 
@@ -92,7 +96,7 @@ msgstr ""
 msgid "{w} × {h}"
 msgstr ""
 
-#: src/stores/my-apps.ts:373
+#: src/stores/my-apps.ts:374
 msgid "{widget} was removed"
 msgstr ""
 
@@ -120,6 +124,14 @@ msgstr ""
 msgid "About"
 msgstr ""
 
+#: src/components/MyAppsHoldCard.vue:48
+msgid "About {name}"
+msgstr ""
+
+#: src/components/MyAppsHoldCard.vue:48
+msgid "About the Mini App Catalog"
+msgstr ""
+
 #: src/components/settings/SettingsRoot.vue:38
 #: src/lib/flows/steps.ts:544
 msgid "Account"
@@ -136,6 +148,7 @@ msgid "Action"
 msgstr ""
 
 #: src/components/MiniAppActionsSheet.vue:37
+#: src/components/MyAppsHoldCard.vue:7
 msgid "Actions for {name}"
 msgstr ""
 
@@ -160,11 +173,11 @@ msgstr ""
 msgid "Add app"
 msgstr ""
 
-#: src/components/MyAppsCatalogTile.vue:25
+#: src/components/MyAppsCatalogTile.vue:28
 msgid "Add apps"
 msgstr ""
 
-#: src/components/MyAppsCatalogTile.vue:25
+#: src/components/MyAppsCatalogTile.vue:28
 msgid "Add apps to pay, save and earn"
 msgstr ""
 
@@ -231,7 +244,8 @@ msgstr ""
 msgid "Allow"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:114
+#: src/components/MiniAppActionsSheet.vue:107
+#: src/components/MyAppsHoldCard.vue:72
 msgid "Allow sending your addresses"
 msgstr ""
 
@@ -437,7 +451,7 @@ msgid "Cashlink has no balance"
 msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:2
-#: src/components/MyAppsCatalogTile.vue:24
+#: src/components/MyAppsCatalogTile.vue:27
 msgid "Catalog"
 msgstr ""
 
@@ -461,7 +475,7 @@ msgstr ""
 msgid "Check back when the next entries arrive."
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:48
+#: src/lib/mini-app-share.ts:8
 msgid "Check out {name}! You can try this Mini App in Nimiq Pay."
 msgstr ""
 
@@ -1363,7 +1377,9 @@ msgstr ""
 msgid "Message"
 msgstr ""
 
-#: src/components/MyAppsCatalogTile.vue:24
+#: src/components/MyAppsCatalogTile.vue:27
+#: src/components/MyAppsHoldCard.vue:44
+#: src/components/MyAppsPage.vue:165
 msgid "Mini App Catalog"
 msgstr ""
 
@@ -1386,11 +1402,11 @@ msgstr ""
 msgid "Minimum NIM Decimals"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:209
+#: src/components/MyAppsPage.vue:166
 msgid "More actions for {name}"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:209
+#: src/components/MyAppsPage.vue:164
 msgid "More actions for {widget} ({app})"
 msgstr ""
 
@@ -1609,6 +1625,10 @@ msgstr ""
 
 #: src/modals/ReferralModal.vue:20
 msgid "Only {count} out of {total} remaining."
+msgstr ""
+
+#: src/components/MyAppsHoldCard.vue:52
+msgid "Open"
 msgstr ""
 
 #: src/components/competition/CompetitionAppDetail.vue:136
@@ -1969,7 +1989,11 @@ msgstr ""
 msgid "Reject"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:99
+#: src/components/MyAppsHoldCard.vue:55
+msgid "Remove"
+msgstr ""
+
+#: src/components/MiniAppActionsSheet.vue:92
 msgid "Remove from Recently Viewed"
 msgstr ""
 
@@ -1986,7 +2010,7 @@ msgstr ""
 msgid "Reopen Mini App on unlock"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:90
+#: src/components/MiniAppActionsSheet.vue:83
 msgid "Report"
 msgstr ""
 
@@ -2195,7 +2219,8 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:88
+#: src/components/MiniAppActionsSheet.vue:81
+#: src/components/MyAppsHoldCard.vue:53
 #: src/lib/mini-app-confirmation.ts:380
 msgid "Share"
 msgstr ""
@@ -2204,7 +2229,7 @@ msgstr ""
 msgid "Share device ID with {appName}?"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:93
+#: src/components/MiniAppActionsSheet.vue:86
 msgid "Share your addresses again"
 msgstr ""
 
@@ -2364,7 +2389,7 @@ msgstr ""
 msgid "Stop any time from its menu"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:96
+#: src/components/MiniAppActionsSheet.vue:89
 msgid "Stop sharing your addresses"
 msgstr ""
 
@@ -2638,6 +2663,10 @@ msgstr ""
 msgid "Unable to connect to the Points server"
 msgstr ""
 
+#: src/components/MyAppsPage.vue:267
+msgid "Undo"
+msgstr ""
+
 #: src/composables/useGoCryptoMonitoring.ts:102
 msgid "Unexpected GoCrypto error"
 msgstr ""
@@ -2707,7 +2736,8 @@ msgstr ""
 msgid "Use {amount}"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:111
+#: src/components/MiniAppActionsSheet.vue:104
+#: src/components/MyAppsHoldCard.vue:71
 msgid "Use the new name: {name}"
 msgstr ""
 
@@ -2756,6 +2786,7 @@ msgid "Wait for consensus before withdrawing"
 msgstr ""
 
 #: src/components/MiniAppActionsSheet.vue:42
+#: src/components/MyAppsHoldCard.vue:57
 msgid "Waiting for you"
 msgstr ""
 
@@ -2892,6 +2923,10 @@ msgstr ""
 msgid "Why this address is flagged"
 msgstr ""
 
+#: src/components/MyAppsHoldCard.vue:54
+msgid "Widgets"
+msgstr ""
+
 #: src/components/settings/SettingsExperimental.vue:11
 msgid "Widgets are paused for now."
 msgstr ""
@@ -2951,6 +2986,10 @@ msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:103
 msgid "You"
+msgstr ""
+
+#: src/components/MyAppsPage.vue:263
+msgid "You can add it again from the catalog"
 msgstr ""
 
 #: src/components/NimAddressInput.vue:53

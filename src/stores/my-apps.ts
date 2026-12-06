@@ -20,6 +20,7 @@ import { accountKey, currentMyAppsKey, installId, readSavedCopy, saveCopy } from
 import { shapeOf, shapeSize, widgetKey } from '@/lib/mini-app-widgets'
 import { appUrlFor } from '@/lib/my-apps-apps'
 import { commit, GRID_COLS, MAX_ROWS, MIN_ROWS, pageCount, placeNew, reflowPage, sizeOut } from '@/lib/my-apps-grid'
+import { MY_APPS_TOAST_ANCHOR } from '@/lib/my-apps-pager'
 import { defaultLayout, iconView, reconcile, tileIdForApp, tileIdForWidget, toGridItems } from '@/lib/my-apps-reconcile'
 import { safeHostname, safeOrigin } from '@/lib/url-safety'
 import { kv } from '@/stores/app'
@@ -376,7 +377,7 @@ export const useMyApps = defineStore('my-apps', () => {
       const widget = widgets.widgetName(fact.scope, fact.widgetId)
       widgets.remove(fact.scope, fact.widgetId)
       if (notify)
-        setToast({ message: i18n.t('{widget} was removed', { widget }), subtitle: i18n.t('{app} no longer offers a size that fits here', { app: nameFor(fact.appUrl) }), type: 'warning', position: 'bottom' })
+        setToast({ message: i18n.t('{widget} was removed', { widget }), subtitle: i18n.t('{app} no longer offers a size that fits here', { app: nameFor(fact.appUrl) }), type: 'warning', position: 'bottom', positionAnchor: MY_APPS_TOAST_ANCHOR })
     }
     if (result.placedLegacy.length)
       widgets.clearLegacySize(result.placedLegacy)

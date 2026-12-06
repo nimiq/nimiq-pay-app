@@ -297,6 +297,10 @@ ion-toast.notification-alert-toast::part(message) {
     @apply text-black text-lg font-semibold;
 }
 
+ion-toast.notification-alert-toast::part(header) {
+    @apply text-black text-lg font-bold;
+}
+
 body.scanner-active ion-app>:not(ion-modal) {
     display: none;
 }
