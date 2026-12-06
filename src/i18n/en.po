@@ -85,7 +85,7 @@ msgstr ""
 msgid "{name} preview"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:257
+#: src/components/MyAppsPage.vue:406
 msgid "{name} removed"
 msgstr ""
 
@@ -1417,7 +1417,7 @@ msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:27
 #: src/components/MyAppsHoldCard.vue:45
-#: src/components/MyAppsPage.vue:164
+#: src/components/MyAppsPage.vue:184
 msgid "Mini App Catalog"
 msgstr ""
 
@@ -1440,15 +1440,15 @@ msgstr ""
 msgid "Minimum NIM Decimals"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:165
+#: src/components/MyAppsPage.vue:185
 msgid "More actions for {name}"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:163
+#: src/components/MyAppsPage.vue:183
 msgid "More actions for {widget} ({app})"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:5
+#: src/components/MyAppsPage.vue:42
 #: src/components/TheHomeFooter.vue:28
 msgid "My Apps"
 msgstr ""
@@ -1609,6 +1609,10 @@ msgstr ""
 
 #: src/modals/PointsModal.vue:29
 msgid "No Points are currently expiring | {amount} is expiring soon | {amount} are expiring soon"
+msgstr ""
+
+#: src/components/MyAppsDropSpot.vue:6
+msgid "No room"
 msgstr ""
 
 #: src/components/WithdrawalAddressList.vue:42
@@ -2040,6 +2044,7 @@ msgid "Relay"
 msgstr ""
 
 #: src/components/MyAppsHoldCard.vue:56
+#: src/components/MyAppsRemoveTarget.vue:7
 msgid "Remove"
 msgstr ""
 
@@ -2164,7 +2169,7 @@ msgstr ""
 msgid "Search for a country"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:9
+#: src/components/MyAppsPage.vue:46
 msgid "Search Mini Apps"
 msgstr ""
 
@@ -2521,6 +2526,10 @@ msgstr ""
 msgid "The backup is a list of 12 English words. Please make sure no one can see your screen before continuing."
 msgstr ""
 
+#: src/components/MyAppsRemoveTarget.vue:7
+msgid "The catalog stays"
+msgstr ""
+
 #: src/components/ValidateWords.vue:20
 msgid "The correct answer is \"{correct}\"."
 msgstr ""
@@ -2734,7 +2743,7 @@ msgstr ""
 msgid "Unable to connect to the Points server"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:266
+#: src/components/MyAppsPage.vue:415
 msgid "Undo"
 msgstr ""
 
@@ -3072,7 +3081,7 @@ msgstr ""
 msgid "You"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:262
+#: src/components/MyAppsPage.vue:411
 msgid "You can add it again from the catalog"
 msgstr ""
 

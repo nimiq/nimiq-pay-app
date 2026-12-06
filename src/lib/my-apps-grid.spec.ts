@@ -3,6 +3,7 @@ import type { GridItem, Handle, Shape } from './my-apps-grid'
 import { describe, expect, it } from 'vitest'
 import {
   commit,
+  dragCell,
   GRID_COLS,
   overlaps,
   pageCount,
@@ -617,5 +618,18 @@ describe('invariants over random sequences', () => {
       expect(step.allowed!(shapeOf(item))).toBe(true)
       expect(get(step.after!, item.id)).toEqual(item)
     })
+  })
+})
+
+describe('dragCell (PB §2.2 drag target cell)', () => {
+  it('moves the item by the finger, rounding at half a cell', () => {
+    expect(dragCell({ r: 2, c: 0, w: 1, h: 1 }, { dx: 1.49, dy: 0.5 }, 6)).toEqual({ r: 3, c: 1 })
+    expect(dragCell({ r: 2, c: 2, w: 1, h: 1 }, { dx: -0.5, dy: -0.51 }, 6)).toEqual({ r: 1, c: 2 })
+  })
+
+  it('keeps the whole item on the page', () => {
+    expect(dragCell({ r: 0, c: 0, w: 2, h: 2 }, { dx: 9, dy: 9 }, 6)).toEqual({ r: 4, c: 2 })
+    expect(dragCell({ r: 3, c: 2, w: 2, h: 2 }, { dx: -9, dy: -9 }, 6)).toEqual({ r: 0, c: 0 })
+    expect(dragCell({ r: 0, c: 0, w: 4, h: 1 }, { dx: 2, dy: 0 }, 4)).toEqual({ r: 0, c: 0 })
   })
 })

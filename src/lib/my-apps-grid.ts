@@ -175,6 +175,14 @@ export function sizeOut(items: GridItem[], id: string, shape: Shape, rows: numbe
   return null
 }
 
+/** The cell a dragged item's top-left lands on: its cell moved by the finger, in cell units, rounded at half a cell and kept on the page. */
+export function dragCell(item: Cell & Shape, move: { dx: number, dy: number }, rows: number): Cell {
+  return {
+    r: Math.min(rows - item.h, Math.max(0, Math.round(item.r + move.dy))),
+    c: Math.min(GRID_COLS - item.w, Math.max(0, Math.round(item.c + move.dx))),
+  }
+}
+
 /** The box a resize drag asks for, with the anchor edges that stay put. Finger is in cell units. */
 export function resizeWant(item: GridItem, handle: Handle, finger: { fx: number, fy: number }, rows: number) {
   const left = handle.includes('l')

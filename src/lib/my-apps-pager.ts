@@ -1,8 +1,28 @@
 import type { InjectionKey, Ref } from 'vue'
+import type { GridItem } from '@/lib/my-apps-grid'
 
 export type PanDecision = 'pending' | 'pan' | 'none'
 
 export const myAppsPagerPageKey: InjectionKey<Ref<number>> = Symbol('myAppsPagerPage')
+
+/** A tile drag, as every My Apps page draws it. */
+export interface MyAppsDrag {
+  id: string
+  /** Where the tile would land, and every tile where that drop puts it: `items` is null when they do not fit. Absent over Remove. */
+  drop?: { to: GridItem, items: GridItem[] | null }
+  /** The drag opened a page past the last one, which exists until the drag ends. */
+  newPage: boolean
+}
+
+/** Shared by the pager and its pages. The pager does not pan while a page holds or drags a tile (`owner`, that page's index). */
+export interface MyAppsGrab {
+  owner?: number
+  drag?: MyAppsDrag
+  /** The tile whose dragged copy is still flying to its cell: every page hides that tile until the copy lands. */
+  landing?: string
+}
+
+export const myAppsGrabKey: InjectionKey<MyAppsGrab> = Symbol('myAppsGrab')
 
 /** The id of the page dots, which toasts for My Apps actions sit above. */
 export const MY_APPS_TOAST_ANCHOR = 'my-apps-dots'
@@ -17,6 +37,14 @@ export function pageAfterRelease(page: number, dx: number, width: number, veloci
   const turns = dx !== 0 && (Math.abs(dx) > 0.2 * width || Math.abs(velocityPxPerMs) > 0.4)
   const next = turns ? page + (dx < 0 ? 1 : -1) : page
   return Math.min(Math.max(next, 0), pageCount - 1)
+}
+
+/** The My Apps page an edge hold turns to: never Home, and past the last page only while the last page keeps other tiles. */
+export function edgeFlipPage(page: number, edge: -1 | 1, pages: number, lastPageKeepsOthers: boolean): number | undefined {
+  const next = page + edge
+  if (next < 0 || next > pages || (next === pages && !lastPageKeepsOthers))
+    return undefined
+  return next
 }
 
 export function rubberBand(offset: number, page: number, pageCount: number): number {
