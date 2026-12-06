@@ -20,7 +20,15 @@ type TaskType = 'question' | 'text-input' | 'yt-video'
 
 interface Toast {
   message: string
+  /** Shown under `message`, which then becomes the toast's title. */
+  subtitle?: string
   type?: 'success' | 'warning' | 'error' | 'spinner'
   keepOpen?: boolean
   duration?: number
+  action?: { label: string, run: () => void }
+  position?: 'top' | 'bottom'
+  /** The id of the element the toast sits next to. */
+  positionAnchor?: string
+  /** Called once the toast is gone, also when a newer toast replaced it before it showed. */
+  onDidDismiss?: () => void
 }

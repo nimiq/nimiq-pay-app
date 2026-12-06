@@ -9,12 +9,13 @@ interface MockToast {
 }
 
 const state = vi.hoisted(() => ({
-  creates: [] as Array<{ resolve: () => void, toast: MockToast }>,
+  creates: [] as Array<{ resolve: () => void, toast: MockToast, options: Record<string, unknown> }>,
 }))
 
 vi.mock('@ionic/vue', () => ({
   toastController: {
-    create: vi.fn(({ message }: { message: string }) => {
+    create: vi.fn((options: { message: string }) => {
+      const { message } = options
       let dismissed!: () => void
       const didDismiss = new Promise<void>(resolve => dismissed = resolve)
       // A real element, like Ionic returns: Vue refs don't proxy DOM nodes, so identity checks hold
@@ -25,7 +26,7 @@ vi.mock('@ionic/vue', () => ({
         remove: vi.fn(),
         onDidDismiss: () => didDismiss,
       })
-      return new Promise<MockToast>(resolve => state.creates.push({ resolve: () => resolve(toast), toast }))
+      return new Promise<MockToast>(resolve => state.creates.push({ resolve: () => resolve(toast), toast, options }))
     }),
   },
 }))
@@ -122,5 +123,50 @@ describe('useToast', () => {
     await flush()
 
     expect(state.creates).toHaveLength(1)
+  })
+
+  it('passes an action button and a subtitle to the toast', async () => {
+    const { useToast } = await import('./useToast')
+    const { setToast } = useToast()
+    const run = vi.fn()
+    const onDidDismiss = vi.fn()
+
+    setToast({ message: 'Price widget was removed', subtitle: 'Swap no longer offers a size that fits here', action: { label: 'Undo', run }, position: 'bottom', positionAnchor: 'my-apps-dots', onDidDismiss })
+    await flush()
+    const [{ options, resolve, toast }] = state.creates
+    resolve()
+    await flush()
+
+    expect(options).toMatchObject({ header: 'Price widget was removed', message: 'Swap no longer offers a size that fits here', position: 'bottom', positionAnchor: 'my-apps-dots' })
+    expect(options.buttons).toEqual([{ text: 'Undo', handler: run }])
+    expect(onDidDismiss).not.toHaveBeenCalled()
+    await toast.dismiss()
+    await flush()
+    expect(onDidDismiss).toHaveBeenCalledOnce()
+  })
+
+  it('shows a toast with the same title and another subtitle, and still dedupes an identical one', async () => {
+    const { useToast } = await import('./useToast')
+    const { setToast } = useToast()
+
+    setToast({ message: 'Widget was removed', subtitle: 'Alpha no longer offers a size that fits here' })
+    setToast({ message: 'Widget was removed', subtitle: 'Alpha no longer offers a size that fits here' })
+    await flush()
+    setToast({ message: 'Widget was removed', subtitle: 'Beta no longer offers a size that fits here' })
+    await flush()
+
+    expect(state.creates.map(({ options }) => options.message)).toEqual(['Alpha no longer offers a size that fits here', 'Beta no longer offers a size that fits here'])
+  })
+
+  it('keeps the toast at the top with only a message by default', async () => {
+    const { useToast } = await import('./useToast')
+    const { setToast } = useToast()
+
+    setToast({ message: 'Copied' })
+    await flush()
+
+    expect(state.creates[0].options).toMatchObject({ message: 'Copied', position: 'top' })
+    expect(state.creates[0].options.header).toBeUndefined()
+    expect(state.creates[0].options.buttons).toBeUndefined()
   })
 })

@@ -1,6 +1,6 @@
 export const GRID_COLS = 4
-const MIN_ROWS = 4
-const MAX_ROWS = 8
+export const MIN_ROWS = 4
+export const MAX_ROWS = 8
 const MIN_ROW_HEIGHT_PX = 100
 
 export interface Cell { r: number, c: number }

@@ -4085,6 +4085,7 @@ describe('per account', () => {
     accounts.saved.set('account-a', [saved({ connected: true }), other({ size: '4x1', stopped: ['addresses'] }), saved({ network: elsewhere })])
     const store = await setup()
     expect(store.ready).toBe(true)
+    expect(store.restoreFailed).toBe(false)
     expect(store.widgets.map(w => [w.widgetId, w.size, w.grants, w.stopped])).toEqual([['swap', '2x2', ['addresses'], []], ['other', '4x1', undefined, ['addresses']]])
     const [swap] = store.widgets
     expect(swap).toMatchObject({ definitionCheckedAt: 0, failures: 0, halted: 'reconnect', refreshDueAt: NOW })
@@ -4140,6 +4141,7 @@ describe('per account', () => {
     accounts.readError = new Error('busy')
     const store = await setup()
     expect(store.ready).toBe(true)
+    expect(store.restoreFailed).toBe(true)
     expect(memory.has(MARKER)).toBe(false)
     add(store, SCOPE, definition(), [])
     await flushPromises()
@@ -4322,6 +4324,7 @@ describe('per account', () => {
     storedRead.failingWrite = 'miniAppWidgets'
     const store = await setup()
     expect(store.ready).toBe(true)
+    expect(store.restoreFailed).toBe(true)
     expect(memory.has(MARKER)).toBe(false)
     expect(accounts.writes).toEqual([])
     expect(store.widgets).toEqual([])
@@ -4332,6 +4335,7 @@ describe('per account', () => {
     storedRead.failingWrite = MARKER
     const store = await setup()
     await flushPromises()
+    expect(store.restoreFailed).toBe(true)
     expect(store.widgets).toEqual([])
     expect(JSON.parse(memory.get('miniAppWidgets') ?? '[]')).toEqual([])
   })

@@ -6,6 +6,10 @@ msgstr ""
 msgid "\"{word}\" is an invalid recovery word"
 msgstr ""
 
+#: src/stores/my-apps.ts:371
+msgid "{app} no longer offers a size that fits here"
+msgstr ""
+
 #: src/lib/mini-app-confirmation.ts:360
 msgid "{appName} asks for a signature that can move {amount} from your wallet."
 msgstr ""
@@ -96,8 +100,12 @@ msgid "{percent} done"
 msgstr ""
 
 #. A tile's shape in My Apps, {w} columns wide and {h} rows high, e.g. "2 × 1"
-#: src/lib/mini-app-widgets.ts:276
+#: src/lib/mini-app-widgets.ts:283
 msgid "{w} × {h}"
+msgstr ""
+
+#: src/stores/my-apps.ts:371
+msgid "{widget} was removed"
 msgstr ""
 
 #: src/components/NimAddressInput.vue:25
@@ -395,7 +403,7 @@ msgstr ""
 #: src/components/TheHomeTransactions.vue:68
 #: src/components/WithdrawalAddressList.vue:21
 #: src/composables/useBiometric.ts:48
-#: src/composables/useMiniAppHost.ts:2443
+#: src/composables/useMiniAppHost.ts:2444
 #: src/lib/mini-app-confirmation.ts:177
 #: src/lib/mini-app-confirmation.ts:38
 #: src/lib/mini-app-confirmation.ts:405
@@ -1023,7 +1031,7 @@ msgstr ""
 msgid "I have turned it off"
 msgstr ""
 
-#: src/lib/mini-app-widgets.ts:276
+#: src/lib/mini-app-widgets.ts:283
 msgid "Icon"
 msgstr ""
 
@@ -1061,7 +1069,7 @@ msgstr ""
 
 #: src/components/NimWithdraw.vue:170
 #: src/components/PaymentAmountInput.vue:155
-#: src/composables/useMiniAppHost.ts:2647
+#: src/composables/useMiniAppHost.ts:2648
 msgid "Insufficient funds"
 msgstr ""
 
@@ -1521,7 +1529,7 @@ msgstr ""
 msgid "No expiry"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:841
+#: src/stores/mini-app-widgets.ts:845
 msgid "No longer available"
 msgstr ""
 
@@ -1591,7 +1599,7 @@ msgstr ""
 msgid "Not a pending payment request"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:825
+#: src/stores/mini-app-widgets.ts:829
 msgid "Not available"
 msgstr ""
 
@@ -1883,7 +1891,7 @@ msgstr ""
 msgid "Position {position}: {glyph} ({code}). {reason}."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2443
+#: src/composables/useMiniAppHost.ts:2444
 msgid "Preparing your Lightning payment"
 msgstr ""
 
@@ -2324,7 +2332,7 @@ msgstr ""
 
 #: src/composables/useApi.ts:337
 #: src/composables/useApi.ts:345
-#: src/composables/useMiniAppHost.ts:2648
+#: src/composables/useMiniAppHost.ts:2649
 #: src/lib/tx.ts:205
 #: src/lib/tx.ts:275
 #: src/lib/tx.ts:378
@@ -2434,7 +2442,7 @@ msgstr ""
 msgid "Switch Network"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:660
+#: src/composables/useMiniAppHost.ts:661
 msgid "Switched to {chain}"
 msgstr ""
 
@@ -2474,7 +2482,7 @@ msgstr ""
 msgid "The exchange rate is unfavorable. Please try again later"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2439
+#: src/composables/useMiniAppHost.ts:2440
 msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
 
@@ -2566,7 +2574,7 @@ msgstr ""
 msgid "This merchant is not registered to receive Points payments."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:637
+#: src/composables/useMiniAppHost.ts:638
 msgid "This network is not supported by Nimiq Pay"
 msgstr ""
 
