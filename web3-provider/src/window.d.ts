@@ -24,7 +24,7 @@ type NimiqPayFiat = 'USD' | 'EUR' | 'CRC' | 'GMD'
 type NimiqPayNetwork = 'mainnet' | 'testnet'
 
 /** Mirrors `WidgetErrorType` in src/lib/mini-app-widgets.ts — keep values in sync. */
-type NimiqPayWidgetErrorType = 'WIDGETS_DISABLED' | 'WIDGETS_UNAVAILABLE_HERE' | 'NO_WIDGET_FILE' | 'WIDGET_FILE_UNREACHABLE' | 'INVALID_WIDGET_FILE' | 'WIDGETS_BLOCKED' | 'NO_SUCH_WIDGET' | 'HOME_FULL' | 'MINI_APP_LIMIT' | 'INVALID_STATE' | 'INVALID_TOKEN'
+type NimiqPayWidgetErrorType = 'WIDGETS_DISABLED' | 'WIDGETS_UNAVAILABLE_HERE' | 'NO_WIDGET_FILE' | 'WIDGET_FILE_UNREACHABLE' | 'INVALID_WIDGET_FILE' | 'WIDGETS_BLOCKED' | 'NO_SUCH_WIDGET' | 'MY_APPS_FULL' | 'MINI_APP_LIMIT' | 'INVALID_STATE' | 'INVALID_TOKEN'
 
 /** What a widget call rejects with, unless the provider times out after 155 s (an `Error` without `type`): a plain object, not an `Error`. Branch on `type`, never on `message`. */
 export interface NimiqPayWidgetError {
@@ -73,22 +73,22 @@ export declare global {
        */
       requestDeviceIdentifier: (options: { reason: string }) => Promise<string>
       /**
-       * Home screen widgets declared in the Mini App's `nimiq-pay-widgets.json`. Nimiq Pay draws them;
+       * Widgets in My Apps, declared in the Mini App's `nimiq-pay-widgets.json`. Nimiq Pay draws them;
        * the Mini App only sends states. Only in the top frame. Calls reject with a `NimiqPayWidgetError`, or with an `Error` without `type` when the provider times out.
        * See docs/MINI-APP-WIDGETS.md in the Nimiq Pay repo.
        */
       readonly widgets?: {
         /** The widget format this Nimiq Pay reads. Push a state of a later format only where this is at least that version. */
         readonly version: number
-        /** Asks the user once per session; true when the widget is on Home. */
+        /** Asks the user once per session; true when the widget is in My Apps. */
         add: (id: string) => Promise<boolean>
-        /** Replaces the widget's state; false when not applied, e.g. not on Home. null clears its data and images on the whole site, but keeps the token and what the file shows with it: true once stored, also when not on Home. Without a state it rejects (`INVALID_STATE`). */
+        /** Replaces the widget's state; false when not applied, e.g. not in My Apps. null clears its data and images on the whole site, but keeps the token and what the file shows with it: true once stored, also when not in My Apps. Without a state it rejects (`INVALID_STATE`). */
         update: (id: string, state: Record<string, unknown> | null) => Promise<boolean>
         /** Sent as a bearer token with this widget's refreshes and images; a different one clears what was linked to the one before. null clears as update(id, null) does, and the token with what came with it. True once stored. */
         setToken: (id: string, token: string | null) => Promise<boolean>
-        /** Removes the widget with this id from Home on the whole site, as update(id, null) clears. True once the removal is stored, also when none is on Home; false, as the clears, while Nimiq Pay is still reading Home's widgets at start or when the removal could not be stored. Rejects (`WIDGETS_UNAVAILABLE_HERE`) while a popup is open or Home's widgets can't be read. */
+        /** Removes the widget with this id from My Apps on the whole site, as update(id, null) clears. True once the removal is stored, also when none is in My Apps; false, as the clears, while Nimiq Pay is still reading its widgets at start or when the removal could not be stored. Rejects (`WIDGETS_UNAVAILABLE_HERE`) while a popup is open or the widgets can't be read. */
         remove: (id: string) => Promise<boolean>
-        /** Ids of this Mini App's widgets on Home. */
+        /** Ids of this Mini App's widgets in My Apps. */
         list: () => Promise<string[]>
       }
     }

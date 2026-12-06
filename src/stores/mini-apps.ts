@@ -1,4 +1,4 @@
-import type { WidgetSize } from '@/lib/mini-app-widgets'
+import type { WidgetShape } from '@/lib/mini-app-widgets'
 import { CapacitorHttp } from '@capacitor/core'
 import { computedAsync, useStorageAsync } from '@vueuse/core'
 import { defineStore } from 'pinia'
@@ -43,7 +43,7 @@ export interface MiniAppMenuContext {
   /** The site a widget comes from, shown under its name. */
   address?: string
   /** `name` only where it is not the Mini App's. */
-  widget?: { name?: string, size: WidgetSize, sizes: WidgetSize[] }
+  widget?: { name?: string, size: WidgetShape, sizes: WidgetShape[] }
   /** A name the widget file now declares, waiting for the user's approval. */
   newName?: string
   sharesAddresses?: boolean

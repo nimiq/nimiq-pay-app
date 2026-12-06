@@ -3,6 +3,7 @@ import type { SavedWidget } from '@/lib/mini-app-widget-accounts'
 import type { WidgetChain } from '@/lib/mini-app-widget-chain'
 import type { FetchOutcome } from '@/lib/mini-app-widget-sources'
 import type {
+  LegacySize,
   WidgetChart,
   WidgetContent,
   WidgetDefinition,
@@ -11,7 +12,7 @@ import type {
   WidgetImage,
   WidgetPermission,
   WidgetRefresh,
-  WidgetSize,
+  WidgetShape,
   WidgetState,
   WidgetTone,
   WidgetValue,
@@ -31,7 +32,7 @@ import { accountKey, currentAccountKey, installId, readSavedWidgets, saveWidgetC
 import { catalogEntry, widgetIcon } from '@/lib/mini-app-widget-catalog'
 import { createWidgetChain, evaluateTrigger, needsLookup } from '@/lib/mini-app-widget-chain'
 import { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile, isWidgetOrigin } from '@/lib/mini-app-widget-sources'
-import { imageIn, imagesInState, localizeDefinition, WIDGET_LIMITS } from '@/lib/mini-app-widgets'
+import { imageIn, imagesInState, localizeDefinition, WIDGET_LIMITS, WIDGET_SHAPES } from '@/lib/mini-app-widgets'
 import { SQLQuery } from '@/lib/sql-queries'
 import { safeOrigin, withoutQuery } from '@/lib/url-safety'
 import { kv, useApp } from '@/stores/app'
@@ -47,7 +48,13 @@ export interface HomeWidget {
   scope: string
   widgetId: string
   network: NetworkMode
-  size: WidgetSize
+  size: WidgetShape
+  /** The app it belongs to in My Apps (`appUrlFor`). Unset on widgets added before My Apps. */
+  appUrl?: string
+  /** The first widget of its file: the one its app's icon turns into. */
+  isDefault?: true
+  /** The size it had on Home before My Apps, until My Apps has placed it. */
+  legacySize?: LegacySize
   definition: WidgetDefinition
   definitionCheckedAt: number
   /** A name the widget file now declares and the user has not approved; `definition` keeps the approved one. */
@@ -76,7 +83,7 @@ export interface HomeWidget {
   updatedAt: number
 }
 
-export type WidgetRefusal = 'disabled' | 'cannot_serve' | 'blocked' | 'unreadable' | 'home_full' | 'mini_app_limit'
+export type WidgetRefusal = 'disabled' | 'cannot_serve' | 'blocked' | 'unreadable' | 'my_apps_full' | 'mini_app_limit'
 
 type Discovered = { ok: true, value: { scope: string, file: WidgetFile } } | { ok: false, error: string, kind: 'none' | 'unreachable' | 'invalid' | 'blocked' }
 const BLOCKED: Discovered = { ok: false, error: 'Widgets of this Mini App are not available', kind: 'blocked' }
@@ -101,8 +108,8 @@ export interface WidgetView {
   analyticsName: string
   pendingAppName?: string
   appIcon: string
-  size: WidgetSize
-  sizes: WidgetSize[]
+  size: WidgetShape
+  sizes: WidgetShape[]
   label?: string
   value: WidgetValue
   info?: string
@@ -161,28 +168,48 @@ function copyId(image: WidgetImage, { token, tokenId }: HomeWidget): string | un
   return token ? `${imageId(image)} ${tokenId ?? 0}` : undefined
 }
 
-// Widgets stored before live values were removed: Home cannot draw them. Quotes inside texts are escaped, so only keys match.
+const SHAPES_OF_SIZES = { small: '2x2', medium: '4x1', large: '4x2' } as const satisfies Record<Exclude<LegacySize, 'icon'>, WidgetShape>
+
+function isShape(size: unknown): size is WidgetShape {
+  return (WIDGET_SHAPES as readonly unknown[]).includes(size)
+}
+
+function isLegacySize(size: unknown): size is LegacySize {
+  return size === 'icon' || (typeof size === 'string' && Object.hasOwn(SHAPES_OF_SIZES, size))
+}
+
+function withShapes<T>(raw: T): T {
+  const widget = raw as Partial<HomeWidget> | null | undefined
+  if (!isLegacySize(widget?.size) || !Array.isArray(widget.definition?.sizes))
+    return raw
+  const sizes = (widget.definition.sizes as unknown[]).map(size => isLegacySize(size) && size !== 'icon' ? SHAPES_OF_SIZES[size] : size).filter(isShape)
+  const size = widget.size === 'icon' ? sizes[0] ?? '2x2' : SHAPES_OF_SIZES[widget.size]
+  return { ...widget, size, legacySize: widget.size, definition: { ...widget.definition, sizes } } as T
+}
+
+// Widgets stored before live values were removed: they cannot be drawn. Quotes inside texts are escaped, so only keys match.
 const REMOVED_VALUES_RE = /"live":\{"(?:nimiqBalance|nimiqStake|usdtBalance|price|priceChange)"|"priceHistory":/
-// Dropped while reading, as Home draws whatever the read returns, before `onReady` runs.
+// Dropped while reading, as the cards draw whatever the read returns, before `onReady` runs.
 const storedSerializer = {
   read(raw: string): HomeWidget[] {
     const all: HomeWidget[] = JSON.parse(raw)
-    return REMOVED_VALUES_RE.test(raw) ? all.filter(widget => !REMOVED_VALUES_RE.test(JSON.stringify(widget))) : all
+    return (REMOVED_VALUES_RE.test(raw) ? all.filter(widget => !REMOVED_VALUES_RE.test(JSON.stringify(widget))) : all).map(withShapes)
   },
   write: (all: HomeWidget[]) => JSON.stringify(all),
 }
 
 function toSaved(widget: HomeWidget): SavedWidget {
-  const { scope, widgetId, network, size, definition, grants, stopped, token, halted } = widget
-  return { scope, widgetId, network, size, definition, grants, stopped, connected: token || halted === 'reconnect' ? true : undefined, gone: halted === 'gone' ? true : undefined }
+  const { scope, widgetId, network, size, appUrl, isDefault, legacySize, definition, grants, stopped, token, halted } = widget
+  return { scope, widgetId, network, size, appUrl, isDefault, legacySize, definition, grants, stopped, connected: token || halted === 'reconnect' ? true : undefined, gone: halted === 'gone' ? true : undefined }
 }
 
-// The saved copy is input like any other: what does not fit Home is left out.
+// The saved copy is input like any other: what does not fit My Apps is left out.
 function isSaved(raw: unknown): raw is SavedWidget {
-  const { scope, widgetId, network, size, definition, grants, stopped } = (raw ?? {}) as Partial<SavedWidget>
+  const { scope, widgetId, network, size, appUrl, isDefault, legacySize, definition, grants, stopped } = (raw ?? {}) as Partial<SavedWidget>
   const strings = (list: unknown) => list === undefined || (Array.isArray(list) && list.every(item => typeof item === 'string'))
   return typeof scope === 'string' && /^https?:\/\//.test(scope) && scope.endsWith('/') && !!safeOrigin(scope, '') && (network === 'mainnet' || network === 'testnet')
-    && typeof widgetId === 'string' && definition?.id === widgetId && Array.isArray(definition.sizes) && definition.sizes.includes(size!) && strings(grants) && strings(stopped)
+    && typeof widgetId === 'string' && definition?.id === widgetId && Array.isArray(definition.sizes) && isShape(size) && strings(grants) && strings(stopped)
+    && (appUrl === undefined || typeof appUrl === 'string') && (isDefault === undefined || isDefault === true) && (legacySize === undefined || isLegacySize(legacySize))
 }
 
 function ungranted(widget: HomeWidget): WidgetPermission[] {
@@ -287,7 +314,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     void keepImages()
   }
 
-  /** Call when Home shows: until a list that could not be read is read, Home stays empty and takes nothing. */
+  /** Call when the widgets show: until a list that could not be read is read, there are none and none can be added. */
   function readAgain(): Promise<void> {
     if (!widgetsUnreadable.value)
       return Promise.resolve()
@@ -315,7 +342,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     // The setup flow can unlock another wallet without a reload: it must not get this one's widgets, nor their address grants.
     if (before !== undefined && key !== before) {
       savedAs.value = undefined
-      // That wallet's own list, empty, replaces one that could not be read too, and Home is ready with it as after any switch.
+      // That wallet's own list, empty, replaces one that could not be read too, and the widgets are ready with it as after any switch.
       const unreadable = widgetsUnreadable.value
       widgetsUnreadable.value = false
       stored.value = []
@@ -339,7 +366,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       savedJson = json
       clearTimeout(saveRetry)
     }).catch((error) => {
-      // Tried again, Home empty or not: a removal, or an address the user stopped sharing, must not come back at the next login.
+      // Tried again, with widgets or without: a removal, or an address the user stopped sharing, must not come back at the next login.
       clearTimeout(saveRetry)
       saveRetry = setTimeout(saveForAccount, SAVE_RETRY_MS)
       logger.warn('Could not save the widgets of this account', error)
@@ -361,15 +388,15 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       if (restoredAt == null) {
         const at = Date.now()
         const saved = await readSavedWidgets(key, install)
-        // iOS answers a failed read with nothing: an empty Home must not overwrite the saved copy before it changes.
+        // iOS answers a failed read with nothing: an empty list must not overwrite the saved copy before it changes.
         if (!saved.length && !stored.value.length)
           savedJson = '[]'
-        // Taken after the read, as a Mini App can add a widget meanwhile; Home's own come first within the limits.
+        // Taken after the read, as a Mini App can add a widget meanwhile; the widgets already in My Apps come first within the limits.
         const kept = [...stored.value]
         const restored: HomeWidget[] = []
-        for (const raw of saved) {
+        for (const raw of saved.map(withShapes)) {
           const same = isSaved(raw) ? kept.filter(w => w.network === raw.network) : []
-          if (isSaved(raw) && !same.some(w => widgetKey(w.scope, w.widgetId) === widgetKey(raw.scope, raw.widgetId)) && same.length < WIDGET_LIMITS.widgetsOnHome
+          if (isSaved(raw) && !same.some(w => widgetKey(w.scope, w.widgetId) === widgetKey(raw.scope, raw.widgetId)) && same.length < WIDGET_LIMITS.widgetsInMyApps
             && same.filter(w => originOf(w.scope) === originOf(raw.scope)).length < WIDGET_LIMITS.widgetsPerMiniApp) {
             restored.push(atRest(raw, at))
             kept.push(restored.at(-1)!)
@@ -392,12 +419,15 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     }
   }
 
-  function atRest({ scope, widgetId, network, size, definition, grants, stopped, connected, gone }: SavedWidget, at: number): HomeWidget {
+  function atRest({ scope, widgetId, network, size, appUrl, isDefault, legacySize, definition, grants, stopped, connected, gone }: SavedWidget, at: number): HomeWidget {
     return {
       scope,
       widgetId,
       network,
       size,
+      ...(appUrl === undefined ? {} : { appUrl }),
+      ...(isDefault ? { isDefault } : {}),
+      ...(legacySize ? { legacySize } : {}),
       definition,
       grants,
       stopped,
@@ -445,7 +475,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   // Off, the widgets stay stored but nothing reaches the network, and only clears and removals apply.
   const active = computed(() => useApp().widgetsEnabled && !useFeatureFlags().widgetsSwitchedOff)
 
-  // Off first, then a block: a blocked site is told so whatever room Home has.
+  // Off first, then a block: a blocked site is told so whatever room My Apps has.
   function addRefusal(scope: string): WidgetRefusal | undefined {
     if (!active.value)
       return 'disabled'
@@ -456,8 +486,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     // The list with it would be written over the one that could not be read.
     if (widgetsUnreadable.value)
       return 'unreadable'
-    if (widgets.value.length >= WIDGET_LIMITS.widgetsOnHome)
-      return 'home_full'
+    if (widgets.value.length >= WIDGET_LIMITS.widgetsInMyApps)
+      return 'my_apps_full'
     if (listForOrigin(originOf(scope)).length >= WIDGET_LIMITS.widgetsPerMiniApp)
       return 'mini_app_limit'
   }
@@ -490,7 +520,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     now.value = at
     head.value = { height: useNimiqNetwork().height, at }
   }
-  // Nothing ticks while Home has no widgets, and a preview's countdown needs the height.
+  // Nothing ticks without widgets, and a preview's countdown needs the height.
   watch(() => useNimiqNetwork().height > 0, known => known && observe(Date.now()))
 
   function isWidget(w: HomeWidget, scope: string, widgetId: string): boolean {
@@ -545,8 +575,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     patch(scope, widgetId, w => ({ grants: [], stopped: [...new Set([...(w.stopped ?? []), ...(w.grants ?? [])])] }))
   }
 
-  /** Counted in analytics only with a `source`. */
-  function add(scope: string, definition: WidgetDefinition, grants: WidgetPermission[] = [], source?: 'mini_app'): WidgetRefusal | undefined {
+  /** Counted in analytics only with a `source`. `shape` is one the user picked while adding it. */
+  function add(scope: string, definition: WidgetDefinition, grants: WidgetPermission[], source: 'mini_app' | undefined, placement: { appUrl: string, isDefault: boolean, shape?: WidgetShape }): WidgetRefusal | undefined {
     if (isOnHome(scope, definition.id))
       return undefined
     const refusal = addRefusal(scope)
@@ -560,11 +590,14 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       if (preview && !savedImages.has(id))
         takenPreviews.set(id, preview)
     }
+    const { appUrl, isDefault, shape } = placement
     stored.value = [...stored.value, {
       scope,
       widgetId: definition.id,
       network,
-      size: definition.sizes[0]!,
+      size: shape && definition.sizes.includes(shape) ? shape : definition.sizes[0]!,
+      appUrl,
+      ...(isDefault ? { isDefault: true as const } : {}),
       definition: approvedDefinition(scope, definition),
       grants: grantable(definition, grants),
       revision: ++lastRevision,
@@ -593,7 +626,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
 
   /**
    * Takes any URL of the site, and that id in all its folders: no path tells a moved Mini App from a nested one, and a guess would answer true with data left.
-   * True with none on Home too, as offline a Mini App signing out can't ask list().
+   * True with none in My Apps too, as offline a Mini App signing out can't ask list().
    */
   async function clear(url: string, widgetId: string, change: Partial<HomeWidget> = {}): Promise<boolean> {
     // An unreadable list names nothing to clear, and writing it would lose them all.
@@ -665,7 +698,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     removeWhere(w => w.network === network && originOf(w.scope) === origin && (widgetId === undefined || w.widgetId === widgetId))
   }
 
-  function setSize(scope: string, widgetId: string, size: WidgetSize) {
+  function setSize(scope: string, widgetId: string, size: WidgetShape) {
     if (find(scope, widgetId)?.definition.sizes.includes(size))
       patch(scope, widgetId, () => ({ size }))
   }
@@ -785,16 +818,14 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     }
   }
 
-  // Nothing from the site: no declared name, and no icon, whose download would contact it. An icon-sized card only draws its name.
+  // Nothing from the site: no declared name, and no icon, whose download would contact it.
   function blockedView(widget: HomeWidget, at: number): WidgetView {
-    const notAvailable = i18n.t('Not available')
     const { appAddress, launchTitle } = identity(widget)
-    const icon = widget.size === 'icon'
     return {
-      ...toView(widget, at, { value: { text: icon ? launchTitle : notAvailable }, tone: 'neutral', rows: [] }),
+      ...toView(widget, at, { value: { text: i18n.t('Not available') }, tone: 'neutral', rows: [] }),
       widgetName: undefined,
-      appName: icon ? notAvailable : launchTitle,
-      appAddress: !icon && appAddress === launchTitle ? undefined : appAddress,
+      appName: launchTitle,
+      appAddress: appAddress === launchTitle ? undefined : appAddress,
       appIcon: MINI_APP_FALLBACK_ICON,
       url: undefined,
       staleSince: undefined,
@@ -1010,7 +1041,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   // Cards that draw one first, so one widget's later states cannot take the budget of another's image on screen.
   // Every widget's own, not one per image: of two that name it, one can be told to wait.
   const pinnedImages = computed(() => [
-    ...running.value.filter(w => w.size !== 'icon').flatMap(w => pinsOf(w, [imageIn(shownContent(w, now.value), w.definition.images)])),
+    ...running.value.flatMap(w => pinsOf(w, [imageIn(shownContent(w, now.value), w.definition.images)])),
     ...[...widgets.value, ...stored.value].flatMap(w => pinsOf(w, imagesOf(w))),
   ])
   const pinnedIds = computed(() => new Set(pinnedImages.value.map(({ id }) => id)))
@@ -1075,7 +1106,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   function mayRequest({ image, scope, token, notBefore }: ImagePin, at: number): boolean {
-    // Home is hidden while a Mini App is open, and waiting for it to close turns its pushes into one download.
+    // The widgets are hidden while a Mini App is open, and waiting for it to close turns its pushes into one download.
     if (isBlocked(scope) || hasMiniAppSession())
       return false
     return !image.sendToken || (!!token && at >= (notBefore ?? 0))
@@ -1192,7 +1223,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       return
     const retryAt = Math.max(attempt.retryAt, at + Math.min(result.retryAfterMs ?? 0, DAY_MS))
     const refused = image.sendToken && (result.status === 401 || result.status === 403)
-      ? [...(failedBefore?.refused ?? []), sha256Hex(id)].slice(-WIDGET_LIMITS.widgetsOnHome)
+      ? [...(failedBefore?.refused ?? []), sha256Hex(id)].slice(-WIDGET_LIMITS.widgetsInMyApps)
       : undefined
     setFailure(key, { count: attempt.count, retryAt, refused })
   }
@@ -1300,18 +1331,22 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       return
     cacheFile(scope, result.value, at)
     const declared = new Map(result.value.widgets.map(definition => [definition.id, definition]))
+    const defaultId = result.value.widgets[0]?.id
     const later = new Set(result.value.later)
     removeWhere(w => inFolder(w) && !declared.has(w.widgetId) && !later.has(w.widgetId), 'file')
     stored.value = stored.value.map((w) => {
-      const definition = inFolder(w) && declared.get(w.widgetId)
-      if (!definition)
+      if (!inFolder(w))
         return w
+      const isDefault = w.widgetId === defaultId ? true : undefined
+      const definition = declared.get(w.widgetId)
+      if (!definition)
+        return { ...w, isDefault }
       return {
         ...w,
         definition: { ...definition, appName: w.definition.appName },
         grants: grantable(definition, w.grants),
         definitionCheckedAt: at,
-        size: definition.sizes.includes(w.size) ? w.size : definition.sizes[0]!,
+        isDefault,
       }
     })
     // The name is the file's, the same on each of its widgets.
@@ -1390,7 +1425,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     void keepImages()
   }
 
-  /** Call only while Home is visible. A forced tick during a running one is queued, not dropped, and resolves once it has run. */
+  /** Call only while the widgets are on screen. A forced tick during a running one is queued, not dropped, and resolves once it has run. */
   function tick(options: TickOptions = {}): Promise<void> {
     if (!active.value)
       return Promise.resolve()

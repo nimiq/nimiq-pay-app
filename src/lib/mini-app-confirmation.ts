@@ -57,7 +57,7 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
   const timeout = (deadline ?? Date.now() + MINI_APP_REQUEST_TIMEOUT_MS) - Date.now()
   if (timeout <= 0)
     return false
-  // Asked from Home, a widget sheet has no Mini App waiting for its answer.
+  // Asked from My Apps, a widget sheet has no Mini App waiting for its answer.
   const widgetTimeout = deadline === undefined ? undefined : timeout
   switch (request.type) {
     case 'accounts': {
@@ -387,15 +387,15 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
     case 'widget': {
       const host = new URL(request.url).hostname
       // No description from the widget file: this sheet would cut it short or show it as Nimiq Pay's own words.
-      return confirmWidgetChange(request.url, i18n.t('Add {name} to Home?', { name: request.widgetName }), [
-        ...(request.appName ? [i18n.t('Appears as {name} on Home', { name: request.appName })] : []),
+      return confirmWidgetChange(request.url, i18n.t('Add {name} to My Apps?', { name: request.widgetName }), [
+        ...(request.appName ? [i18n.t('Appears as {name} in My Apps', { name: request.appName })] : []),
         i18n.t('Shows what {host} sends', { host }),
         i18n.t('May contact {host} regularly to stay up to date', { host }),
         ...(request.permissions?.includes('addresses')
           ? [i18n.t('Sends your addresses to {host} with every refresh', { host }), i18n.t('Cannot move funds')]
           : [i18n.t('Cannot see your balance or move funds')]),
         i18n.t('Remove it any time from its menu'),
-      ], i18n.t('Add to Home'), widgetTimeout)
+      ], i18n.t('Add to My Apps'), widgetTimeout)
     }
 
     case 'widgetPermissions':
@@ -406,7 +406,7 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
 
     case 'widgetName':
       return confirmWidgetChange(request.url, i18n.t('Show {address} as {name}?', { address: request.address, name: request.to }), [
-        i18n.t('Shown on its widgets on Home'),
+        i18n.t('Shown on its widgets in My Apps'),
         i18n.t('The address stays in each widget\'s menu'),
       ], i18n.t('Use this name'), widgetTimeout)
 

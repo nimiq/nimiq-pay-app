@@ -23,6 +23,7 @@ import { hexToBytes } from '@/lib/ethereum/hex-utils'
 import { addressesEqual, isValidEthAddress, parseChainId } from '@/lib/ethereum/validation'
 import { isMiniAppActive } from '@/lib/mini-app-active'
 import { parseWidgetState, WIDGET_ID_RE, WIDGET_LIMITS, widgetFileUrl } from '@/lib/mini-app-widgets'
+import { appUrlFor } from '@/lib/my-apps-apps'
 import { polygonUsdtConfig } from '@/lib/polygon/config'
 import { SQLQuery } from '@/lib/sql-queries'
 import { safeOrigin } from '@/lib/url-safety'
@@ -292,12 +293,12 @@ export interface MiniAppHostConfig {
 
 const NO_FILE_ERRORS = { none: 'NO_WIDGET_FILE', unreachable: 'WIDGET_FILE_UNREACHABLE', invalid: 'INVALID_WIDGET_FILE', blocked: 'WIDGETS_BLOCKED' } as const
 const REFUSAL_ERRORS: Record<WidgetRefusal, [WidgetErrorType, string]> = {
-  disabled: ['WIDGETS_DISABLED', 'Home widgets are turned off in Nimiq Pay'],
+  disabled: ['WIDGETS_DISABLED', 'Widgets in My Apps are turned off in Nimiq Pay'],
   cannot_serve: ['NO_WIDGET_FILE', 'This site cannot serve widgets'],
   blocked: ['WIDGETS_BLOCKED', 'Widgets of this Mini App are not available'],
-  unreadable: ['WIDGETS_UNAVAILABLE_HERE', 'Home widgets can\'t be changed right now'],
-  home_full: ['HOME_FULL', `Home already holds ${WIDGET_LIMITS.widgetsOnHome} widgets`],
-  mini_app_limit: ['MINI_APP_LIMIT', `This site already has ${WIDGET_LIMITS.widgetsPerMiniApp} widgets on Home`],
+  unreadable: ['WIDGETS_UNAVAILABLE_HERE', 'Widgets in My Apps can\'t be changed right now'],
+  my_apps_full: ['MY_APPS_FULL', `My Apps already holds ${WIDGET_LIMITS.widgetsInMyApps} widgets`],
+  mini_app_limit: ['MINI_APP_LIMIT', `This site already has ${WIDGET_LIMITS.widgetsPerMiniApp} widgets in My Apps`],
 }
 
 function widgetIdParam(params: unknown): string {
@@ -335,7 +336,7 @@ export class MiniAppHost {
   private readonly pendingLightningInvoices = new Set<string>()
   /** After a "no", `add` answers false at once for the rest of the session, so a Mini App cannot nag. */
   private readonly declinedWidgetOffers = new Set<string>()
-  /** Whole asks in order, so each sees what the one before changed, and two cannot both take Home's last slot. */
+  /** Whole asks in order, so each sees what the one before changed, and two cannot both take My Apps' last slot. */
   private widgetSheets: Promise<void> = Promise.resolve()
   private readonly pendingWidgetAdds = new Map<string, Promise<boolean>>()
   private widgetWrites: Promise<unknown> = Promise.resolve()
@@ -1587,7 +1588,7 @@ export class MiniAppHost {
 
   private requireWidgetChanges() {
     if (!this.canChangeWidgets())
-      throw new WidgetRequestError('WIDGETS_UNAVAILABLE_HERE', 'This page cannot change Home widgets')
+      throw new WidgetRequestError('WIDGETS_UNAVAILABLE_HERE', 'This page cannot change widgets in My Apps')
   }
 
   /** Called before the block list is read and right before a file search, so that nothing reaches the network while widgets are off, and right after it, as they can be turned off during it. */
@@ -1610,7 +1611,7 @@ export class MiniAppHost {
 
   private async requestWidgetAdd(id: string): Promise<boolean> {
     const deadline = Date.now() + MINI_APP_REQUEST_TIMEOUT_MS
-    // PostHog's cache can hold a newer block than the last read, and an add must not wait for Home to read it, nor long for this read.
+    // PostHog's cache can hold a newer block than the last read, and an add must not wait for the widget store to read it, nor long for this read.
     await promiseWithTimeout(useFeatureFlags().refreshBlockedWidgetOrigins(), 2_000).catch(() => {})
     // Again: this read can bring the switch for everyone.
     this.requireWidgetsOn()
@@ -1659,7 +1660,7 @@ export class MiniAppHost {
     const confirmed = await this.config.requestUserConfirmation({ url: scope, type: 'widget', ...widgets.consentFor(scope, definition) }, deadline)
     const applies = confirmed && this.mayAskAboutWidgets()
     // Refused again by the add itself: a block or another add can land while the sheet is open.
-    const lateRefusal = applies ? widgets.add(scope, definition, definition.permissions ?? [], 'mini_app') : undefined
+    const lateRefusal = applies ? widgets.add(scope, definition, definition.permissions ?? [], 'mini_app', { appUrl: appUrlFor(this.sessionUrl), isDefault: file.widgets[0]?.id === id }) : undefined
     const added = applies && !lateRefusal
     trackWeb3Request({ requestType: 'widget_add', blockchain: 'host', ...this.analytics, approved: confirmed, success: added, timedOut: !confirmed && timedOutBy(deadline) })
     if (!confirmed)

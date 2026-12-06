@@ -1,27 +1,27 @@
 /** Untrusted input: Nimiq Pay draws widget files and states itself, so every field is parsed here first. Format: docs/MINI-APP-WIDGETS.md. */
 
+import type { Shape } from '@/lib/my-apps-grid'
 import { ValidationUtils } from '@nimiq/utils/validation-utils'
+import { i18n } from '@/i18n/i18n-setup'
 
 export const WIDGET_FILE_NAME = 'nimiq-pay-widgets.json'
 // Mirrored in web3-provider/src/provider.ts.
 export const WIDGET_FORMAT = 1
 
-export const WIDGET_SIZES = ['icon', 'small', 'medium', 'large'] as const
-/** Columns × rows. */
+/** Columns × rows in My Apps' grid. */
 export const WIDGET_SHAPES = ['2x1', '3x1', '4x1', '2x2', '3x2', '4x2', '2x3', '4x3', '2x4', '4x4'] as const
 export type WidgetShape = (typeof WIDGET_SHAPES)[number]
-export const SHAPES_OF_SIZES = { small: '2x2', medium: '4x1', large: '4x2' } as const satisfies Record<Exclude<WidgetSize, 'icon'>, WidgetShape>
+/** The sizes widget files named before My Apps. */
+export type LegacySize = 'icon' | 'small' | 'medium' | 'large'
 export const WIDGET_PERMISSIONS = ['addresses'] as const
 export type WidgetPermission = (typeof WIDGET_PERMISSIONS)[number]
-export const WIDGET_GRID_CLASS = 'grid auto-rows-[minmax(4.75rem,auto)] grid-cols-4 gap-3'
-export type WidgetSize = (typeof WIDGET_SIZES)[number]
 
 const TONES = ['neutral', 'positive', 'attention', 'negative'] as const
 export type WidgetTone = (typeof TONES)[number]
 
 export const WIDGET_LIMITS = {
   widgetsPerFile: 6,
-  widgetsOnHome: 10,
+  widgetsInMyApps: 10,
   widgetsPerMiniApp: 6,
   label: 24,
   valueText: 28,
@@ -132,8 +132,8 @@ export interface WidgetDefinition {
   id: string
   name: string
   description?: string
-  /** Non-empty; the first is the default size. */
-  sizes: WidgetSize[]
+  /** Non-empty; the first is the default shape. */
+  sizes: WidgetShape[]
   content: WidgetContent
   demo?: WidgetDemo
   images?: Record<string, WidgetImage>
@@ -147,14 +147,14 @@ export interface WidgetDefinition {
 
 export interface WidgetFile {
   widgets: WidgetDefinition[]
-  /** Widgets left out for having no size this Nimiq Pay knows: one on Home stays as last read. */
+  /** Widgets left out for having no shape this Nimiq Pay knows: one in My Apps stays as last read. */
   later?: string[]
 }
 
 export type ParseResult<T> = { ok: true, value: T } | { ok: false, error: string }
 
 /** What a widget call's rejection says in `type`, besides the bridge's own types. Mirrored in web3-provider/src/window.d.ts. */
-export type WidgetErrorType = 'WIDGETS_DISABLED' | 'WIDGETS_UNAVAILABLE_HERE' | 'NO_WIDGET_FILE' | 'WIDGET_FILE_UNREACHABLE' | 'INVALID_WIDGET_FILE' | 'WIDGETS_BLOCKED' | 'NO_SUCH_WIDGET' | 'HOME_FULL' | 'MINI_APP_LIMIT' | 'INVALID_STATE' | 'INVALID_TOKEN'
+export type WidgetErrorType = 'WIDGETS_DISABLED' | 'WIDGETS_UNAVAILABLE_HERE' | 'NO_WIDGET_FILE' | 'WIDGET_FILE_UNREACHABLE' | 'INVALID_WIDGET_FILE' | 'WIDGETS_BLOCKED' | 'NO_SUCH_WIDGET' | 'MY_APPS_FULL' | 'MINI_APP_LIMIT' | 'INVALID_STATE' | 'INVALID_TOKEN'
 
 export interface ParseContext {
   /** Lower-case, as `URL.origin` gives it; URLs may not leave it. */
@@ -261,6 +261,19 @@ function amount(raw: unknown, path: string): string {
   if (typeof raw !== 'string' || !AMOUNT_RE.test(raw))
     fail(path, 'expected a decimal string such as "0.05"')
   return raw
+}
+
+export function shapeSize(shape: WidgetShape): Shape {
+  const [w, h] = shape.split('x').map(Number)
+  return { w: w!, h: h! }
+}
+
+export function shapeOf({ w, h }: Shape): WidgetShape | undefined {
+  return WIDGET_SHAPES.find(shape => shape === `${w}x${h}`)
+}
+
+export function shapeLabel({ w, h }: Shape): string {
+  return w === 1 && h === 1 ? i18n.t('Icon') : i18n.t('{w} × {h}', { w, h }) /* A tile's shape in My Apps, {w} columns wide and {h} rows high, e.g. "2 × 1" */
 }
 
 export function normalizeNimiqAddress(raw: string): string | undefined {
@@ -604,11 +617,10 @@ export function parseWidgetFile(raw: unknown, ctx: ParseContext): ParseResult<Wi
           later.push(w.id)
           return []
         }
-        const looks = sizes.flatMap(shape => WIDGET_SIZES.filter(size => size !== 'icon' && SHAPES_OF_SIZES[size] === shape))
         const definition: WidgetDefinition = {
           id: w.id,
           name: text(w.name, L.name, `${path}.name`),
-          sizes: [...(looks.length ? looks : ['medium'] as const), 'icon'],
+          sizes,
           content: content(w.content, ctx, `${path}.content`),
           translations: {},
         }
