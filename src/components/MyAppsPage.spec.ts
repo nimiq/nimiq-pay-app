@@ -12,19 +12,20 @@ import { myAppsGrabKey, myAppsPagerPageKey } from '@/lib/my-apps-pager'
 import { iconView } from '@/lib/my-apps-reconcile'
 import { getGoogleFaviconUrl } from '@/lib/site-metadata'
 
-const { clearToast, confirm, flags, impact, interpolate, launchMiniApp, observed, setToast, shareMiniApp, showModal } = vi.hoisted(() => ({
+const { clearToast, confirm, flags, impact, interpolate, launchMiniApp, observed, preferences, setToast, shareMiniApp, showModal } = vi.hoisted(() => ({
   interpolate: (message: string, values: Record<string, unknown> = {}) => message.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key])),
   clearToast: vi.fn(),
   confirm: vi.fn(),
   flags: { refreshBlockedWidgetOrigins: vi.fn() },
   impact: vi.fn(() => Promise.resolve()),
   launchMiniApp: vi.fn(),
+  preferences: new Map<string, string>(),
   setToast: vi.fn(),
   shareMiniApp: vi.fn(),
   showModal: vi.fn(),
   observed: { callback: undefined as undefined | ((entries: Array<{ contentRect: { width: number, height: number } }>) => void) },
 }))
-const { documentVisibility, isMyAppsVisible, miniApps, myApps, reducedMotion, showAnimations, widgets } = await vi.hoisted(async () => {
+const { currentToast, documentVisibility, isMyAppsVisible, miniApps, myApps, reducedMotion, showAnimations, widgets } = await vi.hoisted(async () => {
   const { reactive, ref } = await import('vue')
   return {
     miniApps: reactive({
@@ -33,6 +34,7 @@ const { documentVisibility, isMyAppsVisible, miniApps, myApps, reducedMotion, sh
       nonFeaturedDApps: [] as { name: string, url: string, icon: string, featured: boolean }[],
       getMiniAppReportUrl: (url: string) => `${url}report`,
     }),
+    currentToast: ref<object | null>(null),
     documentVisibility: ref<'visible' | 'hidden'>('visible'),
     isMyAppsVisible: ref(true),
     showAnimations: ref(false),
@@ -103,14 +105,21 @@ vi.mock('@/lib/mini-app-active', () => ({ isMiniAppActive }))
 vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => widgets }))
 vi.mock('@/stores/locks', () => ({ useLocks: () => ({ isMyAppsVisible }) }))
 vi.mock('@/stores/feature-flags', () => ({ useFeatureFlags: () => flags }))
-vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en', selectedFiat: 'EUR', showAnimations }) }))
+vi.mock('@/stores/app', () => ({
+  useApp: () => ({ language: 'en', selectedFiat: 'EUR', showAnimations }),
+  kvPreferences: () => ({
+    getItem: async (key: string) => preferences.get(key) ?? null,
+    setItem: async (key: string, value: string) => { preferences.set(key, value) },
+    removeItem: async (key: string) => { preferences.delete(key) },
+  }),
+}))
 vi.mock('@/stores/mini-apps', () => ({
   stripTrailingSlash: (url: string) => url.replace(/\/$/, ''),
   useMiniApps: () => miniApps,
 }))
 vi.mock('@/stores/competition-mini-apps', () => ({ useCompetitionMiniApps: () => ({ apps: [], isLoading: false, hasLoaded: true, load: vi.fn() }) }))
 vi.mock('@/composables/useModal', () => ({ Modal: { MiniApps: 'MiniApps' }, useModal: () => ({ showModal }) }))
-vi.mock('@/composables/useToast', () => ({ useToast: () => ({ setToast, clearToast }) }))
+vi.mock('@/composables/useToast', () => ({ useToast: () => ({ setToast, clearToast, toast: currentToast }) }))
 vi.mock('@/lib/mini-app-launcher', () => ({ launchMiniApp }))
 vi.mock('@/lib/mini-app-share', () => ({ shareMiniApp }))
 vi.mock('@/lib/mini-app-confirmation', () => ({ requestUserConfirmation: confirm }))
@@ -197,6 +206,9 @@ beforeEach(() => {
   device.isWeb = true
   isMiniAppActive.value = false
   observed.callback = undefined
+  preferences.clear()
+  preferences.set('myAppsTipSeen', 'true')
+  currentToast.value = null
   documentVisibility.value = 'visible'
   isMyAppsVisible.value = true
   showAnimations.value = false
@@ -1207,6 +1219,92 @@ function layOut() {
 function pointer(target: Element, type: string, x: number, y: number) {
   target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }))
 }
+
+describe('the first-visit tip', () => {
+  const TIP = { message: 'Press and hold an app', subtitle: 'Tap Widgets for a live widget, or drag a corner', duration: 7000, position: 'bottom', positionAnchor: 'my-apps-dots', htmlAttributes: { 'data-hold-ui': '' }, action: { label: 'Got it', run: expect.any(Function) } }
+
+  async function visit(options: Parameters<typeof render>[0] = {}) {
+    const visit = render(options)
+    await flushPromises()
+    return visit
+  }
+
+  beforeEach(() => {
+    preferences.clear()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('shows the first-visit tip once with widgets on and never with widgets off', async () => {
+    widgets.active = false
+    const off = await visit()
+    vi.advanceTimersByTime(5000)
+    expect(setToast).not.toHaveBeenCalled()
+    expect(preferences.has('myAppsTipSeen')).toBe(false)
+    off.wrapper.unmount()
+
+    widgets.active = true
+    const first = await visit()
+    vi.advanceTimersByTime(699)
+    expect(setToast).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(setToast).toHaveBeenCalledExactlyOnceWith(TIP)
+    await flushPromises()
+    expect(preferences.get('myAppsTipSeen')).toBe('true')
+    first.wrapper.unmount()
+
+    await visit()
+    vi.advanceTimersByTime(5000)
+    expect(setToast).toHaveBeenCalledOnce()
+  })
+
+  it('shows the tip only on the first page, and only while it is shown', async () => {
+    isMyAppsVisible.value = false
+    const second = await visit({ index: 1, page: 2 })
+    const first = await visit()
+    vi.advanceTimersByTime(5000)
+    expect(setToast).not.toHaveBeenCalled()
+    isMyAppsVisible.value = true
+    await nextTick()
+    vi.advanceTimersByTime(700)
+    expect(setToast).toHaveBeenCalledOnce()
+    second.wrapper.unmount()
+    first.wrapper.unmount()
+  })
+
+  it('does not replace a toast that is up, and tries again on the next visit', async () => {
+    currentToast.value = {}
+    const first = await visit()
+    vi.advanceTimersByTime(5000)
+    expect(setToast).not.toHaveBeenCalled()
+    expect(preferences.has('myAppsTipSeen')).toBe(false)
+    first.wrapper.unmount()
+
+    currentToast.value = null
+    await visit()
+    vi.advanceTimersByTime(700)
+    expect(setToast).toHaveBeenCalledExactlyOnceWith(TIP)
+  })
+
+  it('waits while a tile is held', async () => {
+    const { wrapper } = await visit()
+    const icon = wrapper.get('[data-testid="my-apps-app"]')
+    icon.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+    vi.advanceTimersByTime(420)
+    await nextTick()
+    vi.advanceTimersByTime(5000)
+    expect(setToast).not.toHaveBeenCalled()
+    icon.element.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+    icon.element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+    holdCard(wrapper).vm.$emit('open')
+    await nextTick()
+    vi.advanceTimersByTime(700)
+    expect(setToast).toHaveBeenCalledExactlyOnceWith(TIP)
+  })
+})
 
 describe('moving tiles in My Apps', () => {
   const B = app('https://b.example/', 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })

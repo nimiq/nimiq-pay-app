@@ -6,7 +6,7 @@ msgstr ""
 msgid "\"{word}\" is an invalid recovery word"
 msgstr ""
 
-#: src/stores/my-apps.ts:372
+#: src/stores/my-apps.ts:374
 msgid "{app} no longer offers a size that fits here"
 msgstr ""
 
@@ -80,20 +80,20 @@ msgstr ""
 msgid "{minutes} min left at most"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:527
-#: src/components/MyAppsPage.vue:606
+#: src/components/MyAppsPage.vue:545
+#: src/components/MyAppsPage.vue:624
 msgid "{name} is an icon again"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:599
+#: src/components/MyAppsPage.vue:617
 msgid "{name} is now {w} × {h}"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:610
+#: src/components/MyAppsPage.vue:628
 msgid "{name} is now a widget"
 msgstr ""
 
-#: src/stores/my-apps.ts:411
+#: src/stores/my-apps.ts:413
 msgid "{name} is on page {n} of My Apps"
 msgstr ""
 
@@ -102,7 +102,7 @@ msgstr ""
 msgid "{name} preview"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:720
+#: src/components/MyAppsPage.vue:736
 msgid "{name} removed"
 msgstr ""
 
@@ -150,7 +150,7 @@ msgid "{shape} · No room on this page"
 msgstr ""
 
 #. A tile's shape while it is resized in My Apps, when the page has no room for a bigger one, e.g. "2 × 2 · Page full"
-#: src/components/MyAppsPage.vue:297
+#: src/components/MyAppsPage.vue:315
 msgid "{shape} · Page full"
 msgstr ""
 
@@ -160,7 +160,7 @@ msgstr ""
 msgid "{w} × {h}"
 msgstr ""
 
-#: src/stores/my-apps.ts:372
+#: src/stores/my-apps.ts:374
 msgid "{widget} was removed"
 msgstr ""
 
@@ -234,6 +234,7 @@ msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:138
 #: src/components/MyAppsWidgetsSheet.vue:164
+#: src/stores/my-apps.ts:469
 msgid "Add"
 msgstr ""
 
@@ -284,7 +285,7 @@ msgstr ""
 msgid "Added"
 msgstr ""
 
-#: src/stores/my-apps.ts:413
+#: src/stores/my-apps.ts:415
 msgid "Added to My Apps"
 msgstr ""
 
@@ -846,7 +847,7 @@ msgstr ""
 msgid "Don't open"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:600
+#: src/components/MyAppsPage.vue:618
 msgid "Drag a corner to fine-tune it"
 msgstr ""
 
@@ -1123,6 +1124,7 @@ msgstr ""
 msgid "Good"
 msgstr ""
 
+#: src/components/MyAppsPage.vue:251
 #: src/components/OnBoardingScreen.vue:22
 #: src/components/TheHomeAmounts.vue:58
 msgid "Got it"
@@ -1148,13 +1150,13 @@ msgstr ""
 msgid "Hide transaction?"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:527
-#: src/components/MyAppsPage.vue:603
-#: src/components/MyAppsPage.vue:607
+#: src/components/MyAppsPage.vue:545
+#: src/components/MyAppsPage.vue:621
+#: src/components/MyAppsPage.vue:625
 msgid "Hold it to pick a widget any time"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:603
+#: src/components/MyAppsPage.vue:621
 msgid "Hold it to pick another size"
 msgstr ""
 
@@ -1410,6 +1412,10 @@ msgstr ""
 msgid "Just the catalog"
 msgstr ""
 
+#: src/stores/my-apps.ts:466
+msgid "Keep {name} close?"
+msgstr ""
+
 #: src/components/LongPressButton.vue:26
 msgid "Keep pressing…"
 msgstr ""
@@ -1548,7 +1554,7 @@ msgstr ""
 #: src/components/MyAppsCatalogTile.vue:29
 #: src/components/MyAppsCatalogTile.vue:45
 #: src/components/MyAppsHoldCard.vue:45
-#: src/components/MyAppsPage.vue:204
+#: src/components/MyAppsPage.vue:206
 msgid "Mini App Catalog"
 msgstr ""
 
@@ -1571,11 +1577,11 @@ msgstr ""
 msgid "Minimum NIM Decimals"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:205
+#: src/components/MyAppsPage.vue:207
 msgid "More actions for {name}"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:203
+#: src/components/MyAppsPage.vue:205
 msgid "More actions for {widget} ({app})"
 msgstr ""
 
@@ -1583,7 +1589,7 @@ msgstr ""
 msgid "More widgets"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:575
+#: src/components/MyAppsPage.vue:593
 msgid "Move or remove an app, or pick a smaller size"
 msgstr ""
 
@@ -1762,7 +1768,7 @@ msgstr ""
 msgid "No room"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:575
+#: src/components/MyAppsPage.vue:593
 msgid "No room for {w} × {h} on this page"
 msgstr ""
 
@@ -2107,6 +2113,10 @@ msgstr ""
 
 #: src/composables/useMiniAppHost.ts:2444
 msgid "Preparing your Lightning payment"
+msgstr ""
+
+#: src/components/MyAppsPage.vue:247
+msgid "Press and hold an app"
 msgstr ""
 
 #: src/modals/ChangelogModal.vue:26
@@ -2460,7 +2470,7 @@ msgstr ""
 msgid "Show hidden transactions"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:611
+#: src/components/MyAppsPage.vue:629
 msgid "Shown as {w} × {h}. Drag a corner to resize it."
 msgstr ""
 
@@ -2670,6 +2680,10 @@ msgstr ""
 msgid "Syncing with network."
 msgstr ""
 
+#: src/components/MyAppsPage.vue:248
+msgid "Tap Widgets for a live widget, or drag a corner"
+msgstr ""
+
 #: src/components/TheHomeAmounts.vue:49
 msgid "Tap your pending NIM to add it to your available balance."
 msgstr ""
@@ -2694,11 +2708,11 @@ msgstr ""
 msgid "The backup is a list of 12 English words. Please make sure no one can see your screen before continuing."
 msgstr ""
 
-#: src/components/MyAppsPage.vue:602
+#: src/components/MyAppsPage.vue:620
 msgid "The catalog is an icon again"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:602
+#: src/components/MyAppsPage.vue:620
 msgid "The catalog is now {w} × {h}"
 msgstr ""
 
@@ -2919,7 +2933,7 @@ msgstr ""
 msgid "Unable to connect to the Points server"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:702
+#: src/components/MyAppsPage.vue:718
 msgid "Undo"
 msgstr ""
 
@@ -3268,7 +3282,7 @@ msgstr ""
 msgid "You"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:720
+#: src/components/MyAppsPage.vue:736
 msgid "You can add it again from the catalog"
 msgstr ""
 

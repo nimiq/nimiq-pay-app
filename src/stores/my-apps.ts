@@ -14,22 +14,23 @@ import { useLogger } from '@/composables/useLogger'
 import { useModal } from '@/composables/useModal'
 import { useToast } from '@/composables/useToast'
 import { i18n } from '@/i18n/i18n-setup'
-import { isTestnet } from '@/lib'
+import { isMiniAppsEnabled, isTestnet } from '@/lib'
 import { trackMyAppKept, trackMyAppRemoved } from '@/lib/analytics'
 import { requestUserConfirmation } from '@/lib/mini-app-confirmation'
 import { accountKey, currentMyAppsKey, installId, readSavedCopy, saveCopy } from '@/lib/mini-app-widget-accounts'
 import { shapeOf, shapeSize, widgetKey } from '@/lib/mini-app-widgets'
 import { appUrlFor } from '@/lib/my-apps-apps'
 import { GRID_COLS, MAX_ROWS, MIN_ROWS, pageCount, placeNew, reflowPage, sizeOut } from '@/lib/my-apps-grid'
-import { MY_APPS_TOAST_ANCHOR, MY_APPS_TOAST_MS } from '@/lib/my-apps-pager'
+import { MY_APPS_TOAST, MY_APPS_TOAST_ANCHOR, MY_APPS_TOAST_MS } from '@/lib/my-apps-pager'
 import { arrangedTiles, defaultLayout, ICON, iconView, keyOf, reconcile, tileIdForApp, tileIdForWidget, toGridItems, widgetOf, withoutWidget } from '@/lib/my-apps-reconcile'
 import { safeHostname, safeOrigin } from '@/lib/url-safety'
 import { kv } from '@/stores/app'
+import { useLocks } from '@/stores/locks'
 import { TICK_MS, useMiniAppWidgets } from '@/stores/mini-app-widgets'
 import { stripTrailingSlash, useMiniApps } from '@/stores/mini-apps'
 
 type Layouts = Partial<Record<NetworkMode, StoredLayout>>
-interface Snapshot { token: number, layout: StoredLayout, held: string[], sizes: Record<string, WidgetShape>, added?: WidgetRef }
+interface Snapshot { token: number, layout: StoredLayout, held: string[], sizes: Record<string, WidgetShape>, added?: WidgetRef, removedApp?: string }
 
 const logger = useLogger('MyApps')
 
@@ -130,6 +131,7 @@ export const useMyApps = defineStore('my-apps', () => {
   const widgets = useMiniAppWidgets()
   const { setToast } = useToast()
   const { closeAllModals } = useModal()
+  const locks = useLocks()
 
   const ready = ref(false)
   /** The tile a toast's View asked to see, and its page counted from 0: the pager turns to it, and its page pulses it once shown. */
@@ -391,12 +393,12 @@ export const useMyApps = defineStore('my-apps', () => {
     return widgets.active ? layout : iconView(layout)
   }
 
-  function takeSnapshot(added?: WidgetRef): number | undefined {
+  function takeSnapshot(change: Pick<Snapshot, 'added' | 'removedApp'> = {}): number | undefined {
     const layout = layouts.value[network]
     if (!layout)
       return undefined
     const sizes = Object.fromEntries(widgets.widgets.map(record => [widgetKey(record.scope, record.widgetId), record.size]))
-    snapshot.value = { token: ++tokens, layout, held: [...held], sizes, added }
+    snapshot.value = { token: ++tokens, layout, held: [...held], sizes, ...change }
     return tokens
   }
 
@@ -413,9 +415,7 @@ export const useMyApps = defineStore('my-apps', () => {
       message: added ? i18n.t('Added to My Apps') : where,
       subtitle: added ? where : undefined,
       duration: MY_APPS_TOAST_MS,
-      position: 'bottom',
-      positionAnchor: MY_APPS_TOAST_ANCHOR,
-      htmlAttributes: { 'data-hold-ui': '' },
+      ...MY_APPS_TOAST,
       action: {
         label: i18n.t('View'),
         run: () => {
@@ -448,6 +448,26 @@ export const useMyApps = defineStore('my-apps', () => {
     settle()
     tellWhere(id, true)
     return { page: p }
+  }
+
+  const offered = new Set<string>()
+  const removed = new Set<string>()
+
+  /** Offers a toast to keep a Mini App that just closed, once per launch and never for one the user removed this launch. Shows nothing before My Apps is ready or while the app is in the background. */
+  function offerKeep(app: { url: string, name: string }): void {
+    if (!isMiniAppsEnabled || !ready.value || locks.isAppInBackground || isKept(app.url))
+      return
+    const appUrl = appUrlFor(app.url, [...offered, ...removed])
+    if (offered.has(appUrl) || removed.has(appUrl))
+      return
+    offered.add(appUrl)
+    const name = catalogName(app.url) ?? app.name
+    void setToast({
+      message: i18n.t('Keep {name} close?', { name }),
+      duration: MY_APPS_TOAST_MS,
+      ...MY_APPS_TOAST,
+      action: { label: i18n.t('Add'), run: () => keep({ url: app.url, name }, 'keep_toast') },
+    })
   }
 
   function moved(layout: StoredLayout, id: string, to: { p: number, r: number, c: number }): GridItem[] | null {
@@ -549,7 +569,7 @@ export const useMyApps = defineStore('my-apps', () => {
       items = now && sizeOut(toGridItems(now), id, shape, now.rows)
       if (!now || !target || !items)
         return { done: false }
-      token = takeSnapshot(widget)
+      token = takeSnapshot({ added: widget })
       widgets.setSize(widget.scope, widget.widgetId, size)
     }
     else {
@@ -565,7 +585,7 @@ export const useMyApps = defineStore('my-apps', () => {
       items = now && sizeOut(toGridItems(now), id, shape, now.rows)
       if (!now || !target || target.kind === 'catalog' || target.appUrl !== tile.appUrl || !items || factOf(key))
         return { done: false }
-      token = takeSnapshot(widget)
+      token = takeSnapshot({ added: widget })
       if (widgets.add(widget.scope, definition, definition.permissions ?? [], 'widgets_sheet', { appUrl: target.appUrl, isDefault: file.widgets[0]?.id === widget.widgetId, shape: size })) {
         snapshot.value = undefined
         return { done: false }
@@ -626,13 +646,13 @@ export const useMyApps = defineStore('my-apps', () => {
     const layout = editable()
     if (!layout || !layout.tiles.some(it => it.id === id))
       return undefined
-    const token = takeSnapshot()
+    const token = takeSnapshot(tile.kind === 'app' ? { removedApp: tile.appUrl } : {})
     if (tile.kind === 'app') {
       const keys = [...facts.value.filter(fact => fact.appUrl === tile.appUrl).map(fact => fact.key), ...layout.tiles.flatMap(it => it.kind !== 'catalog' && it.appUrl === tile.appUrl && it.widget ? [keyOf(it.widget)] : [])]
       keys.forEach(key => held.add(key))
       const { [tile.appUrl]: _, ...hidden } = layout.hidden
       store({ ...layout, hidden, tiles: layout.tiles.filter(it => it.kind === 'catalog' || it.appUrl !== tile.appUrl) })
-      trackMyAppRemoved(tile.appUrl)
+      removed.add(tile.appUrl)
     }
     else {
       held.add(keyOf(tile.widget))
@@ -668,7 +688,10 @@ export const useMyApps = defineStore('my-apps', () => {
   }
 
   function endHold() {
+    const removedApp = snapshot.value?.removedApp
     snapshot.value = undefined
+    if (removedApp)
+      trackMyAppRemoved(removedApp)
     if (!held.size)
       return
     for (const key of [...held]) {
@@ -686,7 +709,9 @@ export const useMyApps = defineStore('my-apps', () => {
       savedAs.value = undefined
       shown.value = undefined
       held.clear()
-      snapshot.value = undefined
+      offered.clear()
+      removed.clear()
+      endHold()
       layouts.value = { [network]: defaultLayout(rows.value, SWAP_SPACE) }
       settle()
     }
@@ -728,6 +753,7 @@ export const useMyApps = defineStore('my-apps', () => {
     iconFor,
     isKept,
     keep,
+    offerKeep,
     shown,
     moveTile,
     previewMove,

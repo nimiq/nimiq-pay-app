@@ -9,7 +9,7 @@ import type { WidgetView } from '@/stores/mini-app-widgets'
 import type { MiniAppMenuContext } from '@/stores/mini-apps'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { IonIcon } from '@ionic/vue'
-import { createReusableTemplate, useDocumentVisibility, useEventListener, useResizeObserver, useTimeoutFn } from '@vueuse/core'
+import { createReusableTemplate, useDocumentVisibility, useEventListener, useResizeObserver, useStorageAsync, useTimeoutFn } from '@vueuse/core'
 import { search } from 'ionicons/icons'
 import { AnimatePresence, motion, useReducedMotion } from 'motion-v'
 import { storeToRefs } from 'pinia'
@@ -37,10 +37,10 @@ import { shareMiniApp } from '@/lib/mini-app-share'
 import { refusalText, shapeLabel, shapeOf, shapeSize, widgetKey } from '@/lib/mini-app-widgets'
 import { isWindowFullHeight } from '@/lib/my-apps-full-height'
 import { dragCell, GRID_COLS, resizeFit, resizeWant, rowsForHeight, sizeOut, spotAfterLast, TILE_INSET_PX } from '@/lib/my-apps-grid'
-import { edgeFlipPage, MY_APPS_TOAST_ANCHOR, MY_APPS_TOAST_MS, myAppsGrabKey, myAppsPagerPageKey, WIDGETS_SHEET_TOAST_ANCHOR } from '@/lib/my-apps-pager'
-import { CATALOG_SHAPES, ICON, tileIdForWidget } from '@/lib/my-apps-reconcile'
+import { edgeFlipPage, MY_APPS_TOAST, MY_APPS_TOAST_ANCHOR, MY_APPS_TOAST_MS, myAppsGrabKey, myAppsPagerPageKey, WIDGETS_SHEET_TOAST_ANCHOR } from '@/lib/my-apps-pager'
+import { CATALOG_SHAPES, ICON, tileIdForWidget, tileWithWidget } from '@/lib/my-apps-reconcile'
 import { safeHostname, safeOrigin } from '@/lib/url-safety'
-import { useApp } from '@/stores/app'
+import { kvPreferences, useApp } from '@/stores/app'
 import { useLocks } from '@/stores/locks'
 import { useMiniAppWidgets } from '@/stores/mini-app-widgets'
 import { stripTrailingSlash, useMiniApps } from '@/stores/mini-apps'
@@ -64,11 +64,13 @@ const LANDING_S = { cell: 0.3, remove: 0.16 }
 const RESIZE_FRAME_MIN_PX = 76
 const PULSE = { animate: { scale: [1, 1.09, 1] }, transition: { duration: 0.8, repeat: 1, ease: 'easeInOut' as const }, ms: 1700 }
 const GROW_TOAST_MS = 340 + 720
+const TIP_DELAY_MS = 700
+const TIP_MS = 7000
 
 const myApps = useMyApps()
 const widgets = useMiniAppWidgets()
 const { showModal } = useModal()
-const { setToast, clearToast } = useToast()
+const { setToast, clearToast, toast } = useToast()
 const { showAnimations } = storeToRefs(useApp())
 const reducedMotion = useReducedMotion()
 
@@ -234,6 +236,23 @@ const resizeId = computed(() => resize.value?.id)
 const busyId = computed(() => heldId.value ?? dragId.value)
 const catalogFeatured = ref<string>()
 const catalogTurns = computed(() => isShown.value && busyId.value === undefined && !grab.drag)
+const isTipRead = ref(false)
+const isTipSeen = useStorageAsync('myAppsTipSeen', false, kvPreferences(), { writeDefaults: false, onReady: () => isTipRead.value = true })
+const tipDue = computed(() => index === 0 && isShown.value && isTipRead.value && !isTipSeen.value && widgets.active && busyId.value === undefined && resizeId.value === undefined && !sheetOpen.value)
+const { start: showTipLater, stop: cancelTip } = useTimeoutFn(() => {
+  if (toast.value)
+    return
+  isTipSeen.value = true
+  void setToast({
+    message: i18n.t('Press and hold an app'),
+    subtitle: i18n.t('Tap Widgets for a live widget, or drag a corner'),
+    duration: TIP_MS,
+    ...MY_APPS_TOAST,
+    action: { label: i18n.t('Got it'), run: () => {} },
+  })
+}, TIP_DELAY_MS, { immediate: false })
+watch(tipDue, due => due ? showTipLater() : cancelTip(), { immediate: true })
+
 const heldScope = computed(() => {
   const tile = heldTile.value
   return !tile || tile.kind === 'catalog' ? undefined : tile.widget?.scope ?? discoveredScopes.get(tile.appUrl)
@@ -245,8 +264,7 @@ const growsInto = computed(() => {
   const definition = heldFile.value?.widgets[0]
   if (tile?.kind !== 'app' || tile.widget || scope === undefined || !definition || !widgets.active)
     return undefined
-  const onAnotherTile = myApps.tiles.some(other => other.kind !== 'catalog' && other.widget?.scope === scope && other.widget.widgetId === definition.id)
-  return onAnotherTile ? undefined : { scope, definition }
+  return tileWithWidget(myApps.tiles, { scope, widgetId: definition.id }) ? undefined : { scope, definition }
 })
 const iconHasHandles = computed(() => heldTile.value?.kind === 'catalog' || !!growsInto.value)
 const heldShapes = computed<Shape[]>(() => {
@@ -686,7 +704,7 @@ watch(sheetOpen, (open) => {
 function warn(message: string, subtitle?: string) {
   if (sheetOpen.value)
     sheetWarning = message
-  void setToast({ message, subtitle, type: 'warning', position: 'bottom', positionAnchor: sheetOpen.value ? WIDGETS_SHEET_TOAST_ANCHOR : MY_APPS_TOAST_ANCHOR, htmlAttributes: { 'data-hold-ui': '' } })
+  void setToast({ message, subtitle, type: 'warning', ...MY_APPS_TOAST, positionAnchor: sheetOpen.value ? WIDGETS_SHEET_TOAST_ANCHOR : MY_APPS_TOAST_ANCHOR })
 }
 
 function offerUndo(token: number, message: string, subtitle?: string) {
@@ -696,9 +714,7 @@ function offerUndo(token: number, message: string, subtitle?: string) {
     message,
     subtitle,
     duration: MY_APPS_TOAST_MS,
-    position: 'bottom',
-    positionAnchor: MY_APPS_TOAST_ANCHOR,
-    htmlAttributes: { 'data-hold-ui': '' },
+    ...MY_APPS_TOAST,
     action: { label: i18n.t('Undo'), run: () => myApps.undo(token) },
     onDidDismiss: () => {
       if (shownUndo?.token === token)
