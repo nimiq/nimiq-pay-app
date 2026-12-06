@@ -13,6 +13,8 @@ export const WIDGET_SHAPES = ['2x1', '3x1', '4x1', '2x2', '3x2', '4x2', '2x3', '
 export type WidgetShape = (typeof WIDGET_SHAPES)[number]
 /** The sizes widget files named before My Apps. */
 export type LegacySize = 'icon' | 'small' | 'medium' | 'large'
+/** The shape each Home size became in My Apps. */
+export const SHAPES_OF_SIZES = { small: '2x2', medium: '4x1', large: '4x2' } as const satisfies Record<Exclude<LegacySize, 'icon'>, WidgetShape>
 export const WIDGET_PERMISSIONS = ['addresses'] as const
 export type WidgetPermission = (typeof WIDGET_PERMISSIONS)[number]
 
@@ -261,6 +263,11 @@ function amount(raw: unknown, path: string): string {
   if (typeof raw !== 'string' || !AMOUNT_RE.test(raw))
     fail(path, 'expected a decimal string such as "0.05"')
   return raw
+}
+
+/** Names a widget across files: its folder and its id there. */
+export function widgetKey(scope: string, widgetId: string): string {
+  return `${scope}#${widgetId}`
 }
 
 export function shapeSize(shape: WidgetShape): Shape {
