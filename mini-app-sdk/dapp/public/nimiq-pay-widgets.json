@@ -4,8 +4,8 @@
     {
       "id": "lab",
       "name": "Widget lab",
-      "description": "Every size, a scheduled state and a chain trigger.",
-      "sizes": ["large", "medium", "small", "icon"],
+      "description": "Every shape, a scheduled state and a chain trigger.",
+      "sizes": ["4x2", "2x1", "3x1", "4x1", "2x2", "3x2", "2x3", "4x3", "2x4", "4x4"],
       "content": { "label": "Widget lab", "value": { "text": "Ready" }, "info": "Push a state from the demo" },
       "demo": { "label": "Widget lab", "value": { "text": "Round 3 of 5" }, "info": "You are 4th of 128", "tone": "positive", "progress": 0.6, "countdown": { "label": "Round ends", "in": 5400 } }
     }

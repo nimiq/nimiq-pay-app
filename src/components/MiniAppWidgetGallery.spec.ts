@@ -44,7 +44,7 @@ vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: translate } }))
 
 const { default: MiniAppWidgetGallery } = await import('./MiniAppWidgetGallery.vue')
 
-const DEFINITION: WidgetDefinition = { id: 'swap', name: 'Swap status', description: 'Follows your swap.', sizes: ['large', 'small'], content: { value: { text: 'Start a swap' }, tone: 'neutral', rows: [] }, translations: {} }
+const DEFINITION: WidgetDefinition = { id: 'swap', name: 'Swap status', description: 'Follows your swap.', sizes: ['large', 'small', 'icon'], content: { value: { text: 'Start a swap' }, tone: 'neutral', rows: [] }, translations: {} }
 
 function render(active = true, attachTo?: HTMLElement) {
   return mount(MiniAppWidgetGallery, { props: { active }, attachTo, global: { mocks: { $t: translate } } })
@@ -99,7 +99,7 @@ describe('miniAppWidgetGallery', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Swap status')
     expect(wrapper.text()).toContain('Follows your swap.')
-    expect(wrapper.text()).toContain('Klein · Groß')
+    expect(wrapper.text()).toContain('Icon · Klein · Groß')
     expect(wrapper.find('[data-testid="gallery-app-https://none.example/"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="mini-app-widget-large"]').exists()).toBe(true)
     expect(wrapper.text()).toContain('Mini Apps with widgets appear here once you\'ve opened them.')

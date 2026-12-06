@@ -7,7 +7,7 @@ This page is the reference for Mini App authors. The code is the authority if th
 ## 1. What a widget is
 
 - Nimiq Pay draws every widget itself, so it always looks like Nimiq Pay and can be restyled in one place. You send meaning (text, numbers, a tone) and, if you like, a background image, never layout, colours or fonts.
-- The user picks the size of each widget: `icon`, `small`, `medium` or `large`. You list the sizes your widget supports; the first one is the default.
+- You list the shapes your widget supports, each its columns × rows on a four-column grid, such as `4x1` or `2x2` (section 2). The user picks among the ones Home draws, and can always show a widget as an icon, which you don't list.
 - The card header (your Mini App's icon and name, and the "⋯" menu) belongs to Nimiq Pay. It shows the catalog name when the widget's folder equals the catalog entry's URL, otherwise the name your widget file declares (see `name` below), otherwise the host and folder (`name.github.io/my-app`). The address always appears in the widget's menu and in the gallery. A widget has no buttons or inputs: tapping the card opens your Mini App.
 - Each Nimiq Pay account keeps its own widgets on the device. After logging out and back in, the user finds the widgets they had, in the same order and sizes, but at rest: what your Mini App sent and the token are gone with the logout, a widget that had a token shows "Open to reconnect" (not as an icon) until your Mini App sends a state or a token or clears it, and one your server ended with 410 stays ended. Another account on the same device starts without them.
 - A Mini App only runs while it is open, so a widget changes in three ways: your Mini App sends a new state while it is open, Nimiq Pay follows scheduled and on-chain triggers you described earlier, or Nimiq Pay polls a URL on your server (section 5).
@@ -33,7 +33,7 @@ Serve a `nimiq-pay-widgets.json` file next to your Mini App. Nimiq Pay asks for 
 | `widgets[].id` | Lower-case letters, digits and dashes, not starting with a dash, at most 32 characters, unique in the file. |
 | `widgets[].name` | Shown in the gallery, the consent sheet and the widget's menu. At most 32 characters (longer text is cut). |
 | `widgets[].description` | Optional, at most 120 characters. Shown in the gallery, never in the consent sheet. |
-| `widgets[].sizes` | Non-empty list of `icon`, `small`, `medium`, `large`. The first is the default. A Nimiq Pay that doesn't know a size drops it, so its default is the first size it knows, and leaves out a widget with no size it knows (section 3). |
+| `widgets[].sizes` | Non-empty list of shapes, each written `<columns>x<rows>`: `2x1`, `3x1`, `4x1`, `2x2`, `3x2`, `4x2`, `2x3`, `4x3`, `2x4`, `4x4`. Home draws `2x2`, `4x1` and `4x2`, and accepts the others in the file without offering them. It offers the ones it draws, the first of them in your list as the default, and shows a widget that lists none of them as `4x1`. A Nimiq Pay that doesn't know a shape drops it, and leaves out a widget with no shape it knows (section 3). |
 | `widgets[].content` | The widget's *resting state*: what it shows when nothing else was sent, and its preview in the gallery (section 3). |
 | `widgets[].demo` | Optional. What the gallery shows instead of the resting state, so people see the widget at its best before adding it. Never shown on Home. See below. |
 | `widgets[].images` | Optional images a background can use by key (see below). |
@@ -43,7 +43,7 @@ Serve a `nimiq-pay-widgets.json` file next to your Mini App. Nimiq Pay asks for 
 
 Nimiq Pay's languages today are `en`, `de`, `es`, `fr` and `pt`, so only these translation keys are shown; a later Nimiq Pay may add more. Live states you send are not translated by this field: send them in your current language. Refresh URLs get the user's language as `lang`, today one of those five.
 
-**The demo.** A resting state often says little ("No active swap"). A `demo` shows the widget in use. It has the same fields and rules as `content`, and an invalid one makes the file invalid. It is only a picture of the widget: a widget that is added starts on its resting state, and triggers, an expiry or a refresh in a demo are dropped. The gallery shows it in the widget's default size, so make sure that size shows what you want to show off. A countdown is written as seconds, because a time in a file would go stale, and it holds still in the gallery; `until` and `untilNimiqHeight` are refused here:
+**The demo.** A resting state often says little ("No active swap"). A `demo` shows the widget in use. It has the same fields and rules as `content`, and an invalid one makes the file invalid. It is only a picture of the widget: a widget that is added starts on its resting state, and triggers, an expiry or a refresh in a demo are dropped. The gallery shows it in the widget's default shape, so make sure that shape shows what you want to show off. A countdown is written as seconds, because a time in a file would go stale, and it holds still in the gallery; `until` and `untilNimiqHeight` are refused here:
 
 ```json
 "demo": {
@@ -56,7 +56,7 @@ Nimiq Pay's languages today are `en`, `de`, `es`, `fr` and `pt`, so only these t
 }
 ```
 
-**Backgrounds.** `content.background`, also in states and demos, is `{ "image": "<key>" }` or `{ "chart": … }` (a chart as in `content.chart`); a state can also carry the image itself. Icon-sized cards draw none. Screen readers skip it, so it must not carry anything the text doesn't say. Images sit under a white scrim of 85%, charts are drawn faintly in the text colour. An image is scaled to cover the whole card and centred, and what doesn't fit the card's shape is cut off (as CSS `object-fit: cover` does). Cards have no fixed shape: a `small` card is about square, while `medium` and `large` span Home's width and grow with their content, so a medium card is two to four times as wide as it is tall, depending on what it shows, and a large one with rows or a chart is closer to square. Keep what matters in the middle of the image. Declare images in the widget, each under a key that follows the rules of a widget id (lower-case letters, digits and dashes, not starting with a dash, at most 32 characters):
+**Backgrounds.** `content.background`, also in states and demos, is `{ "image": "<key>" }` or `{ "chart": … }` (a chart as in `content.chart`); a state can also carry the image itself. A widget shown as an icon draws none. Screen readers skip it, so it must not carry anything the text doesn't say. Images sit under a white scrim of 85%, charts are drawn faintly in the text colour. An image is scaled to cover the whole card and centred, and what doesn't fit the card's shape is cut off (as CSS `object-fit: cover` does). Cards have no fixed proportions: a `2x2` card is about square, while `4x1` and `4x2` span Home's width and grow with their content, so a `4x1` card is two to four times as wide as it is tall, depending on what it shows, and a `4x2` one with rows or a chart is closer to square. Keep what matters in the middle of the image. Declare images in the widget, each under a key that follows the rules of a widget id (lower-case letters, digits and dashes, not starting with a dash, at most 32 characters):
 
 ```json
 "images": { "hero": { "url": "art/hero.webp", "sha256": "<64 hex characters>" } }
@@ -104,7 +104,7 @@ A widget file for a swap Mini App served at the site root:
     "id": "swap",
     "name": "Swap status",
     "description": "Follows your current swap, or starts a new one.",
-    "sizes": ["small", "medium", "large"],
+    "sizes": ["4x1", "2x2", "4x3"],
     "content": { "label": "No active swap", "value": { "text": "Start a swap" }, "info": "From any coin", "path": "./" }
   }]
 }
@@ -118,7 +118,7 @@ A Mini App hosted on GitHub Pages in a project folder, `https://name.github.io/m
   "widgets": [{
     "id": "rewards",
     "name": "Rewards",
-    "sizes": ["small", "medium"],
+    "sizes": ["2x2", "4x1"],
     "content": { "label": "Rewards", "value": { "text": "Open to collect" }, "path": "./?tab=rewards" }
   }]
 }
@@ -136,11 +136,11 @@ interface WidgetContent {
   value: WidgetValue // the big line
   info?: string // the line under the value, at most 40 characters
   tone?: 'neutral' | 'positive' | 'attention' | 'negative' // default 'neutral'
-  progress?: number // 0 to 1, a bar on medium and large
+  progress?: number // 0 to 1, a bar on 4x1 and 4x2
   countdown?: { label: string, until: number } // a time in ms, in states only; see the rules below
     | { label: string, untilNimiqHeight: number } // a Nimiq block height (one block per second)
-  rows?: { label: string, value: WidgetValue, path?: string }[] // at most 3, large only
-  chart?: { kind: 'line' | 'bars', points: number[] } // 2 to 48 points, large only
+  rows?: { label: string, value: WidgetValue, path?: string }[] // at most 3, 4x2 only
+  chart?: { kind: 'line' | 'bars', points: number[] } // 2 to 48 points, 4x2 only
   background?: { image: string } // a key of the widget's images; no background on icons (section 2)
     | { image: { url: string, sha256: string, sendToken?: boolean } } // the image itself, in states only
     | { chart: { kind: 'line' | 'bars', points: number[] } } // drawn faintly behind the text
@@ -154,24 +154,24 @@ type WidgetValue
 
 **How amounts are shown.** An `amount` whose `currency` is an ISO 4217 code is formatted as money in the user's language and rounded to that currency's usual decimals (`€5.00`, `¥1,235`); a non-zero amount below its smallest unit keeps up to three significant digits instead of showing as zero (`€0.00421`). A web view without `Intl.supportedValuesOf` formats only USD, EUR, CRC and GMD as money. Any other code, such as NIM, ETH or USDT, follows the number, rounded half up to at most 2 decimals from 1,000, 4 from 1 and 8 below 1 (18 below 0.00000001), without trailing zeros, with the user's decimal separator and, from 10,000, a thin space between thousands (`12 345.68 USDT`, `1234.57 NIM`, `0.12345679 ETH`). An amount too long for its card is shown smaller, and as a last resort cut with an ellipsis.
 
-**What each size shows.**
+**What each shape shows.**
 
-| Size | Shows |
+| Shape | Shows |
 | --- | --- |
-| `icon` | Your Mini App's icon and name, and a dot in the tone's colour (a neutral tone shows no dot). |
-| `small` | Label, value and info. |
-| `medium` | The same, plus the countdown on the right and the progress bar. |
-| `large` | The same, plus the rows (each can link with its own `path`) or the chart. When a state has both rows and a chart, the rows win. |
+| Icon | Your Mini App's icon and name, and a dot in the tone's colour (a neutral tone shows no dot). |
+| `2x2` | Label, value and info. |
+| `4x1` | The same, plus the countdown on the right and the progress bar. |
+| `4x2` | The same, plus the rows (each can link with its own `path`) or the chart. When a state has both rows and a chart, the rows win. |
 
 **How much text a card shows.** The lengths in section 6 are what the parser keeps, not what a card shows: text longer than its line ends in an ellipsis. Measured in Nimiq Pay's font on a 360 dp wide screen, a common phone width, with ordinary English text (wide letters fit fewer):
 
-| Part | Small card | Medium and large cards |
+| Part | `2x2` card | `4x1` and `4x2` cards |
 | --- | --- | --- |
 | Label, info | one line of about 18 characters, about 16 for a label next to the tone's dot | one line that holds the whole label and info |
 | Text value | two lines of about 12 characters | one line of about 24 characters, fewer next to a countdown |
-| Amount | a smaller font from about 9 characters with its currency, and smaller again as its number grows; sooner next to the tone's dot | the small card's steps next to a countdown; otherwise full size, smaller only for a number of over 16 characters |
+| Amount | a smaller font from about 9 characters with its currency, and smaller again as its number grows; sooner next to the tone's dot | the `2x2` card's steps next to a countdown; otherwise full size, smaller only for a number of over 16 characters |
 
-An amount's number is never broken across lines: only the currency moves to a second line, and a number that still doesn't fit ends in an ellipsis. A 320 dp screen shows about a sixth less, a 411 dp one about a fifth more. Put what matters first in each text, and check your strings in every size your widget offers. The examples on this page fit a small card at 360 dp.
+An amount's number is never broken across lines: only the currency moves to a second line, and a number that still doesn't fit ends in an ellipsis. A 320 dp screen shows about a sixth less, a 411 dp one about a fifth more. Put what matters first in each text, and check your strings in every shape your widget offers. The examples on this page fit a `2x2` card at 360 dp.
 
 **Rules the parser enforces.**
 
@@ -187,13 +187,13 @@ An amount's number is never broken across lines: only the currency moves to a se
 
 **What Nimiq Pay doesn't know yet.** A later Nimiq Pay may add values, and an older one still reads your file. So, in files, pushed states and refresh answers alike, a value this Nimiq Pay doesn't know is left out where nothing is lost:
 
-- a size it doesn't know is dropped; a widget with no size it knows is left out of the file, and the rest of the file stays valid;
+- a shape it doesn't know is dropped; a widget with no shape it knows is left out of the file, and the rest of the file stays valid;
 - a tone it doesn't know is `neutral`;
 - a chart kind it doesn't know means no chart, and a background kind it doesn't know means no background;
 - a translation key that isn't a two-letter code is dropped;
 - unknown fields are ignored, and unknown permissions dropped.
 
-Still refused: a `v` other than `1`, a trigger or a value kind it doesn't know, and a known field of the wrong type or shape (a size or tone that is not a string, for example).
+Still refused: a `v` other than `1`, a trigger or a value kind it doesn't know, and a known field of the wrong type or shape (a shape or tone that is not a string, for example).
 
 ## 4. `window.nimiqPay.widgets`
 
@@ -392,7 +392,7 @@ Nimiq Pay updates do not reach every phone at once, so an older Nimiq Pay keeps 
 
 - **Every request says which format it reads.** The widget file and every refresh are asked for with `nimiqPayWidgets=1` in the query, replacing any value your URL had, as `lang` and `network` are. It is a query parameter, not a header, so the plain requests stay free of a CORS preflight. A request without it comes from a Nimiq Pay that reads version 1.
 - **States you push carry no request, so check `window.nimiqPay.widgets.version`** (a number, `1` here) before you push a state that uses a later format.
-- **Additions keep `v: 1`.** A later Nimiq Pay may add what an older one can drop or default (section 3 lists how): a new size, tone, chart or background kind, a field, a translation key. Your file stays `v: 1`, and an older Nimiq Pay shows what it knows. Keep at least one size an older Nimiq Pay knows in each widget: there, a widget with none is left out of the file, so it can't be added, and one already on Home stays as that Nimiq Pay last read it.
+- **Additions keep `v: 1`.** A later Nimiq Pay may add what an older one can drop or default (section 3 lists how): a new shape, tone, chart or background kind, a field, a translation key. Your file stays `v: 1`, and an older Nimiq Pay shows what it knows. Keep at least one shape an older Nimiq Pay knows in each widget: there, a widget with none is left out of the file, so it can't be added, and one already on Home stays as that Nimiq Pay last read it.
 - **A change an older Nimiq Pay would misread bumps `v`.** Serve a file of that version, or a refresh answer that uses the change, only to requests whose `nimiqPayWidgets` is that version or higher; answer the others in the version they name.
 
 ## 8. Examples

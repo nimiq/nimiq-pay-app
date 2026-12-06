@@ -8,7 +8,7 @@ import { sha256Hex } from '@/lib/crypto'
 import { setLocalDevHostsEnabled } from '@/lib/local-dev-hosts'
 import { isMiniAppActive } from '@/lib/mini-app-active'
 import { MINI_APP_FALLBACK_ICON } from '@/lib/mini-app-icons'
-import { WIDGET_LIMITS } from '@/lib/mini-app-widgets'
+import { parseWidgetFile, WIDGET_LIMITS } from '@/lib/mini-app-widgets'
 
 const flags = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
@@ -336,6 +336,19 @@ describe('adding, updating, removing', () => {
     expect(store.views[0]!.size).toBe('medium')
     store.setSize(SCOPE, 'swap', 'small')
     expect(store.views[0]!.size).toBe('small')
+  })
+
+  it('adds a widget in the first Home look its file\'s shapes give, and lets the user pick the icon', async () => {
+    const store = await setup()
+    const parsed = parseWidgetFile({ v: 1, widgets: [{ id: 'swap', name: 'Swap status', sizes: ['4x3', '4x2', '2x2'], content: { value: { text: 'Start a swap' } } }] }, { origin: 'https://swap.example', base: SCOPE, now: NOW })
+    if (!parsed.ok)
+      throw new Error(parsed.error)
+    store.add(SCOPE, parsed.value.widgets[0]!)
+    expect(store.views[0]).toMatchObject({ size: 'large', sizes: ['large', 'small', 'icon'] })
+    store.setSize(SCOPE, 'swap', 'icon')
+    expect(store.views[0]!.size).toBe('icon')
+    store.setSize(SCOPE, 'swap', 'medium')
+    expect(store.views[0]!.size).toBe('icon')
   })
 
   it('only shows widgets of the current network', async () => {
@@ -1522,14 +1535,6 @@ describe('images', () => {
     answer({ ok: true, value: 'data:late' })
     await loading
     expect(store.previewView(SCOPE, old).background).toBeUndefined()
-  })
-
-  it('downloads no preview for a widget whose first size is an icon', async () => {
-    const store = await setup()
-    fetchWidgetFile.mockResolvedValue({ ok: true, value: { widgets: [{ ...old, sizes: ['icon', 'small'] }] } })
-    await store.loadGallery([SCOPE])
-    await store.loadPreviewImages([SCOPE])
-    expect(fetchWidgetImage).not.toHaveBeenCalled()
   })
 
   it('retries any failure, a hash mismatch included, after 5, 10, 20 minutes and so on, up to every 6 hours', async () => {
@@ -3798,6 +3803,44 @@ describe('widgets stored by a build that had live values', () => {
     ]))
     const store = await setup()
     expect(store.widgets.map(w => w.widgetId)).toEqual(['keyed'])
+  })
+})
+
+describe('widgets stored before widget files listed shapes', () => {
+  const read = (sizes: string[]) => parseWidgetFile({ v: 1, widgets: [{ id: 'swap', name: 'Changed', sizes, content: { value: { text: 'Start a swap' } } }] }, { origin: 'https://swap.example', base: SCOPE, now: NOW })
+
+  it('keeps them in the look they had, from the device and from the account\'s saved copy', async () => {
+    memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'kept'), size: 'large', definition: definition({ id: 'kept', sizes: ['small', 'large'] }) }]))
+    accounts.saved.set('account-a', [{ scope: SCOPE, widgetId: 'restored', network: 'mainnet', size: 'icon', definition: definition({ id: 'restored', sizes: ['icon', 'small'] }) }])
+    const store = await setup()
+    expect(store.views.map(view => [view.widgetId, view.size, view.sizes])).toEqual([['restored', 'icon', ['icon', 'small']], ['kept', 'large', ['small', 'large']]])
+  })
+
+  it('offers the icon once the file, now listing shapes, is read again', async () => {
+    memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'swap'), size: 'large', definition: definition({ sizes: ['small', 'large'] }) }]))
+    const store = await setup()
+    fetchWidgetFile.mockResolvedValue(read(['2x2', '4x2']))
+    await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
+    expect(store.views[0]).toMatchObject({ size: 'large', sizes: ['small', 'large', 'icon'] })
+  })
+
+  it('moves one to the file\'s default look when a re-read file no longer gives its look', async () => {
+    memory.set('miniAppWidgets', JSON.stringify([{ ...storedWidget('mainnet', 'swap'), size: 'large', definition: definition({ sizes: ['small', 'large'] }) }]))
+    const store = await setup()
+    fetchWidgetFile.mockResolvedValue(read(['2x1', '2x2']))
+    await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
+    expect(store.views[0]!.size).toBe('small')
+    fetchWidgetFile.mockResolvedValue(read(['4x3']))
+    await store.tick({ chain: fakeChain(), at: NOW + 2 * 3600_000 })
+    expect(store.views[0]).toMatchObject({ size: 'medium', sizes: ['medium', 'icon'] })
+  })
+
+  it('keeps one as last read while its site still lists the old size names', async () => {
+    memory.set('miniAppWidgets', JSON.stringify([storedWidget('mainnet', 'swap')]))
+    const store = await setup()
+    fetchWidgetFile.mockResolvedValue(read(['medium', 'small', 'icon']))
+    await store.tick({ chain: fakeChain(), at: NOW + 3600_000 })
+    expect(store.widgets.map(w => [w.size, w.definition.name, w.definition.sizes])).toEqual([['medium', 'Swap status', ['medium', 'small']]])
   })
 })
 
