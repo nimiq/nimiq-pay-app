@@ -23,7 +23,7 @@ const grab = shallowReactive<MyAppsGrab>({})
 provide(myAppsGrabKey, grab)
 
 const { showAnimations } = storeToRefs(useApp())
-const { pages } = storeToRefs(useMyApps())
+const { pages, shown } = storeToRefs(useMyApps())
 const pageCount = computed(() => pages.value + (grab.drag?.newPage ? 1 : 0))
 watch(pageCount, (count) => {
   if (page.value > count)
@@ -54,6 +54,11 @@ let swallowsClick = false
 function goTo(target: number) {
   page.value = Math.min(Math.max(target, 0), pageCount.value)
 }
+
+watch([shown, () => props.disabled], ([tile, disabled]) => {
+  if (tile && !disabled)
+    goTo(tile.page + 1)
+}, { immediate: true })
 
 defineExpose({ goTo })
 

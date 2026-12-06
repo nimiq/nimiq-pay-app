@@ -109,9 +109,9 @@ const entries = computed<Entry[]>(() => {
   if (tile.kind === 'catalog') {
     const copy: Record<string, [string, string]> = {
       '1x1': [i18n.t('Icon'), i18n.t('Just the catalog')],
-      '2x2': [i18n.t('Featured'), i18n.t('A money app to add')],
+      '2x2': [i18n.t('Featured'), i18n.t('A Mini App to add')],
       '4x1': [i18n.t('Banner'), i18n.t('Opens the catalog')],
-      '4x2': [i18n.t('Featured, wide'), i18n.t('Featured app with ♡ Add')],
+      '4x2': [i18n.t('Featured, wide'), i18n.t('Featured Mini App with ♡ Add')],
     }
     return [...CATALOG_SHAPES].sort(bySize).map((shape) => {
       const [name = i18n.t('Catalog'), description] = copy[`${shape.w}x${shape.h}`] ?? []

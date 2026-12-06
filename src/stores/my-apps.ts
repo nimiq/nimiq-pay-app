@@ -2,7 +2,7 @@ import type { StorageLikeAsync } from '@vueuse/core'
 import type { Ref } from 'vue'
 import type { WidgetDefinition, WidgetShape } from '@/lib/mini-app-widgets'
 import type { GridItem, ResizeResult, Shape } from '@/lib/my-apps-grid'
-import type { StoredLayout, Tile, WidgetFacts, WidgetRef } from '@/lib/my-apps-reconcile'
+import type { AppTile, StoredLayout, Tile, WidgetFacts, WidgetRef } from '@/lib/my-apps-reconcile'
 import type { NetworkMode } from '@/lib/network'
 import type { WidgetRefusal } from '@/stores/mini-app-widgets'
 import { App } from '@capacitor/app'
@@ -11,6 +11,7 @@ import { defineStore } from 'pinia'
 import { computed, ref, shallowRef, watch } from 'vue'
 import swapSpaceIcon from '@/assets/mini-apps/swapspace.svg'
 import { useLogger } from '@/composables/useLogger'
+import { useModal } from '@/composables/useModal'
 import { useToast } from '@/composables/useToast'
 import { i18n } from '@/i18n/i18n-setup'
 import { isTestnet } from '@/lib'
@@ -19,15 +20,14 @@ import { requestUserConfirmation } from '@/lib/mini-app-confirmation'
 import { accountKey, currentMyAppsKey, installId, readSavedCopy, saveCopy } from '@/lib/mini-app-widget-accounts'
 import { shapeOf, shapeSize, widgetKey } from '@/lib/mini-app-widgets'
 import { appUrlFor } from '@/lib/my-apps-apps'
-import { commit, GRID_COLS, MAX_ROWS, MIN_ROWS, pageCount, placeNew, reflowPage, sizeOut } from '@/lib/my-apps-grid'
-import { MY_APPS_TOAST_ANCHOR } from '@/lib/my-apps-pager'
-import { defaultLayout, ICON, iconView, reconcile, tileIdForApp, tileIdForWidget, toGridItems } from '@/lib/my-apps-reconcile'
+import { GRID_COLS, MAX_ROWS, MIN_ROWS, pageCount, placeNew, reflowPage, sizeOut } from '@/lib/my-apps-grid'
+import { MY_APPS_TOAST_ANCHOR, MY_APPS_TOAST_MS } from '@/lib/my-apps-pager'
+import { arrangedTiles, defaultLayout, ICON, iconView, keyOf, reconcile, tileIdForApp, tileIdForWidget, toGridItems, widgetOf, withoutWidget } from '@/lib/my-apps-reconcile'
 import { safeHostname, safeOrigin } from '@/lib/url-safety'
 import { kv } from '@/stores/app'
 import { TICK_MS, useMiniAppWidgets } from '@/stores/mini-app-widgets'
 import { stripTrailingSlash, useMiniApps } from '@/stores/mini-apps'
 
-type AppTile = Extract<Tile, { kind: 'app' }>
 type Layouts = Partial<Record<NetworkMode, StoredLayout>>
 interface Snapshot { token: number, layout: StoredLayout, held: string[], sizes: Record<string, WidgetShape>, added?: WidgetRef }
 
@@ -42,18 +42,8 @@ const SWAP_SPACE = { appUrl: 'https://swapspace.nimpay.app/', name: 'SwapSpace' 
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
 const isCount = (value: unknown, least: number): value is number => Number.isInteger(value) && (value as number) >= least
-const keyOf = ({ scope, widgetId }: WidgetRef) => widgetKey(scope, widgetId)
 const rowsWithin = (rows: number) => Math.min(MAX_ROWS, Math.max(MIN_ROWS, rows))
 const outcome = (undoToken: number | undefined) => undoToken === undefined ? { done: false } : { done: true, undoToken }
-
-function widgetOf(tile: Tile): WidgetRef | undefined {
-  return tile.kind === 'catalog' ? undefined : tile.widget
-}
-
-function withoutWidget(tile: AppTile): AppTile {
-  const { widget: _, ...icon } = tile
-  return icon
-}
 
 function refFrom(raw: unknown): WidgetRef | undefined {
   return isRecord(raw) && typeof raw.scope === 'string' && typeof raw.widgetId === 'string' ? { scope: raw.scope, widgetId: raw.widgetId } : undefined
@@ -132,16 +122,18 @@ function sameItems(layout: StoredLayout, items: GridItem[]): boolean {
 }
 
 function arranged(layout: StoredLayout, items: GridItem[], change: (tile: Tile) => Tile = tile => tile): StoredLayout {
-  const tiles = new Map(layout.tiles.map(tile => [tile.id, tile]))
-  return { ...layout, tiles: commit(items).map(({ id, p, r, c, w, h }) => ({ ...change(tiles.get(id)!), p, r, c, w, h })) }
+  return { ...layout, tiles: arrangedTiles(new Map(layout.tiles.map(tile => [tile.id, change(tile)])), items) }
 }
 
 export const useMyApps = defineStore('my-apps', () => {
   const network: NetworkMode = isTestnet ? 'testnet' : 'mainnet'
   const widgets = useMiniAppWidgets()
   const { setToast } = useToast()
+  const { closeAllModals } = useModal()
 
   const ready = ref(false)
+  /** The tile a toast's View asked to see, and its page counted from 0: the pager turns to it, and its page pulses it once shown. */
+  const shown = ref<{ page: number, tileId: string }>()
   const layoutRead = ref(false)
   const layoutUnreadable = ref(false)
   const restoreFailed = ref(false)
@@ -307,8 +299,8 @@ export const useMyApps = defineStore('my-apps', () => {
 
   const tiles = computed<Tile[]>(() => {
     const layout = layouts.value[network]
-    const shown = layout && (widgets.active ? layout : iconView(layout))
-    return (shown?.tiles ?? []).map(tile => tile.kind === 'app' ? { ...tile, name: catalogName(tile.appUrl) ?? tile.name } : tile)
+    const drawn = layout && (widgets.active ? layout : iconView(layout))
+    return (drawn?.tiles ?? []).map(tile => tile.kind === 'app' ? { ...tile, name: catalogName(tile.appUrl) ?? tile.name } : tile)
   })
   const pages = computed(() => pageCount(tiles.value))
   const appTiles = computed(() => tiles.value.filter((tile): tile is AppTile => tile.kind === 'app').sort((a, b) => a.p - b.p || a.r - b.r || a.c - b.c))
@@ -412,12 +404,39 @@ export const useMyApps = defineStore('my-apps', () => {
     return keptAppUrls.value.includes(appUrlFor(url, keptAppUrls.value))
   }
 
-  /** Puts the app after the last tile, unless it is kept already. `page` is where its tile is, counted from 0. */
+  function tellWhere(tileId: string, added: boolean) {
+    const tile = tiles.value.find(it => it.id === tileId)
+    if (tile?.kind !== 'app')
+      return
+    const where = i18n.t('{name} is on page {n} of My Apps', { name: tile.name, n: tile.p + 1 })
+    void setToast({
+      message: added ? i18n.t('Added to My Apps') : where,
+      subtitle: added ? where : undefined,
+      duration: MY_APPS_TOAST_MS,
+      position: 'bottom',
+      positionAnchor: MY_APPS_TOAST_ANCHOR,
+      htmlAttributes: { 'data-hold-ui': '' },
+      action: {
+        label: i18n.t('View'),
+        run: () => {
+          const latest = tiles.value.find(it => it.id === tileId)
+          if (!latest)
+            return
+          void closeAllModals()
+          shown.value = { page: latest.p, tileId }
+        },
+      },
+    })
+  }
+
+  /** Puts the app after the last tile, unless it is kept already, and says where its tile is. `page` is where it is, counted from 0. */
   function keep(app: { url: string, name: string }, source: 'keep_toast' | 'catalog_tile'): { page: number } {
     const appUrl = appUrlFor(app.url, keptAppUrls.value)
     const kept = editable()?.tiles.find(tile => tile.kind === 'app' && tile.appUrl === appUrl)
-    if (kept)
+    if (kept) {
+      tellWhere(kept.id, false)
       return { page: kept.p }
+    }
     endHold()
     const layout = editable()
     if (!layout)
@@ -427,6 +446,7 @@ export const useMyApps = defineStore('my-apps', () => {
     store({ ...layout, tiles: [...layout.tiles, { kind: 'app', id, appUrl, name: app.name, p, r, c, w, h }] })
     trackMyAppKept(appUrl, source)
     settle()
+    tellWhere(id, true)
     return { page: p }
   }
 
@@ -664,6 +684,7 @@ export const useMyApps = defineStore('my-apps', () => {
     // The setup flow can unlock another wallet without a reload: it starts from its own layout.
     if (before !== undefined && key !== before) {
       savedAs.value = undefined
+      shown.value = undefined
       held.clear()
       snapshot.value = undefined
       layouts.value = { [network]: defaultLayout(rows.value, SWAP_SPACE) }
@@ -707,6 +728,7 @@ export const useMyApps = defineStore('my-apps', () => {
     iconFor,
     isKept,
     keep,
+    shown,
     moveTile,
     previewMove,
     resizeTile,
