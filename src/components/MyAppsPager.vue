@@ -4,7 +4,7 @@ import { useEventListener } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, provide, ref, watch } from 'vue'
 import HomeIcon from '@/components/icons/home.vue'
-import { myAppsPagerPageKey, pageAfterRelease, panDecision, rubberBand } from '@/lib/my-apps-pager'
+import { MY_APPS_TOAST_ANCHOR, myAppsPagerPageKey, pageAfterRelease, panDecision, rubberBand } from '@/lib/my-apps-pager'
 import { useApp } from '@/stores/app'
 import { useMyApps } from '@/stores/my-apps'
 
@@ -154,7 +154,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       </div>
     </div>
 
-    <div v-if="!disabled" role="tablist" class="pointer-events-none absolute inset-x-0 bottom-[2px] flex h-7 items-center justify-center">
+    <div v-if="!disabled" :id="MY_APPS_TOAST_ANCHOR" role="tablist" class="pointer-events-none absolute inset-x-0 bottom-[2px] flex h-7 items-center justify-center">
       <button
         v-for="(_, index) in pagerPageCount"
         :key="index"

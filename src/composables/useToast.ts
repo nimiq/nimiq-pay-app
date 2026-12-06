@@ -40,7 +40,8 @@ function _useToast() {
       }[type],
       cssClass: 'notification-alert-toast',
       position,
-      positionAnchor,
+      // Ionic measures a hidden anchor at the top of the screen and puts the toast off screen above it
+      positionAnchor: positionAnchor && document.getElementById(positionAnchor)?.offsetParent ? positionAnchor : undefined,
       swipeGesture: 'vertical',
     })
     if (id !== toastId) {

@@ -2,7 +2,6 @@
 import type { MiniAppMenuContext } from '@/stores/mini-apps'
 import { Browser } from '@capacitor/browser'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
-import { Share } from '@capacitor/share'
 import { useBackButton } from '@ionic/vue'
 import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { computed, onBeforeUnmount, watch } from 'vue'
@@ -11,8 +10,8 @@ import PenIcon from '@/components/icons/pen.vue'
 import RemoveIcon from '@/components/icons/remove.vue'
 import ShareIcon from '@/components/icons/share.vue'
 import { i18n } from '@/i18n/i18n-setup'
-import { miniAppOpenDeeplink } from '@/lib/mini-app-deeplink'
 import { applyIconFallback, MINI_APP_FALLBACK_ICON as FALLBACK_ICON, WIDGET_ICON_ATTRS } from '@/lib/mini-app-icons'
+import { shareMiniApp } from '@/lib/mini-app-share'
 
 const props = defineProps<{
   open: boolean
@@ -41,14 +40,8 @@ function close() {
 }
 
 function onShare() {
-  if (props.context) {
-    const { name, url } = props.context.app
-    Share.share({
-      title: name,
-      text: i18n.t('Check out {name}! You can try this Mini App in Nimiq Pay.', { name }),
-      url: miniAppOpenDeeplink(url),
-    }).catch(() => {}) // user dismissing the share sheet rejects; not an error
-  }
+  if (props.context)
+    shareMiniApp(props.context.app)
   close()
 }
 

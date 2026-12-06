@@ -4,16 +4,21 @@ import AppsAddIcon from '@/components/icons/apps-add.vue'
 import ArrowUpRightIcon from '@/components/icons/arrow-up-right.vue'
 import MyAppsAppTile from '@/components/MyAppsAppTile.vue'
 
-const { w, h } = defineProps<{
+const { w, h, lifted = false } = defineProps<{
   w: number
   h: number
+  /** Held in My Apps: a deeper shadow. */
+  lifted?: boolean
 }>()
 
 const isNarrow = computed(() => w < 3)
 </script>
 
 <template>
-  <MyAppsAppTile v-if="w === 1" :name="$t('Catalog')">
+  <MyAppsAppTile v-if="w === 1" :name="$t('Catalog')" :lifted="lifted">
+    <template #frame>
+      <slot name="frame" />
+    </template>
     <template #logo>
       <span class="grid size-full place-items-center text-white" style="background: var(--radial-gradient-light-blue)">
         <AppsAddIcon class="size-7" aria-hidden="true" />
@@ -23,8 +28,8 @@ const isNarrow = computed(() => w < 3)
   <button
     v-else
     type="button"
-    class="relative flex size-full min-w-0 overflow-hidden rounded-md bg-white p-3.5 text-left text-space shadow-card transition-transform duration-150 ease-out active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky motion-reduce:transition-none"
-    :class="[h === 1 ? 'items-center' : 'flex-col justify-between', isNarrow ? 'gap-2.5' : 'gap-3']"
+    class="relative flex size-full min-w-0 overflow-hidden rounded-md bg-white p-3.5 text-left text-space transition-[transform,box-shadow] duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky motion-reduce:transition-none"
+    :class="[h === 1 ? 'items-center' : 'flex-col justify-between', isNarrow ? 'gap-2.5' : 'gap-3', lifted ? 'shadow-[0_20px_44px_rgba(31,35,72,0.24),0_4px_10px_rgba(31,35,72,0.1)]' : 'shadow-card active:scale-[0.98]']"
   >
     <span
       class="grid shrink-0 place-items-center rounded-full text-white"

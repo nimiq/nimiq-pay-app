@@ -636,7 +636,7 @@ describe('re-checks', () => {
     await flushPromises()
     expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, `app ${X} [main] p0 r2 c1 2x2`])
     expect(widgets.widgets.map(w => w.widgetId)).toEqual(['main'])
-    expect(setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'more widget was removed', subtitle: 'x.example no longer offers a size that fits here', position: 'bottom' }))
+    expect(setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'more widget was removed', subtitle: 'x.example no longer offers a size that fits here', position: 'bottom', positionAnchor: 'my-apps-dots' }))
   })
 })
 

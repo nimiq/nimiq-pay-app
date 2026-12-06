@@ -4,6 +4,9 @@ export type PanDecision = 'pending' | 'pan' | 'none'
 
 export const myAppsPagerPageKey: InjectionKey<Ref<number>> = Symbol('myAppsPagerPage')
 
+/** The id of the page dots, which toasts for My Apps actions sit above. */
+export const MY_APPS_TOAST_ANCHOR = 'my-apps-dots'
+
 export function panDecision(dx: number, dy: number): PanDecision {
   if (Math.hypot(dx, dy) < 8)
     return 'pending'

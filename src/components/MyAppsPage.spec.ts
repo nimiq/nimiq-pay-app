@@ -1,15 +1,22 @@
+import type { Component } from 'vue'
+import type { WidgetFile } from '@/lib/mini-app-widgets'
 import type { StoredLayout, Tile } from '@/lib/my-apps-reconcile'
 import type { WidgetView } from '@/stores/mini-app-widgets'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick, ref } from 'vue'
+import { defineComponent, nextTick, ref } from 'vue'
 import { pageCount } from '@/lib/my-apps-grid'
 import { myAppsPagerPageKey } from '@/lib/my-apps-pager'
 import { iconView } from '@/lib/my-apps-reconcile'
 
-const { confirm, launchMiniApp, observed, showModal } = vi.hoisted(() => ({
+const { clearToast, confirm, impact, interpolate, launchMiniApp, observed, setToast, shareMiniApp, showModal } = vi.hoisted(() => ({
+  interpolate: (message: string, values: Record<string, unknown> = {}) => message.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key])),
+  clearToast: vi.fn(),
   confirm: vi.fn(),
+  impact: vi.fn(() => Promise.resolve()),
   launchMiniApp: vi.fn(),
+  setToast: vi.fn(),
+  shareMiniApp: vi.fn(),
   showModal: vi.fn(),
   observed: { callback: undefined as undefined | ((entries: Array<{ contentRect: { width: number, height: number } }>) => void) },
 }))
@@ -23,13 +30,20 @@ const { documentVisibility, isMyAppsVisible, myApps, widgets } = await vi.hoiste
       rows: 6,
       tiles: [] as Tile[],
       pages: 1,
+      canUndo: false,
       setRows: vi.fn(),
       startTicking: vi.fn(),
+      removeTile: vi.fn<(id: string) => number | undefined>(),
+      undo: vi.fn(),
+      flushHeld: vi.fn(),
+      nameFor: (appUrl: string) => `name of ${appUrl}`,
       iconFor: (appUrl: string) => `${appUrl}logo.png`,
     }),
     widgets: reactive({
       active: true,
       views: [] as WidgetView[],
+      widgetFiles: new Map<string, WidgetFile>(),
+      discover: vi.fn(),
       approveName: vi.fn(),
       revokePermissions: vi.fn(),
       grantPermissions: vi.fn(),
@@ -47,18 +61,25 @@ vi.mock('@vueuse/core', async original => ({
     observed.callback = callback
   },
 }))
+vi.mock('motion-v', () => ({
+  AnimatePresence: defineComponent({ template: '<slot />' }),
+  motion: { div: defineComponent({ template: '<div><slot /></div>' }) },
+}))
+vi.mock('@capacitor/haptics', () => ({ Haptics: { impact }, ImpactStyle: { Light: 'LIGHT' } }))
 vi.mock('@/stores/my-apps', () => ({ useMyApps: () => myApps }))
 vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => widgets }))
 vi.mock('@/stores/locks', () => ({ useLocks: () => ({ isMyAppsVisible }) }))
-vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en', selectedFiat: 'EUR' }) }))
+vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en', selectedFiat: 'EUR', showAnimations: false }) }))
 vi.mock('@/stores/mini-apps', () => ({
   stripTrailingSlash: (url: string) => url.replace(/\/$/, ''),
-  useMiniApps: () => ({ popularDApps: [{ name: 'Listed', url: 'https://listed.example' }], getMiniAppReportUrl: () => undefined }),
+  useMiniApps: () => ({ popularDApps: [{ name: 'Listed', url: 'https://listed.example' }], getMiniAppReportUrl: (url: string) => `${url}report` }),
 }))
 vi.mock('@/composables/useModal', () => ({ Modal: { MiniApps: 'MiniApps' }, useModal: () => ({ showModal }) }))
+vi.mock('@/composables/useToast', () => ({ useToast: () => ({ setToast, clearToast }) }))
 vi.mock('@/lib/mini-app-launcher', () => ({ launchMiniApp }))
+vi.mock('@/lib/mini-app-share', () => ({ shareMiniApp }))
 vi.mock('@/lib/mini-app-confirmation', () => ({ requestUserConfirmation: confirm }))
-vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (message: string) => message } }))
+vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: interpolate } }))
 
 const { default: MyAppsPage } = await import('./MyAppsPage.vue')
 
@@ -83,15 +104,16 @@ function view(scope: string, widgetId: string, extra: Partial<WidgetView> = {}):
 
 const tiles = ref<Tile[]>([])
 
-function render({ index = 0, page = 1, width = 336, height = 630 } = {}) {
+function render({ index = 0, page = 1, width = 336, height = 630, widget = true as boolean | Component } = {}) {
   const pagerPage = ref(page)
   const wrapper = mount(MyAppsPage, {
     props: { index },
     global: {
       provide: { [myAppsPagerPageKey as symbol]: pagerPage },
-      mocks: { $t: (message: string) => message },
-      stubs: { MiniAppWidget: true, MiniAppActionsSheet: true },
+      mocks: { $t: interpolate },
+      stubs: { MiniAppWidget: widget, MiniAppActionsSheet: true, MyAppsHoldCard: true, MyAppsHoldFrame: true, teleport: true },
     },
+    attachTo: document.body,
   })
   observed.callback?.([{ contentRect: { width, height } }])
   return { wrapper, pagerPage }
@@ -99,6 +121,25 @@ function render({ index = 0, page = 1, width = 336, height = 630 } = {}) {
 
 function cells(wrapper: ReturnType<typeof render>['wrapper']) {
   return Object.fromEntries(wrapper.findAll('[data-testid="my-apps-tile"]').map(cell => [cell.attributes('data-tile'), cell.attributes('style')]))
+}
+
+function cell(wrapper: ReturnType<typeof render>['wrapper'], id: string) {
+  return wrapper.get(`[data-tile="${id}"]`)
+}
+
+function more(wrapper: ReturnType<typeof render>['wrapper'], id: string) {
+  return cell(wrapper, id).get('[data-testid="my-apps-more"]')
+}
+
+function holdCard(wrapper: ReturnType<typeof render>['wrapper']) {
+  return wrapper.findComponent({ name: 'MyAppsHoldCard' })
+}
+
+function placeOnScreen(cells: Record<string, { left: number, top: number, width: number, height: number }>) {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const box = this.dataset.tile ? cells[this.dataset.tile] : this.tagName === 'SECTION' ? { left: 0, top: 0, width: 390, height: 700 } : this.tagName === 'HEADER' ? { left: 0, top: 24, width: 390, height: 56 } : undefined
+    return box ? new DOMRect(box.left, box.top, box.width, box.height) : new DOMRect()
+  })
 }
 
 function setWindow(innerWidth: number, innerHeight: number) {
@@ -122,7 +163,10 @@ beforeEach(() => {
   Object.assign(myApps, { ready: true, rows: 6 })
   Object.defineProperty(myApps, 'tiles', { configurable: true, get: () => tiles.value })
   Object.defineProperty(myApps, 'pages', { configurable: true, get: () => pageCount(tiles.value) })
+  Object.assign(myApps, { canUndo: false })
   Object.assign(widgets, { active: true, views: [] })
+  widgets.widgetFiles.clear()
+  widgets.discover.mockImplementation(() => Promise.resolve({ ok: false }))
 })
 
 describe('myAppsPage', () => {
@@ -337,16 +381,402 @@ describe('myAppsPage', () => {
     expect(showsWidget.value).toBe(true)
   })
 
-  it('opens a widget\'s actions from its card and acts on what waits for the user', async () => {
+  it('gives every tile but Add a More actions button, shown only on keyboard focus, that opens the card', async () => {
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main'), extra(X, 'more', { p: 0, r: 4, c: 0, w: 4, h: 1 })]
+    widgets.views = [view(X, 'main', { widgetName: 'Orders' }), view(X, 'more', { size: '4x1' })]
+    const { wrapper } = render()
+    await nextTick()
+    const buttons = wrapper.findAll('[data-testid="my-apps-more"]')
+    expect(buttons.map(button => button.attributes('aria-label'))).toEqual(['More actions for Mini App Catalog', 'More actions for SwapSpace', 'More actions for Orders (X)', 'More actions for X'])
+    for (const button of buttons) {
+      expect(button.classes()).toEqual(expect.arrayContaining(['opacity-0', 'pointer-events-none', 'focus-visible:opacity-100', 'focus-visible:pointer-events-auto', 'bg-white', 'text-space/60']))
+      expect(button.attributes('aria-haspopup')).toBe('dialog')
+    }
+    expect(cell(wrapper, 'add').find('[data-testid="my-apps-more"]').exists()).toBe(false)
+  })
+
+  it('opens the card from the More actions button', async () => {
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')]
+    widgets.views = [view(X, 'main')]
+    const { wrapper } = render()
+    await nextTick()
+    placeOnScreen({ [swapSpace.id]: { left: 17, top: 290, width: 74, height: 95 }, [`app ${X}`]: { left: 101, top: 290, width: 158, height: 200 } })
+    expect(holdCard(wrapper).exists()).toBe(false)
+    await more(wrapper, swapSpace.id).trigger('click')
+    expect(holdCard(wrapper).props()).toMatchObject({ tile: swapSpace, anchor: { left: 17, top: 290, right: 91, bottom: 385 }, bounds: { left: 0, top: 24, right: 390, bottom: 700 } })
+    expect(more(wrapper, swapSpace.id).attributes('aria-expanded')).toBe('true')
+    expect(impact).toHaveBeenCalledOnce()
+    await more(wrapper, `app ${X}`).trigger('click')
+    expect(holdCard(wrapper).props()).toMatchObject({ tile: tiles.value[2], anchor: { left: 96, top: 285, right: 264, bottom: 495 } })
+    expect(more(wrapper, swapSpace.id).attributes('aria-expanded')).toBe('false')
+  })
+
+  it('opens the card when a tile is held, and from the context menu, without opening the app', async () => {
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')]
+    widgets.views = [view(X, 'main')]
+    const { wrapper } = render()
+    await nextTick()
+    vi.useFakeTimers()
+    try {
+      const icon = wrapper.get('[data-testid="my-apps-app"]')
+      icon.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      vi.advanceTimersByTime(420)
+      icon.element.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+      icon.element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+      await nextTick()
+      expect(holdCard(wrapper).props('tile')).toEqual(swapSpace)
+      expect(launchMiniApp).not.toHaveBeenCalled()
+    }
+    finally {
+      vi.useRealTimers()
+    }
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    wrapper.findComponent({ name: 'MiniAppWidget' }).element.dispatchEvent(menu)
+    await nextTick()
+    expect(menu.defaultPrevented).toBe(true)
+    expect(holdCard(wrapper).props('tile')).toEqual(tiles.value[2])
+  })
+
+  it('lifts the held tile inside its own box, with the frame around its logo or its card', async () => {
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')]
+    widgets.views = [view(X, 'main')]
+    const { wrapper } = render()
+    await nextTick()
+    expect(wrapper.findComponent({ name: 'MyAppsHoldFrame' }).exists()).toBe(false)
+    await more(wrapper, swapSpace.id).trigger('click')
+    let frame = wrapper.findComponent({ name: 'MyAppsHoldFrame' })
+    expect(frame.props()).toMatchObject({ round: true, handles: false })
+    expect(frame.element.closest('[data-tile]')).toBe(cell(wrapper, swapSpace.id).element)
+    expect(frame.element.closest('[data-testid="my-apps-app"]')).not.toBeNull()
+    expect(wrapper.findComponent({ name: 'MyAppsAppTile' }).props('lifted')).toBe(true)
+    expect(cell(wrapper, swapSpace.id).classes()).toContain('z-10')
+
+    await more(wrapper, `app ${X}`).trigger('click')
+    frame = wrapper.findComponent({ name: 'MyAppsHoldFrame' })
+    expect(frame.props()).toMatchObject({ round: false, handles: true })
+    expect(frame.element.parentElement).toBe(cell(wrapper, `app ${X}`).element)
+    expect(frame.classes()).toEqual(expect.arrayContaining(['absolute', '-inset-[5px]']))
+    expect(wrapper.findComponent({ name: 'MiniAppWidget' }).props('lifted')).toBe(true)
+    expect(wrapper.findComponent({ name: 'MyAppsAppTile' }).props('lifted')).toBe(false)
+    expect(cell(wrapper, swapSpace.id).classes()).not.toContain('z-10')
+
+    await more(wrapper, 'catalog').trigger('click')
+    expect(wrapper.findComponent({ name: 'MyAppsHoldFrame' }).props()).toMatchObject({ round: false, handles: true })
+    expect(wrapper.findComponent({ name: 'MyAppsCatalogTile' }).props('lifted')).toBe(true)
+  })
+
+  it('closes the card when the page turns, when its tile goes away, or after any of its actions', async () => {
+    tiles.value = [catalog, swapSpace, app('https://b.example/', 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })]
+    const { wrapper, pagerPage } = render()
+    await nextTick()
+    await more(wrapper, swapSpace.id).trigger('click')
+    pagerPage.value = 0
+    await nextTick()
+    expect(holdCard(wrapper).exists()).toBe(false)
+
+    pagerPage.value = 1
+    await more(wrapper, swapSpace.id).trigger('click')
+    tiles.value = [catalog, app('https://b.example/', 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })]
+    await nextTick()
+    await nextTick()
+    expect(holdCard(wrapper).exists()).toBe(false)
+
+    for (const action of ['share', 'widgets', 'info', 'remove'] as const) {
+      await more(wrapper, 'app https://b.example/').trigger('click')
+      holdCard(wrapper).vm.$emit(action)
+      await nextTick()
+      expect(holdCard(wrapper).exists()).toBe(false)
+    }
+  })
+
+  it('closes the card when My Apps is hidden, or when the held tile changes shape, but not when its widget only updates', async () => {
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')]
+    widgets.views = [view(X, 'main')]
+    const { wrapper } = render()
+    await nextTick()
+    await more(wrapper, swapSpace.id).trigger('click')
+    isMyAppsVisible.value = false
+    await nextTick()
+    expect(holdCard(wrapper).exists()).toBe(false)
+    isMyAppsVisible.value = true
+
+    await more(wrapper, `app ${X}`).trigger('click')
+    widgets.views = [view(X, 'main', { value: { text: 'Bye' } })]
+    await nextTick()
+    await nextTick()
+    expect(holdCard(wrapper).exists()).toBe(true)
+    tiles.value = [catalog, swapSpace, { ...tiles.value[2]!, w: 4 }]
+    widgets.views = [view(X, 'main', { size: '4x2' })]
+    await nextTick()
+    await nextTick()
+    expect(holdCard(wrapper).exists()).toBe(false)
+
+    await more(wrapper, `app ${X}`).trigger('click')
+    widgets.views = []
+    await nextTick()
+    await nextTick()
+    expect(holdCard(wrapper).exists()).toBe(false)
+    expect(wrapper.find(`[data-tile="app ${X}"]`).exists()).toBe(true)
+  })
+
+  it('opens nothing when the finger lifts from a held widget, then opens it on a later tap', async () => {
+    const Widget = defineComponent({
+      name: 'MiniAppWidget',
+      props: ['view', 'shape', 'rowHeight', 'lifted'],
+      emits: ['open'],
+      template: '<button data-testid="widget-open" @click="$emit(\'open\', view.url)" />',
+    })
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')]
+    widgets.views = [view(X, 'main')]
+    const { wrapper } = render({ widget: Widget })
+    await nextTick()
+    const card = wrapper.get('[data-testid="widget-open"]').element
+    const lift = () => {
+      card.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+      card.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+    }
+    vi.useFakeTimers()
+    try {
+      card.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      vi.advanceTimersByTime(420)
+      lift()
+      await nextTick()
+      expect(holdCard(wrapper).exists()).toBe(true)
+      card.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      lift()
+      await nextTick()
+      expect(holdCard(wrapper).exists()).toBe(false)
+      expect(launchMiniApp).not.toHaveBeenCalled()
+      card.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      lift()
+      expect(launchMiniApp).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: `${X}orders?id=1` }))
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('finds out whether a held app has widgets, once, and only while widgets are on', async () => {
+    const B = 'https://b.example/'
+    const file: WidgetFile = { widgets: [] }
+    const scoped: WidgetFile = { widgets: [{ id: 'price' } as WidgetFile['widgets'][number]] }
+    tiles.value = [catalog, swapSpace, app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 }), app(X, 'Alice', { p: 0, r: 2, c: 2, w: 2, h: 2 }, 'main')]
+    widgets.views = [view(X, 'main')]
+    widgets.widgetFiles.set(X, file)
+    const answers = new Map<string, () => void>()
+    widgets.discover.mockImplementation((url: string) => new Promise((resolve) => {
+      answers.set(url, () => {
+        widgets.widgetFiles.set(`${url}shop/`, scoped)
+        resolve({ ok: true, value: { scope: `${url}shop/`, file: scoped } })
+      })
+    }))
+    const { wrapper } = render()
+    await nextTick()
+
+    await more(wrapper, `app ${B}`).trigger('click')
+    expect(widgets.discover).toHaveBeenCalledExactlyOnceWith(B)
+    expect(holdCard(wrapper).props('widgetFile')).toBeUndefined()
+    expect(wrapper.findComponent({ name: 'MyAppsHoldFrame' }).props('handles')).toBe(false)
+    answers.get(B)!()
+    await flushPromises()
+    expect(holdCard(wrapper).props('widgetFile')).toEqual(scoped)
+    expect(wrapper.findComponent({ name: 'MyAppsHoldFrame' }).props('handles')).toBe(true)
+
+    await more(wrapper, swapSpace.id).trigger('click')
+    await more(wrapper, `app ${B}`).trigger('click')
+    expect(holdCard(wrapper).props('widgetFile')).toEqual(scoped)
+    await more(wrapper, `app ${X}`).trigger('click')
+    expect(holdCard(wrapper).props('widgetFile')).toEqual(file)
+    await more(wrapper, 'catalog').trigger('click')
+    expect(widgets.discover.mock.calls).toEqual([[B], [SWAP_SPACE]])
+
+    widgets.discover.mockClear()
+    widgets.widgetFiles.clear()
+    widgets.active = false
+    await more(wrapper, swapSpace.id).trigger('click')
+    await more(wrapper, `app ${B}`).trigger('click')
+    expect(widgets.discover).not.toHaveBeenCalled()
+    expect(wrapper.findComponent({ name: 'MyAppsHoldFrame' }).props('handles')).toBe(false)
+  })
+
+  it('finds the widgets of a held tile in the folder of the widget it shows', async () => {
+    const shop = `${X}shop/`
+    const file: WidgetFile = { widgets: [{ id: 'main' } as WidgetFile['widgets'][number]] }
+    tiles.value = [catalog, swapSpace, { kind: 'app', id: `app ${X}`, appUrl: X, name: 'Alice', p: 0, r: 2, c: 1, w: 2, h: 2, widget: { scope: shop, widgetId: 'main' } }]
+    widgets.views = [view(shop, 'main')]
+    widgets.discover.mockImplementation((url: string) => {
+      if (url !== shop)
+        return Promise.resolve({ ok: false })
+      widgets.widgetFiles.set(shop, file)
+      return Promise.resolve({ ok: true, value: { scope: shop, file } })
+    })
+    const { wrapper } = render()
+    await nextTick()
+    await more(wrapper, `app ${X}`).trigger('click')
+    await flushPromises()
+    expect(widgets.discover).toHaveBeenCalledExactlyOnceWith(shop)
+    expect(holdCard(wrapper).props('widgetFile')).toEqual(file)
+  })
+
+  it('ignores an answer about widgets that comes after its app was let go', async () => {
+    const B = 'https://b.example/'
+    const scoped: WidgetFile = { widgets: [{ id: 'price' } as WidgetFile['widgets'][number]] }
+    const answers = new Map<string, () => void>()
+    widgets.discover.mockImplementation((url: string) => new Promise((resolve) => {
+      answers.set(url, () => {
+        widgets.widgetFiles.set(url, scoped)
+        resolve({ ok: true, value: { scope: url, file: scoped } })
+      })
+    }))
+    tiles.value = [catalog, swapSpace, app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })]
+    const { wrapper } = render()
+    await nextTick()
+    await more(wrapper, `app ${B}`).trigger('click')
+    await more(wrapper, swapSpace.id).trigger('click')
+    answers.get(B)!()
+    await flushPromises()
+    expect(holdCard(wrapper).props('tile')).toEqual(swapSpace)
+    expect(holdCard(wrapper).props('widgetFile')).toBeUndefined()
+    await more(wrapper, `app ${B}`).trigger('click')
+    expect(holdCard(wrapper).props('widgetFile')).toEqual(scoped)
+    expect(widgets.discover).toHaveBeenCalledTimes(2)
+  })
+
+  it('removes a held app and brings it back with Undo', async () => {
+    const { wrapper } = render()
+    await nextTick()
+    myApps.removeTile.mockReturnValueOnce(7)
+    await more(wrapper, swapSpace.id).trigger('click')
+    holdCard(wrapper).vm.$emit('remove')
+    await nextTick()
+    expect(myApps.removeTile).toHaveBeenCalledExactlyOnceWith(swapSpace.id)
+    expect(holdCard(wrapper).exists()).toBe(false)
+    expect(setToast).toHaveBeenCalledExactlyOnceWith({
+      message: 'SwapSpace removed',
+      subtitle: 'You can add it again from the catalog',
+      duration: 4000,
+      position: 'bottom',
+      positionAnchor: 'my-apps-dots',
+      action: { label: 'Undo', run: expect.any(Function) },
+      onDidDismiss: expect.any(Function),
+    })
+    const [{ action, onDidDismiss }] = setToast.mock.calls[0]! as [Required<Toast>]
+    action.run()
+    expect(myApps.undo).toHaveBeenCalledExactlyOnceWith(7)
+    onDidDismiss()
+    expect(myApps.flushHeld).toHaveBeenCalledExactlyOnceWith(7)
+  })
+
+  it('keeps each removal\'s token with its own toast, and shows none when nothing was removed', async () => {
+    tiles.value = [catalog, swapSpace, app('https://b.example/', 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 }), app('https://c.example/', 'C', { p: 0, r: 2, c: 2, w: 1, h: 1 })]
+    const { wrapper } = render()
+    await nextTick()
+    myApps.removeTile.mockReturnValueOnce(1).mockReturnValueOnce(2).mockReturnValueOnce(undefined)
+    for (const id of ['app https://b.example/', 'app https://c.example/', swapSpace.id]) {
+      await more(wrapper, id).trigger('click')
+      holdCard(wrapper).vm.$emit('remove')
+    }
+    expect(setToast.mock.calls.map(([toast]) => toast.message)).toEqual(['B removed', 'C removed'])
+    const [first, second] = setToast.mock.calls.map(([toast]) => toast as Required<Toast>)
+    first!.onDidDismiss()
+    expect(myApps.flushHeld).toHaveBeenCalledExactlyOnceWith(1)
+    second!.action.run()
+    expect(myApps.undo).toHaveBeenCalledExactlyOnceWith(2)
+  })
+
+  it('closes its toast once Undo is no longer offered', async () => {
+    const { wrapper } = render()
+    await nextTick()
+    myApps.removeTile.mockReturnValueOnce(3)
+    myApps.canUndo = true
+    await more(wrapper, swapSpace.id).trigger('click')
+    holdCard(wrapper).vm.$emit('remove')
+    await nextTick()
+    clearToast.mockClear()
+    myApps.canUndo = false
+    await nextTick()
+    expect(clearToast).toHaveBeenCalledExactlyOnceWith('SwapSpace removed')
+    ;(setToast.mock.calls[0]![0] as Required<Toast>).onDidDismiss()
+    myApps.canUndo = true
+    await nextTick()
+    myApps.canUndo = false
+    await nextTick()
+    expect(clearToast).toHaveBeenCalledOnce()
+  })
+
+  it('gives a second removal with the same name its own Undo toast', async () => {
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main'), extra(X, 'more', { p: 0, r: 4, c: 0, w: 4, h: 1 }), extra(X, 'other', { p: 0, r: 5, c: 0, w: 4, h: 1 })]
+    widgets.views = [view(X, 'main'), view(X, 'more', { size: '4x1' }), view(X, 'other', { size: '4x1' })]
+    const { wrapper } = render()
+    await nextTick()
+    myApps.removeTile.mockReturnValueOnce(1).mockReturnValueOnce(2)
+    myApps.canUndo = true
+    for (const id of [`widget ${X}#more`, `widget ${X}#other`]) {
+      await more(wrapper, id).trigger('click')
+      holdCard(wrapper).vm.$emit('remove')
+    }
+    const message = `name of ${X} removed`
+    expect(setToast.mock.calls.map(([toast]) => toast.message)).toEqual([message, message])
+    expect(clearToast).toHaveBeenLastCalledWith(message)
+    expect(clearToast.mock.invocationCallOrder.at(-1)).toBeLessThan(setToast.mock.invocationCallOrder[1]!)
+    const [first, second] = setToast.mock.calls.map(([toast]) => toast as Required<Toast>)
+    second!.action.run()
+    expect(myApps.undo).toHaveBeenCalledExactlyOnceWith(2)
+    first!.onDidDismiss()
+    clearToast.mockClear()
+    myApps.canUndo = false
+    await nextTick()
+    expect(clearToast).toHaveBeenCalledExactlyOnceWith(message)
+  })
+
+  it('removes an extra widget tile under the widget\'s name', async () => {
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main'), extra(X, 'more', { p: 0, r: 4, c: 0, w: 4, h: 1 })]
+    widgets.views = [view(X, 'main'), view(X, 'more', { size: '4x1', widgetName: 'Balance' })]
+    const { wrapper } = render()
+    await nextTick()
+    myApps.removeTile.mockReturnValueOnce(4)
+    await more(wrapper, `widget ${X}#more`).trigger('click')
+    holdCard(wrapper).vm.$emit('remove')
+    expect(myApps.removeTile).toHaveBeenCalledExactlyOnceWith(`widget ${X}#more`)
+    expect(setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'Balance removed', subtitle: undefined }))
+  })
+
+  it('shares the held app with the actions sheet\'s share', async () => {
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')]
+    widgets.views = [view(X, 'main')]
+    const { wrapper } = render()
+    await nextTick()
+    for (const id of [swapSpace.id, `app ${X}`]) {
+      await more(wrapper, id).trigger('click')
+      holdCard(wrapper).vm.$emit('share')
+    }
+    expect(shareMiniApp.mock.calls).toEqual([[{ name: 'SwapSpace', url: SWAP_SPACE }], [{ name: 'Alice', url: X }]])
+  })
+
+  it('opens the catalog from the catalog\'s card', async () => {
+    const { wrapper } = render()
+    await nextTick()
+    for (const action of ['open', 'info'] as const) {
+      await more(wrapper, 'catalog').trigger('click')
+      holdCard(wrapper).vm.$emit(action)
+    }
+    expect(showModal.mock.calls).toEqual([
+      ['MiniApps', { analytics: { featureName: 'mini_apps', source: 'my_apps_catalog' } }],
+      ['MiniApps', { analytics: { featureName: 'mini_apps', source: 'my_apps_catalog' } }],
+    ])
+  })
+
+  it('opens a widget\'s actions from ⓘ on its card and acts on what waits for the user', async () => {
     tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')]
     widgets.views = [view(X, 'main', { widgetName: 'Orders', appAddress: 'x.example', pendingAppName: 'Alice Shop', sharesAddresses: true, pendingPermissions: true })]
     const { wrapper } = render()
     await nextTick()
-    wrapper.findComponent({ name: 'MiniAppWidget' }).vm.$emit('menu')
+    await more(wrapper, `app ${X}`).trigger('click')
+    holdCard(wrapper).vm.$emit('info')
     await nextTick()
     const sheet = wrapper.findComponent({ name: 'MiniAppActionsSheet' })
     expect(sheet.props('open')).toBe(true)
-    expect(sheet.props('context')).toEqual({ app: { name: 'X', url: X, icon: '' }, address: 'x.example', shareable: true, reportUrl: undefined, removable: false, widget: { name: 'Orders' }, newName: 'Alice Shop', sharesAddresses: true, newPermissions: true, stoppedPermissions: undefined })
+    expect(sheet.props('context')).toEqual({ app: { name: 'X', url: X, icon: '' }, address: 'x.example', shareable: true, reportUrl: `${X}report`, removable: false, widget: { name: 'Orders' }, newName: 'Alice Shop', sharesAddresses: true, newPermissions: true, stoppedPermissions: undefined })
     sheet.vm.$emit('useNewName')
     sheet.vm.$emit('stopSharing')
     expect(widgets.approveName).toHaveBeenCalledExactlyOnceWith(X, 'Alice Shop')
@@ -358,12 +788,45 @@ describe('myAppsPage', () => {
     expect(widgets.grantPermissions).toHaveBeenCalledExactlyOnceWith(X, 'main', ['addresses'])
   })
 
+  it('opens the actions of an app shown as its icon from ⓘ', async () => {
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')]
+    const { wrapper } = render()
+    await nextTick()
+    for (const id of [swapSpace.id, `app ${X}`]) {
+      await more(wrapper, id).trigger('click')
+      holdCard(wrapper).vm.$emit('info')
+      await nextTick()
+    }
+    const sheet = wrapper.findComponent({ name: 'MiniAppActionsSheet' })
+    expect(sheet.props('context')).toEqual({ app: { name: 'Alice', url: X, icon: `${X}logo.png` }, reportUrl: `${X}report`, removable: false })
+  })
+
+  it('acts on what waits for the user from the card', async () => {
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main'), extra(X, 'more', { p: 0, r: 4, c: 0, w: 4, h: 1 })]
+    const balance = view(X, 'more', { size: '4x1', widgetName: 'Balance', pendingPermissions: true, pendingAppName: 'Alice Shop' })
+    widgets.views = [view(X, 'main'), balance]
+    const { wrapper } = render()
+    await nextTick()
+    await more(wrapper, `app ${X}`).trigger('click')
+    holdCard(wrapper).vm.$emit('useNewName', balance)
+    expect(widgets.approveName).toHaveBeenCalledExactlyOnceWith(X, 'Alice Shop')
+    await nextTick()
+    expect(holdCard(wrapper).exists()).toBe(false)
+    await more(wrapper, `app ${X}`).trigger('click')
+    confirm.mockResolvedValueOnce(true)
+    holdCard(wrapper).vm.$emit('usePermissions', balance)
+    await flushPromises()
+    expect(widgets.askablePermissions).toHaveBeenCalledExactlyOnceWith(X, 'more')
+    expect(widgets.grantPermissions).toHaveBeenCalledExactlyOnceWith(X, 'more', ['addresses'])
+  })
+
   it('grants nothing when the user declines the permissions', async () => {
     tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')]
     widgets.views = [view(X, 'main', { pendingPermissions: true })]
     const { wrapper } = render()
     await nextTick()
-    wrapper.findComponent({ name: 'MiniAppWidget' }).vm.$emit('menu')
+    await more(wrapper, `app ${X}`).trigger('click')
+    holdCard(wrapper).vm.$emit('info')
     confirm.mockResolvedValueOnce(false)
     wrapper.findComponent({ name: 'MiniAppActionsSheet' }).vm.$emit('usePermissions')
     await flushPromises()
@@ -376,7 +839,8 @@ describe('myAppsPage', () => {
     widgets.views = [view(X, 'main', { widgetName: 'Orders' }), view(X, 'more', { size: '4x1', widgetName: 'Balance', pendingPermissions: true })]
     const { wrapper } = render()
     await nextTick()
-    wrapper.findAllComponents({ name: 'MiniAppWidget' })[1]!.vm.$emit('menu')
+    await more(wrapper, `widget ${X}#more`).trigger('click')
+    holdCard(wrapper).vm.$emit('info')
     await nextTick()
     const sheet = wrapper.findComponent({ name: 'MiniAppActionsSheet' })
     expect(sheet.props('context')).toEqual(expect.objectContaining({ widget: { name: 'Balance' }, newPermissions: true }))

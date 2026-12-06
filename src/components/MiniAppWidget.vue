@@ -2,26 +2,26 @@
 import type { WidgetShape, WidgetValue } from '@/lib/mini-app-widgets'
 import type { WidgetView } from '@/stores/mini-app-widgets'
 import { FormattableNumber } from '@nimiq/utils'
-import { onLongPress, useNow } from '@vueuse/core'
-import { computed, ref, useTemplateRef } from 'vue'
-import HorizontalEllipsisIcon from '@/components/icons/horizontal-ellipsis.vue'
+import { useNow } from '@vueuse/core'
+import { computed, ref } from 'vue'
 import { useFormatTime } from '@/composables/useTime'
 import { i18n } from '@/i18n/i18n-setup'
 import { WIDGET_ICON_ATTRS } from '@/lib/mini-app-icons'
 import { shapeSize } from '@/lib/mini-app-widgets'
 import { useApp } from '@/stores/app'
 
-const { view, shape, rowHeight, preview = false } = defineProps<{
+const { view, shape, rowHeight, preview = false, lifted = false } = defineProps<{
   view: WidgetView
   shape: WidgetShape
   /** The grid's row pitch in px: a card `h` rows high is `h × rowHeight − 10` px tall. */
   rowHeight: number
   preview?: boolean
+  /** Held in My Apps: a deeper shadow. */
+  lifted?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'open', url: string): void
-  (e: 'menu'): void
 }>()
 
 const app = useApp()
@@ -206,8 +206,6 @@ const chartClass = computed(() => {
   return drawn.value.rows ? 'mt-2 min-h-0 w-full flex-1' : '-mx-4 -mb-3 mt-2 min-h-0 w-[calc(100%+2rem)] flex-1'
 })
 
-const menuLabel = computed(() => view.widgetName ? i18n.t('More actions for {widget} ({app})', { widget: view.widgetName, app: view.appName }) : i18n.t('More actions for {name}', { name: view.appName }))
-
 // Everything the card paints is hidden from screen readers, so this is how they read it. Row links are read as their own buttons.
 const ariaLabel = computed(() => {
   const pair = (label: string, value: string) => i18n.t('{label}: {value}', { label, value }) // A label on a widget and its value, read out by screen readers, e.g. "Balance: 12 NIM"
@@ -225,34 +223,15 @@ const ariaLabel = computed(() => {
   ].filter((part): part is string => !!part)
   return i18n.t('{name}: {details}', { name: view.appName, details: details.reduce((list, item) => i18n.t('{list}, {item}', { list, item }) /* Joins what screen readers read for a widget, one part at a time: {list} is the parts so far, {item} the next one */) }) // What screen readers read for a widget: the Mini App's name, then the widget's details
 })
-
-// A long press opens the menu, the only touch route to it; the click its release may still fire must not also open the Mini App.
-let longPressed = false
-onLongPress(useTemplateRef<HTMLElement>('card'), () => {
-  if (!preview)
-    emit('menu')
-}, { onMouseUp: (_duration, _distance, isLongPress) => {
-  longPressed = isLongPress
-} })
-
-function onClickCapture(event: MouseEvent) {
-  // A keyboard or assistive click has detail 0 and is never the release of a long press.
-  if (longPressed && event.detail !== 0)
-    event.stopPropagation()
-  longPressed = false
-}
 </script>
 
 <template>
   <div
-    ref="card"
-    class="relative isolate flex h-full overflow-hidden rounded-md bg-white px-4 py-3 text-space shadow-card"
-    :class="kind === 'strip' ? 'items-center gap-3' : 'flex-col'"
+    class="relative isolate flex h-full overflow-hidden rounded-md bg-white px-4 py-3 text-space transition-shadow duration-200 motion-reduce:transition-none"
+    :class="[kind === 'strip' ? 'items-center gap-3' : 'flex-col', lifted ? 'shadow-[0_20px_44px_rgba(31,35,72,0.24),0_4px_10px_rgba(31,35,72,0.1)]' : 'shadow-card']"
     :data-testid="`mini-app-widget-${shape}`"
     :role="preview ? 'img' : undefined"
     :aria-label="preview ? ariaLabel : undefined"
-    @click.capture="onClickCapture"
-    @contextmenu.prevent="!preview && emit('menu')"
   >
     <div v-if="view.background && !brokenBackground" data-testid="widget-background" aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10">
       <template v-if="view.background.kind === 'image'">
@@ -364,18 +343,5 @@ function onClickCapture(event: MouseEvent) {
         </span>
       </template>
     </span>
-
-    <button
-      v-if="!preview"
-      type="button"
-      data-testid="widget-menu"
-      aria-haspopup="dialog"
-      :aria-label="menuLabel"
-      class="pointer-events-none absolute top-2 right-2 grid size-7 place-items-center rounded-md bg-white opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky"
-      :class="onImage ? 'text-space/60' : 'text-space/40'"
-      @click="emit('menu')"
-    >
-      <HorizontalEllipsisIcon class="h-[5px] w-5" />
-    </button>
   </div>
 </template>
