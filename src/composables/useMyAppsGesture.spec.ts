@@ -10,11 +10,13 @@ enableAutoUnmount(afterEach)
 
 const onTap = vi.fn()
 const onHold = vi.fn()
+const onDrop = vi.fn()
+const onEdge = vi.fn()
 
 const Grid = defineComponent({
   setup() {
     const grid = ref<HTMLElement>()
-    return { grid, ...useMyAppsGesture(grid, { onTap, onHold }) }
+    return { grid, ...useMyAppsGesture(grid, { onTap, onHold, onDrop, onEdge }) }
   },
   template: `
     <div>
@@ -32,7 +34,7 @@ const Grid = defineComponent({
 function render() {
   const wrapper = mount(Grid, { attachTo: document.body })
   const el = (testid: string) => wrapper.get(`[data-testid="${testid}"]`).element
-  return { wrapper, el, heldId: () => wrapper.vm.heldId }
+  return { wrapper, el, heldId: () => wrapper.vm.heldId, drag: () => wrapper.vm.drag }
 }
 
 function pointer(target: Element, type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', x = 100, y = 100) {
@@ -60,11 +62,14 @@ beforeEach(() => {
   vi.useFakeTimers()
   onTap.mockClear()
   onHold.mockClear()
+  onDrop.mockClear()
+  onEdge.mockClear()
   impact.mockClear()
 })
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 describe('useMyAppsGesture', () => {
@@ -231,13 +236,159 @@ describe('useMyAppsGesture', () => {
     expect(heldId()).toBeUndefined()
   })
 
-  it('lets go when the finger moves on after the hold, as a page swipe does', () => {
-    const { el, heldId } = render()
+  it('starts a drag when the finger moves on after the hold, and drops it as it was last shown', () => {
+    const { el, heldId, drag } = render()
     press(el('a'))
     pointer(el('a'), 'pointermove', 104, 100)
     expect(heldId()).toBe('a')
-    pointer(el('a'), 'pointermove', 140, 100)
+    expect(drag()).toBeUndefined()
+    pointer(el('a'), 'pointermove', 140, 90)
     expect(heldId()).toBeUndefined()
+    expect(drag()).toEqual({ id: 'a', from: { left: 0, top: 0, width: 0, height: 0 }, dx: 40, dy: -10, overRemove: false })
+    expect(impact).toHaveBeenCalledTimes(2)
+    pointer(el('b'), 'pointerup', 150, 95)
+    expect(onDrop).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ id: 'a', dx: 40, dy: -10 }))
+    expect(drag()).toBeUndefined()
+    expect(click(el('b')).defaultPrevented).toBe(true)
+    expect(onTap).not.toHaveBeenCalled()
+  })
+
+  it('drags a held tile at once when it is pressed again and moved', () => {
+    const { el, drag } = render()
+    press(el('a'))
+    pointer(el('a'), 'pointerup')
+    click(el('a'))
+    pointer(el('a'), 'pointerdown')
+    pointer(el('a'), 'pointermove', 120, 100)
+    expect(drag()?.id).toBe('a')
+    expect(onHold).toHaveBeenCalledOnce()
+  })
+
+  it('marks the band above the grid as Remove', () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(12, 80, 336, 630))
+    const { el, drag } = render()
+    press(el('a'))
+    pointer(el('a'), 'pointermove', 100, 76)
+    expect(drag()?.overRemove).toBe(false)
+    pointer(el('a'), 'pointermove', 100, 75)
+    expect(drag()?.overRemove).toBe(true)
+    expect(drag()?.from).toEqual({ left: 12, top: 80, width: 336, height: 630 })
+  })
+
+  it('turns at a screen edge after 550 ms, then every 900 ms, until the finger leaves it', () => {
+    const width = window.innerWidth
+    Object.assign(window, { innerWidth: 390 })
+    try {
+      const { el } = render()
+      press(el('a'))
+      pointer(el('a'), 'pointermove', 366, 100)
+      vi.advanceTimersByTime(2000)
+      expect(onEdge).not.toHaveBeenCalled()
+      pointer(el('a'), 'pointermove', 380, 100)
+      vi.advanceTimersByTime(549)
+      expect(onEdge).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(onEdge).toHaveBeenCalledExactlyOnceWith(1)
+      vi.advanceTimersByTime(900)
+      expect(onEdge).toHaveBeenCalledTimes(2)
+      pointer(el('a'), 'pointermove', 200, 100)
+      vi.advanceTimersByTime(5000)
+      expect(onEdge).toHaveBeenCalledTimes(2)
+      pointer(el('a'), 'pointermove', 23, 100)
+      vi.advanceTimersByTime(550)
+      expect(onEdge).toHaveBeenLastCalledWith(-1)
+      pointer(el('a'), 'pointerup', 23, 100)
+      expect(vi.getTimerCount()).toBe(0)
+    }
+    finally {
+      Object.assign(window, { innerWidth: width })
+    }
+  })
+
+  it('ends a drag as cancelled on pointercancel, a second finger, losing focus, leaving the window, Escape or unmount, with no timer left', () => {
+    const width = window.innerWidth
+    Object.assign(window, { innerWidth: 390 })
+    const unmount = (_: Element, wrapper: ReturnType<typeof render>['wrapper']) => wrapper.unmount()
+    const enders: Array<(target: Element, wrapper: ReturnType<typeof render>['wrapper']) => void> = [
+      target => pointer(target, 'pointercancel', 380, 100),
+      (target) => {
+        const second = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
+        Object.defineProperty(second, 'isPrimary', { value: false })
+        target.dispatchEvent(second)
+      },
+      () => window.dispatchEvent(new Event('blur')),
+      () => document.documentElement.dispatchEvent(new MouseEvent('pointerleave', { clientX: 380, clientY: 100 })),
+      () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+      unmount,
+    ]
+    try {
+      for (const end of enders) {
+        const { wrapper, el, drag, heldId } = render()
+        press(el('a'))
+        pointer(el('a'), 'pointermove', 380, 100)
+        expect(drag()?.id).toBe('a')
+        end(el('a'), wrapper)
+        expect(vi.getTimerCount()).toBe(0)
+        vi.advanceTimersByTime(2000)
+        expect(onEdge).not.toHaveBeenCalled()
+        if (end !== unmount) {
+          expect(drag()).toBeUndefined()
+          expect(heldId()).toBeUndefined()
+          pointer(el('a'), 'pointermove', 300, 100)
+          expect(drag()).toBeUndefined()
+          pointer(el('a'), 'pointerup', 300, 100)
+          expect(click(el('a')).defaultPrevented).toBe(true)
+          wrapper.unmount()
+        }
+        expect(onDrop).not.toHaveBeenCalled()
+        expect(onTap).not.toHaveBeenCalled()
+      }
+    }
+    finally {
+      Object.assign(window, { innerWidth: width })
+    }
+  })
+
+  it('ends a held press on a second finger, losing focus or leaving the window, and keeps the tile held', () => {
+    const second = (target: Element) => {
+      const event = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 10, clientY: 10 })
+      Object.defineProperty(event, 'isPrimary', { value: false })
+      target.dispatchEvent(event)
+    }
+    const enders = [
+      second,
+      () => window.dispatchEvent(new Event('blur')),
+      () => document.documentElement.dispatchEvent(new MouseEvent('pointerleave', { clientX: 100, clientY: 100 })),
+    ]
+    for (const end of enders) {
+      const { wrapper, el, heldId, drag } = render()
+      press(el('a'))
+      end(el('b'))
+      pointer(el('a'), 'pointermove', 140, 100)
+      expect(drag()).toBeUndefined()
+      expect(heldId()).toBe('a')
+      pointer(el('a'), 'pointerup', 140, 100)
+      wrapper.unmount()
+    }
+
+    const { el, heldId } = render()
+    pointer(el('a'), 'pointerdown')
+    second(el('b'))
+    vi.advanceTimersByTime(1000)
+    expect(heldId()).toBeUndefined()
+    expect(vi.getTimerCount()).toBe(0)
+    expect(onDrop).not.toHaveBeenCalled()
+  })
+
+  it('opens nothing from a context menu during a drag', () => {
+    const { el, heldId } = render()
+    press(el('a'))
+    pointer(el('a'), 'pointermove', 140, 100)
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+    el('a').dispatchEvent(menu)
+    expect(menu.defaultPrevented).toBe(true)
+    expect(heldId()).toBeUndefined()
+    expect(onHold).toHaveBeenCalledOnce()
   })
 
   it('treats a cancelled pointer as a release: before the hold nothing happens, after it the tile stays held', () => {
@@ -261,6 +412,37 @@ describe('useMyAppsGesture', () => {
     expect(onHold).toHaveBeenLastCalledWith('b')
     wrapper.vm.release()
     expect(heldId()).toBeUndefined()
+  })
+
+  it('starts no drag once the tile was let go while the finger is still down', () => {
+    const letGos = [
+      (wrapper: ReturnType<typeof render>['wrapper']) => wrapper.vm.release(),
+      () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })),
+    ]
+    for (const letGo of letGos) {
+      const { wrapper, el, heldId, drag } = render()
+      press(el('a'))
+      letGo(wrapper)
+      pointer(el('a'), 'pointermove', 140, 100)
+      expect(drag()).toBeUndefined()
+      expect(heldId()).toBeUndefined()
+      pointer(el('a'), 'pointerup', 140, 100)
+      wrapper.unmount()
+    }
+    expect(impact).toHaveBeenCalledTimes(2)
+    expect(onDrop).not.toHaveBeenCalled()
+
+    const { wrapper, el, heldId, drag } = render()
+    press(el('a'))
+    pointer(el('a'), 'pointerup')
+    click(el('a'))
+    pointer(el('a'), 'pointerdown')
+    wrapper.vm.release()
+    vi.advanceTimersByTime(1000)
+    pointer(el('a'), 'pointermove', 140, 100)
+    expect(heldId()).toBeUndefined()
+    expect(drag()).toBeUndefined()
+    expect(onHold).toHaveBeenCalledTimes(3)
   })
 
   it('stops the context menu, and dragging images, anywhere on the grid', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pageAfterRelease, panDecision, rubberBand } from './my-apps-pager'
+import { edgeFlipPage, pageAfterRelease, panDecision, rubberBand } from './my-apps-pager'
 
 describe('panDecision', () => {
   it('waits until the finger has moved 8 px', () => {
@@ -48,5 +48,23 @@ describe('rubberBand', () => {
 
   it('follows the finger between pages', () => {
     expect(rubberBand(90, 1, 3)).toBe(90)
+  })
+})
+
+describe('edgeFlipPage', () => {
+  it('turns to the next or the previous My Apps page', () => {
+    expect(edgeFlipPage(0, 1, 3, true)).toBe(1)
+    expect(edgeFlipPage(2, -1, 3, true)).toBe(1)
+  })
+
+  it('never turns to Home', () => {
+    expect(edgeFlipPage(0, -1, 3, true)).toBeUndefined()
+  })
+
+  it('opens a page past the last only while the last page keeps other tiles', () => {
+    expect(edgeFlipPage(2, 1, 3, true)).toBe(3)
+    expect(edgeFlipPage(2, 1, 3, false)).toBeUndefined()
+    expect(edgeFlipPage(3, 1, 3, true)).toBeUndefined()
+    expect(edgeFlipPage(3, -1, 3, true)).toBe(2)
   })
 })

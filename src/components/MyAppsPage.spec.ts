@@ -1,12 +1,14 @@
 import type { Component } from 'vue'
 import type { WidgetFile } from '@/lib/mini-app-widgets'
+import type { GridItem } from '@/lib/my-apps-grid'
+import type { MyAppsGrab } from '@/lib/my-apps-pager'
 import type { StoredLayout, Tile } from '@/lib/my-apps-reconcile'
 import type { WidgetView } from '@/stores/mini-app-widgets'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, nextTick, ref } from 'vue'
+import { defineComponent, nextTick, ref, shallowReactive } from 'vue'
 import { pageCount } from '@/lib/my-apps-grid'
-import { myAppsPagerPageKey } from '@/lib/my-apps-pager'
+import { myAppsGrabKey, myAppsPagerPageKey } from '@/lib/my-apps-pager'
 import { iconView } from '@/lib/my-apps-reconcile'
 
 const { clearToast, confirm, impact, interpolate, launchMiniApp, observed, setToast, shareMiniApp, showModal } = vi.hoisted(() => ({
@@ -20,11 +22,13 @@ const { clearToast, confirm, impact, interpolate, launchMiniApp, observed, setTo
   showModal: vi.fn(),
   observed: { callback: undefined as undefined | ((entries: Array<{ contentRect: { width: number, height: number } }>) => void) },
 }))
-const { documentVisibility, isMyAppsVisible, myApps, widgets } = await vi.hoisted(async () => {
+const { documentVisibility, isMyAppsVisible, myApps, reducedMotion, showAnimations, widgets } = await vi.hoisted(async () => {
   const { reactive, ref } = await import('vue')
   return {
     documentVisibility: ref<'visible' | 'hidden'>('visible'),
     isMyAppsVisible: ref(true),
+    showAnimations: ref(false),
+    reducedMotion: ref(false),
     myApps: reactive({
       ready: true,
       rows: 6,
@@ -34,6 +38,8 @@ const { documentVisibility, isMyAppsVisible, myApps, widgets } = await vi.hoiste
       setRows: vi.fn(),
       startTicking: vi.fn(),
       removeTile: vi.fn<(id: string) => number | undefined>(),
+      previewMove: vi.fn<(id: string, to: { p: number, r: number, c: number }) => GridItem[] | null>(),
+      moveTile: vi.fn<(id: string, to: { p: number, r: number, c: number }) => boolean>(),
       undo: vi.fn(),
       flushHeld: vi.fn(),
       nameFor: (appUrl: string) => `name of ${appUrl}`,
@@ -64,12 +70,13 @@ vi.mock('@vueuse/core', async original => ({
 vi.mock('motion-v', () => ({
   AnimatePresence: defineComponent({ template: '<slot />' }),
   motion: { div: defineComponent({ template: '<div><slot /></div>' }) },
+  useReducedMotion: () => reducedMotion,
 }))
 vi.mock('@capacitor/haptics', () => ({ Haptics: { impact }, ImpactStyle: { Light: 'LIGHT' } }))
 vi.mock('@/stores/my-apps', () => ({ useMyApps: () => myApps }))
 vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => widgets }))
 vi.mock('@/stores/locks', () => ({ useLocks: () => ({ isMyAppsVisible }) }))
-vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en', selectedFiat: 'EUR', showAnimations: false }) }))
+vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en', selectedFiat: 'EUR', showAnimations }) }))
 vi.mock('@/stores/mini-apps', () => ({
   stripTrailingSlash: (url: string) => url.replace(/\/$/, ''),
   useMiniApps: () => ({ popularDApps: [{ name: 'Listed', url: 'https://listed.example' }], getMiniAppReportUrl: (url: string) => `${url}report` }),
@@ -82,6 +89,7 @@ vi.mock('@/lib/mini-app-confirmation', () => ({ requestUserConfirmation: confirm
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: interpolate } }))
 
 const { default: MyAppsPage } = await import('./MyAppsPage.vue')
+const { motion } = await import('motion-v')
 
 enableAutoUnmount(afterEach)
 
@@ -104,12 +112,12 @@ function view(scope: string, widgetId: string, extra: Partial<WidgetView> = {}):
 
 const tiles = ref<Tile[]>([])
 
-function render({ index = 0, page = 1, width = 336, height = 630, widget = true as boolean | Component } = {}) {
+function render({ index = 0, page = 1, width = 336, height = 630, widget = true as boolean | Component, grab = shallowReactive<MyAppsGrab>({}) } = {}) {
   const pagerPage = ref(page)
   const wrapper = mount(MyAppsPage, {
     props: { index },
     global: {
-      provide: { [myAppsPagerPageKey as symbol]: pagerPage },
+      provide: { [myAppsPagerPageKey as symbol]: pagerPage, [myAppsGrabKey as symbol]: grab },
       mocks: { $t: interpolate },
       stubs: { MiniAppWidget: widget, MiniAppActionsSheet: true, MyAppsHoldCard: true, MyAppsHoldFrame: true, teleport: true },
     },
@@ -159,6 +167,8 @@ beforeEach(() => {
   observed.callback = undefined
   documentVisibility.value = 'visible'
   isMyAppsVisible.value = true
+  showAnimations.value = false
+  reducedMotion.value = false
   tiles.value = [catalog, swapSpace]
   Object.assign(myApps, { ready: true, rows: 6 })
   Object.defineProperty(myApps, 'tiles', { configurable: true, get: () => tiles.value })
@@ -642,6 +652,19 @@ describe('myAppsPage', () => {
     expect(widgets.discover).toHaveBeenCalledTimes(2)
   })
 
+  it('ignores a second tap on Remove while the card fades out', async () => {
+    const { wrapper } = render()
+    await nextTick()
+    myApps.removeTile.mockReturnValueOnce(7)
+    await more(wrapper, swapSpace.id).trigger('click')
+    const onRemove = holdCard(wrapper).vm.$.vnode.props!.onRemove as () => void
+    onRemove()
+    await nextTick()
+    expect(holdCard(wrapper).exists()).toBe(false)
+    expect(() => onRemove()).not.toThrow()
+    expect(myApps.removeTile).toHaveBeenCalledOnce()
+  })
+
   it('removes a held app and brings it back with Undo', async () => {
     const { wrapper } = render()
     await nextTick()
@@ -851,5 +874,500 @@ describe('myAppsPage', () => {
     await flushPromises()
     expect(widgets.askablePermissions).toHaveBeenCalledExactlyOnceWith(X, 'more')
     expect(widgets.grantPermissions).toHaveBeenCalledExactlyOnceWith(X, 'more', ['addresses'])
+  })
+})
+
+describe('moving tiles in My Apps', () => {
+  const GRID = { left: 12, top: 80, width: 336, height: 630 }
+  const B = app('https://b.example/', 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
+
+  function layOut() {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.dataset.tile !== undefined)
+        return new DOMRect(GRID.left + Number.parseFloat(this.style.left), GRID.top + Number.parseFloat(this.style.top), Number.parseFloat(this.style.width), Number.parseFloat(this.style.height))
+      if (this.dataset.testid === 'my-apps-grid')
+        return new DOMRect(GRID.left, GRID.top, GRID.width, GRID.height)
+      if (this.tagName === 'HEADER')
+        return new DOMRect(0, 24, 390, 56)
+      return this.tagName === 'SECTION' ? new DOMRect(0, 0, 390, 740) : new DOMRect()
+    })
+  }
+
+  function pointer(target: Element, type: string, x: number, y: number) {
+    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }))
+  }
+
+  function grabTile(wrapper: ReturnType<typeof render>['wrapper'], id: string, to: { x: number, y: number }) {
+    const element = cell(wrapper, id).element
+    const box = element.getBoundingClientRect()
+    pointer(element, 'pointerdown', box.left + box.width / 2, box.top + box.height / 2)
+    vi.advanceTimersByTime(420)
+    pointer(element, 'pointermove', to.x, to.y)
+    return element
+  }
+
+  const overlay = (wrapper: ReturnType<typeof render>['wrapper']) => wrapper.find('[data-testid="my-apps-drag"]')
+  const flight = (wrapper: ReturnType<typeof render>['wrapper']) => wrapper.findAllComponents(motion.div).find(it => it.attributes('data-testid') === 'my-apps-drag')?.vm.$attrs.animate
+  const spot = (wrapper: ReturnType<typeof render>['wrapper']) => wrapper.find('[data-testid="my-apps-drop-spot"]')
+  const removeTarget = (wrapper: ReturnType<typeof render>['wrapper']) => wrapper.find('[data-testid="my-apps-remove-target"]')
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    myApps.previewMove.mockReset()
+    myApps.moveTile.mockReset()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('drops a tile where the preview showed it', async () => {
+    tiles.value = [catalog, swapSpace, B]
+    myApps.previewMove.mockImplementation((_id, to) => [catalog, { ...swapSpace, ...to }, { ...B, c: 2 }])
+    myApps.moveTile.mockReturnValue(true)
+    const grab = shallowReactive<MyAppsGrab>({})
+    const { wrapper } = render({ grab })
+    await nextTick()
+    layOut()
+
+    const element = grabTile(wrapper, swapSpace.id, { x: 140, y: 345 })
+    await nextTick()
+    expect(myApps.previewMove).toHaveBeenLastCalledWith(swapSpace.id, expect.objectContaining({ p: 0, r: 2, c: 1 }))
+    expect(cells(wrapper)[B.id]).toBe('left: 173px; top: 215px; width: 74px; height: 95px;')
+    expect(spot(wrapper).attributes('style')).toBe('left: 89px; top: 215px; width: 74px; height: 95px;')
+    expect(spot(wrapper).text()).toBe('')
+    expect(cell(wrapper, swapSpace.id).classes()).toContain('invisible')
+    expect(overlay(wrapper).attributes('style')).toContain('left: 103px; top: 297.5px; width: 74px; height: 95px;')
+    expect(overlay(wrapper).text()).toBe('SwapSpace')
+    expect(holdCard(wrapper).exists()).toBe(false)
+    expect(grab.owner).toBe(0)
+    expect(impact).toHaveBeenCalledTimes(2)
+
+    pointer(element, 'pointerup', 140, 345)
+    await nextTick()
+    expect(myApps.moveTile).toHaveBeenCalledExactlyOnceWith(swapSpace.id, expect.objectContaining({ p: 0, r: 2, c: 1 }))
+    expect(overlay(wrapper).exists()).toBe(false)
+    expect(spot(wrapper).exists()).toBe(false)
+    expect(grab).toEqual({ owner: undefined, drag: undefined })
+    expect(setToast).not.toHaveBeenCalled()
+  })
+
+  it('starts no drag once My Apps is hidden while the finger still holds a tile', async () => {
+    tiles.value = [catalog, swapSpace, B]
+    const grab = shallowReactive<MyAppsGrab>({})
+    const { wrapper } = render({ grab })
+    await nextTick()
+    layOut()
+
+    const element = cell(wrapper, swapSpace.id).element
+    pointer(element, 'pointerdown', 54, 342.5)
+    vi.advanceTimersByTime(420)
+    await nextTick()
+    expect(grab.owner).toBe(0)
+    isMyAppsVisible.value = false
+    await nextTick()
+    pointer(element, 'pointermove', 140, 345)
+    await nextTick()
+    expect(overlay(wrapper).exists()).toBe(false)
+    expect(removeTarget(wrapper).exists()).toBe(false)
+    expect(grab).toEqual({ owner: undefined })
+    pointer(element, 'pointerup', 140, 345)
+    expect(myApps.moveTile).not.toHaveBeenCalled()
+  })
+
+  it('frees the pager when the page is unmounted during a drag', async () => {
+    tiles.value = [catalog, swapSpace, B]
+    myApps.previewMove.mockImplementation((_id, to) => [catalog, { ...swapSpace, ...to }, B])
+    const grab = shallowReactive<MyAppsGrab>({})
+    const { wrapper } = render({ grab })
+    await nextTick()
+    layOut()
+
+    grabTile(wrapper, swapSpace.id, { x: 380, y: 345 })
+    await nextTick()
+    expect(grab.drag?.id).toBe(swapSpace.id)
+    wrapper.unmount()
+    expect(grab).toEqual({ owner: undefined, drag: undefined })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('drops on the spot and the Remove state last shown, not where the finger lifts', async () => {
+    tiles.value = [catalog, swapSpace, B]
+    myApps.previewMove.mockImplementation((_id, to) => [catalog, { ...swapSpace, ...to }, { ...B, c: 2 }])
+    const { wrapper } = render()
+    await nextTick()
+    layOut()
+
+    let element = grabTile(wrapper, swapSpace.id, { x: 140, y: 345 })
+    await nextTick()
+    pointer(element, 'pointerup', 230, 345)
+    await nextTick()
+    expect(myApps.moveTile).toHaveBeenCalledExactlyOnceWith(swapSpace.id, expect.objectContaining({ p: 0, r: 2, c: 1 }))
+
+    element = grabTile(wrapper, swapSpace.id, { x: 120, y: 90 })
+    await nextTick()
+    expect(removeTarget(wrapper).classes()).not.toContain('bg-cherry')
+    pointer(element, 'pointerup', 120, 60)
+    await nextTick()
+    expect(myApps.removeTile).not.toHaveBeenCalled()
+    expect(setToast).not.toHaveBeenCalled()
+  })
+
+  it('leaves the view where it went when My Apps is hidden during a drag', async () => {
+    tiles.value = [catalog, swapSpace, B]
+    myApps.previewMove.mockReturnValue(null)
+    const grab = shallowReactive<MyAppsGrab>({})
+    const { wrapper, pagerPage } = render({ grab })
+    await nextTick()
+    layOut()
+
+    grabTile(wrapper, swapSpace.id, { x: 140, y: 345 })
+    await nextTick()
+    pagerPage.value = 0
+    isMyAppsVisible.value = false
+    await nextTick()
+    await nextTick()
+    expect(grab.drag).toBeUndefined()
+    expect(pagerPage.value).toBe(0)
+  })
+
+  it('animates the Remove pill only while animations are on', async () => {
+    tiles.value = [catalog, swapSpace, B]
+    for (const animations of [false, true]) {
+      showAnimations.value = animations
+      const { wrapper } = render()
+      await nextTick()
+      layOut()
+      grabTile(wrapper, swapSpace.id, { x: 120, y: 90 })
+      await nextTick()
+      expect(removeTarget(wrapper).classes().some(name => name.startsWith('transition'))).toBe(animations)
+      wrapper.unmount()
+    }
+  })
+
+  it('flies the copy into its new cell, back to its cell on No room or a cancel, and shrinks it into Remove', async () => {
+    showAnimations.value = true
+    tiles.value = [catalog, swapSpace, B]
+    myApps.previewMove.mockImplementation((_id, to) => [catalog, { ...swapSpace, ...to }, { ...B, c: 2 }])
+    myApps.moveTile.mockImplementation((id, to) => {
+      tiles.value = tiles.value.map(tile => tile.id === id ? { ...tile, ...to } : tile.id === B.id ? { ...B, c: 2 } : tile)
+      return true
+    })
+    myApps.removeTile.mockImplementation((id) => {
+      tiles.value = tiles.value.filter(tile => tile.id !== id)
+      return 7
+    })
+    const grab = shallowReactive<MyAppsGrab>({})
+    const { wrapper } = render({ grab })
+    await nextTick()
+    layOut()
+
+    let element = grabTile(wrapper, swapSpace.id, { x: 140, y: 345 })
+    await nextTick()
+    pointer(element, 'pointerup', 140, 345)
+    await nextTick()
+    expect(myApps.moveTile).toHaveBeenCalledOnce()
+    expect(cells(wrapper)[swapSpace.id]).toBe('left: 89px; top: 215px; width: 74px; height: 95px;')
+    expect(flight(wrapper)).toEqual({ x: -2, y: -2.5, scale: 1, opacity: 1 })
+    expect(cell(wrapper, swapSpace.id).classes()).toContain('invisible')
+    expect(grab.landing).toBe(swapSpace.id)
+    vi.advanceTimersByTime(299)
+    await nextTick()
+    expect(overlay(wrapper).exists()).toBe(true)
+    vi.advanceTimersByTime(1)
+    await nextTick()
+    expect(overlay(wrapper).exists()).toBe(false)
+    expect(cell(wrapper, swapSpace.id).classes()).not.toContain('invisible')
+    expect(grab.landing).toBeUndefined()
+    expect(vi.getTimerCount()).toBe(0)
+
+    myApps.previewMove.mockReturnValue(null)
+    element = grabTile(wrapper, swapSpace.id, { x: 230, y: 345 })
+    await nextTick()
+    pointer(element, 'pointerup', 230, 345)
+    await nextTick()
+    expect(flight(wrapper)).toEqual({ x: -92, y: -2.5, scale: 1, opacity: 1 })
+    vi.advanceTimersByTime(300)
+    await nextTick()
+    expect(overlay(wrapper).exists()).toBe(false)
+
+    element = grabTile(wrapper, swapSpace.id, { x: 200, y: 400 })
+    await nextTick()
+    pointer(element, 'pointercancel', 200, 400)
+    await nextTick()
+    expect(flight(wrapper)).toEqual({ x: -62, y: -57.5, scale: 1, opacity: 1 })
+    vi.advanceTimersByTime(300)
+    await nextTick()
+    expect(overlay(wrapper).exists()).toBe(false)
+
+    element = grabTile(wrapper, swapSpace.id, { x: 120, y: 60 })
+    await nextTick()
+    pointer(element, 'pointerup', 120, 60)
+    await nextTick()
+    expect(myApps.removeTile).toHaveBeenCalledExactlyOnceWith(swapSpace.id)
+    expect(flight(wrapper)).toEqual({ x: 0, y: 0, scale: 0.4, opacity: 0 })
+    vi.advanceTimersByTime(159)
+    await nextTick()
+    expect(overlay(wrapper).exists()).toBe(true)
+    vi.advanceTimersByTime(1)
+    await nextTick()
+    expect(overlay(wrapper).exists()).toBe(false)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('flies the copy back when a second finger cancels the drag', async () => {
+    showAnimations.value = true
+    tiles.value = [catalog, swapSpace, B]
+    myApps.previewMove.mockReturnValue(null)
+    const { wrapper } = render()
+    await nextTick()
+    layOut()
+
+    const element = grabTile(wrapper, swapSpace.id, { x: 140, y: 345 })
+    await nextTick()
+    const second = new MouseEvent('pointerdown', { bubbles: true, cancelable: true, clientX: 300, clientY: 600 })
+    Object.defineProperty(second, 'isPrimary', { value: false })
+    element.dispatchEvent(second)
+    await nextTick()
+    expect(flight(wrapper)).toEqual({ x: -86, y: -2.5, scale: 1, opacity: 1 })
+  })
+
+  it('drops the copy at once under reduced motion', async () => {
+    showAnimations.value = true
+    reducedMotion.value = true
+    tiles.value = [catalog, swapSpace, B]
+    myApps.previewMove.mockReturnValue(null)
+    const { wrapper } = render()
+    await nextTick()
+    layOut()
+
+    const element = grabTile(wrapper, swapSpace.id, { x: 140, y: 345 })
+    await nextTick()
+    pointer(element, 'pointerup', 140, 345)
+    await nextTick()
+    expect(overlay(wrapper).exists()).toBe(false)
+    expect(cell(wrapper, swapSpace.id).classes()).not.toContain('invisible')
+  })
+
+  it('ends the flight at once on a new press, when My Apps is hidden, or on unmount', async () => {
+    showAnimations.value = true
+    myApps.previewMove.mockReturnValue(null)
+    for (const interrupt of ['press', 'hide', 'unmount']) {
+      tiles.value = [catalog, swapSpace, B]
+      isMyAppsVisible.value = true
+      const grab = shallowReactive<MyAppsGrab>({})
+      const { wrapper } = render({ grab })
+      await nextTick()
+      layOut()
+      const element = grabTile(wrapper, swapSpace.id, { x: 140, y: 345 })
+      await nextTick()
+      pointer(element, 'pointerup', 140, 345)
+      await nextTick()
+      expect(overlay(wrapper).exists()).toBe(true)
+
+      if (interrupt === 'press')
+        pointer(wrapper.get('[data-testid="my-apps-grid"]').element, 'pointerdown', 200, 600)
+      else if (interrupt === 'hide')
+        isMyAppsVisible.value = false
+      else
+        wrapper.unmount()
+      await nextTick()
+      expect(grab.landing).toBeUndefined()
+      expect(vi.getTimerCount()).toBe(0)
+      if (interrupt !== 'unmount') {
+        expect(overlay(wrapper).exists()).toBe(false)
+        expect(cell(wrapper, swapSpace.id).classes()).not.toContain('invisible')
+        wrapper.unmount()
+      }
+    }
+  })
+
+  it('puts the tile back when released on No room', async () => {
+    tiles.value = [catalog, swapSpace, B]
+    myApps.previewMove.mockReturnValue(null)
+    const { wrapper } = render()
+    await nextTick()
+    layOut()
+
+    const element = grabTile(wrapper, swapSpace.id, { x: 140, y: 345 })
+    await nextTick()
+    expect(spot(wrapper).text()).toBe('No room')
+    expect(spot(wrapper).attributes('style')).toBe('left: 89px; top: 215px; width: 74px; height: 95px;')
+    expect(cells(wrapper)[B.id]).toBe('left: 89px; top: 215px; width: 74px; height: 95px;')
+
+    pointer(element, 'pointerup', 140, 345)
+    await nextTick()
+    expect(myApps.moveTile).not.toHaveBeenCalled()
+    expect(cell(wrapper, swapSpace.id).classes()).not.toContain('invisible')
+    expect(cells(wrapper)[swapSpace.id]).toBe('left: 5px; top: 215px; width: 74px; height: 95px;')
+    expect(overlay(wrapper).exists()).toBe(false)
+  })
+
+  it('turns the page after holding at the edge for 550 ms', async () => {
+    setWindow(390, 800)
+    tiles.value = [catalog, swapSpace, app('https://c.example/', 'C', { p: 1, r: 0, c: 0, w: 1, h: 1 }), app('https://d.example/', 'D', { p: 2, r: 0, c: 0, w: 1, h: 1 }), app('https://e.example/', 'E', { p: 3, r: 0, c: 0, w: 1, h: 1 })]
+    myApps.previewMove.mockReturnValue(null)
+    const { wrapper, pagerPage } = render()
+    await nextTick()
+    layOut()
+
+    const element = grabTile(wrapper, swapSpace.id, { x: 380, y: 340 })
+    vi.advanceTimersByTime(549)
+    expect(pagerPage.value).toBe(1)
+    vi.advanceTimersByTime(1)
+    expect(pagerPage.value).toBe(2)
+    await nextTick()
+    expect(myApps.previewMove).toHaveBeenLastCalledWith(swapSpace.id, expect.objectContaining({ p: 1 }))
+    vi.advanceTimersByTime(899)
+    expect(pagerPage.value).toBe(2)
+    vi.advanceTimersByTime(1)
+    expect(pagerPage.value).toBe(3)
+
+    pointer(element, 'pointermove', 200, 340)
+    vi.advanceTimersByTime(3000)
+    expect(pagerPage.value).toBe(3)
+    pointer(element, 'pointermove', 10, 340)
+    vi.advanceTimersByTime(550 + 900 + 900)
+    expect(pagerPage.value).toBe(1)
+
+    pointer(element, 'pointerup', 10, 340)
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('opens a new page past the last only when the last page keeps other tiles', async () => {
+    setWindow(390, 800)
+    const C = app('https://c.example/', 'C', { p: 1, r: 0, c: 0, w: 1, h: 1 })
+    tiles.value = [catalog, swapSpace, C]
+    myApps.previewMove.mockImplementation((_id, to) => [catalog, C, { ...swapSpace, ...to }])
+    myApps.moveTile.mockImplementation((id, to) => {
+      tiles.value = tiles.value.map(tile => tile.id === id ? { ...tile, ...to } : tile)
+      return true
+    })
+    const grab = shallowReactive<MyAppsGrab>({})
+    const { wrapper, pagerPage } = render({ grab })
+    await nextTick()
+    layOut()
+
+    let element = grabTile(wrapper, swapSpace.id, { x: 380, y: 340 })
+    vi.advanceTimersByTime(550)
+    expect(pagerPage.value).toBe(2)
+    expect(grab.drag?.newPage).toBe(false)
+    vi.advanceTimersByTime(900)
+    expect(pagerPage.value).toBe(3)
+    expect(grab.drag?.newPage).toBe(true)
+    await nextTick()
+    expect(grab.drag?.drop?.to).toEqual(expect.objectContaining({ p: 2 }))
+    pointer(element, 'pointercancel', 380, 340)
+    await nextTick()
+    expect(grab.drag).toBeUndefined()
+    expect(pagerPage.value).toBe(1)
+
+    element = grabTile(wrapper, swapSpace.id, { x: 380, y: 340 })
+    vi.advanceTimersByTime(550 + 900)
+    await nextTick()
+    pointer(element, 'pointerup', 380, 340)
+    await nextTick()
+    expect(myApps.moveTile).toHaveBeenCalledExactlyOnceWith(swapSpace.id, expect.objectContaining({ p: 2 }))
+    expect(grab.drag).toBeUndefined()
+    expect(pagerPage.value).toBe(3)
+
+    tiles.value = [catalog, swapSpace, C]
+    const last = render({ index: 1, page: 2, grab })
+    await nextTick()
+    layOut()
+    element = grabTile(last.wrapper, C.id, { x: 380, y: 100 })
+    vi.advanceTimersByTime(550 + 900)
+    expect(last.pagerPage.value).toBe(2)
+    expect(grab.drag?.newPage).toBe(false)
+    pointer(element, 'pointerup', 380, 100)
+  })
+
+  it('removes a tile dropped on Remove', async () => {
+    tiles.value = [catalog, swapSpace, B]
+    myApps.removeTile.mockReturnValueOnce(7)
+    const { wrapper } = render()
+    await nextTick()
+    layOut()
+
+    const element = grabTile(wrapper, swapSpace.id, { x: 120, y: 90 })
+    await nextTick()
+    expect(removeTarget(wrapper).text()).toBe('Remove')
+    expect(removeTarget(wrapper).classes()).not.toContain('bg-cherry')
+    expect(spot(wrapper).exists()).toBe(true)
+    pointer(element, 'pointermove', 120, 75)
+    await nextTick()
+    expect(removeTarget(wrapper).classes()).toContain('bg-cherry')
+    expect(spot(wrapper).exists()).toBe(false)
+
+    pointer(element, 'pointerup', 120, 75)
+    await nextTick()
+    expect(myApps.removeTile).toHaveBeenCalledExactlyOnceWith(swapSpace.id)
+    expect(myApps.moveTile).not.toHaveBeenCalled()
+    expect(removeTarget(wrapper).exists()).toBe(false)
+    expect(setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'SwapSpace removed', subtitle: 'You can add it again from the catalog', positionAnchor: 'my-apps-dots' }))
+    const [{ action, onDidDismiss }] = setToast.mock.calls[0]! as [Required<Toast>]
+    action.run()
+    expect(myApps.undo).toHaveBeenCalledExactlyOnceWith(7)
+    onDidDismiss()
+    expect(myApps.flushHeld).toHaveBeenCalledExactlyOnceWith(7)
+  })
+
+  it('keeps the catalog when dropped on Remove', async () => {
+    tiles.value = [catalog, swapSpace]
+    const { wrapper } = render()
+    await nextTick()
+    layOut()
+
+    const element = grabTile(wrapper, 'catalog', { x: 180, y: 60 })
+    await nextTick()
+    expect(removeTarget(wrapper).text()).toBe('The catalog stays')
+    expect(removeTarget(wrapper).classes()).not.toContain('bg-cherry')
+    expect(spot(wrapper).exists()).toBe(false)
+
+    pointer(element, 'pointerup', 180, 60)
+    await nextTick()
+    expect(myApps.removeTile).not.toHaveBeenCalled()
+    expect(myApps.moveTile).not.toHaveBeenCalled()
+    expect(cells(wrapper).catalog).toBe('left: 5px; top: 5px; width: 326px; height: 200px;')
+    expect(cell(wrapper, 'catalog').classes()).not.toContain('invisible')
+  })
+
+  it('ends a drag whose widget the Mini App removed', async () => {
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')
+    const more = extra(X, 'more', { p: 0, r: 4, c: 0, w: 4, h: 1 })
+    tiles.value = [catalog, swapSpace, alice, more]
+    widgets.views = [view(X, 'main'), view(X, 'more', { size: '4x1' })]
+    myApps.previewMove.mockImplementation(() => [...tiles.value])
+    const grab = shallowReactive<MyAppsGrab>({})
+    const { wrapper } = render({ grab })
+    await nextTick()
+    layOut()
+
+    let element = grabTile(wrapper, more.id, { x: 180, y: 450 })
+    await nextTick()
+    expect(grab.drag?.id).toBe(more.id)
+    tiles.value = [catalog, swapSpace, alice]
+    widgets.views = [view(X, 'main')]
+    await nextTick()
+    await nextTick()
+    expect(grab).toEqual({ owner: undefined, drag: undefined })
+    expect(overlay(wrapper).exists()).toBe(false)
+    expect(wrapper.find(`[data-tile="${more.id}"]`).exists()).toBe(false)
+    pointer(element, 'pointerup', 180, 450)
+    expect(myApps.moveTile).not.toHaveBeenCalled()
+    expect(myApps.removeTile).not.toHaveBeenCalled()
+
+    element = grabTile(wrapper, alice.id, { x: 200, y: 450 })
+    await nextTick()
+    expect(grab.drag?.id).toBe(alice.id)
+    widgets.views = []
+    await nextTick()
+    await nextTick()
+    expect(grab.drag).toBeUndefined()
+    expect(overlay(wrapper).exists()).toBe(false)
+    expect(cells(wrapper)[alice.id]).toBe('left: 89px; top: 215px; width: 74px; height: 95px;')
+    expect(cell(wrapper, alice.id).classes()).not.toContain('invisible')
+    pointer(element, 'pointerup', 200, 450)
+    expect(myApps.moveTile).not.toHaveBeenCalled()
   })
 })

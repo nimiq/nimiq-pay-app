@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { PanDecision } from '@/lib/my-apps-pager'
+import type { MyAppsGrab, PanDecision } from '@/lib/my-apps-pager'
 import { useEventListener } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, provide, ref, watch } from 'vue'
+import { computed, provide, ref, shallowReactive, watch } from 'vue'
 import HomeIcon from '@/components/icons/home.vue'
-import { MY_APPS_TOAST_ANCHOR, myAppsPagerPageKey, pageAfterRelease, panDecision, rubberBand } from '@/lib/my-apps-pager'
+import { MY_APPS_TOAST_ANCHOR, myAppsGrabKey, myAppsPagerPageKey, pageAfterRelease, panDecision, rubberBand } from '@/lib/my-apps-pager'
 import { useApp } from '@/stores/app'
 import { useMyApps } from '@/stores/my-apps'
 
@@ -19,9 +19,12 @@ defineSlots<{
 
 const page = defineModel<number>('page', { default: 0 })
 provide(myAppsPagerPageKey, page)
+const grab = shallowReactive<MyAppsGrab>({})
+provide(myAppsGrabKey, grab)
 
 const { showAnimations } = storeToRefs(useApp())
-const { pages: pageCount } = storeToRefs(useMyApps())
+const { pages } = storeToRefs(useMyApps())
+const pageCount = computed(() => pages.value + (grab.drag?.newPage ? 1 : 0))
 watch(pageCount, (count) => {
   if (page.value > count)
     page.value = count
@@ -66,7 +69,12 @@ function isLeftToAnotherGesture(target: EventTarget | null) {
 
 useEventListener(root, 'pointerdown', (event: PointerEvent) => {
   swallowsClick = false
-  if (props.disabled || gesture || event.isPrimary === false || event.button > 0 || isLeftToAnotherGesture(event.target))
+  if (gesture && event.isPrimary !== false && event.pointerId !== gesture.pointerId) {
+    gesture = undefined
+    isPanning.value = false
+    offset.value = 0
+  }
+  if (props.disabled || gesture || grab.owner !== undefined || event.isPrimary === false || event.button > 0 || isLeftToAnotherGesture(event.target))
     return
   gesture = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, decision: 'pending', sampleX: event.clientX, sampleTime: event.timeStamp, velocity: 0 }
 })
@@ -76,7 +84,7 @@ useEventListener(window, 'pointermove', (event: PointerEvent) => {
     return
   const dx = event.clientX - gesture.x
   if (gesture.decision === 'pending') {
-    gesture.decision = panDecision(dx, event.clientY - gesture.y)
+    gesture.decision = grab.owner === undefined ? panDecision(dx, event.clientY - gesture.y) : 'none'
     if (gesture.decision !== 'pan')
       return
     isPanning.value = true
@@ -121,7 +129,7 @@ useEventListener(root, 'click', (event: MouseEvent) => {
 }, { capture: true })
 
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-  if (props.disabled || gesture || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight'))
+  if (props.disabled || gesture || grab.owner !== undefined || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight'))
     return
   const path = event.composedPath()
   const origin = path[0]
@@ -148,7 +156,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
         v-for="(_, index) in pageCount"
         :key="index"
         class="relative h-full w-full shrink-0"
-        :inert="page !== index + 1"
+        :inert="page !== index + 1 && grab.owner !== index"
       >
         <slot name="page" :index="index" />
       </div>

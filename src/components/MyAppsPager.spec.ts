@@ -1,8 +1,9 @@
 import type { VueWrapper } from '@vue/test-utils'
+import type { MyAppsGrab } from '@/lib/my-apps-pager'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, inject, nextTick, ref } from 'vue'
-import { myAppsPagerPageKey } from '@/lib/my-apps-pager'
+import { myAppsGrabKey, myAppsPagerPageKey } from '@/lib/my-apps-pager'
 import MyAppsPager from './MyAppsPager.vue'
 
 vi.mock('pinia', () => ({
@@ -20,8 +21,12 @@ vi.mock('@/stores/my-apps', () => ({
 
 enableAutoUnmount(afterEach)
 
+let grab: MyAppsGrab | undefined
 const PagerPageProbe = defineComponent({
-  setup: () => ({ pagerPage: inject(myAppsPagerPageKey) }),
+  setup: () => {
+    grab = inject(myAppsGrabKey)
+    return { pagerPage: inject(myAppsPagerPageKey) }
+  },
   template: '<output data-testid="pager-page">{{ pagerPage }}</output>',
 })
 
@@ -51,8 +56,11 @@ async function mountPager(props: { disabled?: boolean } = {}) {
   return wrapper
 }
 
-function pointer(target: Element, type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y = 100) {
-  target.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }))
+function pointer(target: Element, type: 'pointerdown' | 'pointermove' | 'pointerup', x: number, y = 100, pointerId?: number) {
+  const event = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })
+  if (pointerId !== undefined)
+    Object.defineProperty(event, 'pointerId', { value: pointerId })
+  target.dispatchEvent(event)
 }
 
 async function pan(target: Element, path: Array<{ x: number, y?: number, after: number }>) {
@@ -197,6 +205,89 @@ describe('myAppsPager', () => {
 
     expect(wrapper.find('[data-testid="page-0"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="page-1"]').exists()).toBe(true)
+  })
+
+  it('takes no pan while a page holds or drags a tile, even one that held it after the finger went down', async () => {
+    const wrapper = await mountPager()
+    const home = wrapper.get('[data-testid="home"]').element
+    grab!.owner = 0
+    await pan(home, [{ x: 290, after: 400 }, { x: 100, after: 400 }])
+    expect(wrapper.props('page')).toBe(0)
+
+    grab!.owner = undefined
+    pointer(home, 'pointerdown', 300)
+    pointer(home, 'pointermove', 297)
+    grab!.owner = 0
+    pointer(home, 'pointermove', 100)
+    pointer(home, 'pointerup', 100)
+    await nextTick()
+    expect(wrapper.props('page')).toBe(0)
+    expect(wrapper.get('[data-testid="my-apps-pager-track"]').attributes('style')).toContain('calc(0% + 0px)')
+
+    grab!.owner = undefined
+    await pan(home, [{ x: 290, after: 400 }, { x: 100, after: 400 }])
+    expect(wrapper.props('page')).toBe(1)
+  })
+
+  it('takes no arrow keys while a page holds or drags a tile', async () => {
+    const wrapper = await mountPager()
+    grab!.owner = 0
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    await nextTick()
+    expect(wrapper.props('page')).toBe(0)
+
+    grab!.owner = undefined
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    await nextTick()
+    expect(wrapper.props('page')).toBe(1)
+  })
+
+  it('keeps the page that holds a tile reachable while a drag shows another page', async () => {
+    const wrapper = await mountPager()
+    const isInert = (index: number) => wrapper.get(`[data-testid="page-${index}"]`).element.parentElement!.getAttribute('inert') === 'true'
+    await wrapper.setProps({ page: 2 })
+    grab!.owner = 0
+    await nextTick()
+    expect(isInert(0)).toBe(false)
+    expect(isInert(1)).toBe(false)
+
+    grab!.owner = undefined
+    await nextTick()
+    expect(isInert(0)).toBe(true)
+    expect(isInert(1)).toBe(false)
+  })
+
+  it('takes a new pan after one whose pointerup never came', async () => {
+    const wrapper = await mountPager()
+    const home = wrapper.get('[data-testid="home"]').element
+    pointer(home, 'pointerdown', 300, 100, 1)
+    vi.advanceTimersByTime(400)
+    pointer(home, 'pointermove', 250, 100, 1)
+    await nextTick()
+
+    pointer(home, 'pointerdown', 300, 100, 2)
+    vi.advanceTimersByTime(400)
+    pointer(home, 'pointermove', 183, 100, 2)
+    vi.advanceTimersByTime(400)
+    pointer(home, 'pointerup', 183, 100, 2)
+    await nextTick()
+    expect(wrapper.props('page')).toBe(1)
+    expect(wrapper.get('[data-testid="my-apps-pager-track"]').attributes('style')).toContain('calc(-100% + 0px)')
+  })
+
+  it('adds the page a drag opened past the last one until the drag ends', async () => {
+    const wrapper = await mountPager()
+    grab!.drag = { id: 'x', newPage: true }
+    await nextTick()
+    expect(wrapper.find('[data-testid="page-2"]').exists()).toBe(true)
+    expect(wrapper.get('[role="tablist"]').findAll('button')).toHaveLength(4)
+    await wrapper.get('[aria-label="My Apps, page 3"]').trigger('click')
+    expect(wrapper.props('page')).toBe(3)
+
+    grab!.drag = undefined
+    await nextTick()
+    expect(wrapper.props('page')).toBe(2)
+    expect(wrapper.find('[data-testid="page-2"]').exists()).toBe(false)
   })
 
   it('moves to the last page left when My Apps loses pages', async () => {
