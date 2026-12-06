@@ -30,6 +30,7 @@ export interface SavedWidget {
 export interface SavedCopy {
   install: string
   widgets: SavedWidget[]
+  layout?: unknown
 }
 
 const logger = useLogger('MiniAppWidgetAccounts')
@@ -51,58 +52,76 @@ export function currentAccountKey(): string | undefined {
   return wallet.hasLocalWallet ? widgetAccountKey(wallet.localAddress.toUserFriendlyAddress()) : undefined
 }
 
+export function myAppsAccountKey(address: string): string {
+  return `myApps:v1:${sha256Hex(`myApps ${address}`)}`
+}
+
+export function currentMyAppsKey(): string | undefined {
+  const wallet = useLocalWallet()
+  return wallet.hasLocalWallet ? myAppsAccountKey(wallet.localAddress.toUserFriendlyAddress()) : undefined
+}
+
 /** The database opens before the wallet is read from it. */
 export async function accountKey(): Promise<string> {
   await until(() => useLocalWallet().hasLocalWallet).toBeTruthy({ timeout: WAIT_MS, throwOnTimeout: true })
   return currentAccountKey()!
 }
 
+let pendingInstallId: Promise<string> | undefined
+
 /** Made the first time it is asked for. Fails unless it is kept, as a copy saved with an id the next start doesn't have is deleted. */
-export async function installId(): Promise<string> {
-  const { value } = await promiseWithTimeout(Preferences.get({ key: INSTALL_KEY }), WAIT_MS)
-  if (value)
-    return value
-  // Not randomUUID, which needs a secure context and iOS 15.4.
-  const id = bytesToHex(crypto.getRandomValues(new Uint8Array(16)), false)
-  await promiseWithTimeout(Preferences.set({ key: INSTALL_KEY, value: id }), WAIT_MS)
-  return id
+export function installId(): Promise<string> {
+  pendingInstallId ??= (async () => {
+    const { value } = await promiseWithTimeout(Preferences.get({ key: INSTALL_KEY }), WAIT_MS)
+    if (value)
+      return value
+    // Not randomUUID, which needs a secure context and iOS 15.4.
+    const id = bytesToHex(crypto.getRandomValues(new Uint8Array(16)), false)
+    await promiseWithTimeout(Preferences.set({ key: INSTALL_KEY, value: id }), WAIT_MS)
+    return id
+  })().finally(() => pendingInstallId = undefined)
+  return pendingInstallId
 }
 
-/** None for an entry that can never be read, or one from before this install, which is deleted; fails when it cannot be read now. */
-export async function readSavedWidgets(key: string, install: string): Promise<unknown[]> {
+/** The saved body of this install's copy, such as { install, widgets } or { install, layout }. None for an entry that can never be read, or one from before this install, which is deleted; fails when it cannot be read now. */
+export async function readSavedCopy(key: string, install: string): Promise<unknown | undefined> {
   let data
   try {
     data = await promiseWithTimeout(SecureStorage.get(key, false, false), WAIT_MS)
   }
   catch (error) {
     if (error instanceof StorageError && error.code === StorageErrorType.invalidData)
-      return []
+      return undefined
     throw error
   }
   // iOS answers a failed read with nothing, as if there were no copy: where this install saved one, the read failed, until the third start in a row.
   if (data == null) {
     const { value } = await promiseWithTimeout(Preferences.get({ key: missesKey(key) }), WAIT_MS)
     if (value == null)
-      return []
+      return undefined
     const misses = Number(value) + 1
     if (misses < MISSES_TO_GIVE_UP) {
       await promiseWithTimeout(Preferences.set({ key: missesKey(key), value: String(misses) }), WAIT_MS)
-      throw new Error(`Found no saved widgets where this install saved them, ${misses} starts in a row`)
+      throw new Error(`Found no saved copy where this install saved it, ${misses} starts in a row`)
     }
-    logger.warn('Found no saved widgets three starts in a row where this install saved them; starting without them')
+    logger.warn('Found no saved copy three starts in a row where this install saved it; starting without it')
     await promiseWithTimeout(Preferences.remove({ key: missesKey(key) }), WAIT_MS)
-    return []
+    return undefined
   }
-  const copy = data as Partial<SavedCopy>
-  if (copy.install === install)
-    return Array.isArray(copy.widgets) ? copy.widgets : []
+  if ((data as Partial<SavedCopy>).install === install)
+    return data
   // A reinstall starts empty: the copy would bring back widgets and their address grants. A bare list is from test builds before the install was saved.
   await promiseWithTimeout(SecureStorage.remove(key, false), WAIT_MS)
-  return []
+  return undefined
+}
+
+export async function readSavedWidgets(key: string, install: string): Promise<unknown[]> {
+  const copy = await readSavedCopy(key, install) as Partial<SavedCopy> | undefined
+  return Array.isArray(copy?.widgets) ? copy.widgets : []
 }
 
 /** Saved on this device only, and noted, so that a later read finding nothing is known to have failed. */
-export async function saveWidgetCopy(key: string, copy: SavedCopy): Promise<void> {
-  await SecureStorage.set(key, { ...copy }, false, false, KeychainAccess.whenUnlockedThisDeviceOnly)
+export async function saveCopy(key: string, install: string, body: object): Promise<void> {
+  await SecureStorage.set(key, { install, ...body }, false, false, KeychainAccess.whenUnlockedThisDeviceOnly)
   await promiseWithTimeout(Preferences.set({ key: missesKey(key), value: '0' }), WAIT_MS)
 }

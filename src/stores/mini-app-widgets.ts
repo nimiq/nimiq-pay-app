@@ -28,7 +28,7 @@ import { trackWidgetAdded, trackWidgetRefreshFailures, trackWidgetRemoved } from
 import { sha256Hex } from '@/lib/crypto'
 import { hasMiniAppSession, isMiniAppActive } from '@/lib/mini-app-active'
 import { MINI_APP_FALLBACK_ICON } from '@/lib/mini-app-icons'
-import { accountKey, currentAccountKey, installId, readSavedWidgets, saveWidgetCopy } from '@/lib/mini-app-widget-accounts'
+import { accountKey, currentAccountKey, installId, readSavedWidgets, saveCopy } from '@/lib/mini-app-widget-accounts'
 import { catalogEntry, widgetIcon } from '@/lib/mini-app-widget-catalog'
 import { createWidgetChain, evaluateTrigger, needsLookup } from '@/lib/mini-app-widget-chain'
 import { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile, isWidgetOrigin } from '@/lib/mini-app-widget-sources'
@@ -362,7 +362,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       // Compared once the writes before it are done: a change undone meanwhile must still be written. A re-check copies a definition even when the file is unchanged.
       if (to.key !== currentAccountKey() || json === savedJson)
         return
-      await saveWidgetCopy(to.key, { install: to.install, widgets: JSON.parse(json) })
+      await saveCopy(to.key, to.install, { widgets: JSON.parse(json) })
       savedJson = json
       clearTimeout(saveRetry)
     }).catch((error) => {
