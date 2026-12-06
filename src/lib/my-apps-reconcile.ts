@@ -28,7 +28,7 @@ export interface ReconcileResult {
 export type AppTile = Extract<Tile, { kind: 'app' }>
 
 const CATALOG = 'catalog'
-const ICON: Shape = { w: 1, h: 1 }
+export const ICON: Shape = { w: 1, h: 1 }
 const NEW_CATALOG: Shape = { w: 4, h: 1 }
 
 const area = ({ w, h }: Shape) => w * h
@@ -43,6 +43,10 @@ export function widgetOf(tile: Tile): WidgetRef | undefined {
 export function withoutWidget(tile: AppTile): AppTile {
   const { widget: _, ...icon } = tile
   return icon
+}
+
+export function tileWithWidget(tiles: Tile[], { scope, widgetId }: WidgetRef): Tile | undefined {
+  return tiles.find(tile => tile.kind !== 'catalog' && tile.widget?.scope === scope && tile.widget.widgetId === widgetId)
 }
 
 function widgetKeyOf(tile: Tile): string | undefined {

@@ -21,7 +21,7 @@ import { shapeOf, shapeSize, widgetKey } from '@/lib/mini-app-widgets'
 import { appUrlFor } from '@/lib/my-apps-apps'
 import { commit, GRID_COLS, MAX_ROWS, MIN_ROWS, pageCount, placeNew, reflowPage, sizeOut } from '@/lib/my-apps-grid'
 import { MY_APPS_TOAST_ANCHOR } from '@/lib/my-apps-pager'
-import { defaultLayout, iconView, reconcile, tileIdForApp, tileIdForWidget, toGridItems } from '@/lib/my-apps-reconcile'
+import { defaultLayout, ICON, iconView, reconcile, tileIdForApp, tileIdForWidget, toGridItems } from '@/lib/my-apps-reconcile'
 import { safeHostname, safeOrigin } from '@/lib/url-safety'
 import { kv } from '@/stores/app'
 import { TICK_MS, useMiniAppWidgets } from '@/stores/mini-app-widgets'
@@ -37,7 +37,6 @@ const LAYOUT_KEY = 'myAppsLayout'
 const RESTORED_KEY = 'myAppsLayoutRestored'
 const SAVE_RETRY_MS = 30_000
 const FIRST_ROWS = 6
-const ICON: Shape = { w: 1, h: 1 }
 const NETWORKS: NetworkMode[] = ['mainnet', 'testnet']
 const SWAP_SPACE = { appUrl: 'https://swapspace.nimpay.app/', name: 'SwapSpace' }
 
@@ -342,6 +341,7 @@ export const useMyApps = defineStore('my-apps', () => {
   const held = new Set<string>()
   const snapshot = shallowRef<Snapshot>()
   const canUndo = computed(() => !!snapshot.value)
+  const undoToken = computed(() => snapshot.value?.token)
   let tokens = 0
 
   function settle() {
@@ -505,11 +505,13 @@ export const useMyApps = defineStore('my-apps', () => {
     const tile = layout?.tiles.find(it => it.id === id)
     if (!layout || !tile)
       return { done: false }
+    if (tile.kind === 'catalog')
+      return outcome(tile.w === shape.w && tile.h === shape.h ? undefined : reshape(id, shape))
     if (!widget)
       return outcome(tile.kind === 'app' && tile.widget ? toIcon(id) : undefined)
     const shown = widgetOf(tile)
     const key = keyOf(widget)
-    if (tile.kind === 'catalog' || (shown && keyOf(shown) === key))
+    if (shown && keyOf(shown) === key)
       return outcome(reshape(id, shape))
     const size = shapeOf(shape)
     const record = widgets.widgets.find(it => it.scope === widget.scope && it.widgetId === widget.widgetId)
@@ -713,6 +715,7 @@ export const useMyApps = defineStore('my-apps', () => {
     removeTile,
     undo,
     canUndo,
+    undoToken,
     flushHeld,
     startTicking,
     refreshWidgets,

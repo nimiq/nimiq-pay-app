@@ -27,6 +27,9 @@ export const myAppsGrabKey: InjectionKey<MyAppsGrab> = Symbol('myAppsGrab')
 /** The id of the page dots, which toasts for My Apps actions sit above. */
 export const MY_APPS_TOAST_ANCHOR = 'my-apps-dots'
 
+/** The id of the Widgets sheet's top edge, which toasts sit above while the sheet is open. */
+export const WIDGETS_SHEET_TOAST_ANCHOR = 'my-apps-widgets-sheet-top'
+
 export function panDecision(dx: number, dy: number): PanDecision {
   if (Math.hypot(dx, dy) < 8)
     return 'pending'
