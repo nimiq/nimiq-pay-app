@@ -31,7 +31,8 @@ const account = await vi.hoisted(async () => {
   const { reactive } = await import('vue')
   return reactive({ name: 'a' })
 })
-const { confirm, events, fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile, keychain, kvState, memory, preferences, setToast } = vi.hoisted(() => ({
+const { closeAllModals, confirm, events, fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile, keychain, kvState, memory, preferences, setToast } = vi.hoisted(() => ({
+  closeAllModals: vi.fn(),
   memory: new Map<string, string>(),
   kvState: { failingRead: '', layoutWrites: 0 },
   preferences: new Map<string, string>(),
@@ -113,6 +114,7 @@ vi.mock('@capacitor/app', () => ({
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (message: string, values: Record<string, unknown> = {}) => message.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name])) } }))
 vi.mock('@/lib/mini-app-confirmation', () => ({ requestUserConfirmation: confirm }))
 vi.mock('@/composables/useToast', () => ({ useToast: () => ({ setToast }) }))
+vi.mock('@/composables/useModal', () => ({ useModal: () => ({ closeAllModals }) }))
 vi.mock('@/stores/polygon-usdt', () => ({}))
 vi.mock('@/stores/remote-signer', () => ({}))
 vi.mock('@/composables/useLogger', () => ({ useLogger: () => ({ log: vi.fn(), warn: vi.fn(), error: vi.fn() }) }))
@@ -266,6 +268,47 @@ describe('keeping apps', () => {
     expect(myApps.pages).toBe(2)
   })
 
+  it('says where a kept app is, and View shows its tile', async () => {
+    const { myApps } = await setup()
+    const id = tileIdForApp('https://plain.example/')
+    const toast = { duration: 4000, position: 'bottom', positionAnchor: 'my-apps-dots', htmlAttributes: { 'data-hold-ui': '' }, action: { label: 'View', run: expect.any(Function) } }
+    myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'catalog_tile')
+    expect(setToast).toHaveBeenCalledExactlyOnceWith({ message: 'Added to My Apps', subtitle: 'Plain is on page 1 of My Apps', ...toast })
+    const view = setToast.mock.calls[0]![0].action.run as () => void
+    expect(myApps.shown).toBeUndefined()
+    expect(myApps.moveTile(id, { p: 1, r: 0, c: 0 })).toBe(true)
+    view()
+    expect(myApps.shown).toEqual({ page: 1, tileId: id })
+    expect(closeAllModals).toHaveBeenCalledOnce()
+
+    myApps.shown = undefined
+    setToast.mockClear()
+    expect(myApps.keep({ url: 'https://plain.example/game?level=2', name: 'Game' }, 'keep_toast')).toEqual({ page: 1 })
+    expect(setToast).toHaveBeenCalledExactlyOnceWith({ message: 'Plain is on page 2 of My Apps', subtitle: undefined, ...toast })
+    expect(trackMyAppKept).toHaveBeenCalledOnce()
+
+    myApps.removeTile(id)
+    closeAllModals.mockClear()
+    view()
+    expect(myApps.shown).toBeUndefined()
+    expect(closeAllModals).not.toHaveBeenCalled()
+  })
+
+  it('keeps nothing and says nothing before My Apps is read', async () => {
+    setActivePinia(createPinia())
+    const { useMiniAppWidgets } = await import('./mini-app-widgets')
+    const { useMyApps } = await import('./my-apps')
+    const widgets = useMiniAppWidgets()
+    const myApps = useMyApps()
+    running.push(myApps, widgets)
+    expect(myApps.ready).toBe(false)
+    expect(myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'catalog_tile')).toEqual({ page: 0 })
+    expect(setToast).not.toHaveBeenCalled()
+    expect(trackMyAppKept).not.toHaveBeenCalled()
+    await flushPromises()
+    expect(myApps.isKept('https://plain.example/')).toBe(false)
+  })
+
   it('isKept matches a deep link of a kept catalog app', async () => {
     const { myApps } = await setup()
     expect(myApps.isKept('https://swap.example/pay?amount=1#top')).toBe(false)
@@ -386,6 +429,17 @@ describe('accounts', () => {
     expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, 'app https://other.example/ p0 r2 c1 1x1'])
     expect(drawn(savedCopy('layout:a').layout.mainnet!.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, 'app https://plain.example/ p0 r2 c1 1x1'])
     expect(keychain.writes.filter(key => key.startsWith('layout:'))).toEqual(['layout:a'])
+  })
+
+  it('forgets the tile View asked to see when the account changes', async () => {
+    const { myApps } = await setup()
+    myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'catalog_tile')
+    const view = setToast.mock.calls[0]![0].action.run as () => void
+    view()
+    expect(myApps.shown).toEqual({ page: 0, tileId: tileIdForApp('https://plain.example/') })
+    account.name = 'b'
+    await flushPromises()
+    expect(myApps.shown).toBeUndefined()
   })
 
   it('restores the account\'s layout after a logout, without the install in it', async () => {

@@ -1,6 +1,6 @@
 import type { VueWrapper } from '@vue/test-utils'
 import type { MyAppsGrab } from '@/lib/my-apps-pager'
-import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, inject, nextTick, ref } from 'vue'
 import { myAppsGrabKey, myAppsPagerPageKey } from '@/lib/my-apps-pager'
@@ -14,9 +14,12 @@ vi.mock('@/stores/app', () => ({
   useApp: () => ({ showAnimations: ref(true) }),
 }))
 
-const pages = await vi.hoisted(async () => (await import('vue')).ref(2))
+const { pages, shown } = await vi.hoisted(async () => {
+  const { ref } = await import('vue')
+  return { pages: ref(2), shown: ref<{ page: number, tileId: string }>() }
+})
 vi.mock('@/stores/my-apps', () => ({
-  useMyApps: () => ({ pages }),
+  useMyApps: () => ({ pages, shown }),
 }))
 
 enableAutoUnmount(afterEach)
@@ -78,6 +81,7 @@ async function pan(target: Element, path: Array<{ x: number, y?: number, after: 
 describe('myAppsPager', () => {
   beforeEach(() => {
     pages.value = 2
+    shown.value = undefined
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
   })
@@ -300,6 +304,23 @@ describe('myAppsPager', () => {
     await nextTick()
     expect(wrapper.props('page')).toBe(2)
     expect(wrapper.find('[data-testid="page-2"]').exists()).toBe(false)
+  })
+
+  it('turns to the page of the tile View shows, once it takes pages again', async () => {
+    pages.value = 3
+    const wrapper = await mountPager({ disabled: true })
+    shown.value = { page: 1, tileId: 'app https://b.example/' }
+    await flushPromises()
+    expect(wrapper.props('page')).toBe(0)
+
+    await wrapper.setProps({ disabled: false })
+    await flushPromises()
+    expect(wrapper.props('page')).toBe(2)
+
+    shown.value = { page: 5, tileId: 'app https://c.example/' }
+    await flushPromises()
+    expect(wrapper.props('page')).toBe(3)
+    expect(shown.value).toEqual({ page: 5, tileId: 'app https://c.example/' })
   })
 
   it('moves to the last page left when My Apps loses pages', async () => {

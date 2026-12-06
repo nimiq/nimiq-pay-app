@@ -24,9 +24,15 @@ const { clearToast, confirm, flags, impact, interpolate, launchMiniApp, observed
   showModal: vi.fn(),
   observed: { callback: undefined as undefined | ((entries: Array<{ contentRect: { width: number, height: number } }>) => void) },
 }))
-const { documentVisibility, isMyAppsVisible, myApps, reducedMotion, showAnimations, widgets } = await vi.hoisted(async () => {
+const { documentVisibility, isMyAppsVisible, miniApps, myApps, reducedMotion, showAnimations, widgets } = await vi.hoisted(async () => {
   const { reactive, ref } = await import('vue')
   return {
+    miniApps: reactive({
+      popularDApps: [{ name: 'Listed', url: 'https://listed.example' }],
+      featuredDApps: [] as { name: string, url: string, icon: string, featured: boolean }[],
+      nonFeaturedDApps: [] as { name: string, url: string, icon: string, featured: boolean }[],
+      getMiniAppReportUrl: (url: string) => `${url}report`,
+    }),
     documentVisibility: ref<'visible' | 'hidden'>('visible'),
     isMyAppsVisible: ref(true),
     showAnimations: ref(false),
@@ -34,10 +40,14 @@ const { documentVisibility, isMyAppsVisible, myApps, reducedMotion, showAnimatio
     myApps: reactive({
       ready: true,
       rows: 6,
+      measuredRows: undefined as number | undefined,
       tiles: [] as Tile[],
       pages: 1,
       undoToken: undefined as number | undefined,
       canUndo: false,
+      shown: undefined as { page: number, tileId: string } | undefined,
+      isKept: (_url: string) => false,
+      keep: vi.fn<(app: { url: string, name: string }, source: 'keep_toast' | 'catalog_tile') => { page: number }>(),
       setRows: vi.fn(),
       startTicking: vi.fn(),
       removeTile: vi.fn<(id: string) => number | undefined>(),
@@ -81,7 +91,7 @@ vi.mock('@vueuse/core', async original => ({
 }))
 vi.mock('motion-v', () => ({
   AnimatePresence: defineComponent({ template: '<slot />' }),
-  motion: { div: defineComponent({ template: '<div><slot /></div>' }) },
+  motion: { div: defineComponent({ template: '<div><slot /></div>' }), span: defineComponent({ template: '<span><slot /></span>' }) },
   useReducedMotion: () => reducedMotion,
 }))
 vi.mock('@capacitor/haptics', () => ({ Haptics: { impact }, ImpactStyle: { Light: 'LIGHT' } }))
@@ -96,8 +106,9 @@ vi.mock('@/stores/feature-flags', () => ({ useFeatureFlags: () => flags }))
 vi.mock('@/stores/app', () => ({ useApp: () => ({ language: 'en', selectedFiat: 'EUR', showAnimations }) }))
 vi.mock('@/stores/mini-apps', () => ({
   stripTrailingSlash: (url: string) => url.replace(/\/$/, ''),
-  useMiniApps: () => ({ popularDApps: [{ name: 'Listed', url: 'https://listed.example' }], getMiniAppReportUrl: (url: string) => `${url}report` }),
+  useMiniApps: () => miniApps,
 }))
+vi.mock('@/stores/competition-mini-apps', () => ({ useCompetitionMiniApps: () => ({ apps: [], isLoading: false, hasLoaded: true, load: vi.fn() }) }))
 vi.mock('@/composables/useModal', () => ({ Modal: { MiniApps: 'MiniApps' }, useModal: () => ({ showModal }) }))
 vi.mock('@/composables/useToast', () => ({ useToast: () => ({ setToast, clearToast }) }))
 vi.mock('@/lib/mini-app-launcher', () => ({ launchMiniApp }))
@@ -191,10 +202,11 @@ beforeEach(() => {
   showAnimations.value = false
   reducedMotion.value = false
   tiles.value = [catalog, swapSpace]
-  Object.assign(myApps, { ready: true, rows: 6, undoToken: undefined })
+  Object.assign(myApps, { ready: true, rows: 6, measuredRows: undefined, undoToken: undefined })
   Object.defineProperty(myApps, 'tiles', { configurable: true, get: () => tiles.value })
   Object.defineProperty(myApps, 'pages', { configurable: true, get: () => pageCount(tiles.value) })
-  Object.assign(myApps, { canUndo: false })
+  Object.assign(myApps, { canUndo: false, shown: undefined })
+  Object.assign(miniApps, { featuredDApps: [], nonFeaturedDApps: [] })
   Object.assign(widgets, { active: true, views: [] })
   widgets.widgetFiles.clear()
   widgets.discover.mockImplementation(() => Promise.resolve({ ok: false }))
@@ -312,6 +324,95 @@ describe('myAppsPage', () => {
       expect(myApps.setRows.mock.calls).toEqual([[6], [6]])
       resizeWindow(413, 797, { width: 388, height: 552 })
       expect(myApps.setRows.mock.calls).toEqual([[6], [6], [5]])
+    }
+    finally {
+      input.remove()
+    }
+  })
+
+  it('takes the rows it skipped for a focused input when it is next shown, with no resize in between', async () => {
+    setWindow(415, 864)
+    const input = document.body.appendChild(document.createElement('input'))
+    try {
+      input.focus()
+      const { pagerPage } = render({ page: 0, width: 388, height: 690 })
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 388, height: 690 } as DOMRect)
+      pagerPage.value = 1
+      await nextTick()
+      expect(myApps.setRows).not.toHaveBeenCalled()
+      pagerPage.value = 0
+      await nextTick()
+      input.blur()
+      expect(myApps.setRows).not.toHaveBeenCalled()
+      pagerPage.value = 1
+      await nextTick()
+      expect(myApps.setRows.mock.calls).toEqual([[6]])
+    }
+    finally {
+      input.remove()
+    }
+  })
+
+  it('takes no rows on being shown again once it has them, as a Mini App that just closed leaves the window taller for a while', async () => {
+    setWindow(416, 864)
+    render({ width: 388, height: 690 })
+    myApps.measuredRows = 6
+    isMiniAppActive.value = true
+    isMyAppsVisible.value = false
+    await nextTick()
+    resizeWindow(416, 888, { width: 388, height: 714 })
+    isMiniAppActive.value = false
+    isMyAppsVisible.value = true
+    await nextTick()
+    expect(myApps.setRows.mock.calls).toEqual([[6]])
+    resizeWindow(416, 864, { width: 388, height: 690 })
+    expect(myApps.setRows.mock.calls).toEqual([[6], [6]])
+    isMyAppsVisible.value = false
+    await nextTick()
+    isMyAppsVisible.value = true
+    await nextTick()
+    expect(myApps.setRows.mock.calls).toEqual([[6], [6]])
+  })
+
+  it('takes the rows it skipped only once the window is back from a Mini App that closed on the page, if it closes first', async () => {
+    setWindow(417, 864)
+    const input = document.body.appendChild(document.createElement('input'))
+    try {
+      input.focus()
+      render({ width: 388, height: 690 })
+      isMiniAppActive.value = true
+      isMyAppsVisible.value = false
+      await nextTick()
+      input.blur()
+      resizeWindow(417, 888, { width: 388, height: 714 })
+      isMiniAppActive.value = false
+      isMyAppsVisible.value = true
+      await nextTick()
+      expect(myApps.setRows).not.toHaveBeenCalled()
+      resizeWindow(417, 864, { width: 388, height: 690 })
+      expect(myApps.setRows.mock.calls).toEqual([[6]])
+    }
+    finally {
+      input.remove()
+    }
+  })
+
+  it('takes the rows it skipped once a Mini App that closed on the page has given the window back first', async () => {
+    setWindow(418, 864)
+    const input = document.body.appendChild(document.createElement('input'))
+    try {
+      input.focus()
+      render({ width: 388, height: 690 })
+      isMiniAppActive.value = true
+      isMyAppsVisible.value = false
+      await nextTick()
+      input.blur()
+      resizeWindow(418, 888, { width: 388, height: 714 })
+      resizeWindow(418, 864, { width: 388, height: 690 })
+      isMiniAppActive.value = false
+      isMyAppsVisible.value = true
+      await nextTick()
+      expect(myApps.setRows.mock.calls).toEqual([[6]])
     }
     finally {
       input.remove()
@@ -453,13 +554,100 @@ describe('myAppsPage', () => {
   it('opens the Mini Apps sheet from the catalog tile and Add app', async () => {
     const { wrapper } = render()
     await nextTick()
-    await wrapper.get('[data-testid="my-apps-catalog"]').trigger('click')
+    await wrapper.get('[data-testid="my-apps-catalog"] [data-testid="catalog-open"]').trigger('click')
     await wrapper.get('[data-testid="my-apps-add"]').trigger('click')
     expect(showModal.mock.calls).toEqual([
       ['MiniApps', { analytics: { featureName: 'mini_apps', source: 'my_apps_catalog' } }],
       ['MiniApps', { analytics: { featureName: 'mini_apps', source: 'my_apps_add' } }],
     ])
     expect(launchMiniApp).not.toHaveBeenCalled()
+  })
+
+  it('keeps the featured app from the catalog tile without opening the sheet', async () => {
+    miniApps.featuredDApps = [{ name: 'Shop', url: 'https://shop.example', icon: 'https://shop.example/logo.png', featured: true }]
+    const { wrapper } = render()
+    await nextTick()
+    await wrapper.get('[data-testid="catalog-add"]').trigger('click')
+    expect(myApps.keep).toHaveBeenCalledExactlyOnceWith({ url: 'https://shop.example', name: 'Shop' }, 'catalog_tile')
+    expect(showModal).not.toHaveBeenCalled()
+    expect(launchMiniApp).not.toHaveBeenCalled()
+  })
+
+  it('keeps nothing when a press on ♡ Add releases the held catalog tile', async () => {
+    miniApps.featuredDApps = [{ name: 'Shop', url: 'https://shop.example', icon: 'https://shop.example/logo.png', featured: true }]
+    const { wrapper } = render()
+    await nextTick()
+    const press = () => wrapper.get('[data-testid="catalog-add"]').element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+    await more(wrapper, catalog.id).trigger('click')
+    expect(holdCard(wrapper).exists()).toBe(true)
+    press()
+    await nextTick()
+    expect(myApps.keep).not.toHaveBeenCalled()
+    expect(holdCard(wrapper).exists()).toBe(false)
+    press()
+    expect(myApps.keep).toHaveBeenCalledExactlyOnceWith({ url: 'https://shop.example', name: 'Shop' }, 'catalog_tile')
+    expect(showModal).not.toHaveBeenCalled()
+  })
+
+  it('lets the catalog tile turn only while its page is shown and no tile is held', async () => {
+    const { wrapper, pagerPage } = render()
+    await nextTick()
+    const tile = () => wrapper.findComponent({ name: 'MyAppsCatalogTile' })
+    expect(tile().props()).toMatchObject({ live: true, rotates: true })
+    pagerPage.value = 0
+    await nextTick()
+    expect(tile().props('rotates')).toBe(false)
+    pagerPage.value = 1
+    isMyAppsVisible.value = false
+    await nextTick()
+    expect(tile().props('rotates')).toBe(false)
+    isMyAppsVisible.value = true
+    await more(wrapper, swapSpace.id).trigger('click')
+    expect(tile().props('rotates')).toBe(false)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(tile().props('rotates')).toBe(true)
+
+    tile().vm.$emit('update:featured', 'https://shop.example')
+    await nextTick()
+    expect(tile().props('featured')).toBe('https://shop.example')
+  })
+
+  it('pulses the tile View shows once its page is shown, and only with animations', async () => {
+    const pulse = (wrapper: ReturnType<typeof render>['wrapper'], id: string) => cell(wrapper, id).findComponent(motion.div).vm.$attrs.animate
+    showAnimations.value = true
+    isMyAppsVisible.value = false
+    const other = render({ index: 1, page: 1 })
+    const { wrapper } = render()
+    myApps.shown = { page: 0, tileId: swapSpace.id }
+    await nextTick()
+    expect(pulse(wrapper, swapSpace.id)).toEqual({ scale: 1 })
+    expect(myApps.shown).toEqual({ page: 0, tileId: swapSpace.id })
+
+    vi.useFakeTimers()
+    try {
+      isMyAppsVisible.value = true
+      await nextTick()
+      expect(pulse(wrapper, swapSpace.id)).toEqual({ scale: [1, 1.09, 1] })
+      expect(cell(wrapper, swapSpace.id).findComponent(motion.div).vm.$attrs.transition).toEqual({ duration: 0.8, repeat: 1, ease: 'easeInOut' })
+      expect(myApps.shown).toBeUndefined()
+      vi.advanceTimersByTime(1699)
+      await nextTick()
+      expect(pulse(wrapper, swapSpace.id)).toEqual({ scale: [1, 1.09, 1] })
+      vi.advanceTimersByTime(1)
+      await nextTick()
+      expect(pulse(wrapper, swapSpace.id)).toEqual({ scale: 1 })
+    }
+    finally {
+      vi.useRealTimers()
+    }
+    other.wrapper.unmount()
+
+    reducedMotion.value = true
+    myApps.shown = { page: 0, tileId: swapSpace.id }
+    await nextTick()
+    expect(myApps.shown).toBeUndefined()
+    expect(pulse(wrapper, swapSpace.id)).toEqual({ scale: 1 })
   })
 
   it('opens the Mini Apps sheet with its search focused from the search button', async () => {
@@ -1045,6 +1233,33 @@ describe('moving tiles in My Apps', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('stops the catalog tile while a tile is dragged, on this page or another', async () => {
+    tiles.value = [catalog, swapSpace, B]
+    myApps.previewMove.mockImplementation((_id, to) => [catalog, { ...swapSpace, ...to }, { ...B, c: 2 }])
+    myApps.moveTile.mockReturnValue(true)
+    const grab = shallowReactive<MyAppsGrab>({})
+    const { wrapper } = render({ grab })
+    await nextTick()
+    layOut()
+    const rotates = () => wrapper.findComponent({ name: 'MyAppsCatalogTile' }).props('rotates')
+    expect(rotates()).toBe(true)
+
+    const element = grabTile(wrapper, swapSpace.id, { x: 140, y: 345 })
+    await nextTick()
+    expect(grab.drag?.id).toBe(swapSpace.id)
+    expect(rotates()).toBe(false)
+    pointer(element, 'pointerup', 140, 345)
+    await nextTick()
+    expect(rotates()).toBe(true)
+
+    grab.drag = { id: 'app https://other.example/', newPage: false }
+    await nextTick()
+    expect(rotates()).toBe(false)
+    grab.drag = undefined
+    await nextTick()
+    expect(rotates()).toBe(true)
   })
 
   it('drops a tile where the preview showed it', async () => {
@@ -2236,7 +2451,8 @@ describe('the Widgets sheet', () => {
       'Catalog, 4 by 3',
       'Catalog, 4 by 4',
     ])
-    expect(metas(wrapper).slice(0, 3)).toEqual(['1 × 1 · Just the catalog', '2 × 1', '2 × 2 · A money app to add'])
+    expect(metas(wrapper).slice(0, 3)).toEqual(['1 × 1 · Just the catalog', '2 × 1', '2 × 2 · A Mini App to add'])
+    expect(metas(wrapper)[6]).toBe('4 × 2 · Featured Mini App with ♡ Add')
     expect(inSheet(wrapper, 'MyAppsCatalogTile').map(tile => `${tile.props('w')}x${tile.props('h')}`)).toEqual(['1x1', '2x1', '2x2', '2x3', '2x4', '4x1', '4x2', '4x3', '4x4'])
     expect(widgets.discover).not.toHaveBeenCalled()
     expect(widgets.observe).not.toHaveBeenCalled()
