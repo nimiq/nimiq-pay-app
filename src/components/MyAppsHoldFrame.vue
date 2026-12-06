@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { computed, useTemplateRef } from 'vue'
+import { handleReach } from '@/lib/my-apps-hold'
 
-const { round, handles } = defineProps<{
+const { round, handles, label, screenGap } = defineProps<{
   /** Around an app's round logo rather than a card. */
   round: boolean
-  /** The edge bars, where the tile can be resized. The corner brackets show either way. */
+  /** The edge bars and the touch areas that resize the tile. The corner brackets show either way. */
   handles: boolean
+  /** The shape a resize snaps to, shown while a handle is dragged. */
+  label?: string
+  /** How far the tile's sides are from the screen's sides, in px. */
+  screenGap?: { left: number, right: number }
 }>()
 
 const LINE_PX = 1.5
@@ -15,9 +20,27 @@ const CARD_RADIUS_PX = 11
 const MARK_LENGTH_PX = { round: 18, card: 24 }
 const CORNER = { tl: '#0582CA', tr: '#166FD0', bl: '#166FD0', br: '#265DD7' }
 const BAR = { t: '#0E7BCC', l: '#0E7BCC', r: '#1E66D3', b: '#1E66D3' }
+const GRIP_OUTSIDE_PX = 20
 
 const frame = useTemplateRef<HTMLElement>('frame')
 const { width, height } = useElementSize(frame, undefined, { box: 'border-box' })
+
+const resizable = computed(() => handles && label === undefined)
+const reach = computed(() => handleReach(screenGap, width.value))
+const grips = computed(() => resizable.value
+  ? [
+      { key: 'tl', at: '-left-5 -top-5' },
+      { key: 'tr', at: '-right-5 -top-5' },
+      { key: 'bl', at: '-left-5 -bottom-5' },
+      { key: 'br', at: '-right-5 -bottom-5' },
+      { key: 't', at: 'left-1/2 -top-5 -translate-x-1/2' },
+      { key: 'r', at: '-right-5 top-1/2 -translate-y-1/2' },
+      { key: 'b', at: 'left-1/2 -bottom-5 -translate-x-1/2' },
+      { key: 'l', at: '-left-5 top-1/2 -translate-y-1/2' },
+    ]
+      .filter(grip => !(round && (grip.key === 't' || grip.key === 'b')))
+      .map(grip => ({ ...grip, reach: grip.key.endsWith('l') ? reach.value.left : grip.key.endsWith('r') ? reach.value.right : undefined }))
+  : [])
 
 const outline = computed(() => {
   const w = width.value
@@ -43,7 +66,7 @@ const outline = computed(() => {
     { key: 'bl', at: top + 2 * arc + side + bottom + arc / 2, color: CORNER.bl },
     { key: 'l', at: top + 3 * arc + side + bottom + side / 2, color: BAR.l },
     { key: 'tl', at: top + 3 * arc + 2 * side + bottom + arc / 2, color: CORNER.tl },
-  ].filter(mark => mark.key in CORNER || (handles && !(round && (mark.key === 't' || mark.key === 'b'))))
+  ].filter(mark => mark.key in CORNER || (resizable.value && !(round && (mark.key === 't' || mark.key === 'b'))))
   return { d, perimeter, length, marks }
 })
 </script>
@@ -51,7 +74,13 @@ const outline = computed(() => {
 <template>
   <div ref="frame" aria-hidden="true" class="pointer-events-none" data-testid="my-apps-hold-frame">
     <svg v-if="outline" class="absolute inset-0 size-full overflow-visible" fill="none">
-      <path :d="outline.d" stroke="rgb(5 130 202 / 0.45)" :stroke-width="LINE_PX" />
+      <path
+        :d="outline.d"
+        :stroke="label === undefined ? 'rgb(5 130 202 / 0.45)' : 'rgb(5 130 202 / 0.75)'"
+        :fill="label === undefined ? undefined : 'rgb(5 130 202 / 0.05)'"
+        :stroke-width="LINE_PX"
+        :stroke-dasharray="label === undefined ? undefined : '5 4'"
+      />
       <path
         v-for="mark in outline.marks"
         :key="mark.key"
@@ -63,5 +92,19 @@ const outline = computed(() => {
         :stroke-dashoffset="outline.length / 2 - mark.at"
       />
     </svg>
+    <span
+      v-for="grip in grips"
+      :key="grip.key"
+      data-hold-ui
+      :data-handle="grip.key"
+      class="pointer-events-auto absolute w-10 touch-none select-none"
+      :class="[grip.at, round && (grip.key === 'l' || grip.key === 'r') ? 'h-7' : 'h-10']"
+      :style="grip.reach === undefined ? undefined : { width: `${GRIP_OUTSIDE_PX + grip.reach}px` }"
+    />
+    <span
+      v-if="label !== undefined"
+      class="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full px-[11px] py-[5px] text-[13px] font-extrabold leading-[normal] text-white shadow-[0_6px_14px_rgb(5_130_202/0.3)]"
+      style="background: var(--radial-gradient-light-blue)"
+    >{{ label }}</span>
   </div>
 </template>

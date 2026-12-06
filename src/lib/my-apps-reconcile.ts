@@ -4,6 +4,8 @@ import { SHAPES_OF_SIZES, shapeSize, widgetKey } from '@/lib/mini-app-widgets'
 import { commit, GRID_COLS, overlaps, placeNew, reflow, sizeOut } from '@/lib/my-apps-grid'
 
 export interface WidgetRef { scope: string, widgetId: string }
+/** The shapes the catalog tile can take: an icon, or a card from 2 × 1 to 4 × 4. */
+export const CATALOG_SHAPES: Shape[] = [{ w: 1, h: 1 }, { w: 2, h: 1 }, { w: 4, h: 1 }, { w: 2, h: 2 }, { w: 4, h: 2 }, { w: 2, h: 3 }, { w: 4, h: 3 }, { w: 2, h: 4 }, { w: 4, h: 4 }]
 export type Tile
   = | { kind: 'catalog', id: 'catalog', p: number, r: number, c: number, w: number, h: number }
     | { kind: 'app', id: string, appUrl: string, name: string, p: number, r: number, c: number, w: number, h: number, widget?: WidgetRef }

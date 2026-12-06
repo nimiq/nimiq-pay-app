@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { placeHoldCard } from './my-apps-hold'
+import { handleReach, placeHoldCard } from './my-apps-hold'
 
 const page = { top: 40, bottom: 800, left: 0, right: 390 }
 
@@ -32,5 +32,24 @@ describe('placeHoldCard', () => {
     expect(placeHoldCard(box(10, 20, 370, 700), 500, page)).toEqual({ top: 44, left: 12, width: 366 })
     expect(placeHoldCard(box(10, 150, 370, 700), 700, page)).toEqual({ top: 96, left: 12, width: 366 })
     expect(placeHoldCard(box(10, 150, 370, 700), 800, page)).toEqual({ top: 44, left: 12, width: 366 })
+  })
+})
+
+describe('handleReach', () => {
+  it('reaches 20 px into the frame, and 44 px on a side within 32 px of the screen edge, past the back gesture', () => {
+    expect(handleReach({ left: 114, right: 114 }, 194)).toEqual({ left: 20, right: 20 })
+    expect(handleReach({ left: 17, right: 17 }, 387)).toEqual({ left: 44, right: 44 })
+    expect(handleReach({ left: 32, right: 33 }, 194)).toEqual({ left: 44, right: 20 })
+    expect(handleReach({ left: 201, right: 17 }, 194)).toEqual({ left: 20, right: 44 })
+  })
+
+  it('stops 8 px before the middle of a narrow frame, where a tap on a held icon lets it go', () => {
+    expect(handleReach({ left: 17, right: 307 }, 70)).toEqual({ left: 27, right: 20 })
+    expect(handleReach({ left: 307, right: 17 }, 50)).toEqual({ left: 20, right: 20 })
+  })
+
+  it('keeps 20 px without a screen gap, or before the frame is measured', () => {
+    expect(handleReach(undefined, 387)).toEqual({ left: 20, right: 20 })
+    expect(handleReach({ left: 17, right: 17 }, 0)).toEqual({ left: 20, right: 20 })
   })
 })

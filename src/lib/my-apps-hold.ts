@@ -31,3 +31,21 @@ export function placeHoldCard(tile: Box, cardHeight: number, page: Box): HoldCar
     return { top: above, left, width, caret: { side: 'bottom', x } }
   return { top: Math.max(minTop, Math.min(tile.top + INTO_TILE, maxTop)), left, width }
 }
+
+const REACH_PX = 20
+const EDGE_REACH_PX = 44
+const EDGE_ZONE_PX = 32
+const FREE_MIDDLE_PX = 8
+
+/**
+ * How far each side's handles reach into the frame, from the line they sit on. On a side within 32 px of the screen
+ * edge they reach further in, past Android's back gesture, but stop short of the middle, where a tap lets the tile go.
+ * `gap` is how far the tile's sides are from the screen's sides.
+ */
+export function handleReach(gap: { left: number, right: number } | undefined, frameWidth: number) {
+  const edge = Math.max(REACH_PX, Math.min(EDGE_REACH_PX, frameWidth / 2 - FREE_MIDDLE_PX))
+  return {
+    left: gap && gap.left <= EDGE_ZONE_PX ? edge : REACH_PX,
+    right: gap && gap.right <= EDGE_ZONE_PX ? edge : REACH_PX,
+  }
+}

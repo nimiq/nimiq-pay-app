@@ -1,13 +1,13 @@
 import type { Component } from 'vue'
 import type { WidgetFile } from '@/lib/mini-app-widgets'
-import type { GridItem } from '@/lib/my-apps-grid'
+import type { GridItem, ResizeResult, Shape } from '@/lib/my-apps-grid'
 import type { MyAppsGrab } from '@/lib/my-apps-pager'
-import type { StoredLayout, Tile } from '@/lib/my-apps-reconcile'
+import type { StoredLayout, Tile, WidgetRef } from '@/lib/my-apps-reconcile'
 import type { WidgetView } from '@/stores/mini-app-widgets'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, ref, shallowReactive } from 'vue'
-import { pageCount } from '@/lib/my-apps-grid'
+import { pageCount, sizeOut } from '@/lib/my-apps-grid'
 import { myAppsGrabKey, myAppsPagerPageKey } from '@/lib/my-apps-pager'
 import { iconView } from '@/lib/my-apps-reconcile'
 
@@ -40,6 +40,8 @@ const { documentVisibility, isMyAppsVisible, myApps, reducedMotion, showAnimatio
       removeTile: vi.fn<(id: string) => number | undefined>(),
       previewMove: vi.fn<(id: string, to: { p: number, r: number, c: number }) => GridItem[] | null>(),
       moveTile: vi.fn<(id: string, to: { p: number, r: number, c: number }) => boolean>(),
+      resizeTile: vi.fn<(id: string, result: ResizeResult) => number | undefined>(),
+      setTileShape: vi.fn<(id: string, choice: { widget?: WidgetRef, shape: Shape }) => Promise<{ done: boolean, undoToken?: number }>>(),
       undo: vi.fn(),
       flushHeld: vi.fn(),
       nameFor: (appUrl: string) => `name of ${appUrl}`,
@@ -55,6 +57,8 @@ const { documentVisibility, isMyAppsVisible, myApps, reducedMotion, showAnimatio
       grantPermissions: vi.fn(),
       askablePermissions: vi.fn(() => ['addresses']),
       widgetName: vi.fn(() => 'Swap status'),
+      addRefusal: vi.fn<(scope: string) => string | undefined>(),
+      previewView: vi.fn<(scope: string, definition: WidgetFile['widgets'][number]) => WidgetView>(),
     }),
   }
 })
@@ -112,14 +116,14 @@ function view(scope: string, widgetId: string, extra: Partial<WidgetView> = {}):
 
 const tiles = ref<Tile[]>([])
 
-function render({ index = 0, page = 1, width = 336, height = 630, widget = true as boolean | Component, grab = shallowReactive<MyAppsGrab>({}) } = {}) {
+function render({ index = 0, page = 1, width = 336, height = 630, widget = true as boolean | Component, frame = true as boolean | Component, grab = shallowReactive<MyAppsGrab>({}) } = {}) {
   const pagerPage = ref(page)
   const wrapper = mount(MyAppsPage, {
     props: { index },
     global: {
       provide: { [myAppsPagerPageKey as symbol]: pagerPage, [myAppsGrabKey as symbol]: grab },
       mocks: { $t: interpolate },
-      stubs: { MiniAppWidget: widget, MiniAppActionsSheet: true, MyAppsHoldCard: true, MyAppsHoldFrame: true, teleport: true },
+      stubs: { MiniAppWidget: widget, MiniAppActionsSheet: true, MyAppsHoldCard: true, MyAppsHoldFrame: frame, teleport: true },
     },
     attachTo: document.body,
   })
@@ -177,6 +181,8 @@ beforeEach(() => {
   Object.assign(widgets, { active: true, views: [] })
   widgets.widgetFiles.clear()
   widgets.discover.mockImplementation(() => Promise.resolve({ ok: false }))
+  widgets.addRefusal.mockReturnValue(undefined)
+  widgets.previewView.mockImplementation((scope, definition) => view(scope, definition.id, { size: definition.sizes[0], sizes: definition.sizes }))
 })
 
 describe('myAppsPage', () => {
@@ -680,6 +686,7 @@ describe('myAppsPage', () => {
       duration: 4000,
       position: 'bottom',
       positionAnchor: 'my-apps-dots',
+      htmlAttributes: { 'data-hold-ui': '' },
       action: { label: 'Undo', run: expect.any(Function) },
       onDidDismiss: expect.any(Function),
     })
@@ -877,25 +884,26 @@ describe('myAppsPage', () => {
   })
 })
 
+const GRID = { left: 12, top: 80, width: 336, height: 630 }
+
+function layOut() {
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    if (this.dataset.tile !== undefined)
+      return new DOMRect(GRID.left + Number.parseFloat(this.style.left), GRID.top + Number.parseFloat(this.style.top), Number.parseFloat(this.style.width), Number.parseFloat(this.style.height))
+    if (this.dataset.testid === 'my-apps-grid')
+      return new DOMRect(GRID.left, GRID.top, GRID.width, GRID.height)
+    if (this.tagName === 'HEADER')
+      return new DOMRect(0, 24, 390, 56)
+    return this.tagName === 'SECTION' ? new DOMRect(0, 0, 390, 740) : new DOMRect()
+  })
+}
+
+function pointer(target: Element, type: string, x: number, y: number) {
+  target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }))
+}
+
 describe('moving tiles in My Apps', () => {
-  const GRID = { left: 12, top: 80, width: 336, height: 630 }
   const B = app('https://b.example/', 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
-
-  function layOut() {
-    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      if (this.dataset.tile !== undefined)
-        return new DOMRect(GRID.left + Number.parseFloat(this.style.left), GRID.top + Number.parseFloat(this.style.top), Number.parseFloat(this.style.width), Number.parseFloat(this.style.height))
-      if (this.dataset.testid === 'my-apps-grid')
-        return new DOMRect(GRID.left, GRID.top, GRID.width, GRID.height)
-      if (this.tagName === 'HEADER')
-        return new DOMRect(0, 24, 390, 56)
-      return this.tagName === 'SECTION' ? new DOMRect(0, 0, 390, 740) : new DOMRect()
-    })
-  }
-
-  function pointer(target: Element, type: string, x: number, y: number) {
-    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y }))
-  }
 
   function grabTile(wrapper: ReturnType<typeof render>['wrapper'], id: string, to: { x: number, y: number }) {
     const element = cell(wrapper, id).element
@@ -1369,5 +1377,475 @@ describe('moving tiles in My Apps', () => {
     expect(cell(wrapper, alice.id).classes()).not.toContain('invisible')
     pointer(element, 'pointerup', 200, 450)
     expect(myApps.moveTile).not.toHaveBeenCalled()
+  })
+})
+
+describe('resizing tiles in My Apps', () => {
+  const B = 'https://b.example/'
+  const price = { id: 'price', sizes: ['2x2', '4x1'] } as WidgetFile['widgets'][number]
+
+  type Wrapper = ReturnType<typeof render>['wrapper']
+
+  function stretch(wrapper: Wrapper, id: string, handle: string, from: { x: number, y: number }, to: { x: number, y: number }) {
+    const element = cell(wrapper, id).get(`[data-handle="${handle}"]`).element
+    pointer(element, 'pointerdown', from.x, from.y)
+    pointer(element, 'pointermove', to.x, to.y)
+    return element
+  }
+
+  const resizing = (wrapper: Wrapper) => wrapper.findAllComponents({ name: 'MyAppsHoldFrame' }).find(frame => frame.props('label') !== undefined)
+  const preview = (wrapper: Wrapper) => wrapper.find('[data-testid="my-apps-resize-preview"]')
+  const frames = (wrapper: Wrapper) => wrapper.findAllComponents({ name: 'MyAppsHoldFrame' })
+
+  function commitTo(items: GridItem[], change: (tile: Tile) => Tile = tile => tile) {
+    tiles.value = tiles.value.map((tile) => {
+      const item = items.find(it => it.id === tile.id)
+      return item ? change({ ...tile, r: item.r, c: item.c, w: item.w, h: item.h }) : tile
+    })
+  }
+
+  function offerDefaultWidget(file: WidgetFile) {
+    widgets.discover.mockImplementation((url: string) => {
+      widgets.widgetFiles.set(url, file)
+      return Promise.resolve({ ok: true, value: { scope: url, file } })
+    })
+    myApps.setTileShape.mockImplementation(async (id, { widget, shape }) => {
+      commitTo(sizeOut(tiles.value, id, shape, 6)!, tile => tile.id === id && tile.kind === 'app' ? { ...tile, widget } : tile)
+      widgets.views = [view(widget!.scope, widget!.widgetId, { sizes: price.sizes })]
+      return { done: true, undoToken: 9 }
+    })
+  }
+
+  async function holdOnScreen(id: string, width = 336) {
+    const { wrapper } = render({ frame: false, width })
+    await nextTick()
+    layOut()
+    await more(wrapper, id).trigger('click')
+    await flushPromises()
+    impact.mockClear()
+    return wrapper
+  }
+
+  beforeEach(() => {
+    myApps.resizeTile.mockReset()
+    myApps.setTileShape.mockReset()
+  })
+
+  it('snaps only to shapes the widget offers', async () => {
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 0, w: 2, h: 2 }, 'main')
+    const b = app(B, 'B', { p: 0, r: 2, c: 2, w: 1, h: 1 })
+    tiles.value = [catalog, alice, b]
+    widgets.views = [view(X, 'main', { sizes: ['2x2', '4x2'] })]
+    myApps.resizeTile.mockImplementation((_id, result) => {
+      commitTo(result.items)
+      return undefined
+    })
+    const wrapper = await holdOnScreen(alice.id)
+    expect(wrapper.find('[data-tile="add"]').exists()).toBe(true)
+
+    const element = stretch(wrapper, alice.id, 'br', { x: 180, y: 500 }, { x: 264, y: 500 })
+    await nextTick()
+    expect(holdCard(wrapper).exists()).toBe(false)
+    expect(resizing(wrapper)?.props('label')).toBe('2 × 2')
+    expect(preview(wrapper).findComponent({ name: 'MiniAppWidget' }).props('shape')).toBe('2x2')
+    expect(wrapper.get('header').classes()).toContain('opacity-[0.12]')
+    expect(wrapper.find('[data-tile="add"]').exists()).toBe(false)
+    expect(impact).not.toHaveBeenCalled()
+
+    pointer(element, 'pointermove', 340, 500)
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('4 × 2')
+    expect(preview(wrapper).findComponent({ name: 'MiniAppWidget' }).props('shape')).toBe('4x2')
+    expect(cells(wrapper)).toMatchObject({
+      [alice.id]: 'left: 5px; top: 215px; width: 326px; height: 200px;',
+      [b.id]: 'left: 5px; top: 425px; width: 74px; height: 95px;',
+    })
+    expect(impact).toHaveBeenCalledExactlyOnceWith({ style: 'LIGHT' })
+    expect(cell(wrapper, alice.id).get('[data-handle="br"]').element).toBe(element)
+    expect(element.closest('.invisible')).not.toBeNull()
+    expect(preview(wrapper).element.closest('.invisible')).toBeNull()
+
+    pointer(element, 'pointerup', 340, 500)
+    await nextTick()
+    await nextTick()
+    expect(myApps.resizeTile).toHaveBeenCalledExactlyOnceWith(alice.id, expect.objectContaining({ item: expect.objectContaining({ r: 2, c: 0, w: 4, h: 2 }), pageFull: false }))
+    expect(resizing(wrapper)).toBeUndefined()
+    expect(preview(wrapper).exists()).toBe(false)
+    expect(cells(wrapper)[alice.id]).toBe('left: 5px; top: 215px; width: 326px; height: 200px;')
+    expect(wrapper.findComponent({ name: 'MiniAppWidget' }).props()).toMatchObject({ shape: '4x2', lifted: false })
+    expect(frames(wrapper).map(frame => [frame.element.closest('[data-tile]'), frame.props('round'), frame.classes('invisible')])).toEqual([[cell(wrapper, alice.id).element, false, false]])
+    expect(holdCard(wrapper).exists()).toBe(false)
+    expect(more(wrapper, alice.id).attributes('aria-expanded')).toBe('false')
+    expect(wrapper.get('header').classes()).not.toContain('opacity-[0.12]')
+    expect(setToast).not.toHaveBeenCalled()
+
+    await more(wrapper, alice.id).trigger('click')
+    expect(holdCard(wrapper).props()).toMatchObject({ anchor: { left: 12, top: 290, right: 348, bottom: 500 } })
+    expect(more(wrapper, alice.id).attributes('aria-expanded')).toBe('true')
+    await more(wrapper, alice.id).trigger('click')
+    expect(holdCard(wrapper).exists()).toBe(true)
+  })
+
+  it('brings the card back when the tile is pressed and held again after a resize, and leaves an open card as it is', async () => {
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 0, w: 2, h: 2 }, 'main')
+    tiles.value = [catalog, alice]
+    widgets.views = [view(X, 'main', { sizes: ['2x2', '4x2'] })]
+    myApps.resizeTile.mockImplementation((_id, result) => {
+      commitTo(result.items)
+      return undefined
+    })
+    const wrapper = await holdOnScreen(alice.id)
+    const element = stretch(wrapper, alice.id, 'br', { x: 180, y: 500 }, { x: 340, y: 500 })
+    await nextTick()
+    pointer(element, 'pointerup', 340, 500)
+    await nextTick()
+    await nextTick()
+    expect(cells(wrapper)[alice.id]).toBe('left: 5px; top: 215px; width: 326px; height: 200px;')
+    expect(holdCard(wrapper).exists()).toBe(false)
+    impact.mockClear()
+
+    const widget = wrapper.findComponent({ name: 'MiniAppWidget' }).element
+    vi.useFakeTimers()
+    try {
+      for (let hold = 0; hold < 2; hold++) {
+        pointer(widget, 'pointerdown', 200, 400)
+        vi.advanceTimersByTime(420)
+        pointer(widget, 'pointerup', 200, 400)
+        await nextTick()
+        expect(holdCard(wrapper).props()).toMatchObject({ anchor: { left: 12, top: 290, right: 348, bottom: 500 } })
+        expect(more(wrapper, alice.id).attributes('aria-expanded')).toBe('true')
+      }
+      expect(impact).toHaveBeenCalledTimes(2)
+    }
+    finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it.each([
+    { width: 336, id: X, at: { c: 0, w: 2 }, sizes: ['2x2'], handle: 'l' },
+    { width: 336, id: X, at: { c: 2, w: 2 }, sizes: ['2x2'], handle: 'r' },
+    { width: 336, id: X, at: { c: 0, w: 4 }, sizes: ['3x2', '4x2'], handle: 'r' },
+    { width: 336, id: 'catalog', at: { c: 0, w: 2 }, sizes: [], handle: 'l' },
+    { width: 388, id: X, at: { c: 0, w: 2 }, sizes: ['2x2'], handle: 'l' },
+    { width: 388, id: X, at: { c: 2, w: 2 }, sizes: ['2x2'], handle: 'r' },
+    { width: 388, id: X, at: { c: 0, w: 4 }, sizes: ['3x2', '4x2'], handle: 'l' },
+    { width: 388, id: 'catalog', at: { c: 0, w: 2 }, sizes: [], handle: 'r' },
+  ])('keeps the shape of $id for a press 44 px inside its $handle edge that does not move, on a $width px grid', async ({ width, id, at, sizes, handle }) => {
+    const tile = id === 'catalog' ? { ...catalog, ...at, h: 2 } : app(id, 'Alice', { p: 0, r: 2, ...at, h: 2 }, 'main')
+    tiles.value = id === 'catalog' ? [tile] : [catalog, tile]
+    widgets.views = [view(X, 'main', { sizes: sizes as WidgetView['sizes'] })]
+    const wrapper = await holdOnScreen(tile.id, width)
+    const before = cells(wrapper)[tile.id]
+
+    const line = 12 + (handle === 'l' ? at.c : at.c + at.w) * width / 4
+    const x = handle === 'l' ? line + 44 : line - 44
+    const element = stretch(wrapper, tile.id, handle, { x, y: 400 }, { x, y: 400 })
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe(`${at.w} × 2`)
+    expect(cells(wrapper)[tile.id]).toBe(before)
+    pointer(element, 'pointerup', x, 400)
+    await flushPromises()
+    expect(myApps.resizeTile).not.toHaveBeenCalled()
+    expect(myApps.setTileShape).not.toHaveBeenCalled()
+    expect(setToast).not.toHaveBeenCalled()
+    expect(cells(wrapper)[tile.id]).toBe(before)
+  })
+
+  it.each([
+    { width: 336, handle: 'r' },
+    { width: 336, handle: 'l' },
+    { width: 388, handle: 'r' },
+    { width: 388, handle: 'l' },
+  ])('moves the $handle edge by the finger\'s movement from a press 44 px inside it, a column at a time, on a $width px grid', async ({ width, handle }) => {
+    const column = width / 4
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 0, w: 4, h: 2 }, 'main')
+    tiles.value = [catalog, alice]
+    widgets.views = [view(X, 'main', { sizes: ['3x2', '4x2'] })]
+    const wrapper = await holdOnScreen(alice.id, width)
+
+    const inward = handle === 'l' ? 1 : -1
+    const x = handle === 'l' ? 12 + 44 : 12 + width - 44
+    const element = stretch(wrapper, alice.id, handle, { x, y: 400 }, { x: x + inward * 0.4 * column, y: 400 })
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('4 × 2')
+    pointer(element, 'pointermove', x + inward * column, 400)
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('3 × 2')
+    pointer(element, 'pointerup', x + inward * column, 400)
+    await nextTick()
+    expect(myApps.resizeTile).toHaveBeenCalledExactlyOnceWith(alice.id, expect.objectContaining({ item: expect.objectContaining({ r: 2, c: handle === 'l' ? 1 : 0, w: 3, h: 2 }) }))
+  })
+
+  it('shows Page full when the page, not the shape list, is the limit', async () => {
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 0, w: 2, h: 2 }, 'main')
+    const icon = (r: number, c: number) => app(`https://${r}${c}.example/`, `${r}${c}`, { p: 0, r, c, w: 1, h: 1 })
+    const beside = [icon(2, 2), icon(2, 3), icon(3, 2), icon(3, 3)]
+    tiles.value = [catalog, alice, ...beside]
+    widgets.views = [view(X, 'main', { sizes: ['2x2', '4x2'] })]
+    const wrapper = await holdOnScreen(alice.id)
+
+    let element = stretch(wrapper, alice.id, 'br', { x: 180, y: 500 }, { x: 264, y: 500 })
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('2 × 2')
+    pointer(element, 'pointerup', 264, 500)
+    await nextTick()
+
+    tiles.value = [catalog, alice, ...beside, ...[0, 1, 2, 3].flatMap(c => [icon(4, c), icon(5, c)])]
+    await nextTick()
+    element = stretch(wrapper, alice.id, 'br', { x: 180, y: 500 }, { x: 340, y: 500 })
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('2 × 2 · Page full')
+    pointer(element, 'pointerup', 340, 500)
+    await nextTick()
+    expect(myApps.resizeTile).not.toHaveBeenCalled()
+  })
+
+  it('turns an icon into its default widget by a corner', async () => {
+    const b = app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
+    const c = app('https://c.example/', 'C', { p: 0, r: 2, c: 2, w: 1, h: 1 })
+    tiles.value = [catalog, swapSpace, b, c]
+    offerDefaultWidget({ widgets: [price, { id: 'other', sizes: ['2x1'] } as WidgetFile['widgets'][number]] })
+    const wrapper = await holdOnScreen(b.id)
+
+    const element = stretch(wrapper, b.id, 'br', { x: 170, y: 380 }, { x: 264, y: 500 })
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('2 × 2')
+    expect(widgets.previewView).toHaveBeenLastCalledWith(B, price)
+    expect(preview(wrapper).findComponent({ name: 'MiniAppWidget' }).props()).toMatchObject({ shape: '2x2', view: expect.objectContaining({ widgetId: 'price' }) })
+    expect(cells(wrapper)[c.id]).toBe('left: 257px; top: 215px; width: 74px; height: 95px;')
+    expect(impact).toHaveBeenCalledOnce()
+
+    pointer(element, 'pointerup', 264, 500)
+    await flushPromises()
+    expect(widgets.addRefusal).toHaveBeenCalledWith(B)
+    expect(myApps.setTileShape).toHaveBeenCalledExactlyOnceWith(b.id, { widget: { scope: B, widgetId: 'price' }, shape: { w: 2, h: 2 } })
+    expect(myApps.resizeTile).not.toHaveBeenCalled()
+    expect(cells(wrapper)[b.id]).toBe('left: 89px; top: 215px; width: 158px; height: 200px;')
+    expect(holdCard(wrapper).exists()).toBe(false)
+    expect(frames(wrapper).map(frame => [frame.element.closest('[data-tile]'), frame.props('round'), frame.props('handles')])).toEqual([[cell(wrapper, b.id).element, false, true]])
+    expect(setToast).not.toHaveBeenCalled()
+  })
+
+  it('puts a widget grown from an icon\'s top-left corner where the frame showed it', async () => {
+    const d = app(B, 'B', { p: 0, r: 4, c: 1, w: 1, h: 1 })
+    tiles.value = [catalog, swapSpace, d]
+    offerDefaultWidget({ widgets: [price] })
+    myApps.resizeTile.mockImplementation((_id, result) => {
+      commitTo(result.items)
+      return undefined
+    })
+    const wrapper = await holdOnScreen(d.id)
+
+    const element = stretch(wrapper, d.id, 'tl', { x: 103, y: 507 }, { x: 22, y: 405 })
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('2 × 2')
+    expect(cells(wrapper)[d.id]).toBe('left: 5px; top: 320px; width: 158px; height: 200px;')
+    pointer(element, 'pointerup', 22, 405)
+    await flushPromises()
+    expect(myApps.setTileShape).toHaveBeenCalledExactlyOnceWith(d.id, { widget: { scope: B, widgetId: 'price' }, shape: { w: 2, h: 2 } })
+    expect(myApps.resizeTile).toHaveBeenCalledExactlyOnceWith(d.id, expect.objectContaining({ item: expect.objectContaining({ r: 3, c: 0, w: 2, h: 2 }) }))
+    expect(cells(wrapper)[d.id]).toBe('left: 5px; top: 320px; width: 158px; height: 200px;')
+    expect(frames(wrapper).map(frame => frame.element.closest('[data-tile]'))).toEqual([cell(wrapper, d.id).element])
+  })
+
+  it('keeps an icon that has no room for its widget where the frame shows it, and adds no widget', async () => {
+    const b = app(B, 'B', { p: 0, r: 1, c: 0, w: 1, h: 1 })
+    const c = app('https://c.example/', 'C', { p: 0, r: 4, c: 2, w: 1, h: 1 })
+    tiles.value = [{ ...catalog, r: 2 }, b, c]
+    offerDefaultWidget({ widgets: [{ id: 'tall', sizes: ['2x3'] } as WidgetFile['widgets'][number]] })
+    const wrapper = await holdOnScreen(b.id)
+
+    const element = stretch(wrapper, b.id, 'tl', { x: 17, y: 190 }, { x: 306, y: 684 })
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('Icon')
+    expect(preview(wrapper).findComponent({ name: 'MyAppsAppTile' }).props('name')).toBe('B')
+    expect(cells(wrapper)[b.id]).toBe('left: 5px; top: 110px; width: 74px; height: 95px;')
+    pointer(element, 'pointerup', 306, 684)
+    await flushPromises()
+    expect(widgets.addRefusal).not.toHaveBeenCalled()
+    expect(myApps.setTileShape).not.toHaveBeenCalled()
+    expect(myApps.resizeTile).not.toHaveBeenCalled()
+    expect(cells(wrapper)[b.id]).toBe('left: 5px; top: 110px; width: 74px; height: 95px;')
+  })
+
+  it('tells each hold frame how far its tile is from the sides of the page, also after a resize', async () => {
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 2, w: 2, h: 2 }, 'main')
+    tiles.value = [catalog, swapSpace, alice]
+    widgets.views = [view(X, 'main', { sizes: ['2x2', '4x2'] })]
+    myApps.resizeTile.mockImplementation((_id, result) => {
+      commitTo(result.items)
+      return undefined
+    })
+    const wrapper = await holdOnScreen(alice.id)
+    expect(frames(wrapper).map(frame => frame.props('screenGap'))).toEqual([{ left: 185, right: 47 }])
+
+    const element = stretch(wrapper, alice.id, 'l', { x: 180, y: 400 }, { x: 12, y: 400 })
+    pointer(element, 'pointerup', 12, 400)
+    await nextTick()
+    await nextTick()
+    expect(cells(wrapper)[alice.id]).toBe('left: 5px; top: 215px; width: 326px; height: 200px;')
+    expect(frames(wrapper).map(frame => frame.props('screenGap'))).toEqual([{ left: 17, right: 47 }])
+
+    await more(wrapper, swapSpace.id).trigger('click')
+    expect(frames(wrapper).map(frame => frame.props('screenGap'))).toEqual([{ left: 17, right: 299 }])
+  })
+
+  it('keeps the icon and says why when My Apps takes no more widgets, and keeps it quietly when the user declines', async () => {
+    const b = app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
+    tiles.value = [catalog, swapSpace, b]
+    offerDefaultWidget({ widgets: [price] })
+    widgets.addRefusal.mockReturnValueOnce('my_apps_full')
+    const wrapper = await holdOnScreen(b.id)
+
+    let element = stretch(wrapper, b.id, 'br', { x: 170, y: 380 }, { x: 264, y: 500 })
+    pointer(element, 'pointerup', 264, 500)
+    await flushPromises()
+    expect(setToast).toHaveBeenCalledExactlyOnceWith({ message: 'My Apps holds at most 10 widgets', type: 'warning', position: 'bottom', positionAnchor: 'my-apps-dots', htmlAttributes: { 'data-hold-ui': '' } })
+    expect(myApps.setTileShape).not.toHaveBeenCalled()
+    expect(cells(wrapper)[b.id]).toBe('left: 89px; top: 215px; width: 74px; height: 95px;')
+
+    setToast.mockClear()
+    myApps.setTileShape.mockReset()
+    myApps.setTileShape.mockResolvedValue({ done: false })
+    element = stretch(wrapper, b.id, 'br', { x: 170, y: 380 }, { x: 264, y: 500 })
+    pointer(element, 'pointerup', 264, 500)
+    await flushPromises()
+    expect(myApps.setTileShape).toHaveBeenCalledOnce()
+    expect(myApps.resizeTile).not.toHaveBeenCalled()
+    expect(setToast).not.toHaveBeenCalled()
+    expect(cells(wrapper)[b.id]).toBe('left: 89px; top: 215px; width: 74px; height: 95px;')
+    expect(frames(wrapper).map(frame => frame.element.closest('[data-tile]'))).toEqual([cell(wrapper, b.id).element])
+  })
+
+  it('turns a widget back into an icon below two columns, with Undo', async () => {
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')
+    tiles.value = [catalog, swapSpace, alice]
+    widgets.views = [view(X, 'main', { sizes: ['2x2'] })]
+    widgets.widgetFiles.set(X, { widgets: [{ id: 'main', sizes: ['2x2'] } as WidgetFile['widgets'][number]] })
+    myApps.resizeTile.mockImplementation((id, result) => {
+      commitTo(result.items, tile => tile.id === id && tile.kind === 'app' ? { kind: 'app', id: tile.id, appUrl: tile.appUrl, name: tile.name, p: tile.p, r: tile.r, c: tile.c, w: 1, h: 1 } : tile)
+      widgets.views = []
+      return 5
+    })
+    const wrapper = await holdOnScreen(alice.id)
+
+    const element = stretch(wrapper, alice.id, 'br', { x: 264, y: 500 }, { x: 130, y: 500 })
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('Icon')
+    expect(preview(wrapper).findComponent({ name: 'MyAppsAppTile' }).props('name')).toBe('Alice')
+    expect(cells(wrapper)[alice.id]).toBe('left: 89px; top: 215px; width: 74px; height: 95px;')
+
+    pointer(element, 'pointerup', 130, 500)
+    await nextTick()
+    expect(myApps.resizeTile).toHaveBeenCalledExactlyOnceWith(alice.id, expect.objectContaining({ item: expect.objectContaining({ r: 2, c: 1, w: 1, h: 1 }) }))
+    expect(setToast).toHaveBeenCalledExactlyOnceWith({
+      message: 'Alice is an icon again',
+      subtitle: 'Hold it to pick a widget any time',
+      duration: 4000,
+      position: 'bottom',
+      positionAnchor: 'my-apps-dots',
+      htmlAttributes: { 'data-hold-ui': '' },
+      action: { label: 'Undo', run: expect.any(Function) },
+      onDidDismiss: expect.any(Function),
+    })
+    const [toast] = setToast.mock.calls[0]! as [Required<Toast>]
+    const shown = document.body.appendChild(document.createElement('ion-toast'))
+    for (const [name, value] of Object.entries(toast.htmlAttributes))
+      shown.setAttribute(name, value)
+    shown.addEventListener('click', () => toast.action.run())
+    pointer(shown, 'pointerdown', 180, 690)
+    pointer(shown, 'pointerup', 180, 690)
+    shown.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+    shown.remove()
+    expect(myApps.undo).toHaveBeenCalledExactlyOnceWith(5)
+    toast.onDidDismiss()
+    expect(myApps.flushHeld).toHaveBeenCalledExactlyOnceWith(5)
+    await nextTick()
+    await nextTick()
+    expect(frames(wrapper).map(frame => [frame.element.closest('[data-tile]'), frame.props('round'), frame.props('handles')])).toEqual([[cell(wrapper, alice.id).element, true, true]])
+    expect(holdCard(wrapper).exists()).toBe(false)
+    expect(widgets.discover).not.toHaveBeenCalled()
+  })
+
+  it('gives the catalog its shapes, including 1x1', async () => {
+    tiles.value = [catalog, swapSpace]
+    const wrapper = await holdOnScreen('catalog')
+
+    const element = stretch(wrapper, 'catalog', 'br', { x: 348, y: 290 }, { x: 264, y: 290 })
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('4 × 2')
+    const steps: Array<[number, number, string, string]> = [
+      [180, 290, '2 × 2', 'left: 5px; top: 5px; width: 158px; height: 200px;'],
+      [180, 395, '2 × 3', 'left: 5px; top: 5px; width: 158px; height: 305px;'],
+      [40, 185, 'Icon', 'left: 5px; top: 5px; width: 74px; height: 95px;'],
+    ]
+    for (const [x, y, label, box] of steps) {
+      pointer(element, 'pointermove', x, y)
+      await nextTick()
+      expect(resizing(wrapper)?.props('label')).toBe(label)
+      expect(cells(wrapper).catalog).toBe(box)
+    }
+    expect(preview(wrapper).findComponent({ name: 'MyAppsCatalogTile' }).props()).toMatchObject({ w: 1, h: 1 })
+    pointer(element, 'pointerup', 40, 185)
+    await nextTick()
+    expect(myApps.resizeTile).toHaveBeenCalledExactlyOnceWith('catalog', expect.objectContaining({ item: expect.objectContaining({ r: 0, c: 0, w: 1, h: 1 }) }))
+  })
+
+  it('gives an app no handles while widgets are off, or while its default widget has a tile of its own', async () => {
+    const b = app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
+    tiles.value = [catalog, swapSpace, b, extra(B, 'price', { p: 0, r: 4, c: 0, w: 2, h: 2 })]
+    widgets.views = [view(B, 'price')]
+    offerDefaultWidget({ widgets: [price] })
+    const wrapper = await holdOnScreen(b.id)
+    expect(cell(wrapper, b.id).find('[data-handle]').exists()).toBe(false)
+
+    tiles.value = [catalog, swapSpace, b]
+    widgets.views = []
+    await nextTick()
+    expect(cell(wrapper, b.id).find('[data-handle]').exists()).toBe(true)
+    widgets.active = false
+    await nextTick()
+    expect(cell(wrapper, b.id).find('[data-handle]').exists()).toBe(false)
+  })
+
+  it('ends a resize whose widget the Mini App removed', async () => {
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')
+    const chart = extra(X, 'chart', { p: 0, r: 4, c: 0, w: 4, h: 1 })
+    tiles.value = [catalog, swapSpace, alice, chart]
+    widgets.views = [view(X, 'main', { sizes: ['2x2', '3x2'] }), view(X, 'chart', { size: '4x1', sizes: ['4x1', '4x2'] })]
+    const grab = shallowReactive<MyAppsGrab>({})
+    const { wrapper } = render({ frame: false, grab })
+    await nextTick()
+    layOut()
+    await more(wrapper, chart.id).trigger('click')
+
+    let element = stretch(wrapper, chart.id, 'b', { x: 180, y: 605 }, { x: 180, y: 710 })
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('4 × 2')
+    expect(grab.owner).toBe(0)
+    tiles.value = [catalog, swapSpace, alice]
+    widgets.views = [view(X, 'main', { sizes: ['2x2', '3x2'] })]
+    await nextTick()
+    await nextTick()
+    expect(resizing(wrapper)).toBeUndefined()
+    expect(preview(wrapper).exists()).toBe(false)
+    expect(grab.owner).toBeUndefined()
+    pointer(element, 'pointerup', 180, 710)
+    expect(myApps.resizeTile).not.toHaveBeenCalled()
+
+    await more(wrapper, alice.id).trigger('click')
+    element = stretch(wrapper, alice.id, 'br', { x: 264, y: 500 }, { x: 348, y: 500 })
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('3 × 2')
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 1, h: 1 })]
+    widgets.views = []
+    await nextTick()
+    await nextTick()
+    expect(resizing(wrapper)).toBeUndefined()
+    expect(preview(wrapper).exists()).toBe(false)
+    expect(cells(wrapper)[alice.id]).toBe('left: 89px; top: 215px; width: 74px; height: 95px;')
+    pointer(element, 'pointerup', 348, 500)
+    expect(myApps.resizeTile).not.toHaveBeenCalled()
   })
 })

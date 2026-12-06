@@ -419,6 +419,31 @@ describe('worked examples', () => {
     expect(noIcon.items).toEqual(items)
     expect(noIcon.pageFull).toBe(false)
   })
+
+  it('resizeFit shrinks to the smallest offered shape that still covers the wanted box, or keeps the shape', () => {
+    const offers = (...shapes: string[]) => (shape: Shape) => shapes.includes(`${shape.w}x${shape.h}`)
+    const wide = build([['W W W W', 'W W W W', 'A B C D']])
+    const narrow = resizeFit(wide, 'W', resizeWant(get(wide, 'W'), 'br', { fx: 1.2, fy: 2 }, 6), offers('2x2', '4x2'), 6)
+    expect(narrow.item).toEqual({ id: 'W', p: 0, r: 0, c: 0, w: 2, h: 2 })
+    expect(narrow.pageFull).toBe(false)
+    const kept = resizeFit(wide, 'W', resizeWant(get(wide, 'W'), 'b', { fx: 2, fy: 1 }, 6), offers('2x1', '4x2'), 6)
+    expect(kept.item).toEqual(get(wide, 'W'))
+    expect(gridOf(kept.items, 0, 6)).toEqual(gridOf(wide, 0, 6))
+    const sideways = resizeFit(wide, 'W', resizeWant(get(wide, 'W'), 'r', { fx: 1.2, fy: 0 }, 6), offers('2x1', '2x2', '4x2'), 6)
+    expect(sideways.item).toEqual({ id: 'W', p: 0, r: 0, c: 0, w: 2, h: 2 })
+    const narrowerTaller = resizeFit(wide, 'W', resizeWant(get(wide, 'W'), 'br', { fx: 2, fy: 3 }, 6), offers('4x2', '4x3'), 6)
+    expect(narrowerTaller.item).toEqual(get(wide, 'W'))
+
+    const big = build([['G G G G', 'G G G G', 'G G G G', 'G G G G']])
+    const smallest = resizeFit(big, 'G', resizeWant(get(big, 'G'), 'br', { fx: 2, fy: 1 }, 6), offers('3x1', '2x2', '4x4'), 6)
+    expect(smallest.item).toEqual({ id: 'G', p: 0, r: 0, c: 0, w: 3, h: 1 })
+
+    const tall = build([['T T A B', 'T T C D', 'T T . .']])
+    const shorter = resizeFit(tall, 'T', resizeWant(get(tall, 'T'), 'b', { fx: 0, fy: 1 }, 6), offers('1x1', '2x2', '2x3'), 6)
+    expect(shorter.item).toEqual({ id: 'T', p: 0, r: 0, c: 0, w: 2, h: 2 })
+    const icon = resizeFit(tall, 'T', resizeWant(get(tall, 'T'), 'br', { fx: 0.8, fy: 3 }, 6), offers('1x1', '2x2', '2x3'), 6)
+    expect(icon.item).toEqual({ id: 'T', p: 0, r: 0, c: 0, w: 1, h: 1 })
+  })
 })
 
 describe('more placement rules', () => {
@@ -455,6 +480,14 @@ describe('more placement rules', () => {
   it('sizeOut returns null when the page has no room', () => {
     const items = build([DEFAULT_LAYOUT_PAGE_0])
     expect(sizeOut(items, 'KNK', { w: 2, h: 2 }, 6)).toBeNull()
+  })
+
+  it('resizeWant gives the box the frame follows, from the fixed edges to the finger, unsnapped and kept on the page', () => {
+    const item: GridItem = { id: 'W', p: 0, r: 2, c: 1, w: 2, h: 2 }
+    expect(resizeWant(item, 'br', { fx: 3.5, fy: 4.25 }, 6).frame).toEqual({ c: 1, r: 2, w: 2.5, h: 2.25 })
+    expect(resizeWant(item, 'tl', { fx: 3.5, fy: 0.5 }, 6).frame).toEqual({ c: 3, r: 0.5, w: 0.5, h: 3.5 })
+    expect(resizeWant(item, 'r', { fx: 0.25, fy: 5 }, 6).frame).toEqual({ c: 0.25, r: 2, w: 0.75, h: 2 })
+    expect(resizeWant(item, 'br', { fx: 9, fy: -1 }, 6).frame).toEqual({ c: 1, r: 0, w: 3, h: 2 })
   })
 })
 

@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import type { TileDrag } from '@/composables/useMyAppsGesture'
+import type { TileDrag, TileResize } from '@/composables/useMyAppsGesture'
 import type { WidgetShape } from '@/lib/mini-app-widgets'
-import type { GridItem, Shape } from '@/lib/my-apps-grid'
+import type { GridItem, ResizeResult, Shape } from '@/lib/my-apps-grid'
 import type { Box as ScreenBox } from '@/lib/my-apps-hold'
 import type { MyAppsDrag, MyAppsGrab } from '@/lib/my-apps-pager'
 import type { WidgetView } from '@/stores/mini-app-widgets'
 import type { MiniAppMenuContext } from '@/stores/mini-apps'
+import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { IonIcon } from '@ionic/vue'
 import { createReusableTemplate, useDocumentVisibility, useEventListener, useResizeObserver } from '@vueuse/core'
 import { search } from 'ionicons/icons'
 import { AnimatePresence, motion, useReducedMotion } from 'motion-v'
 import { storeToRefs } from 'pinia'
-import { computed, inject, onScopeDispose, reactive, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, inject, nextTick, onScopeDispose, reactive, ref, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
 import HorizontalEllipsisIcon from '@/components/icons/horizontal-ellipsis.vue'
 import MiniAppActionsSheet from '@/components/MiniAppActionsSheet.vue'
 import MiniAppWidget from '@/components/MiniAppWidget.vue'
@@ -29,10 +30,11 @@ import { i18n } from '@/i18n/i18n-setup'
 import { requestUserConfirmation } from '@/lib/mini-app-confirmation'
 import { launchMiniApp } from '@/lib/mini-app-launcher'
 import { shareMiniApp } from '@/lib/mini-app-share'
-import { shapeOf, widgetKey } from '@/lib/mini-app-widgets'
+import { refusalText, shapeLabel, shapeOf, shapeSize, widgetKey } from '@/lib/mini-app-widgets'
 import { isWindowFullHeight } from '@/lib/my-apps-full-height'
-import { dragCell, GRID_COLS, rowsForHeight, spotAfterLast } from '@/lib/my-apps-grid'
+import { dragCell, GRID_COLS, resizeFit, resizeWant, rowsForHeight, sizeOut, spotAfterLast } from '@/lib/my-apps-grid'
 import { edgeFlipPage, MY_APPS_TOAST_ANCHOR, myAppsGrabKey, myAppsPagerPageKey } from '@/lib/my-apps-pager'
+import { CATALOG_SHAPES } from '@/lib/my-apps-reconcile'
 import { safeHostname, safeOrigin } from '@/lib/url-safety'
 import { useApp } from '@/stores/app'
 import { useLocks } from '@/stores/locks'
@@ -58,6 +60,7 @@ const LIFT = { icon: 1.06, card: 1.015 }
 const DRAG_SCALE = 1.06
 const LANDING_S = { cell: 0.3, remove: 0.16 }
 const UNDO_MS = 4000
+const RESIZE_FRAME_MIN_PX = 76
 
 const myApps = useMyApps()
 const widgets = useMiniAppWidgets()
@@ -77,16 +80,18 @@ function measure({ width, height }: { width: number, height: number }) {
 useResizeObserver(grid, ([entry]) => measure(entry!.contentRect))
 useEventListener(window, 'resize', () => grid.value && measure(grid.value.getBoundingClientRect()))
 const rowPitch = computed(() => (gridSize.value?.height ?? 0) / myApps.rows)
+const column = computed(() => (gridSize.value?.width ?? 0) / GRID_COLS)
 
 function cellStyle({ r, c, w, h }: Box) {
-  const column = (gridSize.value?.width ?? 0) / GRID_COLS
   return {
-    left: `${c * column + TILE_INSET_PX}px`,
+    left: `${c * column.value + TILE_INSET_PX}px`,
     top: `${r * rowPitch.value + TILE_INSET_PX}px`,
-    width: `${w * column - 2 * TILE_INSET_PX}px`,
+    width: `${w * column.value - 2 * TILE_INSET_PX}px`,
     height: `${h * rowPitch.value - 2 * TILE_INSET_PX}px`,
   }
 }
+
+const boxKey = ({ r, c, w, h }: Box) => `${r} ${c} ${w} ${h}`
 
 const viewsByKey = computed(() => new Map(widgets.views.map(view => [view.key, view])))
 const tileViews = computed<DrawnTile[]>(() => myApps.tiles.flatMap((tile): DrawnTile[] => {
@@ -102,19 +107,6 @@ const tileViews = computed<DrawnTile[]>(() => myApps.tiles.flatMap((tile): Drawn
 }).sort((a, b) => a.p - b.p || a.box.r - b.box.r || a.box.c - b.box.c))
 
 const grab = inject(myAppsGrabKey, shallowReactive<MyAppsGrab>({}))
-const drawnTiles = computed<DrawnTile[]>(() => {
-  const moving = grab.drag
-  const placed = new Map(moving?.drop?.items?.map(item => [item.id, item]))
-  return tileViews.value.flatMap((tile) => {
-    const at = placed.get(tile.id)
-    const page = tile.id === moving?.id ? tile.p : at?.p ?? tile.p
-    if (page !== index)
-      return []
-    return at?.p === index ? [{ ...tile, box: { ...tile.box, r: at.r, c: at.c } }] : [tile]
-  })
-})
-const addSpot = computed(() => index === myApps.pages - 1 && !grab.drag ? spotAfterLast(myApps.tiles, index, ICON, myApps.rows) : null)
-
 const pagerPage = inject(myAppsPagerPageKey, ref(0))
 const { isMyAppsVisible } = storeToRefs(useLocks())
 const documentVisibility = useDocumentVisibility()
@@ -185,6 +177,122 @@ function moreLabel(tile: DrawnTile) {
   return i18n.t('More actions for {name}', { name })
 }
 
+const section = useTemplateRef<HTMLElement>('section')
+const header = useTemplateRef<HTMLElement>('header')
+const placed = shallowRef<{ anchor: ScreenBox, bounds: ScreenBox, gridLeft: number }>()
+const cardHidden = ref(false)
+const discoveredScopes = reactive(new Map<string, string>())
+
+const [DefineTile, ReuseTile] = createReusableTemplate<{ tile: DrawnTile, lifted: boolean, bare?: boolean }>()
+const { heldId, drag, resize, hold, release } = useMyAppsGesture(grid, { onTap, onHold, onDrop, onEdge, onResize })
+const heldTile = computed(() => heldId.value === undefined ? undefined : myApps.tiles.find(tile => tile.id === heldId.value))
+const heldDrawn = computed(() => tileViews.value.find(tile => tile.id === heldId.value))
+const heldGap = computed(() => {
+  const box = heldDrawn.value?.box
+  const at = placed.value
+  if (!box || !at)
+    return undefined
+  const left = at.gridLeft + box.c * column.value + TILE_INSET_PX
+  return { left: left - at.bounds.left, right: at.bounds.right - left - box.w * column.value + 2 * TILE_INSET_PX }
+})
+const dragId = computed(() => drag.value?.id)
+const draggedTile = computed(() => tileViews.value.find(tile => tile.id === dragId.value))
+const resizeId = computed(() => resize.value?.id)
+const busyId = computed(() => heldId.value ?? dragId.value)
+const heldScope = computed(() => {
+  const tile = heldTile.value
+  return !tile || tile.kind === 'catalog' ? undefined : tile.widget?.scope ?? discoveredScopes.get(tile.appUrl)
+})
+const heldFile = computed(() => heldScope.value === undefined ? undefined : widgets.widgetFiles.get(heldScope.value))
+const growsInto = computed(() => {
+  const tile = heldTile.value
+  const scope = heldScope.value
+  const definition = heldFile.value?.widgets[0]
+  if (tile?.kind !== 'app' || tile.widget || scope === undefined || !definition || !widgets.active)
+    return undefined
+  const onAnotherTile = myApps.tiles.some(other => other.kind !== 'catalog' && other.widget?.scope === scope && other.widget.widgetId === definition.id)
+  return onAnotherTile ? undefined : { scope, definition }
+})
+const iconHasHandles = computed(() => heldTile.value?.kind === 'catalog' || !!growsInto.value)
+const heldShapes = computed<Shape[]>(() => {
+  const tile = heldTile.value
+  const drawn = heldDrawn.value
+  if (!tile || !drawn)
+    return []
+  if (tile.kind === 'catalog')
+    return CATALOG_SHAPES
+  if (drawn.kind === 'widget')
+    return [...(tile.kind === 'app' ? [ICON] : []), ...drawn.view.sizes.map(shapeSize)]
+  return growsInto.value ? [ICON, ...growsInto.value.definition.sizes.map(shapeSize)] : []
+})
+
+function resizeOf({ id, handle, dx, dy }: TileResize) {
+  const tile = myApps.tiles.find(it => it.id === id)
+  const shapes = heldShapes.value
+  if (!tile || id !== heldId.value || !shapes.length || !column.value || !rowPitch.value)
+    return undefined
+  const fx = (handle.includes('l') ? tile.c : tile.c + tile.w) + dx / column.value
+  const fy = (handle.includes('t') ? tile.r : tile.r + tile.h) + dy / rowPitch.value
+  const request = resizeWant(tile, handle, { fx, fy }, myApps.rows)
+  const fit = resizeFit(myApps.tiles, id, request, shape => shapes.some(it => it.w === shape.w && it.h === shape.h), myApps.rows)
+  const asIcon = tile.kind === 'app' && tile.widget && fit.item.w < 2 ? sizeOut(myApps.tiles, id, ICON, myApps.rows) : null
+  if (tile.kind === 'app' && !tile.widget && fit.item.w > 1 && !sizeOut(myApps.tiles, id, { w: fit.item.w, h: fit.item.h }, myApps.rows))
+    return { frame: request.frame, fit: { ...fit, items: myApps.tiles, item: tile } }
+  return { frame: request.frame, fit: asIcon ? { ...fit, items: asIcon, item: asIcon.find(it => it.id === id)! } : fit }
+}
+
+const resizeNow = computed(() => resize.value && resizeOf(resize.value))
+const resized = computed<ResizeResult | undefined>((before) => {
+  const fit = resizeNow.value?.fit
+  return fit && before && JSON.stringify(fit) === JSON.stringify(before) ? before : fit
+})
+const resizeFrame = computed(() => {
+  const frame = resizeNow.value?.frame
+  const fit = resized.value
+  if (!frame || !fit)
+    return undefined
+  const shape = shapeLabel(fit.item)
+  return {
+    style: {
+      left: `${frame.c * column.value}px`,
+      top: `${frame.r * rowPitch.value}px`,
+      width: `${Math.max(RESIZE_FRAME_MIN_PX, frame.w * column.value)}px`,
+      height: `${Math.max(RESIZE_FRAME_MIN_PX, frame.h * rowPitch.value)}px`,
+    },
+    label: fit.pageFull ? i18n.t('{shape} · Page full', { shape }) /* A tile's shape while it is resized in My Apps, when the page has no room for a bigger one, e.g. "2 × 2 · Page full" */ : shape,
+  }
+})
+const growView = computed(() => growsInto.value && widgets.previewView(growsInto.value.scope, growsInto.value.definition))
+const resizePreview = computed<DrawnTile | undefined>(() => {
+  const item = resized.value?.item
+  const tile = heldTile.value
+  const drawn = heldDrawn.value
+  if (!item || !tile || !drawn)
+    return undefined
+  const box = { r: item.r, c: item.c, w: item.w, h: item.h }
+  const shape = shapeOf(box)
+  if (drawn.kind === 'catalog')
+    return { ...drawn, box }
+  if (!shape)
+    return tile.kind === 'app' ? { id: tile.id, p: tile.p, box, kind: 'app', appUrl: tile.appUrl, name: tile.name } : undefined
+  if (drawn.kind === 'widget')
+    return { ...drawn, box, shape }
+  return growView.value && { id: tile.id, p: tile.p, box, kind: 'widget', view: growView.value, shape }
+})
+
+const drawnTiles = computed<DrawnTile[]>(() => {
+  const moving = grab.drag
+  const placed = new Map((moving?.drop?.items ?? resized.value?.items)?.map(item => [item.id, item]))
+  return tileViews.value.flatMap((tile) => {
+    const at = tile.id === resizeId.value ? undefined : placed.get(tile.id)
+    const page = tile.id === moving?.id ? tile.p : at?.p ?? tile.p
+    if (page !== index)
+      return []
+    return at?.p === index ? [{ ...tile, box: { ...tile.box, r: at.r, c: at.c } }] : [tile]
+  })
+})
+const addSpot = computed(() => index === myApps.pages - 1 && !grab.drag && !resize.value ? spotAfterLast(myApps.tiles, index, ICON, myApps.rows) : null)
+
 function onTap(id: string) {
   if (id === 'add')
     return openCatalog('my_apps_add')
@@ -195,32 +303,12 @@ function onTap(id: string) {
     launchApp(tile.appUrl, tile.name)
 }
 
-const section = useTemplateRef<HTMLElement>('section')
-const header = useTemplateRef<HTMLElement>('header')
-const placed = shallowRef<{ anchor: ScreenBox, bounds: ScreenBox }>()
-const discoveredScopes = reactive(new Map<string, string>())
-
-const [DefineTile, ReuseTile] = createReusableTemplate<{ tile: DrawnTile, lifted: boolean }>()
-const { heldId, drag, hold, release } = useMyAppsGesture(grid, { onTap, onHold, onDrop, onEdge })
-const heldTile = computed(() => heldId.value === undefined ? undefined : myApps.tiles.find(tile => tile.id === heldId.value))
-const heldDrawn = computed(() => tileViews.value.find(tile => tile.id === heldId.value))
-const dragId = computed(() => drag.value?.id)
-const draggedTile = computed(() => tileViews.value.find(tile => tile.id === dragId.value))
-const busyId = computed(() => heldId.value ?? dragId.value)
-const heldFile = computed(() => {
-  const tile = heldTile.value
-  if (!tile || tile.kind === 'catalog')
-    return undefined
-  const scope = tile.widget?.scope ?? discoveredScopes.get(tile.appUrl)
-  return scope === undefined ? undefined : widgets.widgetFiles.get(scope)
-})
-const iconHasHandles = computed(() => heldTile.value?.kind === 'catalog' || (widgets.active && !!heldFile.value?.widgets.length))
-
 function onHold(id: string) {
   placed.value = undefined
+  cardHidden.value = false
   const cell = Array.from(grid.value?.querySelectorAll<HTMLElement>('[data-tile]') ?? []).find(el => el.dataset.tile === id)
   const drawn = drawnTiles.value.find(tile => tile.id === id)
-  if (!cell || !drawn || !section.value || !header.value)
+  if (!cell || !drawn || !grid.value || !section.value || !header.value)
     return
   const rect = cell.getBoundingClientRect()
   const outset = isIcon(drawn) ? 0 : FRAME_PX
@@ -228,8 +316,11 @@ function onHold(id: string) {
   placed.value = {
     anchor: { top: rect.top - outset, bottom: rect.bottom + outset, left: rect.left - outset, right: rect.right + outset },
     bounds: { top: header.value.getBoundingClientRect().top, bottom: page.bottom, left: page.left, right: page.right },
+    gridLeft: grid.value.getBoundingClientRect().left,
   }
   const tile = heldTile.value
+  if (tile?.kind === 'app' && tile.widget)
+    discoveredScopes.set(tile.appUrl, tile.widget.scope)
   if (tile && tile.kind !== 'catalog' && widgets.active && !heldFile.value) {
     const appUrl = tile.appUrl
     void widgets.discover(tile.widget?.scope ?? appUrl).then((found) => {
@@ -246,11 +337,12 @@ watch(isMyAppsVisible, (visible) => {
   land()
 })
 watch(() => pagerPage.value === index + 1, shown => !shown && !dragId.value && release())
+let committingResize = false
 watch([busyId, () => {
   const tile = tileViews.value.find(it => it.id === busyId.value)
-  return tile && `${tile.kind} ${tile.p} ${tile.box.r} ${tile.box.c} ${tile.box.w} ${tile.box.h}`
+  return tile && `${tile.kind} ${tile.p} ${boxKey(tile.box)}`
 }], ([id, shape], [idBefore, shapeBefore]) => {
-  if (id !== undefined && id === idBefore && shape !== shapeBefore)
+  if (id !== undefined && id === idBefore && shape !== shapeBefore && !committingResize)
     release()
 })
 
@@ -265,11 +357,10 @@ const newPage = ref(false)
 
 function dropTarget({ id, dx, dy, overRemove }: TileDrag): GridItem | undefined {
   const tile = myApps.tiles.find(it => it.id === id)
-  const column = (gridSize.value?.width ?? 0) / GRID_COLS
   const page = pagerPage.value - 1
-  if (!tile || overRemove || !column || !rowPitch.value || page < 0)
+  if (!tile || overRemove || !column.value || !rowPitch.value || page < 0)
     return undefined
-  return { id, p: page, ...dragCell(tile, { dx: dx / column, dy: dy / rowPitch.value }, myApps.rows), w: tile.w, h: tile.h }
+  return { id, p: page, ...dragCell(tile, { dx: dx / column.value, dy: dy / rowPitch.value }, myApps.rows), w: tile.w, h: tile.h }
 }
 
 const dropTo = computed<GridItem | undefined>((before) => {
@@ -318,8 +409,7 @@ function landingOf(at: TileDrag, lifted: DrawnTile, tile: DrawnTile | undefined)
     return at.overRemove ? { to: { x: 0, y: 0, scale: 0.4, opacity: 0 }, seconds: LANDING_S.remove } : undefined
   if (tile.kind !== lifted.kind || tile.box.w !== lifted.box.w || tile.box.h !== lifted.box.h)
     return undefined
-  const column = (gridSize.value?.width ?? 0) / GRID_COLS
-  const x = (tile.box.c - lifted.box.c) * column - at.dx
+  const x = (tile.box.c - lifted.box.c) * column.value - at.dx
   const y = (tile.box.r - lifted.box.r) * rowPitch.value - at.dy
   return { to: { x, y, scale: 1, opacity: 1 }, seconds: LANDING_S.cell }
 }
@@ -373,6 +463,51 @@ function onDrop(dropped: TileDrag) {
     myApps.moveTile(tile.id, to)
 }
 
+watch(resizeId, (id) => {
+  if (id !== undefined)
+    cardHidden.value = true
+})
+watch(() => resized.value && boxKey(resized.value.item), (key, before) => {
+  const tile = myApps.tiles.find(it => it.id === resizeId.value)
+  if (key !== undefined && tile && key !== (before ?? boxKey(tile)))
+    Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
+})
+
+async function onResize(at: TileResize) {
+  const fit = resizeOf(at)?.fit
+  const tile = heldTile.value
+  const drawn = heldDrawn.value
+  if (!fit || !tile || !drawn || boxKey(fit.item) === boxKey(drawn.box))
+    return
+  committingResize = true
+  try {
+    if (drawn.kind !== 'app') {
+      const token = myApps.resizeTile(tile.id, fit)
+      if (token !== undefined && tile.kind === 'app')
+        offerUndo(token, i18n.t('{name} is an icon again', { name: tile.name }), i18n.t('Hold it to pick a widget any time'))
+      return
+    }
+    const grow = growsInto.value
+    if (!grow || fit.item.w < 2)
+      return
+    const refusal = widgets.addRefusal(grow.scope)
+    if (refusal) {
+      void setToast({ message: refusalText(refusal), type: 'warning', position: 'bottom', positionAnchor: MY_APPS_TOAST_ANCHOR, htmlAttributes: { 'data-hold-ui': '' } })
+      return
+    }
+    const { done, undoToken } = await myApps.setTileShape(tile.id, { widget: { scope: grow.scope, widgetId: grow.definition.id }, shape: { w: fit.item.w, h: fit.item.h } })
+    const now = myApps.tiles.find(it => it.id === tile.id)
+    if (done && now && boxKey(now) !== boxKey(fit.item))
+      myApps.resizeTile(tile.id, fit)
+    if (undoToken !== undefined)
+      myApps.flushHeld(undoToken)
+  }
+  finally {
+    await nextTick()
+    committingResize = false
+  }
+}
+
 function share() {
   const tile = heldTile.value
   release()
@@ -393,6 +528,25 @@ watch(() => myApps.canUndo, (canUndo) => {
     void clearToast(shownUndo.message)
 })
 
+function offerUndo(token: number, message: string, subtitle?: string) {
+  void clearToast(message)
+  shownUndo = { token, message }
+  void setToast({
+    message,
+    subtitle,
+    duration: UNDO_MS,
+    position: 'bottom',
+    positionAnchor: MY_APPS_TOAST_ANCHOR,
+    htmlAttributes: { 'data-hold-ui': '' },
+    action: { label: i18n.t('Undo'), run: () => myApps.undo(token) },
+    onDidDismiss: () => {
+      if (shownUndo?.token === token)
+        shownUndo = undefined
+      myApps.flushHeld(token)
+    },
+  })
+}
+
 function remove(id: string) {
   const tile = myApps.tiles.find(it => it.id === id)
   const drawn = tileViews.value.find(it => it.id === id)
@@ -401,24 +555,8 @@ function remove(id: string) {
     return
   const name = tile.kind === 'app' ? tile.name : (drawn?.kind === 'widget' && drawn.view.widgetName) || myApps.nameFor(tile.appUrl)
   const token = myApps.removeTile(tile.id)
-  if (token === undefined)
-    return
-  const message = i18n.t('{name} removed', { name })
-  void clearToast(message)
-  shownUndo = { token, message }
-  void setToast({
-    message,
-    subtitle: tile.kind === 'widget' ? undefined : i18n.t('You can add it again from the catalog'),
-    duration: UNDO_MS,
-    position: 'bottom',
-    positionAnchor: MY_APPS_TOAST_ANCHOR,
-    action: { label: i18n.t('Undo'), run: () => myApps.undo(token) },
-    onDidDismiss: () => {
-      if (shownUndo?.token === token)
-        shownUndo = undefined
-      myApps.flushHeld(token)
-    },
-  })
+  if (token !== undefined)
+    offerUndo(token, i18n.t('{name} removed', { name }), tile.kind === 'widget' ? undefined : i18n.t('You can add it again from the catalog'))
 }
 
 function onUseNewName(view: WidgetView) {
@@ -435,7 +573,7 @@ function onUsePermissions(view: WidgetView) {
 
 <template>
   <section ref="section" class="flex h-full flex-col bg-[var(--colors-gray)] pt-[var(--ion-safe-area-top,0px)]">
-    <DefineTile v-slot="{ tile, lifted }">
+    <DefineTile v-slot="{ tile, lifted, bare }">
       <MyAppsCatalogTile
         v-if="tile.kind === 'catalog'"
         :w="tile.box.w"
@@ -444,7 +582,7 @@ function onUsePermissions(view: WidgetView) {
         data-testid="my-apps-catalog"
       >
         <template #frame>
-          <MyAppsHoldFrame v-if="heldId === tile.id" class="absolute -inset-[5px]" round handles />
+          <MyAppsHoldFrame v-if="!bare && heldId === tile.id" class="absolute -inset-[5px]" round handles :screen-gap="heldGap" />
         </template>
       </MyAppsCatalogTile>
       <MiniAppWidget
@@ -464,14 +602,14 @@ function onUsePermissions(view: WidgetView) {
         data-testid="my-apps-app"
       >
         <template #frame>
-          <MyAppsHoldFrame v-if="heldId === tile.id" class="absolute -inset-[5px]" round :handles="iconHasHandles" />
+          <MyAppsHoldFrame v-if="!bare && heldId === tile.id" class="absolute -inset-[5px]" round :handles="iconHasHandles" :screen-gap="heldGap" />
         </template>
       </MyAppsAppTile>
     </DefineTile>
     <header
       ref="header"
       class="flex h-14 shrink-0 items-center justify-between pl-[17px] pr-3"
-      :class="[{ 'opacity-[0.12]': grab.drag }, showAnimations && 'transition-opacity duration-200 motion-reduce:transition-none']"
+      :class="[{ 'opacity-[0.12]': grab.drag || resize }, showAnimations && 'transition-opacity duration-200 motion-reduce:transition-none']"
     >
       <h1 class="text-2xl font-bold text-space">
         {{ $t('My Apps') }}
@@ -496,28 +634,45 @@ function onUsePermissions(view: WidgetView) {
             class="absolute touch-none select-none"
             :class="[
               { 'z-10': heldId === tile.id, 'invisible': dragId === tile.id || grab.landing === tile.id },
-              showAnimations && 'transition-[left,top] duration-[320ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none',
+              showAnimations && 'transition-[left,top,width,height] duration-[320ms] ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none',
             ]"
-            :style="cellStyle(tile.box)"
+            :style="cellStyle(resizePreview?.id === tile.id ? resizePreview.box : tile.box)"
           >
             <motion.div
               class="size-full"
+              :class="{ invisible: resizePreview?.id === tile.id }"
               :initial="false"
-              :animate="{ scale: heldId === tile.id ? (isIcon(tile) ? LIFT.icon : LIFT.card) : 1 }"
+              :animate="{ scale: heldId === tile.id && !cardHidden ? (isIcon(tile) ? LIFT.icon : LIFT.card) : 1 }"
               :transition="{ duration: showAnimations ? 0.22 : 0, ease: [0.16, 1, 0.3, 1] }"
             >
-              <ReuseTile :tile="tile" :lifted="heldId === tile.id" />
+              <ReuseTile :tile="tile" :lifted="heldId === tile.id && !cardHidden" />
             </motion.div>
-            <MyAppsHoldFrame v-if="heldId === tile.id && !isIcon(tile)" class="absolute -inset-[5px]" :round="false" handles />
+            <MyAppsHoldFrame
+              v-if="heldId === tile.id && !isIcon(tile)"
+              class="absolute -inset-[5px]"
+              :class="{ invisible: resizePreview?.id === tile.id }"
+              :round="false"
+              handles
+              :screen-gap="heldGap"
+            />
+            <div
+              v-if="resizePreview?.id === tile.id"
+              data-testid="my-apps-resize-preview"
+              aria-hidden="true"
+              inert
+              class="pointer-events-none absolute inset-0"
+            >
+              <ReuseTile :tile="resizePreview" :lifted="false" bare />
+            </div>
             <button
               type="button"
               data-hold-ui
               data-testid="my-apps-more"
               aria-haspopup="dialog"
-              :aria-expanded="heldId === tile.id"
+              :aria-expanded="heldId === tile.id && !cardHidden"
               :aria-label="moreLabel(tile)"
               class="pointer-events-none absolute top-2 right-2 grid size-7 place-items-center rounded-md bg-white text-space/60 opacity-0 focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky"
-              @click="hold(tile.id)"
+              @click="cardHidden && heldId === tile.id && release(); hold(tile.id)"
             >
               <HorizontalEllipsisIcon class="h-[5px] w-5" aria-hidden="true" />
             </button>
@@ -539,13 +694,21 @@ function onUsePermissions(view: WidgetView) {
             :class="showAnimations && 'transition-[left,top] duration-[180ms] ease-out motion-reduce:transition-none'"
             :style="cellStyle(grab.drag.drop.to)"
           />
+          <MyAppsHoldFrame
+            v-if="resizeFrame"
+            class="absolute z-20"
+            :style="resizeFrame.style"
+            :round="false"
+            :handles="false"
+            :label="resizeFrame.label"
+          />
         </template>
       </div>
     </div>
     <Teleport to="body">
       <AnimatePresence>
         <MyAppsHoldCard
-          v-if="heldTile && placed"
+          v-if="heldTile && placed && !cardHidden"
           :key="heldTile.id"
           :tile="heldTile"
           :anchor="placed.anchor"

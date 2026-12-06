@@ -183,7 +183,7 @@ export function dragCell(item: Cell & Shape, move: { dx: number, dy: number }, r
   }
 }
 
-/** The box a resize drag asks for, with the anchor edges that stay put. Finger is in cell units. */
+/** The box a resize drag asks for (an icon below 2 columns), the size the finger `asked` for before that, the anchor edges that stay put, and the unsnapped `frame` from them to the finger. Finger is in cell units. */
 export function resizeWant(item: GridItem, handle: Handle, finger: { fx: number, fy: number }, rows: number) {
   const left = handle.includes('l')
   const top = handle.includes('t')
@@ -201,7 +201,8 @@ export function resizeWant(item: GridItem, handle: Handle, finger: { fx: number,
     by = ay + (top ? -1 : 1)
   bx = Math.min(GRID_COLS, Math.max(0, bx))
   by = Math.min(rows, Math.max(0, by))
-  let want: GridItem = { id: item.id, p: item.p, c: Math.min(ax, bx), w: Math.abs(bx - ax), r: Math.min(ay, by), h: Math.abs(by - ay) }
+  const asked: Shape = { w: Math.abs(bx - ax), h: Math.abs(by - ay) }
+  let want: GridItem = { id: item.id, p: item.p, c: Math.min(ax, bx), r: Math.min(ay, by), ...asked }
   if (want.w < 2) {
     want = {
       id: item.id,
@@ -212,22 +213,24 @@ export function resizeWant(item: GridItem, handle: Handle, finger: { fx: number,
       h: 1,
     }
   }
-  return { want, anchor: { ax, ay, left, top } }
+  return { want, asked, anchor: { ax, ay, left, top }, frame: { c: Math.min(ax, fx), r: Math.min(ay, fy), w: Math.abs(fx - ax), h: Math.abs(fy - ay) } }
 }
 
-function sizeRange(wanted: number, was: number, sameSide: boolean): [number, number] {
+function sizeRange(wanted: number, asked: number, was: number, sameSide: boolean, snap: boolean): [number, number] {
+  if (snap)
+    return sameSide ? [Math.min(asked, was), was] : [1, 0]
   if (!sameSide)
     return [1, wanted]
   return wanted >= was ? [was, wanted] : [wanted, wanted]
 }
 
-function bestResize(items: GridItem[], current: GridItem, request: ReturnType<typeof resizeWant>, allowed: (shape: Shape) => boolean, rows: number) {
-  const { want, anchor: { ax, ay, left, top } } = request
+function bestResize(items: GridItem[], current: GridItem, request: ReturnType<typeof resizeWant>, allowed: (shape: Shape) => boolean, rows: number, snap: boolean) {
+  const { want, asked, anchor: { ax, ay, left, top } } = request
   const right = want.c === ax
   const down = want.r === ay
-  const [w0, w1] = sizeRange(want.w, current.w, right === !left)
-  const [h0, h1] = sizeRange(want.h, current.h, down === !top)
-  let best: { item: GridItem, items: GridItem[], area: number, distance: number } | null = null
+  const [w0, w1] = sizeRange(want.w, asked.w, current.w, right === !left, snap)
+  const [h0, h1] = sizeRange(want.h, asked.h, current.h, down === !top, snap)
+  let best: { item: GridItem, items: GridItem[], size: number, distance: number } | null = null
   for (let w = w0; w <= w1; w++) {
     for (let h = h0; h <= h1; h++) {
       if ((w === 1 && h > 1) || !allowed({ w, h }))
@@ -236,27 +239,31 @@ function bestResize(items: GridItem[], current: GridItem, request: ReturnType<ty
       const r = down ? ay : ay - h
       if (r < 0 || c < 0 || r + h > rows || c + w > GRID_COLS)
         continue
-      if (best && w * h < best.area)
+      const size = snap ? -w * h : w * h
+      if (best && size < best.size)
         continue
       const item = { ...current, r, c, w, h }
-      const out = reflowPage(items, item, rows)
+      const out = r === current.r && c === current.c && w === current.w && h === current.h ? items : reflowPage(items, item, rows)
       if (!out)
         continue
       const distance = Math.abs(want.w - w) + Math.abs(want.h - h)
-      if (!best || w * h > best.area || distance < best.distance)
-        best = { item, items: out, area: w * h, distance }
+      if (!best || size > best.size || distance < best.distance)
+        best = { item, items: out, size, distance }
     }
   }
   return best
 }
 
-/** The largest allowed size near the wanted box that the page can make room for; unchanged when none fits. */
+/**
+ * The largest allowed size up to the wanted box that the page can make room for. A shrink to a size that is not
+ * allowed stops at the smallest allowed size between the asked and the current one. Unchanged when none fits.
+ */
 export function resizeFit(items: GridItem[], id: string, request: ReturnType<typeof resizeWant>, allowed: (shape: Shape) => boolean, rows: number): ResizeResult {
   const current = items.find(item => item.id === id)
   if (!current)
     throw new Error(`Unknown grid item ${id}`)
-  const fit = bestResize(items, current, request, allowed, rows)
-  const unlimited = bestResize(items, current, request, () => true, rows)
+  const fit = bestResize(items, current, request, allowed, rows, false) ?? bestResize(items, current, request, allowed, rows, true)
+  const unlimited = bestResize(items, current, request, () => true, rows, false)
   const unlimitedItem = unlimited?.item ?? current
   return {
     items: fit?.items ?? items,

@@ -181,6 +181,16 @@ describe('useToast', () => {
     expect(state.creates.map(({ options }) => options.message)).toEqual(['Alpha no longer offers a size that fits here', 'Beta no longer offers a size that fits here'])
   })
 
+  it('sets the given attributes on the toast element', async () => {
+    const { useToast } = await import('./useToast')
+    const { setToast } = useToast()
+
+    setToast({ message: 'Alice is an icon again', htmlAttributes: { 'data-hold-ui': '' } })
+    await flush()
+
+    expect(state.creates[0].options.htmlAttributes).toEqual({ 'data-hold-ui': '' })
+  })
+
   it('keeps the toast at the top with only a message by default', async () => {
     const { useToast } = await import('./useToast')
     const { setToast } = useToast()
