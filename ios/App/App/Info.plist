@@ -23,6 +23,7 @@
     <key>CFBundleURLSchemes</key>
     <array>
       <string>lightning</string>
+      <string>nimiq</string>
       <string>nimiqpay</string>
     </array>
     <key>CFBundleURLTypes</key>
@@ -35,6 +36,7 @@
         <key>CFBundleURLSchemes</key>
         <array>
           <string>lightning</string>
+          <string>nimiq</string>
         </array>
       </dict>
       <dict>
