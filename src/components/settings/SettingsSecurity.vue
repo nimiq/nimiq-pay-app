@@ -11,7 +11,7 @@ import { FlowName, stepEmits } from '@/lib/flows/steps.types'
 defineEmits(stepEmits)
 
 const { showModal } = useModal()
-const { isBiometricSupported, isBiometricEnabled, updateBiometryInfo } = useBiometric()
+const { isBiometricSupported, isBiometricEnabled, canUseFaceUnlock, allowFaceUnlock, updateBiometryInfo } = useBiometric()
 
 async function handleBiometricToggle(event: IonToggleCustomEvent<ToggleChangeEventDetail>) {
   if (!event.detail.checked) {
@@ -25,6 +25,25 @@ async function handleBiometricToggle(event: IonToggleCustomEvent<ToggleChangeEve
   event.target.checked = isBiometricEnabled.value
 }
 
+async function handleFaceUnlockToggle(event: IonToggleCustomEvent<ToggleChangeEventDetail>) {
+  if (!event.detail.checked) {
+    allowFaceUnlock.value = false
+    if (!isBiometricSupported.value)
+      isBiometricEnabled.value = false
+    return
+  }
+  const wasBiometricEnabled = isBiometricEnabled.value
+  allowFaceUnlock.value = true
+  isBiometricEnabled.value = false
+  const modal = await showModal(Modal.EnableBiometric, { isOnTop: true })
+  await modal?.onDidDismiss()
+  if (!isBiometricEnabled.value) {
+    allowFaceUnlock.value = false
+    isBiometricEnabled.value = wasBiometricEnabled && isBiometricSupported.value
+  }
+  event.target.checked = allowFaceUnlock.value
+}
+
 onBeforeMount(updateBiometryInfo)
 </script>
 
@@ -36,6 +55,17 @@ onBeforeMount(updateBiometryInfo)
           {{ $t('Biometric Authentication') }}
         </IonToggle>
       </IonItem>
+
+      <template v-if="canUseFaceUnlock">
+        <IonItem>
+          <IonToggle :checked="allowFaceUnlock" @ion-change="handleFaceUnlockToggle">
+            {{ $t('Also allow face unlock and the screen lock') }}
+          </IonToggle>
+        </IonItem>
+        <p class="text-sm text-space/60">
+          {{ $t('On many phones, face unlock is easier to fool than a fingerprint, and anyone who knows your screen lock could open Nimiq Pay.') }}
+        </p>
+      </template>
 
       <IonItem button :detail="false" @click="initializeFlow(FlowName.ChangePin, { isOnTop: true })">
         <IonLabel>{{ $t('Change PIN') }}</IonLabel>

@@ -134,9 +134,9 @@ msgstr ""
 msgid "Address copied to clipboard"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:248
-#: src/stores/nimiq-network.ts:270
-#: src/stores/nimiq-network.ts:303
+#: src/stores/nimiq-network.ts:257
+#: src/stores/nimiq-network.ts:279
+#: src/stores/nimiq-network.ts:312
 msgid "Address missing"
 msgstr ""
 
@@ -144,7 +144,7 @@ msgstr ""
 msgid "Address saved"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:287
+#: src/stores/nimiq-network.ts:296
 msgid "Addresses missing"
 msgstr ""
 
@@ -174,6 +174,10 @@ msgstr ""
 msgid "Already paid"
 msgstr ""
 
+#: src/components/settings/SettingsSecurity.vue:13
+msgid "Also allow face unlock and the screen lock"
+msgstr ""
+
 #: src/components/PaymentPreview.vue:216
 msgid "Always check if you are paying to a Polygon address, or your funds might be permanently lost!"
 msgstr ""
@@ -196,7 +200,7 @@ msgstr ""
 msgid "An unknown error occurred while importing words"
 msgstr ""
 
-#: src/composables/useBiometric.ts:98
+#: src/composables/useBiometric.ts:105
 msgid "An unknown error occurred, biometric cannot be used"
 msgstr ""
 
@@ -204,7 +208,7 @@ msgstr ""
 msgid "An unknown error ocurred, biometric cannot be used"
 msgstr ""
 
-#: src/composables/useBiometric.ts:131
+#: src/composables/useBiometric.ts:138
 msgid "An unknown error ocurred, please manually input your PIN"
 msgstr ""
 
@@ -242,7 +246,7 @@ msgstr ""
 msgid "Auto-deposit threshold"
 msgstr ""
 
-#: src/components/settings/SettingsSecurity.vue:15
+#: src/components/settings/SettingsSecurity.vue:26
 #: src/modals/LogOutModal/Warning.vue:21
 #: src/modals/MenuModal.vue:57
 msgid "Backup Account"
@@ -261,7 +265,7 @@ msgid "Before securing new funds, Nimiq Pay checks your account history so no ea
 msgstr ""
 
 #: src/components/settings/SettingsSecurity.vue:6
-#: src/composables/useBiometric.ts:41
+#: src/composables/useBiometric.ts:45
 #: src/lib/flows/steps.ts:206
 #: src/modals/EnableBiometricModal.vue:4
 msgid "Biometric Authentication"
@@ -271,8 +275,8 @@ msgstr ""
 msgid "Biometric authentication enabled"
 msgstr ""
 
-#: src/composables/useBiometric.ts:106
-#: src/composables/useBiometric.ts:81
+#: src/composables/useBiometric.ts:113
+#: src/composables/useBiometric.ts:88
 msgid "Biometric is not supported on this device"
 msgstr ""
 
@@ -320,7 +324,7 @@ msgstr ""
 #: src/components/PhoneInput.vue:63
 #: src/components/TheHomeTransactions.vue:68
 #: src/components/WithdrawalAddressList.vue:21
-#: src/composables/useBiometric.ts:40
+#: src/composables/useBiometric.ts:44
 #: src/composables/useMiniAppHost.ts:2052
 #: src/lib/mini-app-confirmation.ts:160
 #: src/lib/mini-app-confirmation.ts:348
@@ -350,7 +354,7 @@ msgstr ""
 msgid "Cashlink Claiming"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:250
+#: src/stores/nimiq-network.ts:259
 msgid "Cashlink has no balance"
 msgstr ""
 
@@ -358,7 +362,7 @@ msgstr ""
 msgid "Chain ID"
 msgstr ""
 
-#: src/components/settings/SettingsSecurity.vue:11
+#: src/components/settings/SettingsSecurity.vue:22
 msgid "Change PIN"
 msgstr ""
 
@@ -703,24 +707,24 @@ msgstr ""
 msgid "Enter your referral promo code."
 msgstr ""
 
-#: src/stores/nimiq-network.ts:281
+#: src/stores/nimiq-network.ts:290
 msgid "Error getting account"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:312
+#: src/stores/nimiq-network.ts:321
 msgid "Error getting account transactions"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:296
+#: src/stores/nimiq-network.ts:305
 msgid "Error getting accounts"
 msgstr ""
 
-#: src/composables/useBiometric.ts:90
+#: src/composables/useBiometric.ts:97
 msgid "Error using BiometricAuth"
 msgstr ""
 
-#: src/composables/useBiometric.ts:127
-#: src/composables/useBiometric.ts:94
+#: src/composables/useBiometric.ts:101
+#: src/composables/useBiometric.ts:134
 msgid "Error using SecureStorage"
 msgstr ""
 
@@ -1269,7 +1273,7 @@ msgstr ""
 msgid "Network"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:133
+#: src/stores/nimiq-network.ts:142
 msgid "Network consensus lost."
 msgstr ""
 
@@ -1338,7 +1342,7 @@ msgstr ""
 msgid "No account has been found"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:291
+#: src/stores/nimiq-network.ts:300
 msgid "No accounts found"
 msgstr ""
 
@@ -1350,7 +1354,7 @@ msgstr ""
 msgid "No card found"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:240
+#: src/stores/nimiq-network.ts:249
 msgid "No Cashlink found"
 msgstr ""
 
@@ -1382,7 +1386,7 @@ msgstr ""
 msgid "No one can see me"
 msgstr ""
 
-#: src/composables/useApi.ts:438
+#: src/composables/useApi.ts:456
 msgid "No payment details found"
 msgstr ""
 
@@ -1408,7 +1412,7 @@ msgid ""
 "Stay tuned."
 msgstr ""
 
-#: src/stores/nimiq-network.ts:307
+#: src/stores/nimiq-network.ts:316
 msgid "No transactions found"
 msgstr ""
 
@@ -1438,6 +1442,10 @@ msgstr ""
 
 #: src/lib/flows/steps.ts:290
 msgid "Notifications cannot be enabled, skipping this step."
+msgstr ""
+
+#: src/components/settings/SettingsSecurity.vue:17
+msgid "On many phones, face unlock is easier to fool than a fingerprint, and anyone who knows your screen lock could open Nimiq Pay."
 msgstr ""
 
 #: src/modals/ReferralModal.vue:20
@@ -1519,7 +1527,7 @@ msgstr ""
 msgid "Payment expiring soon"
 msgstr ""
 
-#: src/composables/useApi.ts:124
+#: src/composables/useApi.ts:127
 #: src/composables/useGoCryptoMonitoring.ts:106
 msgid "Payment invalid"
 msgstr ""
@@ -2027,8 +2035,8 @@ msgstr ""
 
 #: src/components/Flow.vue:404
 #: src/components/Flow.vue:85
-#: src/composables/useApi.ts:224
-#: src/composables/useApi.ts:70
+#: src/composables/useApi.ts:227
+#: src/composables/useApi.ts:73
 #: src/lib/flows/index.ts:464
 #: src/lib/flows/index.ts:473
 msgid "Something went wrong"
@@ -2081,8 +2089,8 @@ msgstr ""
 msgid "Something went wrong signing the transaction"
 msgstr ""
 
-#: src/composables/useApi.ts:329
-#: src/composables/useApi.ts:337
+#: src/composables/useApi.ts:332
+#: src/composables/useApi.ts:340
 #: src/composables/useMiniAppHost.ts:2257
 #: src/lib/tx.ts:205
 #: src/lib/tx.ts:275
@@ -2114,7 +2122,7 @@ msgstr ""
 msgid "Something went wrong while starting the camera"
 msgstr ""
 
-#: src/composables/useBiometric.ts:115
+#: src/composables/useBiometric.ts:122
 msgid "Something went wrong, please re-enable biometric login"
 msgstr ""
 
@@ -2433,7 +2441,7 @@ msgstr ""
 msgid "Unknown error processing payment request"
 msgstr ""
 
-#: src/composables/useBiometric.ts:39
+#: src/composables/useBiometric.ts:43
 msgid "Unlock Nimiq Pay with your biometric data"
 msgstr ""
 
@@ -2476,6 +2484,10 @@ msgstr ""
 
 #: src/components/PaymentPreview.vue:143
 msgid "Use {amount}"
+msgstr ""
+
+#: src/composables/useBiometric.ts:118
+msgid "Use PIN"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:105
