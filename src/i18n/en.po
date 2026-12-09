@@ -134,9 +134,9 @@ msgstr ""
 msgid "Address copied to clipboard"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:248
-#: src/stores/nimiq-network.ts:270
-#: src/stores/nimiq-network.ts:303
+#: src/stores/nimiq-network.ts:257
+#: src/stores/nimiq-network.ts:279
+#: src/stores/nimiq-network.ts:312
 msgid "Address missing"
 msgstr ""
 
@@ -144,7 +144,7 @@ msgstr ""
 msgid "Address saved"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:287
+#: src/stores/nimiq-network.ts:296
 msgid "Addresses missing"
 msgstr ""
 
@@ -174,7 +174,7 @@ msgstr ""
 msgid "Already paid"
 msgstr ""
 
-#: src/components/PaymentPreview.vue:216
+#: src/components/PaymentPreview.vue:220
 msgid "Always check if you are paying to a Polygon address, or your funds might be permanently lost!"
 msgstr ""
 
@@ -300,7 +300,7 @@ msgstr ""
 msgid "Builder"
 msgstr ""
 
-#: src/components/PaymentPreview.vue:222
+#: src/components/PaymentPreview.vue:226
 msgid "By tapping “pay”, you agree to Fastspot's {terms}"
 msgstr ""
 
@@ -350,7 +350,7 @@ msgstr ""
 msgid "Cashlink Claiming"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:250
+#: src/stores/nimiq-network.ts:259
 msgid "Cashlink has no balance"
 msgstr ""
 
@@ -703,15 +703,15 @@ msgstr ""
 msgid "Enter your referral promo code."
 msgstr ""
 
-#: src/stores/nimiq-network.ts:281
+#: src/stores/nimiq-network.ts:290
 msgid "Error getting account"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:312
+#: src/stores/nimiq-network.ts:321
 msgid "Error getting account transactions"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:296
+#: src/stores/nimiq-network.ts:305
 msgid "Error getting accounts"
 msgstr ""
 
@@ -1269,7 +1269,7 @@ msgstr ""
 msgid "Network"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:133
+#: src/stores/nimiq-network.ts:142
 msgid "Network consensus lost."
 msgstr ""
 
@@ -1338,7 +1338,7 @@ msgstr ""
 msgid "No account has been found"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:291
+#: src/stores/nimiq-network.ts:300
 msgid "No accounts found"
 msgstr ""
 
@@ -1350,7 +1350,7 @@ msgstr ""
 msgid "No card found"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:240
+#: src/stores/nimiq-network.ts:249
 msgid "No Cashlink found"
 msgstr ""
 
@@ -1382,7 +1382,7 @@ msgstr ""
 msgid "No one can see me"
 msgstr ""
 
-#: src/composables/useApi.ts:438
+#: src/composables/useApi.ts:456
 msgid "No payment details found"
 msgstr ""
 
@@ -1408,7 +1408,7 @@ msgid ""
 "Stay tuned."
 msgstr ""
 
-#: src/stores/nimiq-network.ts:307
+#: src/stores/nimiq-network.ts:316
 msgid "No transactions found"
 msgstr ""
 
@@ -1468,7 +1468,7 @@ msgstr ""
 msgid "Paste or type the invoice here"
 msgstr ""
 
-#: src/components/PaymentPreview.vue:244
+#: src/components/PaymentPreview.vue:248
 #: src/components/TheHomeFooter.vue:19
 msgid "Pay"
 msgstr ""
@@ -1519,7 +1519,7 @@ msgstr ""
 msgid "Payment expiring soon"
 msgstr ""
 
-#: src/composables/useApi.ts:124
+#: src/composables/useApi.ts:127
 #: src/composables/useGoCryptoMonitoring.ts:106
 msgid "Payment invalid"
 msgstr ""
@@ -2027,8 +2027,8 @@ msgstr ""
 
 #: src/components/Flow.vue:404
 #: src/components/Flow.vue:85
-#: src/composables/useApi.ts:224
-#: src/composables/useApi.ts:70
+#: src/composables/useApi.ts:227
+#: src/composables/useApi.ts:73
 #: src/lib/flows/index.ts:464
 #: src/lib/flows/index.ts:473
 msgid "Something went wrong"
@@ -2081,8 +2081,8 @@ msgstr ""
 msgid "Something went wrong signing the transaction"
 msgstr ""
 
-#: src/composables/useApi.ts:329
-#: src/composables/useApi.ts:337
+#: src/composables/useApi.ts:332
+#: src/composables/useApi.ts:340
 #: src/composables/useMiniAppHost.ts:2257
 #: src/lib/tx.ts:205
 #: src/lib/tx.ts:275
@@ -2197,7 +2197,7 @@ msgstr ""
 msgid "Tap your pending NIM to add it to your available balance."
 msgstr ""
 
-#: src/components/PaymentPreview.vue:227
+#: src/components/PaymentPreview.vue:231
 msgid "Terms of service"
 msgstr ""
 
@@ -2225,13 +2225,17 @@ msgstr ""
 msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
 
+#: src/components/PaymentPreview.vue:214
+msgid "The NIM amount may not match the order price. Check it before you pay."
+msgstr ""
+
 #: src/components/NimAddressDisplay.vue:11
 #: src/components/QRCodeDisplay.vue:8
 msgid "The Pay app uses USDT on the Polygon network. Sending funds from a non-Polygon address could result in permanent loss."
 msgstr ""
 
 #: src/components/PaymentAmountInput.vue:53
-#: src/components/PaymentPreview.vue:217
+#: src/components/PaymentPreview.vue:221
 msgid "The Pay app uses USDT on the Polygon network. Sending funds to a non-Polygon address could result in permanent loss."
 msgstr ""
 
