@@ -95,7 +95,7 @@ jobs:
             # production web bundle can load on background/relaunch. Another account uploads it, so
             # it needs the shareable id: a bare custom_id only resolves the caller's own uploads (422).
             app: alberto_O8FErZ/NimiqPayAndroidAPK
-            app_id: com.nimiq.pay
+            app_id: com.nimiq.pay.debug
             results_repo: nimiq/nimiq-pay-android-results
             # Flows stop starting at the budget; the rest is headroom for an in-flight attempt,
             # reporting and publishing.

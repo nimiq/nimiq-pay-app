@@ -81,7 +81,7 @@ jobs:
             device: Samsung Galaxy S26-16.0
             # See maestro_browserstack_suite_only.yml for why these ids.
             app: alberto_O8FErZ/NimiqPayAndroidAPK
-            app_id: com.nimiq.pay
+            app_id: com.nimiq.pay.debug
             results_repo: nimiq/nimiq-pay-android-results
             # Groups stop starting at the budget; the rest is headroom for an in-flight attempt,
             # reporting and publishing.
