@@ -256,7 +256,7 @@ describe('handleDeepLink', () => {
     await handleDeepLink(event('lightning:lnbc1p3xyz'))
 
     expect(initializeFlow).toHaveBeenCalledWith('Payment', {
-      initialState: { qrCodeScanner: 'lightning:lnbc1p3xyz' },
+      initialState: { qrCodeScanner: 'lightning:lnbc1p3xyz', startedFromDeepLink: true },
       analyticsSource: 'lightning_deeplink',
     })
     expect(launchMiniApp).not.toHaveBeenCalled()
