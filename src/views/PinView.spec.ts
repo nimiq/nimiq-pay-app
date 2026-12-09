@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import LoadingSpinner from '@/components/icons/loading-spinner.vue'
 import PinInput from '@/components/PinInput.vue'
-import { PAGE_LOAD_ID } from '@/lib/app-resume'
+import { DEFERRED_DEEPLINK_MAX_AGE_MS, PAGE_LOAD_ID } from '@/lib/app-resume'
 
 const state = vi.hoisted(() => ({
   clearSession: vi.fn(async () => {}),
@@ -94,6 +94,7 @@ describe('pinView', () => {
     state.handleDeepLink.mockClear()
     state.trackDeepLinkReplayedAfterUnlock.mockClear()
     state.clearSession.mockClear()
+    state.logger.log.mockClear()
     state.session = undefined
     sessionStorage.clear()
   })
@@ -173,6 +174,7 @@ describe('pinView', () => {
     state.decrypt.mockResolvedValue(undefined)
     state.session = { url: 'https://app.example', title: 'Example' }
     sessionStorage.setItem('deferredDeepLink', 'nimiqpay://miniapp?url=https%3A%2F%2Fother.example')
+    sessionStorage.setItem('deferredDeepLinkHeldAt', String(Date.now()))
     await mountPinView()
     state.closeActiveMiniApp.mockClear()
 
@@ -194,12 +196,32 @@ describe('pinView', () => {
     state.decrypt.mockResolvedValue(undefined)
     sessionStorage.setItem('deferredDeepLink', 'nimiqpay://miniapp?url=https%3A%2F%2Fother.example')
     sessionStorage.setItem('deferredDeepLinkPage', heldOnPage)
+    sessionStorage.setItem('deferredDeepLinkHeldAt', String(Date.now()))
     await mountPinView()
 
     await typePin()
 
     expect(state.trackDeepLinkReplayedAfterUnlock).toHaveBeenCalledExactlyOnceWith(pageReloaded)
     expect(sessionStorage.getItem('deferredDeepLinkPage')).toBeNull()
+  })
+
+  it('drops a deeplink held for more than the max age and relaunches the hidden Mini App', async () => {
+    const url = 'lightning:lnbc10u1pjexampleexampleexampleexample'
+    state.decrypt.mockResolvedValue(undefined)
+    state.session = { url: 'https://app.example', title: 'Example' }
+    sessionStorage.setItem('deferredDeepLink', url)
+    sessionStorage.setItem('deferredDeepLinkPage', PAGE_LOAD_ID)
+    sessionStorage.setItem('deferredDeepLinkHeldAt', String(Date.now() - DEFERRED_DEEPLINK_MAX_AGE_MS - 60_000))
+    await mountPinView()
+
+    await typePin()
+
+    expect(state.handleDeepLink).not.toHaveBeenCalled()
+    expect(state.trackDeepLinkReplayedAfterUnlock).not.toHaveBeenCalled()
+    expect(state.launchMiniApp).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://app.example', keepCookies: true }))
+    expect(state.logger.log).toHaveBeenCalledWith(expect.stringContaining('Dropped held deeplink'))
+    expect(JSON.stringify(state.logger.log.mock.calls)).not.toContain(url)
+    expect(sessionStorage).toHaveLength(0)
   })
 
   it('relaunches the hidden Mini App when no deeplink is held', async () => {
