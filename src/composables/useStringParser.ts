@@ -185,7 +185,9 @@ export function useStringParser() {
     if (error || !cplRes)
       return { error: i18n.t('Invalid CPLink. Could not fetch payment details.'), data: undefined }
 
-    const { fiatCurrency, fiatAmount, itemDescription } = cplRes
+    const { fiatCurrency, fiatAmount, itemDescription, status } = cplRes
+    if (status !== 'pending' && status !== 'paying')
+      return { error: i18n.t('This order is already paid.'), data: undefined }
     const fiatFeeAmount = 0
     const message = searchParams.get('message') || itemDescription
 
