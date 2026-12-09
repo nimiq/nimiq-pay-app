@@ -1,3 +1,4 @@
+import type { StepName } from '@/lib/flows/steps.types'
 import type { TargetedRemoteSignerRecoveryResult } from '@/stores/sync/remote-signers'
 import type { PaymentMethod, Rail, TransactionSendResult, UserReceiptTransaction } from '@/types/transactions'
 import { Device } from '@capacitor/device'
@@ -77,6 +78,10 @@ export function trackWalletCreated(props: { entryMethod: Exclude<WalletEntryMeth
 
 export function trackWalletImported(): void {
   capture('wallet_imported', { entry_method: 'import' })
+}
+
+export function trackWalletImportStep(step: StepName, outcome: 'viewed' | 'error' | 'exited'): void {
+  capture('wallet_import_step', { step, outcome })
 }
 
 export function trackDeepLinkReplayedAfterUnlock(pageReloaded: boolean): void {
@@ -365,6 +370,8 @@ export function trackWeb3Request(opts: {
 }): void {
   capture('miniapp_web3_request', {
     request_type: opts.requestType,
+    ...(opts.requestType.startsWith('nimiq_staking_') ? { transaction_kind: 'staking' } : {}),
+    ...(opts.requestType === 'nimiq_send_transaction' ? { transaction_kind: 'send' } : {}),
     blockchain: opts.blockchain,
     dapp_url: opts.dappUrl,
     dapp_name: opts.dappName,
