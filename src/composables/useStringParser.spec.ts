@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import { Asset } from '@/lib/assets'
 import { Rail } from '@/types/transactions'
 
@@ -25,6 +26,11 @@ vi.mock('@/stores/conn', () => ({
 
 vi.mock('@/composables/useLogger', () => ({
   useLogger: () => state.logger,
+}))
+
+vi.mock('@vueuse/core', async () => ({
+  ...await vi.importActual<typeof import('@vueuse/core')>('@vueuse/core'),
+  useWebSocket: () => ({ data: ref(), send: vi.fn() }),
 }))
 
 vi.mock('./useApi', () => ({
@@ -75,6 +81,8 @@ describe('useStringParser', () => {
     state.query.mockResolvedValue(undefined)
     state.run.mockResolvedValue(undefined)
   })
+
+  afterEach(() => vi.unstubAllGlobals())
 
   it('does not echo invalid input in the returned error', async () => {
     const seed = 'witch collapse practice feed shame open despair creek road again ice least'
@@ -206,6 +214,24 @@ describe('useStringParser', () => {
     expect(data).toBeUndefined()
     expect(error).toBe('Invalid Nimiq address')
     expect(state.getOrderById).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    '../../../../../evil/databases/(default)/documents/orders/x',
+    '..',
+    '.',
+    'a/b',
+  ])('rejects a CPLink with cpl_id=%s without fetching the order', async (cplId) => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const { useCplApi } = await vi.importActual<typeof import('./useApi')>('./useApi')
+    state.getOrderById.mockImplementation(useCplApi().getOrderById)
+    const { useStringParser } = await import('./useStringParser')
+    const { data, error } = await useStringParser().getPaymentRequestData(`nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1&cpl_id=${cplId}`)
+
+    expect(data).toBeUndefined()
+    expect(error).toBe('Invalid CPLink. Could not fetch payment details.')
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it.each([
