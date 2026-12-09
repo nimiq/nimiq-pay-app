@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, ref } from 'vue'
 import { Asset, Chain } from '@/lib/assets'
+import { CPL_PRICE_TIMEOUT_MS } from '@/lib/cpl'
 import { StepName } from '@/lib/flows/steps.types'
 import { MerchantCategory, Rail, Transfer } from '@/types/transactions'
 
@@ -984,6 +985,39 @@ describe('paymentPreview', () => {
 
       expect(wrapper.find('[data-testid="cpl-amount-mismatch-warning"]').exists()).toBe(true)
       expect(wrapper.get('[data-testid="payment-preview-pay"]').attributes('disabled')).toBeUndefined()
+    })
+
+    it('warns and enables Pay when the price lookup stalls', async () => {
+      vi.useFakeTimers()
+      try {
+        usePrice.mockImplementation(() => ({
+          getFiatPrice: vi.fn(() => new Promise<void>(() => {})),
+          fiat: { total: 0, currency: 'CRC' },
+        }))
+        const wrapper = await mountComponent({ state: cplState(183_000) })
+        await flushPromises()
+        expect(wrapper.get('[data-testid="payment-preview-pay"]').attributes('disabled')).toBeDefined()
+
+        await vi.advanceTimersByTimeAsync(CPL_PRICE_TIMEOUT_MS)
+        await flushPromises()
+
+        expect(wrapper.find('[data-testid="cpl-amount-mismatch-warning"]').exists()).toBe(true)
+        expect(wrapper.get('[data-testid="payment-preview-pay"]').attributes('disabled')).toBeUndefined()
+      }
+      finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('warns when only an older cached price is available', async () => {
+      usePrice.mockImplementation((amount: number) => ({
+        getFiatPrice: vi.fn(async () => {}),
+        fiat: { total: amount / 1e5 * CRC_PER_NIM, currency: 'CRC', usingClosestPreviousPrice: true },
+      }))
+      const wrapper = await mountComponent({ state: cplState(183_000) })
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="cpl-amount-mismatch-warning"]').exists()).toBe(true)
     })
 
     it('warns when the order currency has no price to compare against', async () => {

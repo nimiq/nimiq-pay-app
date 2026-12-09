@@ -19,9 +19,9 @@ import { useToast } from '@/composables/useToast'
 import { isGenericPolygonQuoteErrorMessage, useUsdtQuoteRefresh } from '@/composables/useUsdtQuoteRefresh'
 import { buildPaymentAnalyticsProps, startPaymentAnalytics, trackPaymentStarted } from '@/lib/analytics'
 import { Asset, assetToCrypto, fastspotFeeTickerToCrypto, formatUsdtAmount } from '@/lib/assets'
-import { isCplAmountMismatch } from '@/lib/cpl'
+import { CPL_PRICE_TIMEOUT_MS, isCplAmountMismatch } from '@/lib/cpl'
 import { stepEmits, StepName } from '@/lib/flows/steps.types'
-import { roundUpToTwoDecimals } from '@/lib/utils'
+import { promiseWithTimeout, roundUpToTwoDecimals } from '@/lib/utils'
 import { Fiat, useApp } from '@/stores/app'
 import { useFeatureFlags } from '@/stores/feature-flags'
 import { useLocalWallet } from '@/stores/local-wallet'
@@ -214,8 +214,9 @@ const hasCplAmountMismatch = computedAsync(async () => {
 
   const { usePrice } = await import('@/composables/usePrice')
   const linkPrice = usePrice(amount, { cryptoCurrency, fiatCurrency: orderFiat, reactiveToNetwork: false, immediate: false })
-  await linkPrice.getFiatPrice()
-  return isCplAmountMismatch(fiatAmount, linkPrice.fiat.total)
+  const hasCurrentPrice = await promiseWithTimeout(linkPrice.getFiatPrice(), CPL_PRICE_TIMEOUT_MS)
+    .then(() => !linkPrice.fiat.usingClosestPreviousPrice, () => false)
+  return isCplAmountMismatch(fiatAmount, hasCurrentPrice ? linkPrice.fiat.total : 0)
 }, false, checkingCplAmount)
 
 async function convertSwapFeesToFiat(filter: (fee: { asset: string, amount: number, included: boolean, source: string }) => boolean) {
