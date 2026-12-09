@@ -1,0 +1,65 @@
+appId: ${APP_ID}
+
+tags:
+  - franciscoTest
+  - quarantine
+
+---
+# Opens the support Live Chat from the menu, checks its empty state, cancels End Chat and
+# closes it. Never types or sends a message: messages reach the real support team.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow: ../../subflows/start_wallet.yaml
+
+# A new wallet has no chat session, so home shows no Chat badge yet.
+- assertNotVisible: ${output.liveChat.badgeBtn}
+
+- runFlow: ../../subflows/open_menu.yaml
+- tapOn: ${output.liveChat.supportBtn}
+
+- extendedWaitUntil:
+    visible: ${output.liveChat.title}
+    timeout: 10000
+# The chat asks the support server for a session before it leaves "Loading...".
+- extendedWaitUntil:
+    visible: ${output.liveChat.emptyMessage}
+    timeout: 30000
+- assertNotVisible: ${output.liveChat.connectError}
+- assertVisible: ${output.liveChat.badgeBtn}
+# Opening the chat closed the menu.
+- assertNotVisible: ${output.navigation.settingsBtn}
+
+# End Chat asks for confirmation; Cancel closes the dialog. Ending a chat for real needs a session,
+# which only a sent message or logs create, so a confirm can't be told apart from a cancel here.
+- tapOn: ${output.liveChat.endChatBtn}
+- extendedWaitUntil:
+    visible: ${output.liveChat.endChatConfirmTitle}
+    timeout: 5000
+- tapOn: ${output.liveChat.cancelBtn}
+- extendedWaitUntil:
+    notVisible: ${output.liveChat.endChatConfirmTitle}
+    timeout: 5000
+- assertVisible: ${output.liveChat.emptyMessage}
+- assertVisible: ${output.liveChat.endChatBtn}
+
+# The badge closes the chat. With no conversation, closing also resets it, so the badge goes too.
+- tapOn: ${output.liveChat.badgeBtn}
+- extendedWaitUntil:
+    notVisible: ${output.liveChat.title}
+    timeout: 5000
+- assertNotVisible: ${output.liveChat.emptyMessage}
+- assertNotVisible: ${output.liveChat.badgeBtn}
+
+# Support opens it again after a close.
+- runFlow: ../../subflows/open_menu.yaml
+- tapOn: ${output.liveChat.supportBtn}
+- extendedWaitUntil:
+    visible: ${output.liveChat.emptyMessage}
+    timeout: 30000
+- assertVisible: ${output.liveChat.title}
+- tapOn: ${output.liveChat.badgeBtn}
+- extendedWaitUntil:
+    notVisible: ${output.liveChat.title}
+    timeout: 5000
+
+- stopApp

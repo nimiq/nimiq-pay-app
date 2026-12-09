@@ -6,7 +6,7 @@ tags:
   - quarantine
 
 ---
-# One session and one wallet for the Settings, What's New and About flows
+# One session and one wallet for the Settings, What's New, About and Live Chat flows
 # (subflows/start_wallet.yaml). Order: whats_new_card needs a card nobody has opened yet;
 # settings_payments expects Withdraw in USD and settings_currency starts from USD, both before
 # settings_threshold_currency changes it; returning_to_app_flows_and_settings makes its own new
@@ -18,6 +18,7 @@ tags:
 - runFlow: ../francisco_tests/whats_new_card.yaml
 - runFlow: ../francisco_tests/whats_new.yaml
 - runFlow: ../francisco_tests/about.yaml
+- runFlow: ../francisco_tests/live_chat.yaml
 - runFlow: ../francisco_tests/settings_payments.yaml
 - runFlow: ../francisco_tests/settings_currency.yaml
 - runFlow: ../francisco_tests/settings_threshold_currency.yaml

@@ -36,6 +36,7 @@
     "about.yaml",
     "backup_validation.yaml",
     "import_wrong_words.yaml",
+    "live_chat.yaml",
     "mini_apps_deeplinks.yaml",
     "miniapp_reopen_after_unlock.yaml",
     "returning_to_app_flows_and_settings.yaml",

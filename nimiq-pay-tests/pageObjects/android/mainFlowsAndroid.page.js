@@ -336,6 +336,20 @@ output.logout = {
     confirmBtn: "Confirm"
 };
 
+// Live chat with the support team (LiveChat.vue), opened from the menu's Support row. Its
+// messages reach real support agents, so flows never type or send one. The close button has
+// no label: the "Chat" badge above the chat toggles it.
+output.liveChat = {
+    supportBtn: "Support",
+    title: "Live Chat",
+    emptyMessage: "Start a conversation\\.\\.\\.",
+    connectError: "Could not connect to support.*",
+    endChatBtn: "End Chat",
+    endChatConfirmTitle: "End this chat\\?",
+    cancelBtn: "Cancel",
+    badgeBtn: "Chat"
+};
+
 output.cryptocityPoints = {
     comingSoonMessage: "Cryptocity Points are coming soon. Stay tuned."
 };
