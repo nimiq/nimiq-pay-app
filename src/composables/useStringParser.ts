@@ -15,7 +15,7 @@ import { startSwapStep } from '@/lib/swap-telemetry'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
 import { MerchantCategory, Rail, Transfer } from '@/types/transactions'
-import { useCplApi } from './useApi'
+import { isCplOrderPayable, useCplApi } from './useApi'
 import { parseBitcoinLightningInvoice } from './useBitcoinLightning'
 import { useFastspotApiV2 } from './useFastspotV2'
 import { GOCRYPTO_ID_PARAM, parseGoCryptoRequestLink } from './useGoCrypto'
@@ -186,7 +186,7 @@ export function useStringParser() {
       return { error: i18n.t('Invalid CPLink. Could not fetch payment details.'), data: undefined }
 
     const { fiatCurrency, fiatAmount, itemDescription, status } = cplRes
-    if (status !== 'pending' && status !== 'paying')
+    if (!isCplOrderPayable(status))
       return { error: i18n.t('This order is already paid.'), data: undefined }
     const fiatFeeAmount = 0
     const message = searchParams.get('message') || itemDescription

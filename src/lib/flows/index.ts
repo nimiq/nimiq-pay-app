@@ -24,7 +24,7 @@ import {
 } from '@/lib/analytics'
 import { Asset, assetToPaymentMethod } from '@/lib/assets'
 import { FlowName, StepName } from '@/lib/flows/steps.types'
-import { isPaymentTransferType, PaymentMethod, Transfer } from '@/types/transactions'
+import { isPaymentTransferType, PaymentMethod, Rail, Transfer } from '@/types/transactions'
 
 const logger = useLogger('flows/index.ts')
 
@@ -286,6 +286,15 @@ const paymentFlow: FlowInit = async () => {
       useToast().setToast({
         message: i18n.t('Payment sent. Waiting for Lightning confirmation; it will be refunded automatically if it fails.'),
       })
+    }
+
+    if (payment.request.rail === Rail.CryptoPaymentLink && payment.request.paymentRef) {
+      const { isCplOrderPayable, useCplApi } = await import('@/composables/useApi')
+      const { data: order, error } = await useCplApi().getOrderById({ id: payment.request.paymentRef })
+      if (error || !order)
+        return failPayment(i18n.t('Invalid CPLink. Could not fetch payment details.'))
+      if (!isCplOrderPayable(order.status))
+        return failPayment(i18n.t('This order is already paid.'))
     }
 
     logger.log(`🤑  Initializing payment process with ${payment.method}`, payment)

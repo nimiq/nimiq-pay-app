@@ -33,7 +33,8 @@ vi.mock('@vueuse/core', async () => ({
   useWebSocket: () => ({ data: ref(), send: vi.fn() }),
 }))
 
-vi.mock('./useApi', () => ({
+vi.mock('./useApi', async importOriginal => ({
+  ...await importOriginal<typeof import('./useApi')>(),
   useCplApi: () => ({
     getOrderById: state.getOrderById,
   }),

@@ -103,7 +103,7 @@ msgid "Action"
 msgstr ""
 
 #: src/modals/MenuModal.vue:26
-#: src/views/HomeView.vue:187
+#: src/views/HomeView.vue:190
 msgid "Activate Cashback & Rewards"
 msgstr ""
 
@@ -140,7 +140,7 @@ msgstr ""
 msgid "Address missing"
 msgstr ""
 
-#: src/lib/flows/index.ts:525
+#: src/lib/flows/index.ts:534
 msgid "Address saved"
 msgstr ""
 
@@ -248,7 +248,7 @@ msgstr ""
 msgid "Backup Account"
 msgstr ""
 
-#: src/lib/flows/index.ts:577
+#: src/lib/flows/index.ts:586
 msgid "Backup successful"
 msgstr ""
 
@@ -558,11 +558,11 @@ msgstr ""
 msgid "Cryptocity Points"
 msgstr ""
 
-#: src/views/HomeView.vue:123
+#: src/views/HomeView.vue:126
 msgid "Cryptocity Points are coming soon. Stay tuned!"
 msgstr ""
 
-#: src/stores/points.ts:188
+#: src/stores/points.ts:204
 msgid "Cryptocity Points have been credited"
 msgstr ""
 
@@ -996,6 +996,7 @@ msgid "Invalid card signature. Please try again"
 msgstr ""
 
 #: src/composables/useStringParser.ts:186
+#: src/lib/flows/index.ts:295
 msgid "Invalid CPLink. Could not fetch payment details."
 msgstr ""
 
@@ -1382,7 +1383,7 @@ msgstr ""
 msgid "No one can see me"
 msgstr ""
 
-#: src/composables/useApi.ts:456
+#: src/composables/useApi.ts:458
 msgid "No payment details found"
 msgstr ""
 
@@ -1552,7 +1553,7 @@ msgstr ""
 msgid "Payment sent. Waiting for Lightning confirmation; it will be refunded automatically if it fails."
 msgstr ""
 
-#: src/lib/flows/index.ts:411
+#: src/lib/flows/index.ts:420
 msgid "Payment successful"
 msgstr ""
 
@@ -1580,24 +1581,24 @@ msgstr ""
 msgid "Pending"
 msgstr ""
 
-#: src/stores/points.ts:178
 #: src/stores/points.ts:194
-#: src/stores/points.ts:46
+#: src/stores/points.ts:210
+#: src/stores/points.ts:50
 msgid "Phone number missing"
 msgstr ""
 
-#: src/stores/points.ts:100
-#: src/stores/points.ts:111
-#: src/stores/points.ts:142
-#: src/stores/points.ts:155
-#: src/stores/points.ts:180
+#: src/stores/points.ts:110
+#: src/stores/points.ts:121
+#: src/stores/points.ts:152
+#: src/stores/points.ts:168
 #: src/stores/points.ts:196
-#: src/stores/points.ts:207
-#: src/stores/points.ts:79
+#: src/stores/points.ts:212
+#: src/stores/points.ts:223
+#: src/stores/points.ts:86
 msgid "Phone number not verified"
 msgstr ""
 
-#: src/lib/flows/index.ts:606
+#: src/lib/flows/index.ts:615
 msgid "PIN change successful"
 msgstr ""
 
@@ -1726,11 +1727,11 @@ msgstr ""
 msgid "Processing funds… | Processing funds. Wait ~{blocks} second to pay. | Processing funds. Wait ~{blocks} seconds to pay."
 msgstr ""
 
-#: src/stores/points.ts:182
+#: src/stores/points.ts:198
 msgid "Promo code missing"
 msgstr ""
 
-#: src/stores/points.ts:168
+#: src/stores/points.ts:181
 msgid "Promo code not found"
 msgstr ""
 
@@ -1739,7 +1740,7 @@ msgstr ""
 msgid "Protect your Nimiq Pay app with a pin."
 msgstr ""
 
-#: src/stores/points.ts:229
+#: src/stores/points.ts:245
 msgid "Purchase"
 msgstr ""
 
@@ -1815,7 +1816,7 @@ msgstr ""
 msgid "Requesting…"
 msgstr ""
 
-#: src/views/HomeView.vue:188
+#: src/views/HomeView.vue:191
 msgid "Requires Phone Number"
 msgstr ""
 
@@ -2025,16 +2026,16 @@ msgstr ""
 msgid "Skip for now"
 msgstr ""
 
-#: src/components/Flow.vue:404
-#: src/components/Flow.vue:85
+#: src/components/Flow.vue:413
+#: src/components/Flow.vue:90
 #: src/composables/useApi.ts:227
 #: src/composables/useApi.ts:73
-#: src/lib/flows/index.ts:464
 #: src/lib/flows/index.ts:473
+#: src/lib/flows/index.ts:482
 msgid "Something went wrong"
 msgstr ""
 
-#: src/stores/points.ts:34
+#: src/stores/points.ts:38
 msgid "Something went wrong authorizing the phone number"
 msgstr ""
 
@@ -2043,12 +2044,12 @@ msgid "Something went wrong changing the PIN"
 msgstr ""
 
 #: src/components/GenericInput.vue:27
-#: src/stores/points.ts:159
-#: src/stores/points.ts:171
+#: src/stores/points.ts:172
+#: src/stores/points.ts:184
 msgid "Something went wrong checking the promo code"
 msgstr ""
 
-#: src/stores/points.ts:200
+#: src/stores/points.ts:216
 msgid "Something went wrong claiming the cashback"
 msgstr ""
 
@@ -2065,7 +2066,7 @@ msgstr ""
 msgid "Something went wrong decrypting the database. Try reloading the app."
 msgstr ""
 
-#: src/stores/points.ts:69
+#: src/stores/points.ts:73
 msgid "Something went wrong deleting the account"
 msgstr ""
 
@@ -2073,7 +2074,7 @@ msgstr ""
 msgid "Something went wrong getting the Points cashback data."
 msgstr ""
 
-#: src/stores/points.ts:212
+#: src/stores/points.ts:228
 msgid "Something went wrong paying with Points"
 msgstr ""
 
@@ -2092,17 +2093,17 @@ msgstr ""
 msgid "Something went wrong syncing your account"
 msgstr ""
 
-#: src/stores/points.ts:104
-#: src/stores/points.ts:115
-#: src/stores/points.ts:146
+#: src/stores/points.ts:114
+#: src/stores/points.ts:125
+#: src/stores/points.ts:156
 msgid "Something went wrong updating the tasks"
 msgstr ""
 
-#: src/stores/points.ts:83
+#: src/stores/points.ts:90
 msgid "Something went wrong updating your Points"
 msgstr ""
 
-#: src/stores/points.ts:50
+#: src/stores/points.ts:54
 msgid "Something went wrong verifying the phone number"
 msgstr ""
 
@@ -2239,7 +2240,7 @@ msgstr ""
 msgid "The payment amount exceeds the allowed limit"
 msgstr ""
 
-#: src/lib/flows/index.ts:593
+#: src/lib/flows/index.ts:602
 msgid "The PINs do not match"
 msgstr ""
 
@@ -2248,8 +2249,8 @@ msgstr ""
 msgid "The QR scanner is not ready yet. Please wait."
 msgstr ""
 
-#: src/lib/flows/index.ts:313
-#: src/lib/flows/index.ts:466
+#: src/lib/flows/index.ts:322
+#: src/lib/flows/index.ts:475
 #: src/stores/polygon-usdt.ts:2162
 #: src/stores/polygon-usdt.ts:2174
 #: src/stores/polygon-usdt.ts:2198
@@ -2306,6 +2307,7 @@ msgid "This network is not supported by Nimiq Pay"
 msgstr ""
 
 #: src/composables/useStringParser.ts:190
+#: src/lib/flows/index.ts:297
 msgid "This order is already paid."
 msgstr ""
 
@@ -2409,7 +2411,7 @@ msgstr ""
 msgid "Type your message"
 msgstr ""
 
-#: src/stores/points.ts:92
+#: src/stores/points.ts:102
 msgid "Unable to connect to the Points server"
 msgstr ""
 
@@ -2474,7 +2476,7 @@ msgstr ""
 msgid "USDT payments are temporarily unavailable due to maintenance. Please try again later."
 msgstr ""
 
-#: src/lib/flows/index.ts:336
+#: src/lib/flows/index.ts:345
 msgid "USDT staking requests are not supported"
 msgstr ""
 
@@ -2669,7 +2671,7 @@ msgstr ""
 msgid "Withdrawal"
 msgstr ""
 
-#: src/lib/flows/index.ts:480
+#: src/lib/flows/index.ts:489
 msgid "Withdrawal successful"
 msgstr ""
 
@@ -2746,7 +2748,7 @@ msgstr ""
 msgid "You earn {amount}"
 msgstr ""
 
-#: src/views/HomeView.vue:193
+#: src/views/HomeView.vue:196
 msgid "You have a reward to claim!"
 msgstr ""
 

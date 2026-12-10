@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
+import { defineComponent, ref } from 'vue'
 import { Asset } from '@/lib/assets'
 import { Rail, Transfer } from '@/types/transactions'
 import { FlowName, StepName } from './steps.types'
@@ -34,6 +34,7 @@ const state = vi.hoisted(() => ({
   trackPaymentCompleted: vi.fn(),
   reportCriticalError: vi.fn(),
   payWithPoints: vi.fn(),
+  getOrderById: vi.fn(),
 }))
 
 vi.mock('@ionic/vue', () => ({
@@ -130,6 +131,16 @@ vi.mock('@/stores/points', () => ({
   usePoints: () => ({ payWithPoints: state.payWithPoints }),
 }))
 
+vi.mock('@vueuse/core', async importOriginal => ({
+  ...await importOriginal<typeof import('@vueuse/core')>(),
+  useWebSocket: () => ({ data: ref(), send: vi.fn() }),
+}))
+
+vi.mock('@/composables/useApi', async importOriginal => ({
+  ...await importOriginal<typeof import('@/composables/useApi')>(),
+  useCplApi: () => ({ getOrderById: state.getOrderById }),
+}))
+
 vi.mock('@/router', () => ({
   default: {
     replace: state.routerReplace,
@@ -206,6 +217,7 @@ describe('initializeFlow analytics and setup hooks', () => {
     state.reportCriticalError.mockClear()
     state.payWithPoints.mockReset()
     state.payWithPoints.mockResolvedValue({ data: {}, error: undefined })
+    state.getOrderById.mockReset()
   })
 
   it('warms the Polygon transfer fee snapshot without blocking payment flow initialization for USDT', async () => {
@@ -323,6 +335,7 @@ describe('initializeFlow analytics and setup hooks', () => {
 
   it('pays a scanned CryptoPaymentLink request with Points', async () => {
     state.isNimiqAsset = true
+    state.getOrderById.mockResolvedValue({ data: { status: 'pending' }, error: undefined })
     const { initializeFlow } = await import('./index')
     await initializeFlow(FlowName.Payment)
     const flow = getLastCreatedFlow()
@@ -345,6 +358,62 @@ describe('initializeFlow analytics and setup hooks', () => {
     expect(state.sendTx).not.toHaveBeenCalled()
     expect(err).not.toHaveBeenCalled()
     expect(state.trackPaymentCompleted).toHaveBeenCalledTimes(1)
+  })
+
+  describe('cryptoPaymentLink order recheck at Pay', () => {
+    const cplRequest = {
+      transfer: Transfer.UserPaymentToMerchant,
+      recipient: 'NQ22 MERCHANT',
+      amount: 10,
+      rail: Rail.CryptoPaymentLink,
+      paymentRef: 'cpl-ref',
+    }
+
+    async function payCplOrder(payWithPuntos: boolean) {
+      state.isNimiqAsset = true
+      const { initializeFlow } = await import('./index')
+      await initializeFlow(FlowName.Payment)
+      const err = vi.fn()
+      await getLastCreatedFlow().onDone({
+        [StepName.QRCodeScanner]: cplRequest,
+        [StepName.PaymentPreview]: { payWithPuntos },
+      }, { err, setToast: vi.fn() })
+      return err
+    }
+
+    it.each([
+      ['NIM', false],
+      ['Points', true],
+    ])('does not pay with %s when the order was paid after scanning', async (_, payWithPuntos) => {
+      state.getOrderById.mockResolvedValue({ data: { status: 'confirmed' }, error: undefined })
+
+      const err = await payCplOrder(payWithPuntos)
+
+      expect(state.getOrderById).toHaveBeenCalledWith({ id: 'cpl-ref' })
+      expect(err).toHaveBeenCalledWith('This order is already paid.')
+      expect(state.sendTx).not.toHaveBeenCalled()
+      expect(state.payWithPoints).not.toHaveBeenCalled()
+      expect(state.trackPaymentCompleted).not.toHaveBeenCalled()
+    })
+
+    it('does not pay when the order cannot be fetched at Pay', async () => {
+      state.getOrderById.mockResolvedValue({ data: undefined, error: { error: { code: 500, message: 'down', status: 'UNAVAILABLE' } } })
+
+      const err = await payCplOrder(false)
+
+      expect(err).toHaveBeenCalledWith('Invalid CPLink. Could not fetch payment details.')
+      expect(state.sendTx).not.toHaveBeenCalled()
+    })
+
+    it('pays a CPL order that is still pending at Pay', async () => {
+      state.getOrderById.mockResolvedValue({ data: { status: 'pending' }, error: undefined })
+
+      const err = await payCplOrder(false)
+
+      expect(err).not.toHaveBeenCalled()
+      expect(state.sendTx).toHaveBeenCalledTimes(1)
+      expect(state.sendTx).toHaveBeenCalledWith(expect.objectContaining({ paymentRef: 'cpl-ref' }))
+    })
   })
 
   it('does not complete or fail an uncertain NIM payment', async () => {
