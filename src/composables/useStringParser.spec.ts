@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ref } from 'vue'
 import { Asset } from '@/lib/assets'
 import { Rail } from '@/types/transactions'
 
@@ -25,6 +26,11 @@ vi.mock('@/stores/conn', () => ({
 
 vi.mock('@/composables/useLogger', () => ({
   useLogger: () => state.logger,
+}))
+
+vi.mock('@vueuse/core', async () => ({
+  ...await vi.importActual<typeof import('@vueuse/core')>('@vueuse/core'),
+  useWebSocket: () => ({ data: ref(), send: vi.fn() }),
 }))
 
 vi.mock('./useApi', () => ({
@@ -75,6 +81,8 @@ describe('useStringParser', () => {
     state.query.mockResolvedValue(undefined)
     state.run.mockResolvedValue(undefined)
   })
+
+  afterEach(() => vi.unstubAllGlobals())
 
   it('does not echo invalid input in the returned error', async () => {
     const seed = 'witch collapse practice feed shame open despair creek road again ice least'
@@ -190,13 +198,22 @@ describe('useStringParser', () => {
     expect(error).toBe('Invalid amount')
   })
 
-  it('parses a CPLink with a valid recipient and amount', async () => {
-    state.getOrderById.mockResolvedValue({ data: { fiatCurrency: 'EUR', fiatAmount: 1.5, itemDescription: 'Shoes' }, error: undefined })
+  it.each(['pending', 'paying'])('parses a CPLink with a valid recipient and amount when the order is %s', async (status) => {
+    state.getOrderById.mockResolvedValue({ data: { fiatCurrency: 'EUR', fiatAmount: 1.5, itemDescription: 'Shoes', status }, error: undefined })
     const { useStringParser } = await import('./useStringParser')
     const { data, error } = await useStringParser().getPaymentRequestData('nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1.83&label=Maxi%20Shoes&cpl_id=PZEdCP62')
 
     expect(error).toBeUndefined()
     expect(data).toMatchObject({ recipient: 'NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6', amount: 183000, paymentRef: 'PZEdCP62', rail: Rail.CryptoPaymentLink })
+  })
+
+  it.each(['confirmed', 'on-hold'])('rejects a CPLink as already paid when the order is %s', async (status) => {
+    state.getOrderById.mockResolvedValue({ data: { fiatCurrency: 'EUR', fiatAmount: 1.5, itemDescription: 'Shoes', status }, error: undefined })
+    const { useStringParser } = await import('./useStringParser')
+    const { data, error } = await useStringParser().getPaymentRequestData('nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1.83&label=Maxi%20Shoes&cpl_id=PZEdCP62')
+
+    expect(data).toBeUndefined()
+    expect(error).toBe('This order is already paid.')
   })
 
   it('rejects a CPLink with a bad recipient checksum before fetching the order', async () => {
@@ -206,6 +223,24 @@ describe('useStringParser', () => {
     expect(data).toBeUndefined()
     expect(error).toBe('Invalid Nimiq address')
     expect(state.getOrderById).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    '../../../../../evil/databases/(default)/documents/orders/x',
+    '..',
+    '.',
+    'a/b',
+  ])('rejects a CPLink with cpl_id=%s without fetching the order', async (cplId) => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const { useCplApi } = await vi.importActual<typeof import('./useApi')>('./useApi')
+    state.getOrderById.mockImplementation(useCplApi().getOrderById)
+    const { useStringParser } = await import('./useStringParser')
+    const { data, error } = await useStringParser().getPaymentRequestData(`nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1&cpl_id=${cplId}`)
+
+    expect(data).toBeUndefined()
+    expect(error).toBe('Invalid CPLink. Could not fetch payment details.')
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it.each([

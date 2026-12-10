@@ -197,3 +197,41 @@ describe('current price staleness reports', () => {
     expect(logger.error).not.toHaveBeenCalled()
   })
 })
+
+describe('order lookup for CPLinks', () => {
+  beforeEach(() => logger.error.mockReset())
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    '../../../../../evil/databases/(default)/documents/orders/x',
+    '..',
+    '.',
+    'a/b',
+    'a?b',
+    'a#b',
+    '%2e%2e',
+    '',
+  ])('rejects order id %j without a request', async (id) => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const { useCplApi } = await import('./useApi')
+
+    const result = await useCplApi().getOrderById({ id })
+
+    expect(fetch).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ data: undefined, hasError: true, error: { error: { code: 404, status: 'NOT_FOUND' } } })
+    expect(logger.error).toHaveBeenCalledWith('Invalid CPL order id')
+  })
+
+  it('fetches a plain order id from the checkout-service project', async () => {
+    const fetch = vi.fn(async (_url: URL) => new Response('{}', { status: 404 }))
+    vi.stubGlobal('fetch', fetch)
+    const { useCplApi } = await import('./useApi')
+
+    await useCplApi().getOrderById({ id: 'PZEdCP62' })
+
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(String(fetch.mock.calls[0][0])).toBe('https://firestore.googleapis.com/v1/projects/checkout-service-staging-0/databases/(default)/documents/orders/PZEdCP62')
+  })
+})

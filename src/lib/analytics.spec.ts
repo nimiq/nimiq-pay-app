@@ -20,6 +20,7 @@ import {
   trackWalletCreated,
   trackWalletEntrySelected,
   trackWalletImported,
+  trackWeb3Request,
 } from './analytics'
 
 const state = vi.hoisted(() => ({
@@ -316,6 +317,27 @@ describe('core analytics events', () => {
       event: 'wallet_imported',
       properties: { entry_method: 'import' },
     })
+  })
+
+  it.each([
+    ['nimiq_staking_add_stake', 'staking'],
+    ['nimiq_send_transaction', 'send'],
+    ['nimiq_sign', undefined],
+  ] as const)('classifies %s without changing its request type', (requestType, transactionKind) => {
+    trackWeb3Request({
+      requestType,
+      blockchain: 'nimiq',
+      dappUrl: 'https://example.test/',
+      dappName: 'Test',
+      approved: true,
+      success: false,
+    })
+
+    expect(state.capture).toHaveBeenCalledWith({
+      event: 'miniapp_web3_request',
+      properties: expect.objectContaining({ request_type: requestType }),
+    })
+    expect(state.capture.mock.calls[0][0].properties.transaction_kind).toBe(transactionKind)
   })
 
   it('captures a held deeplink replayed after unlock without its URL', () => {

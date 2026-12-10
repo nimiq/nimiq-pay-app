@@ -1,7 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
-import { DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID } from '@/lib/app-resume'
+import { DEFERRED_DEEPLINK_HELD_AT_KEY, DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_MAX_AGE_MS, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID } from '@/lib/app-resume'
 
 const listeners = vi.hoisted(() => new Map<string, (...args: any[]) => unknown>())
 const handleDeepLink = vi.hoisted(() => vi.fn())
@@ -128,11 +128,13 @@ describe('deep link on a cold start', () => {
   ])('holds the link for the PIN screen while the wallet is locked (isWeb: $isWeb)', async (wallet) => {
     Object.assign(platform, wallet)
     decrypted.value = false
+    const heldAfter = Date.now()
 
     await openDeepLink()
 
     expect(sessionStorage.getItem(DEFERRED_DEEPLINK_KEY)).toBe(url)
     expect(sessionStorage.getItem(DEFERRED_DEEPLINK_PAGE_KEY)).toBe(PAGE_LOAD_ID)
+    expect(Number(sessionStorage.getItem(DEFERRED_DEEPLINK_HELD_AT_KEY))).toBeGreaterThanOrEqual(heldAfter)
     expect(handleDeepLink).not.toHaveBeenCalled()
   })
 
@@ -153,6 +155,42 @@ describe('deep link on a cold start', () => {
 
     expect(sessionStorage.getItem(DEFERRED_DEEPLINK_KEY)).toBeNull()
     expect(handleDeepLink).toHaveBeenCalledWith({ url })
+  })
+})
+
+describe('held deep link on resume', () => {
+  const url = 'nimiqpay://miniapp?url=https%3A%2F%2Fcinima.app'
+
+  function holdDeepLink(heldAgoMs: number) {
+    sessionStorage.setItem(DEFERRED_DEEPLINK_KEY, url)
+    sessionStorage.setItem(DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID)
+    sessionStorage.setItem(DEFERRED_DEEPLINK_HELD_AT_KEY, String(Date.now() - heldAgoMs))
+  }
+
+  beforeEach(() => {
+    listeners.clear()
+    handleDeepLink.mockReset()
+    sessionStorage.clear()
+    isAppStarting.value = false
+    decrypted.value = true
+  })
+
+  it('opens a link held for less than the max age', async () => {
+    holdDeepLink(DEFERRED_DEEPLINK_MAX_AGE_MS - 60_000)
+
+    await resumeApp()
+
+    expect(handleDeepLink).toHaveBeenCalledExactlyOnceWith({ url })
+    expect(sessionStorage).toHaveLength(0)
+  })
+
+  it('drops a link held for more than the max age', async () => {
+    holdDeepLink(DEFERRED_DEEPLINK_MAX_AGE_MS + 60_000)
+
+    await resumeApp()
+
+    expect(handleDeepLink).not.toHaveBeenCalled()
+    expect(sessionStorage).toHaveLength(0)
   })
 })
 
