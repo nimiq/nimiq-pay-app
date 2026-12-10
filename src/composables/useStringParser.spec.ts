@@ -280,6 +280,7 @@ describe('useStringParser', () => {
     vi.stubGlobal('fetch', fetch)
     const { useCplApi } = await vi.importActual<typeof import('./useApi')>('./useApi')
     state.getOrderById.mockImplementation(useCplApi().getOrderById)
+    state.getCheckoutNimRecipient.mockImplementation(useCplApi().getCheckoutNimRecipient)
     const { useStringParser } = await import('./useStringParser')
     const { data, error } = await useStringParser().getPaymentRequestData(`nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1&cpl_id=${cplId}`)
 

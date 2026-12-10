@@ -24,6 +24,8 @@ const cplApiUrl = new URL('https://firestore.googleapis.com/')
 const cplCheckoutApiUrl = new URL(isTestnet ? 'https://checkout-service-staging-0.web.app/api/' : 'https://cplink.com/api/')
 const baseNotificationsUrl = new URL('https://nimiq-pay-notifications.pages.dev/api/')
 
+const CPL_ORDER_ID_PATTERN = /^[\w-]+$/
+
 const MAX_CRYPTO_PRICE_AGE_SECONDS = 60 * 60
 const MAX_FIAT_PRICE_AGE_SECONDS = 3 * 24 * 60 * 60
 
@@ -457,7 +459,7 @@ export function useCplApi() {
     }
     const notFoundError = { error: { message: i18n.t('No payment details found'), code: 404, status: 'NOT_FOUND' } }
     const orderId = v(id)
-    if (!/^[\w-]+$/.test(orderId)) {
+    if (!CPL_ORDER_ID_PATTERN.test(orderId)) {
       logger.error('Invalid CPL order id')
       return { data: undefined, status: 404, hasError: true, error: notFoundError }
     }
@@ -491,6 +493,8 @@ export function useCplApi() {
     interface CheckoutOptionsRes { paymentOptions: { currency: string, protocolSpecific: { recipient?: string } }[] }
     const { isAndroid, isIOS } = useDevice()
     try {
+      if (!CPL_ORDER_ID_PATTERN.test(v(id)))
+        throw new Error('Invalid CPL order id')
       const response = await (isAndroid || isIOS ? nativeFetch : fetch)(new URL('generate-checkout-options', cplCheckoutApiUrl), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
