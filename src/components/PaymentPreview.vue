@@ -19,8 +19,9 @@ import { useToast } from '@/composables/useToast'
 import { isGenericPolygonQuoteErrorMessage, useUsdtQuoteRefresh } from '@/composables/useUsdtQuoteRefresh'
 import { buildPaymentAnalyticsProps, startPaymentAnalytics, trackPaymentStarted } from '@/lib/analytics'
 import { Asset, assetToCrypto, fastspotFeeTickerToCrypto, formatUsdtAmount } from '@/lib/assets'
+import { CPL_PRICE_TIMEOUT_MS, isCplAmountMismatch } from '@/lib/cpl'
 import { stepEmits, StepName } from '@/lib/flows/steps.types'
-import { roundUpToTwoDecimals } from '@/lib/utils'
+import { promiseWithTimeout, roundUpToTwoDecimals } from '@/lib/utils'
 import { Fiat, useApp } from '@/stores/app'
 import { useFeatureFlags } from '@/stores/feature-flags'
 import { useLocalWallet } from '@/stores/local-wallet'
@@ -201,6 +202,23 @@ const amounts = computedAsync(async () => {
   }
 })
 
+const checkingCplAmount = ref(false)
+const hasCplAmountMismatch = computedAsync(async () => {
+  const { rail, amount, fiatAmount, fiatCurrency } = payment.value
+  if (rail !== Rail.CryptoPaymentLink || fiatAmount === undefined || !fiatCurrency)
+    return false
+
+  const orderFiat = Object.values(Fiat).find(fiat => fiat === fiatCurrency.toUpperCase())
+  if (!orderFiat)
+    return true
+
+  const { usePrice } = await import('@/composables/usePrice')
+  const linkPrice = usePrice(amount, { cryptoCurrency, fiatCurrency: orderFiat, reactiveToNetwork: false, immediate: false })
+  const hasCurrentPrice = await promiseWithTimeout(linkPrice.getFiatPrice(), CPL_PRICE_TIMEOUT_MS)
+    .then(() => !linkPrice.fiat.usingClosestPreviousPrice, () => false)
+  return isCplAmountMismatch(fiatAmount, hasCurrentPrice ? linkPrice.fiat.total : 0)
+}, false, checkingCplAmount)
+
 async function convertSwapFeesToFiat(filter: (fee: { asset: string, amount: number, included: boolean, source: string }) => boolean) {
   const fees = payment.value.swap?.fees
   if (!fees)
@@ -353,6 +371,7 @@ const isUsdtMaintenanceBlocked = computed(() => asset.value === Asset.USDT && is
 
 const disabled = computed(() =>
   isUsdtMaintenanceBlocked.value
+  || checkingCplAmount.value
   || (isAtomicSwap.value && (loadingSwapLimits.value || awaitingHtlcFee.value))
   || (isAtomicSwap.value && !!swapAddressLimits.value && payment.value.amount > swapLimit.value)
   || !(
@@ -701,6 +720,10 @@ const footerMessageClass = computed(() => canPayWithPuntos.value ? 'min-h-[4rem]
           </template>
         </Transition>
       </div>
+
+      <p v-if="hasCplAmountMismatch" data-testid="cpl-amount-mismatch-warning" class="mb-6 text-center text-pretty text-sm font-semibold text-pumpkin">
+        {{ $t('The NIM amount may not match the order price. Check it before you pay.') }}
+      </p>
 
       <PolygonWarning
         v-if="asset === Asset.USDT && !isAtomicSwap"

@@ -174,7 +174,7 @@ msgstr ""
 msgid "Already paid"
 msgstr ""
 
-#: src/components/PaymentPreview.vue:216
+#: src/components/PaymentPreview.vue:220
 msgid "Always check if you are paying to a Polygon address, or your funds might be permanently lost!"
 msgstr ""
 
@@ -300,7 +300,7 @@ msgstr ""
 msgid "Builder"
 msgstr ""
 
-#: src/components/PaymentPreview.vue:222
+#: src/components/PaymentPreview.vue:226
 msgid "By tapping “pay”, you agree to Fastspot's {terms}"
 msgstr ""
 
@@ -1469,7 +1469,7 @@ msgstr ""
 msgid "Paste or type the invoice here"
 msgstr ""
 
-#: src/components/PaymentPreview.vue:244
+#: src/components/PaymentPreview.vue:248
 #: src/components/TheHomeFooter.vue:19
 msgid "Pay"
 msgstr ""
@@ -2198,7 +2198,7 @@ msgstr ""
 msgid "Tap your pending NIM to add it to your available balance."
 msgstr ""
 
-#: src/components/PaymentPreview.vue:227
+#: src/components/PaymentPreview.vue:231
 msgid "Terms of service"
 msgstr ""
 
@@ -2226,13 +2226,17 @@ msgstr ""
 msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
 
+#: src/components/PaymentPreview.vue:214
+msgid "The NIM amount may not match the order price. Check it before you pay."
+msgstr ""
+
 #: src/components/NimAddressDisplay.vue:11
 #: src/components/QRCodeDisplay.vue:8
 msgid "The Pay app uses USDT on the Polygon network. Sending funds from a non-Polygon address could result in permanent loss."
 msgstr ""
 
 #: src/components/PaymentAmountInput.vue:53
-#: src/components/PaymentPreview.vue:217
+#: src/components/PaymentPreview.vue:221
 msgid "The Pay app uses USDT on the Polygon network. Sending funds to a non-Polygon address could result in permanent loss."
 msgstr ""
 

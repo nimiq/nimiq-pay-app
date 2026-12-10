@@ -454,7 +454,7 @@ export const paymentPreviewStep: StepInit = async () => {
       title.value = qrCodeScanner.merchantName || i18n.t('Payment preview')
       merchantCategory.value = qrCodeScanner.merchantCategory
     },
-    beforeNext: async ({ qrCodeScanner: request }, { navigateTo, finalizeFlow }) => {
+    beforeNext: async ({ qrCodeScanner: request, startedFromDeepLink }, { navigateTo, finalizeFlow }) => {
       if (typeof request === 'string') {
         const msg = `Request is a string: ${request}`
         const error = new Error(msg)
@@ -462,7 +462,7 @@ export const paymentPreviewStep: StepInit = async () => {
         throw error
       }
 
-      if ((await import('@/stores/app')).useApp().shouldAskPin())
+      if (startedFromDeepLink || (await import('@/stores/app')).useApp().shouldAskPin())
         navigateTo({ step: StepName.PinCode })
       else
         finalizeFlow()

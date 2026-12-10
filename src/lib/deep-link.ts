@@ -28,7 +28,7 @@ export async function handleDeepLink(event: URLOpenListenerEvent): Promise<void>
     case 'lightning:':
       await until(useDecrypt().decrypted).toBeTruthy()
       initializeFlow(FlowName.Payment, {
-        initialState: { qrCodeScanner: url.toString() },
+        initialState: { qrCodeScanner: url.toString(), startedFromDeepLink: true },
         analyticsSource: 'lightning_deeplink',
       })
       return

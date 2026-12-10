@@ -126,6 +126,7 @@ export interface State {
   [StepName.NimAddressInput]: string
   [StepName.TransactionList]: ExternalTransaction
   [StepName.ComingSoon]: string
+  startedFromDeepLink?: boolean
 }
 
 export interface NavigationControl {
