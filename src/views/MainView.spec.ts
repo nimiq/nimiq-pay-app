@@ -34,6 +34,7 @@ const isConsensusNeeded = ref(false)
 const isScannerActive = ref(false)
 const localBalance = ref(0)
 const htlcThreshold = ref(0)
+const isCryptocityPointsEnabled = ref(false)
 const isUsdtMaintenanceActive = ref(false)
 const usdtMaintenanceNotice = ref('USDT maintenance notice')
 
@@ -226,7 +227,7 @@ vi.mock('@/stores/app', () => ({
 }))
 
 vi.mock('@/stores/feature-flags', () => ({
-  useFeatureFlags: () => ({ isUsdtMaintenanceActive, usdtMaintenanceNotice }),
+  useFeatureFlags: () => ({ isCryptocityPointsEnabled, isUsdtMaintenanceActive, usdtMaintenanceNotice }),
 }))
 
 vi.mock('@/stores/conn', () => ({
@@ -318,6 +319,7 @@ describe('mainView', () => {
     activeAsset.value = Asset.NIM
     displayedPaymentRequests.value = []
     phoneNumberVerified.value = false
+    isCryptocityPointsEnabled.value = false
     isRemoteOk.value = true
     isHtlcActive.value = true
     remoteBalance.value = 0
@@ -362,6 +364,39 @@ describe('mainView', () => {
     stringParser.getPaymentRequestData.mockReset()
     consensusWait.promise = undefined
     device.isIOS = false
+  })
+
+  it('only loads Points after the feature flag is enabled', async () => {
+    phoneNumberVerified.value = true
+    await mountComponent()
+    await flushPromises()
+
+    expect(updatePointsStatus).not.toHaveBeenCalled()
+    expect(updatePointsBalance).not.toHaveBeenCalled()
+    expect(updateTasks).not.toHaveBeenCalled()
+
+    isCryptocityPointsEnabled.value = true
+    await flushPromises()
+
+    expect(updatePointsStatus).toHaveBeenCalledOnce()
+    expect(updatePointsBalance).toHaveBeenCalledOnce()
+    expect(updateTasks).toHaveBeenCalledOnce()
+  })
+
+  it('loads the Points balance if the saved token arrives after the flag', async () => {
+    isCryptocityPointsEnabled.value = true
+    await mountComponent()
+    await flushPromises()
+
+    expect(updatePointsStatus).toHaveBeenCalledOnce()
+    expect(updatePointsBalance).not.toHaveBeenCalled()
+    expect(updateTasks).not.toHaveBeenCalled()
+
+    phoneNumberVerified.value = true
+    await flushPromises()
+
+    expect(updatePointsBalance).toHaveBeenCalledOnce()
+    expect(updateTasks).toHaveBeenCalledOnce()
   })
 
   it('logs a rejected wallet sync instead of leaving it unhandled', async () => {
