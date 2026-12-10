@@ -175,6 +175,21 @@ describe('buildPaymentAnalyticsProps', () => {
     })
     expect(props.amount_range).toBe('10-100')
   })
+
+  it('reports whether a CPLink recipient was checked against its order', async () => {
+    const { Asset } = await import('@/lib/assets')
+    const { PaymentMethod, Rail, Transfer } = await import('@/types/transactions')
+    const props = buildPaymentAnalyticsProps({
+      asset: Asset.NIM,
+      paymentMethod: PaymentMethod.NIM,
+      payWithPuntos: false,
+      rail: Rail.CryptoPaymentLink,
+      amount: 1_000_000,
+      transfer: Transfer.UserPaymentToMerchant,
+      cplRecipientCheck: 'unverified',
+    })
+    expect(props.cpl_recipient_check).toBe('unverified')
+  })
 })
 
 describe('trackTopUpReceived', () => {

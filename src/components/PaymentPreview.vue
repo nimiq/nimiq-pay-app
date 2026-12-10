@@ -420,6 +420,7 @@ function handlePay() {
     rail: payment.value.rail,
     amount: payment.value.amount,
     transfer: payment.value.transfer,
+    cplRecipientCheck: payment.value.cplRecipientCheck,
   }))
 
   loading.value = true
@@ -723,6 +724,10 @@ const footerMessageClass = computed(() => canPayWithPuntos.value ? 'min-h-[4rem]
 
       <p v-if="hasCplAmountMismatch" data-testid="cpl-amount-mismatch-warning" class="mb-6 text-center text-pretty text-sm font-semibold text-pumpkin">
         {{ $t('The NIM amount may not match the order price. Check it before you pay.') }}
+      </p>
+
+      <p v-if="payment.cplRecipientCheck === 'unverified'" data-testid="cpl-recipient-warning" class="mb-6 text-center text-pretty text-sm font-semibold text-pumpkin">
+        {{ $t('Couldn\'t verify this CPLink\'s recipient.') }}
       </p>
 
       <PolygonWarning

@@ -1,4 +1,4 @@
-import type { StepName } from '@/lib/flows/steps.types'
+import type { CplRecipientCheck, StepName } from '@/lib/flows/steps.types'
 import type { TargetedRemoteSignerRecoveryResult } from '@/stores/sync/remote-signers'
 import type { PaymentMethod, Rail, TransactionSendResult, UserReceiptTransaction } from '@/types/transactions'
 import { Device } from '@capacitor/device'
@@ -115,6 +115,7 @@ export interface PaymentEventProperties {
   transfer_type: Rail | undefined
   amount_range: AmountRange
   is_atomic_swap: boolean
+  cpl_recipient_check?: CplRecipientCheck
 }
 
 export type PaymentAnalyticsStatus = 'started' | 'completed' | 'failed' | 'cancelled' | 'unknown'
@@ -142,6 +143,7 @@ export function buildPaymentAnalyticsProps(opts: {
   rail: Rail | undefined
   amount: number
   transfer: Transfer | undefined
+  cplRecipientCheck?: CplRecipientCheck
 }): PaymentEventProperties {
   const { decimals } = assetRegistry[opts.asset]
   const humanAmount = opts.amount / (10 ** decimals)
@@ -151,6 +153,7 @@ export function buildPaymentAnalyticsProps(opts: {
     transfer_type: opts.rail,
     amount_range: getAmountRange(humanAmount),
     is_atomic_swap: opts.transfer === Transfer.UserPaymentToAtomicSwap,
+    cpl_recipient_check: opts.cplRecipientCheck,
   }
 }
 

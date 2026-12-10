@@ -890,6 +890,33 @@ describe('paymentPreview', () => {
     expect(setToast).toHaveBeenCalledWith(expect.objectContaining({ message: 'Payment expired', type: 'error' }))
   })
 
+  it.each([
+    ['shows', 'unverified', true],
+    ['hides', 'match', false],
+  ] as const)('%s the CPLink recipient warning when the recipient check is %s', async (_, cplRecipientCheck, shown) => {
+    const wrapper = await mountComponent({
+      state: {
+        [StepName.QRCodeScanner]: {
+          amount: 183_000,
+          asset: Asset.NIM,
+          chain: Chain.Nimiq,
+          fee: 0,
+          fiatCurrency: 'EUR',
+          fiatAmount: 1.5,
+          merchantCategory: MerchantCategory.Shop,
+          paymentRef: 'PZEdCP62',
+          rail: Rail.CryptoPaymentLink,
+          recipient: 'NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6',
+          transfer: Transfer.UserPaymentToMerchant,
+          cplRecipientCheck,
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="cpl-recipient-warning"]').exists()).toBe(shown)
+  })
+
   it('starts GoCrypto monitoring when the payment rail is GoCrypto at mount', async () => {
     const unhandled = vi.fn()
     process.on('unhandledRejection', unhandled)

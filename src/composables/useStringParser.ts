@@ -172,7 +172,6 @@ export function useStringParser() {
       return { error: i18n.t('Invalid CPLink. Missing amount or recipient.'), data: undefined }
 
     const fee = 0
-    const merchantName = searchParams.get('label') || undefined
     const transfer = Transfer.UserPaymentToMerchant
     const rail = Rail.CryptoPaymentLink
     const paymentRef = searchParams.get(CPL_URL_ID_PARAM)
@@ -181,17 +180,25 @@ export function useStringParser() {
     if (!paymentRef)
       return { error: i18n.t('Invalid CPLink. Missing id.'), data: undefined }
 
-    const { data: cplRes, error } = await useCplApi().getOrderById({ id: paymentRef })
+    const cplApi = useCplApi()
+    const [{ data: cplRes, error }, checkoutRecipient] = await Promise.all([
+      cplApi.getOrderById({ id: paymentRef }),
+      cplApi.getCheckoutNimRecipient({ id: paymentRef }),
+    ])
     if (error || !cplRes)
       return { error: i18n.t('Invalid CPLink. Could not fetch payment details.'), data: undefined }
 
-    const { fiatCurrency, fiatAmount, itemDescription, status } = cplRes
+    const { brandName, fiatCurrency, fiatAmount, itemDescription, status } = cplRes
     if (status !== 'pending' && status !== 'paying')
       return { error: i18n.t('This order is already paid.'), data: undefined }
+    if (checkoutRecipient && checkoutRecipient !== ValidationUtils.normalizeAddress(recipient))
+      return { error: i18n.t('This CPLink doesn\'t match its order.'), data: undefined }
+    const cplRecipientCheck = checkoutRecipient ? 'match' : 'unverified'
+    const merchantName = brandName || searchParams.get('label') || undefined
     const fiatFeeAmount = 0
     const message = searchParams.get('message') || itemDescription
 
-    const data: PaymentRequestData = { recipient, amount: lunaAmount, message, fee, merchantName, merchantCategory, rail, paymentRef, transfer, fiatAmount, fiatCurrency, fiatFeeAmount, asset: Asset.NIM, chain: Chain.Nimiq }
+    const data: PaymentRequestData = { recipient, amount: lunaAmount, message, fee, merchantName, merchantCategory, rail, paymentRef, transfer, fiatAmount, fiatCurrency, fiatFeeAmount, asset: Asset.NIM, chain: Chain.Nimiq, cplRecipientCheck }
 
     return { data, error: undefined }
   }

@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   getSwap: vi.fn(),
   parseBitcoinLightningInvoice: vi.fn(),
   getOrderById: vi.fn(),
+  getCheckoutNimRecipient: vi.fn(),
   activeAsset: 'NIM' as string,
   logger: {
     log: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock('@vueuse/core', async () => ({
 vi.mock('./useApi', () => ({
   useCplApi: () => ({
     getOrderById: state.getOrderById,
+    getCheckoutNimRecipient: state.getCheckoutNimRecipient,
   }),
 }))
 
@@ -74,6 +76,7 @@ describe('useStringParser', () => {
     state.getSwap.mockReset()
     state.parseBitcoinLightningInvoice.mockReset()
     state.getOrderById.mockReset()
+    state.getCheckoutNimRecipient.mockReset()
     state.logger.log.mockReset()
     state.logger.error.mockReset()
 
@@ -205,6 +208,48 @@ describe('useStringParser', () => {
 
     expect(error).toBeUndefined()
     expect(data).toMatchObject({ recipient: 'NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6', amount: 183000, paymentRef: 'PZEdCP62', rail: Rail.CryptoPaymentLink })
+  })
+
+  it('accepts a CPLink whose recipient matches its order', async () => {
+    state.getOrderById.mockResolvedValue({ data: { fiatCurrency: 'EUR', fiatAmount: 1.5, itemDescription: 'Shoes', status: 'pending' }, error: undefined })
+    state.getCheckoutNimRecipient.mockResolvedValue('NQ51 PF64 3FPJ 86JE RCTP 5R7F 0BR5 U41V ELP6')
+    const { useStringParser } = await import('./useStringParser')
+    const { data, error } = await useStringParser().getPaymentRequestData('nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1.83&cpl_id=PZEdCP62')
+
+    expect(error).toBeUndefined()
+    expect(data).toMatchObject({ recipient: 'NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6', cplRecipientCheck: 'match' })
+    expect(state.getCheckoutNimRecipient).toHaveBeenCalledWith({ id: 'PZEdCP62' })
+  })
+
+  it('rejects a CPLink whose recipient differs from its order', async () => {
+    state.getOrderById.mockResolvedValue({ data: { fiatCurrency: 'EUR', fiatAmount: 1.5, itemDescription: 'Shoes', status: 'pending' }, error: undefined })
+    state.getCheckoutNimRecipient.mockResolvedValue('NQ51 PF64 3FPJ 86JE RCTP 5R7F 0BR5 U41V ELP6')
+    const { useStringParser } = await import('./useStringParser')
+    const { data, error } = await useStringParser().getPaymentRequestData('nimiq:NQ0700000000000000000000000000000000?amount=1.83&cpl_id=PZEdCP62')
+
+    expect(data).toBeUndefined()
+    expect(error).toBe('This CPLink doesn\'t match its order.')
+  })
+
+  it('marks a CPLink as unverified when its order recipient cannot be fetched', async () => {
+    state.getOrderById.mockResolvedValue({ data: { fiatCurrency: 'EUR', fiatAmount: 1.5, itemDescription: 'Shoes', status: 'pending' }, error: undefined })
+    state.getCheckoutNimRecipient.mockResolvedValue(undefined)
+    const { useStringParser } = await import('./useStringParser')
+    const { data, error } = await useStringParser().getPaymentRequestData('nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1.83&cpl_id=PZEdCP62')
+
+    expect(error).toBeUndefined()
+    expect(data).toMatchObject({ recipient: 'NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6', cplRecipientCheck: 'unverified' })
+  })
+
+  it.each([
+    ['the order brand name', 'Maxi Shoes', 'Maxi Shoes'],
+    ['the link label without an order brand name', '', 'Label Shop'],
+  ])('names the CPLink merchant after %s', async (_, brandName, merchantName) => {
+    state.getOrderById.mockResolvedValue({ data: { brandName, fiatCurrency: 'EUR', fiatAmount: 1.5, itemDescription: 'Shoes', status: 'pending' }, error: undefined })
+    const { useStringParser } = await import('./useStringParser')
+    const { data } = await useStringParser().getPaymentRequestData('nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1.83&label=Label%20Shop&cpl_id=PZEdCP62')
+
+    expect(data?.merchantName).toBe(merchantName)
   })
 
   it.each(['confirmed', 'on-hold'])('rejects a CPLink as already paid when the order is %s', async (status) => {
