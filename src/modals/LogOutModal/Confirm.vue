@@ -11,6 +11,7 @@ import { isTestnet } from '@/lib'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
+import { useLiveChat } from '@/stores/livechat'
 import { useLocalWallet } from '@/stores/local-wallet'
 import { usePolygonUsdt } from '@/stores/polygon-usdt'
 import { useRemoteSigner } from '@/stores/remote-signer'
@@ -61,7 +62,7 @@ async function handleConfirm() {
     isEmpty,
   })
   if (hasDoneBackup.value || isEmpty) {
-    await deleteDatabase()
+    await Promise.all([useLiveChat().unregisterPushToken(), deleteDatabase()])
     router.replace('/setup')
   }
   else {

@@ -5,6 +5,7 @@ import type { NotificationRes } from '@/composables/useApi'
 import type { UserReceiptTransaction } from '@/types/transactions'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import { PushNotifications } from '@capacitor/push-notifications'
+import { modalController } from '@ionic/vue'
 import { computedAsync } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
@@ -22,12 +23,13 @@ import { FlowName } from '@/lib/flows/steps.types'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { Crypto, LocalNotificationsStatus, PushNotificationsStatus, useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
+import { useLiveChat } from '@/stores/livechat'
 import { useTransactions } from '@/stores/transactions'
 
 const logger = useLogger('useNotifications')
 const { getRemoteNotifications } = useNotificationsApi()
 
-type Action = 'openPoints' | 'openTask' | 'initializeFlow'
+type Action = 'openPoints' | 'openTask' | 'initializeFlow' | 'openLiveChat'
 interface NotificationData {
   action?: Action
   task_id?: string
@@ -95,6 +97,7 @@ export function useNotifications() {
     await PushNotifications.removeAllListeners()
     await PushNotifications.addListener('registration', (token) => {
       logger.log('🔔 Registration token:', token.value)
+      useLiveChat().pushToken = token.value
     })
 
     await PushNotifications.addListener('registrationError', (err) => {
@@ -133,6 +136,15 @@ export function useNotifications() {
           lights: true,
           vibration: true,
         })
+        await PushNotifications.createChannel({
+          id: 'support',
+          name: i18n.t('Support Messages'),
+          description: i18n.t('Replies from support in the chat'),
+          importance: 4,
+          visibility: 1,
+          lights: true,
+          vibration: true,
+        })
       }
       logger.log('🔔 Registered for push notifications', status.value)
       pushNotificationsStatus.value = PushNotificationsStatus.GRANTED
@@ -150,6 +162,7 @@ export function useNotifications() {
       return
 
     pushNotificationsStatus.value = PushNotificationsStatus.DENIED
+    void useLiveChat().unregisterPushToken()
     try {
       await PushNotifications.unregister()
       await PushNotifications.removeAllListeners()
@@ -186,6 +199,18 @@ export function useNotifications() {
         openTask(task_id)
       else
         initializeFlow(FlowName.VerifyPhone, { analyticsSource: 'push_notification_task' })
+    }
+    else if (action === 'openLiveChat') {
+      try {
+        await closeActiveMiniApp()
+      }
+      catch {}
+      let modal = await modalController.getTop()
+      while (modal && await modal.dismiss())
+        modal = await modalController.getTop()
+      const liveChat = useLiveChat()
+      liveChat.enabled = true
+      liveChat.shown = true
     }
   }
 

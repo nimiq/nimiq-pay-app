@@ -134,9 +134,9 @@ msgstr ""
 msgid "Address copied to clipboard"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:248
-#: src/stores/nimiq-network.ts:270
-#: src/stores/nimiq-network.ts:303
+#: src/stores/nimiq-network.ts:257
+#: src/stores/nimiq-network.ts:279
+#: src/stores/nimiq-network.ts:312
 msgid "Address missing"
 msgstr ""
 
@@ -144,7 +144,7 @@ msgstr ""
 msgid "Address saved"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:287
+#: src/stores/nimiq-network.ts:296
 msgid "Addresses missing"
 msgstr ""
 
@@ -345,12 +345,12 @@ msgstr ""
 msgid "Cashlink claimed successfully"
 msgstr ""
 
-#: src/composables/useNotifications.ts:325
+#: src/composables/useNotifications.ts:349
 #: src/types/transactions.ts:103
 msgid "Cashlink Claiming"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:250
+#: src/stores/nimiq-network.ts:259
 msgid "Cashlink has no balance"
 msgstr ""
 
@@ -703,15 +703,15 @@ msgstr ""
 msgid "Enter your referral promo code."
 msgstr ""
 
-#: src/stores/nimiq-network.ts:281
+#: src/stores/nimiq-network.ts:290
 msgid "Error getting account"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:312
+#: src/stores/nimiq-network.ts:321
 msgid "Error getting account transactions"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:296
+#: src/stores/nimiq-network.ts:305
 msgid "Error getting accounts"
 msgstr ""
 
@@ -940,7 +940,7 @@ msgstr ""
 msgid "Incoming funds accumulate until they reach this amount before a deposit is created. Set to 0 to deposit immediately."
 msgstr ""
 
-#: src/composables/useNotifications.ts:274
+#: src/composables/useNotifications.ts:298
 msgid "Incoming Payments"
 msgstr ""
 
@@ -1153,7 +1153,7 @@ msgstr ""
 msgid "Learn more"
 msgstr ""
 
-#: src/composables/useNotifications.ts:249
+#: src/composables/useNotifications.ts:273
 msgid "Learn what is new in this update"
 msgstr ""
 
@@ -1269,7 +1269,7 @@ msgstr ""
 msgid "Network"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:133
+#: src/stores/nimiq-network.ts:142
 msgid "Network consensus lost."
 msgstr ""
 
@@ -1338,7 +1338,7 @@ msgstr ""
 msgid "No account has been found"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:291
+#: src/stores/nimiq-network.ts:300
 msgid "No accounts found"
 msgstr ""
 
@@ -1350,7 +1350,7 @@ msgstr ""
 msgid "No card found"
 msgstr ""
 
-#: src/stores/nimiq-network.ts:240
+#: src/stores/nimiq-network.ts:249
 msgid "No Cashlink found"
 msgstr ""
 
@@ -1382,7 +1382,7 @@ msgstr ""
 msgid "No one can see me"
 msgstr ""
 
-#: src/composables/useApi.ts:438
+#: src/composables/useApi.ts:456
 msgid "No payment details found"
 msgstr ""
 
@@ -1408,7 +1408,7 @@ msgid ""
 "Stay tuned."
 msgstr ""
 
-#: src/stores/nimiq-network.ts:307
+#: src/stores/nimiq-network.ts:316
 msgid "No transactions found"
 msgstr ""
 
@@ -1428,11 +1428,11 @@ msgstr ""
 msgid "Not a pending payment request"
 msgstr ""
 
-#: src/composables/useNotifications.ts:275
+#: src/composables/useNotifications.ts:299
 msgid "Notification when a payment arrives"
 msgstr ""
 
-#: src/composables/useNotifications.ts:131
+#: src/composables/useNotifications.ts:134
 msgid "Notifications about new campaigns and other important events"
 msgstr ""
 
@@ -1519,7 +1519,7 @@ msgstr ""
 msgid "Payment expiring soon"
 msgstr ""
 
-#: src/composables/useApi.ts:124
+#: src/composables/useApi.ts:127
 #: src/composables/useGoCryptoMonitoring.ts:106
 msgid "Payment invalid"
 msgstr ""
@@ -1802,6 +1802,10 @@ msgstr ""
 msgid "Reopen Mini App on unlock"
 msgstr ""
 
+#: src/composables/useNotifications.ts:142
+msgid "Replies from support in the chat"
+msgstr ""
+
 #: src/lib/mini-app-confirmation.ts:67
 msgid "Request approval for transactions"
 msgstr ""
@@ -1840,7 +1844,7 @@ msgstr ""
 msgid "Revoke"
 msgstr ""
 
-#: src/composables/useNotifications.ts:130
+#: src/composables/useNotifications.ts:133
 msgid "Rewards Notifications"
 msgstr ""
 
@@ -2027,8 +2031,8 @@ msgstr ""
 
 #: src/components/Flow.vue:404
 #: src/components/Flow.vue:85
-#: src/composables/useApi.ts:224
-#: src/composables/useApi.ts:70
+#: src/composables/useApi.ts:227
+#: src/composables/useApi.ts:73
 #: src/lib/flows/index.ts:464
 #: src/lib/flows/index.ts:473
 msgid "Something went wrong"
@@ -2081,8 +2085,8 @@ msgstr ""
 msgid "Something went wrong signing the transaction"
 msgstr ""
 
-#: src/composables/useApi.ts:329
-#: src/composables/useApi.ts:337
+#: src/composables/useApi.ts:332
+#: src/composables/useApi.ts:340
 #: src/composables/useMiniAppHost.ts:2257
 #: src/lib/tx.ts:205
 #: src/lib/tx.ts:275
@@ -2165,6 +2169,10 @@ msgstr ""
 
 #: src/modals/MenuModal.vue:19
 msgid "Support"
+msgstr ""
+
+#: src/composables/useNotifications.ts:141
+msgid "Support Messages"
 msgstr ""
 
 #: src/components/LiveChat.vue:134
@@ -2581,7 +2589,7 @@ msgstr ""
 msgid "What is Bluecode?"
 msgstr ""
 
-#: src/composables/useNotifications.ts:248
+#: src/composables/useNotifications.ts:272
 #: src/modals/ChangelogModal.vue:17
 #: src/modals/MenuModal.vue:63
 msgid "What's New"
@@ -2758,7 +2766,7 @@ msgstr ""
 msgid "You have reached your daily spending limit"
 msgstr ""
 
-#: src/composables/useNotifications.ts:332
+#: src/composables/useNotifications.ts:356
 msgid "You received {amount}"
 msgstr ""
 
