@@ -41,7 +41,7 @@ const router = useRouter()
 
 const { isRemoteOk, isHtlcActive, remoteBalance, hasHtlcExpired } = storeToRefs(useRemoteSigner())
 const { phoneNumberVerified, displayedPaymentRequests, isNimiqAsset, htlcThreshold } = storeToRefs(useApp())
-const { isUsdtMaintenanceActive, usdtMaintenanceNotice } = storeToRefs(useFeatureFlags())
+const { isCryptocityPointsEnabled, isUsdtMaintenanceActive, usdtMaintenanceNotice } = storeToRefs(useFeatureFlags())
 const { locked, dbExists } = storeToRefs(useConn())
 const { pointsBalance } = storeToRefs(usePoints())
 const { updatePointsBalance, updateTasks, updateStatus: updatePointsStatus } = usePoints()
@@ -304,6 +304,32 @@ async function detectPaymentRequest() {
   }
 }
 
+watch([isCryptocityPointsEnabled, dbExists, locked, phoneNumberVerified], async ([enabled, hasDb, isLocked, phoneVerified], _, onCleanup) => {
+  if (!enabled || !hasDb || isLocked)
+    return
+
+  let current = true
+  onCleanup(() => {
+    current = false
+  })
+
+  try {
+    await updatePointsStatus()
+  }
+  catch (error) {
+    logger.error('Error updating points status:', error)
+  }
+
+  if (current && phoneVerified) {
+    try {
+      await Promise.all([updatePointsBalance(), updateTasks()])
+    }
+    catch (error) {
+      logger.error('Error updating points balance or tasks:', error)
+    }
+  }
+}, { immediate: true })
+
 onMounted(async () => {
   if (!dbExists.value) {
     logger.log('No DB found, redirecting to setup')
@@ -314,23 +340,6 @@ onMounted(async () => {
     logger.log('DB locked, redirecting to pin')
     await router.replace('/pin')
     return
-  }
-
-  try {
-    await updatePointsStatus()
-  }
-  catch (error) {
-    logger.error('Error updating points status:', error)
-  }
-
-  try {
-    if (phoneNumberVerified.value) {
-      updatePointsBalance()
-      updateTasks()
-    }
-  }
-  catch (error) {
-    logger.error('Error updating points balance or tasks:', error)
   }
 
   try {

@@ -451,9 +451,15 @@ export function useCplApi() {
         status: { stringValue: string }
       }
     }
-    const { data, error, status, hasError } = await api<OrderByIdFirestoreRes, PointsCplFirestoreRes>(new URL(`v1/projects/checkout-service${isTestnet ? '-staging-0' : ''}/databases/(default)/documents/orders/${v(id)}`, cplApiUrl))
+    const notFoundError = { error: { message: i18n.t('No payment details found'), code: 404, status: 'NOT_FOUND' } }
+    const orderId = v(id)
+    if (!/^[\w-]+$/.test(orderId)) {
+      logger.error('Invalid CPL order id')
+      return { data: undefined, status: 404, hasError: true, error: notFoundError }
+    }
+    const { data, error, status, hasError } = await api<OrderByIdFirestoreRes, PointsCplFirestoreRes>(new URL(`v1/projects/checkout-service${isTestnet ? '-staging-0' : ''}/databases/(default)/documents/orders/${orderId}`, cplApiUrl))
     if (error || !data || hasError)
-      return { data: undefined, status, hasError, error: error || { error: { message: i18n.t('No payment details found'), code: 404, status: 'NOT_FOUND' } } }
+      return { data: undefined, status, hasError, error: error || notFoundError }
     const parsed: OrderByIdRes = {
       name: data.name,
       createTime: data.createTime,
