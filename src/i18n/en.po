@@ -174,6 +174,10 @@ msgstr ""
 msgid "Already paid"
 msgstr ""
 
+#: src/components/settings/SettingsSecurity.vue:13
+msgid "Also allow face unlock and the screen lock"
+msgstr ""
+
 #: src/components/PaymentPreview.vue:216
 msgid "Always check if you are paying to a Polygon address, or your funds might be permanently lost!"
 msgstr ""
@@ -196,7 +200,7 @@ msgstr ""
 msgid "An unknown error occurred while importing words"
 msgstr ""
 
-#: src/composables/useBiometric.ts:98
+#: src/composables/useBiometric.ts:105
 msgid "An unknown error occurred, biometric cannot be used"
 msgstr ""
 
@@ -204,7 +208,7 @@ msgstr ""
 msgid "An unknown error ocurred, biometric cannot be used"
 msgstr ""
 
-#: src/composables/useBiometric.ts:131
+#: src/composables/useBiometric.ts:138
 msgid "An unknown error ocurred, please manually input your PIN"
 msgstr ""
 
@@ -242,7 +246,7 @@ msgstr ""
 msgid "Auto-deposit threshold"
 msgstr ""
 
-#: src/components/settings/SettingsSecurity.vue:15
+#: src/components/settings/SettingsSecurity.vue:26
 #: src/modals/LogOutModal/Warning.vue:21
 #: src/modals/MenuModal.vue:57
 msgid "Backup Account"
@@ -261,7 +265,7 @@ msgid "Before securing new funds, Nimiq Pay checks your account history so no ea
 msgstr ""
 
 #: src/components/settings/SettingsSecurity.vue:6
-#: src/composables/useBiometric.ts:41
+#: src/composables/useBiometric.ts:45
 #: src/lib/flows/steps.ts:206
 #: src/modals/EnableBiometricModal.vue:4
 msgid "Biometric Authentication"
@@ -271,8 +275,8 @@ msgstr ""
 msgid "Biometric authentication enabled"
 msgstr ""
 
-#: src/composables/useBiometric.ts:106
-#: src/composables/useBiometric.ts:81
+#: src/composables/useBiometric.ts:113
+#: src/composables/useBiometric.ts:88
 msgid "Biometric is not supported on this device"
 msgstr ""
 
@@ -320,7 +324,7 @@ msgstr ""
 #: src/components/PhoneInput.vue:63
 #: src/components/TheHomeTransactions.vue:68
 #: src/components/WithdrawalAddressList.vue:21
-#: src/composables/useBiometric.ts:40
+#: src/composables/useBiometric.ts:44
 #: src/composables/useMiniAppHost.ts:2052
 #: src/lib/mini-app-confirmation.ts:160
 #: src/lib/mini-app-confirmation.ts:348
@@ -358,7 +362,7 @@ msgstr ""
 msgid "Chain ID"
 msgstr ""
 
-#: src/components/settings/SettingsSecurity.vue:11
+#: src/components/settings/SettingsSecurity.vue:22
 msgid "Change PIN"
 msgstr ""
 
@@ -715,12 +719,12 @@ msgstr ""
 msgid "Error getting accounts"
 msgstr ""
 
-#: src/composables/useBiometric.ts:90
+#: src/composables/useBiometric.ts:97
 msgid "Error using BiometricAuth"
 msgstr ""
 
-#: src/composables/useBiometric.ts:127
-#: src/composables/useBiometric.ts:94
+#: src/composables/useBiometric.ts:101
+#: src/composables/useBiometric.ts:134
 msgid "Error using SecureStorage"
 msgstr ""
 
@@ -1440,6 +1444,10 @@ msgstr ""
 msgid "Notifications cannot be enabled, skipping this step."
 msgstr ""
 
+#: src/components/settings/SettingsSecurity.vue:17
+msgid "On many phones, face unlock is easier to fool than a fingerprint, and anyone who knows your screen lock could open Nimiq Pay."
+msgstr ""
+
 #: src/modals/ReferralModal.vue:20
 msgid "Only {count} out of {total} remaining."
 msgstr ""
@@ -2114,7 +2122,7 @@ msgstr ""
 msgid "Something went wrong while starting the camera"
 msgstr ""
 
-#: src/composables/useBiometric.ts:115
+#: src/composables/useBiometric.ts:122
 msgid "Something went wrong, please re-enable biometric login"
 msgstr ""
 
@@ -2437,7 +2445,7 @@ msgstr ""
 msgid "Unknown error processing payment request"
 msgstr ""
 
-#: src/composables/useBiometric.ts:39
+#: src/composables/useBiometric.ts:43
 msgid "Unlock Nimiq Pay with your biometric data"
 msgstr ""
 
@@ -2480,6 +2488,10 @@ msgstr ""
 
 #: src/components/PaymentPreview.vue:143
 msgid "Use {amount}"
+msgstr ""
+
+#: src/composables/useBiometric.ts:118
+msgid "Use PIN"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:105
