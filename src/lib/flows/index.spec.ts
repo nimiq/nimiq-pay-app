@@ -405,6 +405,30 @@ describe('initializeFlow analytics and setup hooks', () => {
       expect(state.sendTx).not.toHaveBeenCalled()
     })
 
+    it('does not pay when the order lookup never answers', async () => {
+      state.getOrderById.mockReturnValue(new Promise(() => {}))
+      state.isNimiqAsset = true
+      const { initializeFlow } = await import('./index')
+      await initializeFlow(FlowName.Payment)
+      await Promise.all([import('@/lib/utils'), import('@/composables/useApi')])
+      vi.useFakeTimers()
+      try {
+        const err = vi.fn()
+        const done = getLastCreatedFlow().onDone({
+          [StepName.QRCodeScanner]: cplRequest,
+          [StepName.PaymentPreview]: { payWithPuntos: false },
+        }, { err, setToast: vi.fn() })
+        await vi.advanceTimersByTimeAsync(15_000)
+        await done
+
+        expect(err).toHaveBeenCalledWith('Invalid CPLink. Could not fetch payment details.')
+        expect(state.sendTx).not.toHaveBeenCalled()
+      }
+      finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('pays a CPL order that is still pending at Pay', async () => {
       state.getOrderById.mockResolvedValue({ data: { status: 'pending' }, error: undefined })
 

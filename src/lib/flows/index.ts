@@ -29,6 +29,7 @@ import { isPaymentTransferType, PaymentMethod, Rail, Transfer } from '@/types/tr
 const logger = useLogger('flows/index.ts')
 
 const LIGHTNING_SETTLEMENT_WAIT_MS = 45_000
+const CPL_ORDER_RECHECK_TIMEOUT_MS = 15_000
 
 const FEATURE_FLOW_MAP: Partial<Record<FlowName, FeatureName>> = {
   [FlowName.Payment]: 'pay',
@@ -289,9 +290,10 @@ const paymentFlow: FlowInit = async () => {
     }
 
     if (payment.request.rail === Rail.CryptoPaymentLink && payment.request.paymentRef) {
-      const { isCplOrderPayable, useCplApi } = await import('@/composables/useApi')
-      const { data: order, error } = await useCplApi().getOrderById({ id: payment.request.paymentRef })
-      if (error || !order)
+      const [{ isCplOrderPayable, useCplApi }, { promiseWithTimeout }] = await Promise.all([import('@/composables/useApi'), import('@/lib/utils')])
+      const recheck = await promiseWithTimeout(useCplApi().getOrderById({ id: payment.request.paymentRef }), CPL_ORDER_RECHECK_TIMEOUT_MS).catch(() => undefined)
+      const order = recheck && !recheck.error ? recheck.data : undefined
+      if (!order)
         return failPayment(i18n.t('Invalid CPLink. Could not fetch payment details.'))
       if (!isCplOrderPayable(order.status))
         return failPayment(i18n.t('This order is already paid.'))
