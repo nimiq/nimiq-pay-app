@@ -19,7 +19,7 @@ import { useDevice } from '@/composables/useDevice'
 import { useLogger } from '@/composables/useLogger'
 import { Modal, useModal } from '@/composables/useModal'
 import { trackCurrentAppOpen } from '@/lib/analytics'
-import { DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID, shouldPreserveMiniAppSession, shouldReloadAppAfterBackground } from '@/lib/app-resume'
+import { DEFERRED_DEEPLINK_HELD_AT_KEY, DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID, shouldPreserveMiniAppSession, shouldReloadAppAfterBackground, takeDeferredDeepLink } from '@/lib/app-resume'
 import { isDev } from '@/lib/index'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { useApp } from '@/stores/app'
@@ -102,6 +102,7 @@ App.addListener('appUrlOpen', async (event) => {
     logger.log('Deeplink held until resume or unlock')
     sessionStorage.setItem(DEFERRED_DEEPLINK_KEY, event.url)
     sessionStorage.setItem(DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID)
+    sessionStorage.setItem(DEFERRED_DEEPLINK_HELD_AT_KEY, String(Date.now()))
     return
   }
   const { handleDeepLink } = await import('@/lib/deep-link')
@@ -164,11 +165,10 @@ App.addListener('resume', async () => {
     return
   }
   lastPauseTimestamp = 0
-  const heldDeepLink = useDecrypt().decrypted.value ? sessionStorage.getItem(DEFERRED_DEEPLINK_KEY) : null
+  const heldDeepLink = useDecrypt().decrypted.value ? takeDeferredDeepLink() : null
   if (heldDeepLink) {
-    sessionStorage.removeItem(DEFERRED_DEEPLINK_KEY)
     void import('@/lib/deep-link')
-      .then(({ handleDeepLink }) => handleDeepLink({ url: heldDeepLink }))
+      .then(({ handleDeepLink }) => handleDeepLink({ url: heldDeepLink.url }))
       .catch(err => logger.error('Held deeplink failed:', err))
   }
   const { useRemoteSignerApi } = await import('@/composables/useApi')
