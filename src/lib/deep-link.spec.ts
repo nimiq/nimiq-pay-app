@@ -268,7 +268,7 @@ describe('handleDeepLink', () => {
     await handleDeepLink(event(link))
 
     expect(initializeFlow).toHaveBeenCalledWith('Payment', {
-      initialState: { qrCodeScanner: link },
+      initialState: { qrCodeScanner: link, startedFromDeepLink: true },
       analyticsSource: 'nimiq_deeplink',
     })
     expect(launchMiniApp).not.toHaveBeenCalled()

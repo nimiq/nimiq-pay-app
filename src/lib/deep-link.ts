@@ -36,7 +36,7 @@ export async function handleDeepLink(event: URLOpenListenerEvent): Promise<void>
     case 'nimiq:':
       await until(useDecrypt().decrypted).toBeTruthy()
       initializeFlow(FlowName.Payment, {
-        initialState: { qrCodeScanner: url.toString() },
+        initialState: { qrCodeScanner: url.toString(), startedFromDeepLink: true },
         analyticsSource: 'nimiq_deeplink',
       })
       return
