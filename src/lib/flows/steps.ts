@@ -164,7 +164,8 @@ export const pinCodeConfirmStep: StepInit = async ({ flowName }) => {
         return
       }
 
-      const { isBiometricSupported } = (await import('@/composables/useBiometric')).useBiometric()
+      const { isBiometricSupported, allowAnyPhoneUnlock } = (await import('@/composables/useBiometric')).useBiometric()
+      allowAnyPhoneUnlock.value = false
 
       if (isBiometricSupported.value) {
         next()

@@ -3,6 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 
 const isBiometricEnabled = ref(false)
+const allowAnyPhoneUnlock = ref(false)
+const canAllowAnyPhoneUnlock = ref(true)
+const isBiometricSupported = ref(true)
 let dismiss = Promise.withResolvers<void>()
 const showModal = vi.fn(async () => ({ onDidDismiss: () => dismiss.promise }))
 
@@ -25,8 +28,10 @@ vi.mock('@ionic/vue', () => {
 
 vi.mock('@/composables/useBiometric', () => ({
   useBiometric: () => ({
-    isBiometricSupported: ref(true),
+    isBiometricSupported,
     isBiometricEnabled,
+    allowAnyPhoneUnlock,
+    canAllowAnyPhoneUnlock,
     updateBiometryInfo: vi.fn(),
   }),
 }))
@@ -46,6 +51,9 @@ async function mountSecurity() {
 describe('settingsSecurity', () => {
   beforeEach(() => {
     isBiometricEnabled.value = false
+    allowAnyPhoneUnlock.value = false
+    canAllowAnyPhoneUnlock.value = true
+    isBiometricSupported.value = true
     dismiss = Promise.withResolvers<void>()
     showModal.mockClear()
   })
@@ -56,7 +64,7 @@ describe('settingsSecurity', () => {
 
     await toggle.trigger('click')
     expect(toggle.element.checked).toBe(true)
-    expect(showModal).toHaveBeenCalledExactlyOnceWith('EnableBiometric', { isOnTop: true })
+    expect(showModal).toHaveBeenCalledExactlyOnceWith('EnableBiometric', { isOnTop: true, componentProps: { enableAnyPhoneUnlock: false } })
 
     dismiss.resolve()
     await flushPromises()
@@ -74,5 +82,62 @@ describe('settingsSecurity', () => {
     await flushPromises()
 
     expect(toggle.element.checked).toBe(true)
+  })
+
+  it('asks for the PIN before allowing any phone unlock and turns the toggle back off when cancelled', async () => {
+    const wrapper = await mountSecurity()
+    const toggle = wrapper.findAll<HTMLInputElement>('input.toggle')[1]!
+
+    await toggle.trigger('click')
+    expect(showModal).toHaveBeenCalledExactlyOnceWith('EnableBiometric', { isOnTop: true, componentProps: { enableAnyPhoneUnlock: true } })
+
+    dismiss.resolve()
+    await flushPromises()
+
+    expect(toggle.element.checked).toBe(false)
+    expect(allowAnyPhoneUnlock.value).toBe(false)
+  })
+
+  it('turns any phone unlock off without asking for the PIN and keeps strong biometrics on', async () => {
+    isBiometricEnabled.value = true
+    allowAnyPhoneUnlock.value = true
+    const wrapper = await mountSecurity()
+    const toggle = wrapper.findAll<HTMLInputElement>('input.toggle')[1]!
+
+    await toggle.trigger('click')
+
+    expect(showModal).not.toHaveBeenCalled()
+    expect(allowAnyPhoneUnlock.value).toBe(false)
+    expect(isBiometricEnabled.value).toBe(true)
+  })
+
+  it('turns biometrics off with any phone unlock when the phone has no strong biometry', async () => {
+    isBiometricEnabled.value = true
+    allowAnyPhoneUnlock.value = true
+    const wrapper = await mountSecurity()
+    isBiometricSupported.value = false
+
+    await wrapper.findAll<HTMLInputElement>('input.toggle')[1]!.trigger('click')
+
+    expect(allowAnyPhoneUnlock.value).toBe(false)
+    expect(isBiometricEnabled.value).toBe(false)
+  })
+
+  it('turns any phone unlock off together with biometrics', async () => {
+    isBiometricEnabled.value = true
+    allowAnyPhoneUnlock.value = true
+    const wrapper = await mountSecurity()
+
+    await wrapper.findAll<HTMLInputElement>('input.toggle')[0]!.trigger('click')
+
+    expect(isBiometricEnabled.value).toBe(false)
+    expect(allowAnyPhoneUnlock.value).toBe(false)
+  })
+
+  it('hides the any phone unlock toggle when the phone cannot offer it', async () => {
+    canAllowAnyPhoneUnlock.value = false
+    const wrapper = await mountSecurity()
+
+    expect(wrapper.findAll('input.toggle')).toHaveLength(1)
   })
 })
