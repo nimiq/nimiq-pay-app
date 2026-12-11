@@ -275,7 +275,7 @@ msgstr ""
 msgid "Biometric is not supported on this device"
 msgstr ""
 
-#: src/composables/useStringParser.ts:234
+#: src/composables/useStringParser.ts:239
 msgid "Bitcoin Lightning invoice expired."
 msgstr ""
 
@@ -328,7 +328,7 @@ msgstr ""
 msgid "Cancel"
 msgstr ""
 
-#: src/composables/useStringParser.ts:283
+#: src/composables/useStringParser.ts:288
 msgid "Cannot create swap"
 msgstr ""
 
@@ -336,7 +336,7 @@ msgstr ""
 msgid "Cannot enable biometric"
 msgstr ""
 
-#: src/composables/useStringParser.ts:269
+#: src/composables/useStringParser.ts:274
 msgid "Cannot fetch existing swap"
 msgstr ""
 
@@ -520,7 +520,7 @@ msgstr ""
 msgid "Could not connect to support. Please try again later."
 msgstr ""
 
-#: src/composables/useStringParser.ts:289
+#: src/composables/useStringParser.ts:294
 msgid "Could not fetch amount for Bitcoin Lightning swap."
 msgstr ""
 
@@ -967,22 +967,22 @@ msgstr ""
 msgid "Invalid"
 msgstr ""
 
-#: src/composables/useStringParser.ts:351
+#: src/composables/useStringParser.ts:356
 #: src/composables/useUsdtQuoteRefresh.ts:43
 #: src/stores/polygon-usdt.ts:234
 #: src/stores/polygon-usdt.ts:248
 msgid "Invalid amount"
 msgstr ""
 
-#: src/composables/useStringParser.ts:243
+#: src/composables/useStringParser.ts:248
 msgid "Invalid Bitcoin Lightning invoice: missing amount."
 msgstr ""
 
-#: src/composables/useStringParser.ts:230
+#: src/composables/useStringParser.ts:235
 msgid "Invalid Bitcoin Lightning invoice: missing timestamp."
 msgstr ""
 
-#: src/composables/useStringParser.ts:225
+#: src/composables/useStringParser.ts:230
 msgid "Invalid Bitcoin Lightning invoice."
 msgstr ""
 
@@ -994,22 +994,22 @@ msgstr ""
 msgid "Invalid card signature. Please try again"
 msgstr ""
 
-#: src/composables/useStringParser.ts:191
+#: src/composables/useStringParser.ts:194
 #: src/lib/flows/index.ts:291
 msgid "Invalid CPLink. Could not fetch payment details."
 msgstr ""
 
-#: src/composables/useStringParser.ts:174
+#: src/composables/useStringParser.ts:177
 msgid "Invalid CPLink. Missing amount or recipient."
 msgstr ""
 
-#: src/composables/useStringParser.ts:165
-#: src/composables/useStringParser.ts:183
+#: src/composables/useStringParser.ts:168
+#: src/composables/useStringParser.ts:186
 msgid "Invalid CPLink. Missing id."
 msgstr ""
 
 #: src/composables/useGoCryptoMonitoring.ts:128
-#: src/composables/useStringParser.ts:212
+#: src/composables/useStringParser.ts:217
 msgid "Invalid GoCrypto link."
 msgstr ""
 
@@ -1017,15 +1017,15 @@ msgstr ""
 msgid "Invalid GoCrypto response"
 msgstr ""
 
-#: src/composables/useStringParser.ts:159
+#: src/composables/useStringParser.ts:162
 msgid "Invalid link format. CPLinks are only supported for NIM."
 msgstr ""
 
-#: src/composables/useStringParser.ts:130
+#: src/composables/useStringParser.ts:132
 msgid "Invalid link format. Only CPLinks for NIM and Bitcoin Lightning requests are supported."
 msgstr ""
 
-#: src/composables/useStringParser.ts:131
+#: src/composables/useStringParser.ts:133
 msgid "Invalid link format. Only CPLinks for NIM are supported."
 msgstr ""
 
@@ -1037,18 +1037,18 @@ msgstr ""
 msgid "Invalid NIM HTLC data in swap"
 msgstr ""
 
-#: src/composables/useStringParser.ts:168
-#: src/composables/useStringParser.ts:344
-#: src/composables/useStringParser.ts:48
+#: src/composables/useStringParser.ts:171
+#: src/composables/useStringParser.ts:349
+#: src/composables/useStringParser.ts:50
 #: src/lib/flows/steps.ts:577
 msgid "Invalid Nimiq address"
 msgstr ""
 
-#: src/composables/useStringParser.ts:60
+#: src/composables/useStringParser.ts:62
 msgid "Invalid Nimiq Cashlink"
 msgstr ""
 
-#: src/composables/useStringParser.ts:341
+#: src/composables/useStringParser.ts:346
 msgid "Invalid Nimiq Wallet request. Only Nimiq Wallet requests are supported."
 msgstr ""
 
@@ -1095,27 +1095,27 @@ msgstr ""
 msgid "Invalid transfer type"
 msgstr ""
 
-#: src/composables/useStringParser.ts:107
+#: src/composables/useStringParser.ts:109
 msgid "Invalid URL"
 msgstr ""
 
 #: src/composables/useQRScanner.ts:94
-#: src/composables/useStringParser.ts:41
+#: src/composables/useStringParser.ts:43
 #: src/lib/flows/steps.ts:570
 msgid "Invalid USDT address"
 msgstr ""
 
-#: src/composables/useStringParser.ts:434
+#: src/composables/useStringParser.ts:439
 msgid "Invalid USDT Wallet request. Missing amount or recipient."
 msgstr ""
 
-#: src/composables/useStringParser.ts:414
+#: src/composables/useStringParser.ts:419
 msgid "Invalid USDT Wallet request. Only Polygon network requests are supported."
 msgstr ""
 
-#: src/composables/useStringParser.ts:411
-#: src/composables/useStringParser.ts:422
-#: src/composables/useStringParser.ts:426
+#: src/composables/useStringParser.ts:416
+#: src/composables/useStringParser.ts:427
+#: src/composables/useStringParser.ts:431
 msgid "Invalid USDT Wallet request. Only USDT Wallet requests are supported."
 msgstr ""
 
@@ -1161,7 +1161,7 @@ msgstr ""
 msgid "Lightning payment"
 msgstr ""
 
-#: src/composables/useStringParser.ts:250
+#: src/composables/useStringParser.ts:255
 #: src/lib/polygon/htlc-relay.ts:26
 #: src/lib/polygon/htlc-relay.ts:34
 msgid "Lightning payments with USDT are temporarily unavailable."
@@ -1388,7 +1388,7 @@ msgstr ""
 msgid "No one can see me"
 msgstr ""
 
-#: src/composables/useApi.ts:464
+#: src/composables/useApi.ts:463
 msgid "No payment details found"
 msgstr ""
 
@@ -1525,7 +1525,7 @@ msgstr ""
 msgid "Payment expiring soon"
 msgstr ""
 
-#: src/composables/useApi.ts:133
+#: src/composables/useApi.ts:132
 #: src/composables/useGoCryptoMonitoring.ts:106
 msgid "Payment invalid"
 msgstr ""
@@ -2027,8 +2027,8 @@ msgstr ""
 
 #: src/components/Flow.vue:413
 #: src/components/Flow.vue:90
-#: src/composables/useApi.ts:233
-#: src/composables/useApi.ts:79
+#: src/composables/useApi.ts:232
+#: src/composables/useApi.ts:78
 #: src/lib/flows/index.ts:471
 #: src/lib/flows/index.ts:480
 msgid "Something went wrong"
@@ -2081,8 +2081,8 @@ msgstr ""
 msgid "Something went wrong signing the transaction"
 msgstr ""
 
-#: src/composables/useApi.ts:338
-#: src/composables/useApi.ts:346
+#: src/composables/useApi.ts:337
+#: src/composables/useApi.ts:345
 #: src/composables/useMiniAppHost.ts:2257
 #: src/lib/tx.ts:205
 #: src/lib/tx.ts:275
@@ -2243,7 +2243,7 @@ msgstr ""
 msgid "The payment amount exceeds the allowed limit"
 msgstr ""
 
-#: src/composables/useStringParser.ts:355
+#: src/composables/useStringParser.ts:360
 msgid "The payment message is too long."
 msgstr ""
 
@@ -2304,7 +2304,8 @@ msgstr ""
 msgid "This conversion and the operation of a BTC Lightning channel require fees."
 msgstr ""
 
-#: src/composables/useStringParser.ts:197
+#: src/composables/useStringParser.ts:200
+#: src/composables/useStringParser.ts:202
 msgid "This CPLink doesn't match its order."
 msgstr ""
 
@@ -2316,7 +2317,7 @@ msgstr ""
 msgid "This network is not supported by Nimiq Pay"
 msgstr ""
 
-#: src/composables/useStringParser.ts:195
+#: src/composables/useStringParser.ts:198
 #: src/lib/flows/index.ts:293
 msgid "This order is already paid."
 msgstr ""
@@ -2699,7 +2700,7 @@ msgstr ""
 msgid "Wrong answer"
 msgstr ""
 
-#: src/composables/useStringParser.ts:239
+#: src/composables/useStringParser.ts:244
 msgid "Wrong network in Bitcoin Lightning invoice."
 msgstr ""
 

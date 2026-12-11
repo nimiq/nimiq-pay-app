@@ -2,7 +2,6 @@ import type { Address, Transaction as NimiqTransaction } from '@nimiq/core'
 import type { MaybeRef } from 'vue'
 import type { AsyncResultApi, ResultApi } from '@/types'
 import type { Rail } from '@/types/transactions'
-import { ValidationUtils } from '@nimiq/utils'
 import { useWebSocket } from '@vueuse/core'
 import { readonly, ref, toValue as v, watch } from 'vue'
 import { useLogger } from '@/composables/useLogger'
@@ -493,7 +492,7 @@ export function useCplApi() {
     }
   }
 
-  async function getCheckoutNimRecipient({ id }: OrderByIdArg): Promise<string | undefined> {
+  async function getCheckoutRecipient({ id, currency }: OrderByIdArg & { currency: string }): Promise<string | undefined> {
     interface CheckoutOptionsRes { paymentOptions: { currency: string, protocolSpecific: { recipient?: string } }[] }
     const { isAndroid, isIOS } = useDevice()
     try {
@@ -509,10 +508,10 @@ export function useCplApi() {
       // CapacitorHttp hands back the body as a string when the server does not label it as JSON
       const body: CheckoutOptionsRes | string = await response.json()
       const { paymentOptions }: CheckoutOptionsRes = typeof body === 'string' ? JSON.parse(body) : body
-      const recipient = paymentOptions.find(option => option.currency === 'nim')?.protocolSpecific.recipient
-      if (!recipient)
-        throw new Error('CPL checkout options have no NIM recipient')
-      return ValidationUtils.normalizeAddress(recipient)
+      const recipient = paymentOptions.find(option => option.currency === currency)?.protocolSpecific.recipient
+      if (!recipient || typeof recipient !== 'string')
+        throw new Error(`CPL checkout options have no ${currency} recipient`)
+      return recipient
     }
     catch (error) {
       logger.error('Could not verify CPLink recipient', error)
@@ -522,7 +521,7 @@ export function useCplApi() {
 
   return {
     getOrderById,
-    getCheckoutNimRecipient,
+    getCheckoutRecipient,
   }
 }
 

@@ -256,21 +256,29 @@ describe('recipient lookup for CPLinks', () => {
     vi.stubGlobal('fetch', fetch)
     const { useCplApi } = await import('./useApi')
 
-    await expect(useCplApi().getCheckoutNimRecipient({ id: 'PZEdCP62' })).resolves.toBe('NQ51 PF64 3FPJ 86JE RCTP 5R7F 0BR5 U41V ELP6')
+    await expect(useCplApi().getCheckoutRecipient({ id: 'PZEdCP62', currency: 'nim' })).resolves.toBe('NQ51 PF64 3FPJ 86JE RCTP 5R7F 0BR5 U41V ELP6')
     expect(String(fetch.mock.calls[0][0])).toBe('https://checkout-service-staging-0.web.app/api/generate-checkout-options')
     expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'POST', body: '{"order_id":"PZEdCP62"}' })
+  })
+
+  it('reads the recipient of the requested currency', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(checkoutOptions), { status: 200 })))
+    const { useCplApi } = await import('./useApi')
+
+    await expect(useCplApi().getCheckoutRecipient({ id: 'PZEdCP62', currency: 'btc' })).resolves.toBe('bc1qexample')
   })
 
   it.each([
     ['the request fails', () => Promise.reject(new TypeError('Failed to fetch'))],
     ['the order is not found', async () => new Response('{"status":"ERROR"}', { status: 400 })],
     ['the order has no NIM option', async () => new Response(JSON.stringify({ paymentOptions: [checkoutOptions.paymentOptions[0]] }), { status: 200 })],
+    ['the NIM recipient is not a string', async () => new Response(JSON.stringify({ paymentOptions: [{ currency: 'nim', protocolSpecific: { recipient: 42 } }] }), { status: 200 })],
     ['the body is not JSON', async () => new Response('<html></html>', { status: 200 })],
   ])('returns no recipient when %s', async (_, respond) => {
     vi.stubGlobal('fetch', vi.fn(respond))
     const { useCplApi } = await import('./useApi')
 
-    await expect(useCplApi().getCheckoutNimRecipient({ id: 'PZEdCP62' })).resolves.toBeUndefined()
+    await expect(useCplApi().getCheckoutRecipient({ id: 'PZEdCP62', currency: 'nim' })).resolves.toBeUndefined()
     expect(logger.error).toHaveBeenCalledWith('Could not verify CPLink recipient', expect.any(Error))
   })
 })
