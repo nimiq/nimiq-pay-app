@@ -10,6 +10,7 @@ import { isTestnet, nimiqDomainUrl } from '@/lib'
 import { Asset, Chain } from '@/lib/assets'
 import { addressesEqual, isValidEthAddress } from '@/lib/ethereum'
 import { polygonUsdtConfig } from '@/lib/polygon/config'
+import { isPolygonHtlcRelayAvailable } from '@/lib/polygon/htlc-relay'
 import { SQLQuery } from '@/lib/sql-queries'
 import { startSwapStep } from '@/lib/swap-telemetry'
 import { useApp } from '@/stores/app'
@@ -245,6 +246,9 @@ export function useStringParser() {
     const amountBtc = Number.parseInt(amountSection.value) / 1e11
 
     const isUsdt = (sellAsset ?? useApp().activeAsset) === Asset.USDT
+    if (isUsdt && !isPolygonHtlcRelayAvailable)
+      return { error: i18n.t('Lightning payments with USDT are temporarily unavailable.'), data: undefined }
+
     const sellAssetId = isUsdt ? AssetId.USDT_MATIC : AssetId.NIM
     const swapQuoteCacheKey = `${sellAssetId}:${decoded.paymentRequest}`
 

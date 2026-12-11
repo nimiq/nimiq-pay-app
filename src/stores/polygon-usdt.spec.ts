@@ -1,12 +1,11 @@
-import { Interface } from 'ethers'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Asset, Chain } from '@/lib/assets'
-import { POLYGON_RELAY_HUB_ABI } from '@/lib/polygon/abis'
 import { polygonUsdtConfig } from '@/lib/polygon/config'
 import { getSwapHtlcKey } from '@/stores/transactions'
 import { Transfer } from '@/types/transactions'
 
 const loggerError = vi.fn()
+const GASLESS_RELAY = polygonUsdtConfig.gasless.relays[0]
 
 const txMocks = vi.hoisted(() => ({
   addReceiptTransactions: vi.fn(),
@@ -124,365 +123,12 @@ describe('polygon-usdt quote helpers', () => {
     } as any)).toBe('NQ00 TEST')
   })
 
-  it('fetches Polygon gas price via a single eth_gasPrice RPC', async () => {
-    const { fetchNetworkGasPrice } = await import('./polygon-usdt')
-
-    const send = vi.fn().mockResolvedValue('0x1234')
-
-    await expect(fetchNetworkGasPrice({ send } as any)).resolves.toBe(0x1234n)
-
-    expect(send).toHaveBeenCalledTimes(1)
-    expect(send).toHaveBeenCalledWith('eth_gasPrice', [])
-  })
-
-  it('retries the required relay gas lookup after a failed RPC call', async () => {
-    vi.resetModules()
-    const { getRequiredRelayGas } = await import('./polygon-usdt')
-    const lookup = vi.fn()
-      .mockRejectedValueOnce(new Error('network error'))
-      .mockResolvedValueOnce(70_000n)
-    const client = {
-      transferContract: {
-        getRequiredRelayGas: lookup,
-        interface: new Interface(['function transferWithApproval()']),
-      },
-    } as any
-
-    await expect(getRequiredRelayGas(client)).rejects.toThrow('network error')
-    await expect(getRequiredRelayGas(client)).resolves.toBe(70_000n)
-    await expect(getRequiredRelayGas(client)).resolves.toBe(70_000n)
-    expect(lookup).toHaveBeenCalledTimes(2)
-  })
-
-  it('logs relay broadcast RPC errors before falling back to polling', async () => {
-    const { broadcastPolygonRelayTransaction } = await import('./polygon-usdt')
-    const rpcError = new Error('evm timeout')
-    const broadcastTransaction = vi.fn().mockRejectedValue(rpcError)
-
-    await expect(broadcastPolygonRelayTransaction({ broadcastTransaction } as any, '0xdeadbeef')).resolves.toBeNull()
-
-    expect(loggerError).toHaveBeenCalledWith('Failed to broadcast relayed Polygon transaction', rpcError)
-  })
-
-  it('logs receipt lookup RPC errors before treating the transaction as pending', async () => {
-    const { fetchPolygonTransactionReceipt } = await import('./polygon-usdt')
-    const rpcError = new Error('evm timeout')
-    const getTransactionReceipt = vi.fn().mockRejectedValue(rpcError)
-
-    await expect(fetchPolygonTransactionReceipt({ getTransactionReceipt } as any, '0xabc')).resolves.toBeNull()
-
-    expect(loggerError).toHaveBeenCalledWith(
-      'Failed to fetch Polygon transaction receipt',
-      rpcError,
-      { hash: '0xabc' },
-    )
-  })
-
-  it('persists relay bookkeeping before broadcasting the Polygon transaction', async () => {
-    const { completePolygonRelayTransaction } = await import('./polygon-usdt')
-    const calls: string[] = []
-    const provider = {
-      broadcastTransaction: vi.fn(async () => {
-        calls.push('broadcast')
-        return {
-          wait: vi.fn(async () => ({ hash: '0xrelayhash' })),
-        }
-      }),
-      getTransaction: vi.fn(),
-    }
-
-    await expect(completePolygonRelayTransaction(
-      provider as any,
-      '0xserialized',
-      '0xrelayhash',
-      { beforeBroadcast: async () => { calls.push('persist') } },
-    )).resolves.toEqual({ hash: '0xrelayhash', status: 'mined' })
-
-    expect(calls).toEqual(['persist', 'broadcast'])
-  })
-
-  it('keeps the Polygon relay hash when receipt waiting fails after broadcast', async () => {
-    const { completePolygonRelayTransaction } = await import('./polygon-usdt')
-    const waitError = new Error('receipt RPC unavailable')
-    const provider = {
-      broadcastTransaction: vi.fn(async () => ({
-        wait: vi.fn(async () => { throw waitError }),
-      })),
-      getTransaction: vi.fn(),
-    }
-
-    await expect(completePolygonRelayTransaction(
-      provider as any,
-      '0xserialized',
-      '0xrelayhash',
-    )).resolves.toEqual({ hash: '0xrelayhash', status: 'pending' })
-
-    expect(loggerError).toHaveBeenCalledWith(
-      'Polygon relay submitted; confirmation lookup failed',
-      waitError,
-      { hash: '0xrelayhash' },
-    )
-  })
-
-  it('reports a mined Polygon relay revert as rejected', async () => {
-    const { completePolygonRelayTransaction } = await import('./polygon-usdt')
-    const revertError = Object.assign(new Error('transaction execution reverted'), {
-      code: 'CALL_EXCEPTION',
-      receipt: { status: 0 },
-    })
-    const provider = {
-      broadcastTransaction: vi.fn(async () => ({
-        wait: vi.fn(async () => { throw revertError }),
-      })),
-      getTransaction: vi.fn(),
-    }
-
-    await expect(completePolygonRelayTransaction(
-      provider as any,
-      '0xserialized',
-      '0xrelayhash',
-    )).resolves.toEqual({ hash: '0xrelayhash', status: 'rejected' })
-  })
-
-  it('reports a returned status-zero Polygon receipt as rejected', async () => {
-    const { completePolygonRelayTransaction } = await import('./polygon-usdt')
-    const provider = {
-      broadcastTransaction: vi.fn(async () => ({
-        wait: vi.fn(async () => ({ status: 0 })),
-      })),
-      getTransaction: vi.fn(),
-    }
-
-    await expect(completePolygonRelayTransaction(
-      provider as any,
-      '0xserialized',
-      '0xrelayhash',
-    )).resolves.toEqual({ hash: '0xrelayhash', status: 'rejected' })
-  })
-
-  it('requires a successful OpenGSN inner relay result', async () => {
-    const { isSuccessfulOpenGsnReceipt } = await import('./polygon-usdt')
-    const iface = new Interface(POLYGON_RELAY_HUB_ABI)
-    const event = iface.getEvent('TransactionRelayed')!
-    const eventArgs = [
-      '0x0000000000000000000000000000000000000011',
-      '0x0000000000000000000000000000000000000022',
-      '0x0000000000000000000000000000000000000033',
-      '0x0000000000000000000000000000000000000044',
-      '0x0000000000000000000000000000000000000055',
-      '0x12345678',
-    ]
-    const successful = iface.encodeEventLog(event, [...eventArgs, 0, 1])
-    const failed = iface.encodeEventLog(event, [...eventArgs, 1, 1])
-    const receipt = (encoded: { data: string, topics: string[] }) => ({
-      logs: [{
-        address: polygonUsdtConfig.openGsnRelayHubContract,
-        data: encoded.data,
-        topics: encoded.topics,
-      }],
-    })
-
-    expect(isSuccessfulOpenGsnReceipt(receipt(successful) as any)).toBe(true)
-    expect(isSuccessfulOpenGsnReceipt(receipt(failed) as any)).toBe(false)
-    expect(isSuccessfulOpenGsnReceipt({ logs: [] } as any)).toBe(false)
-  })
-
-  it('matches the requested relay before interpreting its execution status', async () => {
-    const { isSuccessfulOpenGsnReceipt } = await import('./polygon-usdt')
-    const iface = new Interface(POLYGON_RELAY_HUB_ABI)
-    const from = '0x0000000000000000000000000000000000000033'
-    const to = '0x0000000000000000000000000000000000000044'
-    const eventArgs = [
-      '0x0000000000000000000000000000000000000011',
-      '0x0000000000000000000000000000000000000022',
-      from,
-      to,
-      '0x0000000000000000000000000000000000000055',
-      '0x12345678',
-    ]
-    const log = (args: unknown[]) => ({
-      address: polygonUsdtConfig.openGsnRelayHubContract,
-      ...iface.encodeEventLog(iface.getEvent('TransactionRelayed')!, args),
-    })
-    const unrelated = [...eventArgs]
-    unrelated[2] = '0x0000000000000000000000000000000000000066'
-    const receipt = { logs: [log([...unrelated, 1, 1]), log([...eventArgs, 0, 1])] }
-    const request = { request: { from, to, data: '0x12345678abcd' } }
-
-    expect(isSuccessfulOpenGsnReceipt(receipt as any, request as any)).toBe(true)
-    expect(isSuccessfulOpenGsnReceipt({ logs: [receipt.logs[0]] } as any, request as any)).toBe(false)
-  })
-
-  it('rejects a mined outer transaction when OpenGSN reports inner failure', async () => {
-    const { completePolygonRelayTransaction } = await import('./polygon-usdt')
-    const provider = {
-      broadcastTransaction: vi.fn(async () => ({
-        wait: vi.fn(async () => ({ status: 1 })),
-      })),
-      getTransaction: vi.fn(),
-    }
-
-    await expect(completePolygonRelayTransaction(
-      provider as any,
-      '0xserialized',
-      '0xrelayhash',
-      { validateReceipt: () => false },
-    )).resolves.toEqual({ hash: '0xrelayhash', status: 'rejected' })
-  })
-
-  it('adopts a successfully repriced Polygon relay transaction', async () => {
-    const { completePolygonRelayTransaction } = await import('./polygon-usdt')
-    const replacementError = Object.assign(new Error('transaction was replaced'), {
-      code: 'TRANSACTION_REPLACED',
-      cancelled: false,
-      reason: 'repriced',
-      replacement: { hash: '0xreplacement' },
-      receipt: { status: 1 },
-    })
-    const onReplaced = vi.fn(async () => undefined)
-    const provider = {
-      broadcastTransaction: vi.fn(async () => ({
-        wait: vi.fn(async () => { throw replacementError }),
-      })),
-      getTransaction: vi.fn(),
-    }
-
-    await expect(completePolygonRelayTransaction(
-      provider as any,
-      '0xserialized',
-      '0xrelayhash',
-      { onReplaced },
-    )).resolves.toEqual({ hash: '0xreplacement', status: 'mined' })
-
-    expect(onReplaced).toHaveBeenCalledWith('0xrelayhash', '0xreplacement')
-  })
-
-  it('does not adopt a replacement that cancelled the Polygon relay intent', async () => {
-    const { completePolygonRelayTransaction } = await import('./polygon-usdt')
-    const replacementError = Object.assign(new Error('transaction was replaced'), {
-      code: 'TRANSACTION_REPLACED',
-      cancelled: true,
-      reason: 'cancelled',
-      replacement: { hash: '0xcancelled' },
-      receipt: { status: 1 },
-    })
-    const onReplaced = vi.fn()
-    const provider = {
-      broadcastTransaction: vi.fn(async () => ({
-        wait: vi.fn(async () => { throw replacementError }),
-      })),
-      getTransaction: vi.fn(),
-    }
-
-    await expect(completePolygonRelayTransaction(
-      provider as any,
-      '0xserialized',
-      '0xrelayhash',
-      { onReplaced },
-    )).resolves.toEqual({ hash: '0xrelayhash', status: 'rejected' })
-
-    expect(onReplaced).not.toHaveBeenCalled()
-  })
-
-  it('keeps a mined replacement successful when replacement persistence fails', async () => {
-    const { completePolygonRelayTransaction } = await import('./polygon-usdt')
-    const replacementError = Object.assign(new Error('transaction was replaced'), {
-      code: 'TRANSACTION_REPLACED',
-      cancelled: false,
-      reason: 'repriced',
-      replacement: { hash: '0xreplacement' },
-      receipt: { status: 1 },
-    })
-    const provider = {
-      broadcastTransaction: vi.fn().mockResolvedValue({ wait: vi.fn().mockRejectedValue(replacementError) }),
-      getTransaction: vi.fn(),
-    }
-
-    await expect(completePolygonRelayTransaction(provider as any, '0xserialized', '0xrelayhash', {
-      onReplaced: async () => { throw new Error('storage unavailable') },
-    })).resolves.toEqual({ hash: '0xreplacement', status: 'mined' })
-  })
-
   it('retries a missing Polygon relay only after the ambiguity grace period', async () => {
     const { shouldRetryMissingPolygonRelay } = await import('./polygon-usdt')
 
     expect(shouldRetryMissingPolygonRelay(1_000, 1_000 + 299_999)).toBe(false)
     expect(shouldRetryMissingPolygonRelay(1_000, 1_000 + 300_000)).toBe(true)
     expect(shouldRetryMissingPolygonRelay(null, 1_000)).toBe(true)
-  })
-
-  it('identifies OpenGSN execution by the receipt destination', async () => {
-    const { shouldValidateOpenGsnTransaction } = await import('./polygon-usdt')
-
-    expect(shouldValidateOpenGsnTransaction({
-      to: polygonUsdtConfig.openGsnRelayHubContract.toLowerCase(),
-    })).toBe(true)
-    expect(shouldValidateOpenGsnTransaction({
-      to: polygonUsdtConfig.tokenContract,
-    })).toBe(false)
-    expect(shouldValidateOpenGsnTransaction({ to: null })).toBe(false)
-  })
-
-  it('persists swap recovery before requesting a relay and transaction data before broadcast', async () => {
-    const { submitPolygonRelayTransaction } = await import('./polygon-usdt')
-    const calls: string[] = []
-    const provider = {
-      broadcastTransaction: vi.fn(async () => {
-        calls.push('broadcast')
-        return { wait: vi.fn(async () => ({ status: 1 })) }
-      }),
-      getTransaction: vi.fn(),
-    }
-
-    await expect(submitPolygonRelayTransaction(
-      provider as any,
-      async () => {
-        calls.push('request-relay')
-        return { relayTx: '0xserialized', relayHash: '0xrelayhash' }
-      },
-      {
-        beforeRelay: async () => { calls.push('persist-recovery') },
-        beforeBroadcast: async () => { calls.push('persist-transaction') },
-      },
-    )).resolves.toEqual({ hash: '0xrelayhash', status: 'mined' })
-
-    expect(calls).toEqual([
-      'persist-recovery',
-      'request-relay',
-      'persist-transaction',
-      'broadcast',
-    ])
-  })
-
-  it('classifies an explicit relay rejection without attempting broadcast', async () => {
-    const { PolygonRelayRejectedError, submitPolygonRelayTransaction } = await import('./polygon-usdt')
-    const provider = {
-      broadcastTransaction: vi.fn(),
-      getTransaction: vi.fn(),
-    }
-    const beforeBroadcast = vi.fn()
-
-    await expect(submitPolygonRelayTransaction(
-      provider as any,
-      async () => { throw new Error('Got error response from relay: request rejected') },
-      { beforeBroadcast },
-    )).rejects.toBeInstanceOf(PolygonRelayRejectedError)
-
-    expect(beforeBroadcast).not.toHaveBeenCalled()
-    expect(provider.broadcastTransaction).not.toHaveBeenCalled()
-  })
-
-  it('does not contact the relay when recovery persistence fails', async () => {
-    const { submitPolygonRelayTransaction } = await import('./polygon-usdt')
-    const requestRelay = vi.fn()
-    const provider = { broadcastTransaction: vi.fn(), getTransaction: vi.fn() }
-
-    await expect(submitPolygonRelayTransaction(provider as any, requestRelay, {
-      beforeRelay: async () => { throw new Error('storage unavailable') },
-    })).rejects.toThrow('storage unavailable')
-
-    expect(requestRelay).not.toHaveBeenCalled()
-    expect(provider.broadcastTransaction).not.toHaveBeenCalled()
   })
 
   it('keeps a temporarily missing Polygon transaction pending', async () => {
@@ -526,6 +172,42 @@ describe('polygon-usdt quote helpers', () => {
     ).resolves.toEqual({ status: 'failed', timestamp: 1234 })
   })
 
+  it.each([
+    { innerStatus: 0, expected: 'confirmed' },
+    { innerStatus: 1, expected: 'failed' },
+  ])('reads a legacy OpenGSN relay call with inner status $innerStatus as $expected', async ({ innerStatus, expected }) => {
+    const { Interface } = await import('ethers')
+    const { POLYGON_LEGACY_RELAY_HUB_ABI } = await import('@/lib/polygon/abis')
+    const { fetchPolygonTransactionState } = await import('./polygon-usdt')
+    const relayHub = polygonUsdtConfig.legacyRelayHubContract
+    const address = '0x0000000000000000000000000000000000000001'
+    const log = new Interface(POLYGON_LEGACY_RELAY_HUB_ABI).encodeEventLog('TransactionRelayed', [
+      address,
+      address,
+      address,
+      polygonUsdtConfig.htlcContract,
+      address,
+      '0x12345678',
+      innerStatus,
+      0n,
+    ])
+    const provider = {
+      getTransactionReceipt: vi.fn(async () => ({
+        status: 1,
+        blockNumber: 80,
+        to: relayHub,
+        logs: [{ address: relayHub, ...log }],
+      })),
+      getBlockNumber: vi.fn(async () => 100),
+      getBlock: vi.fn(async () => ({ timestamp: 1234 })),
+    }
+
+    await expect(fetchPolygonTransactionState(provider as any, '0xrelayhash')).resolves.toEqual({
+      status: expected,
+      timestamp: 1234,
+    })
+  })
+
   it.each([0, 1])('preserves receipt outcome %s when block enrichment fails', async (status) => {
     const { fetchPolygonTransactionState } = await import('./polygon-usdt')
     const provider = {
@@ -538,21 +220,6 @@ describe('polygon-usdt quote helpers', () => {
       status: status === 0 ? 'failed' : 'mined',
       timestamp: undefined,
     })
-  })
-
-  it('marks a mined outer Polygon receipt failed when OpenGSN inner execution failed', async () => {
-    const { fetchPolygonTransactionState } = await import('./polygon-usdt')
-    const provider = {
-      getTransactionReceipt: vi.fn(async () => ({ status: 1, blockNumber: 99 })),
-      getBlockNumber: vi.fn(async () => 100),
-      getBlock: vi.fn(async () => ({ timestamp: 1234 })),
-    }
-
-    await expect(fetchPolygonTransactionState(
-      provider as any,
-      '0xrelayhash',
-      () => false,
-    )).resolves.toEqual({ status: 'failed', timestamp: 1234 })
   })
 
   it('finds a refund that mined under an unknown replacement hash', async () => {
@@ -594,81 +261,15 @@ describe('polygon-usdt quote helpers', () => {
     expect(getLogs).toHaveBeenNthCalledWith(2, expect.objectContaining({ fromBlock: 100 }))
   })
 
-  it('reuses a cached relay when no previous quote is available', async () => {
-    const { buildPolygonTransferQuote, getReusableRelaySource } = await import('./polygon-usdt')
+  it('builds transfer quotes from a relay fee snapshot', async () => {
+    const { buildPolygonTransferQuoteFromSnapshot } = await import('./polygon-usdt')
 
-    const cachedRelay = {
-      relay: {
-        url: 'https://relay.example/cached',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      expiresAt: 20_000,
+    const snapshot = {
+      fee: 4_000_000,
+      expiresAt: 121_000,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-1',
     }
-
-    expect(getReusableRelaySource({
-      cachedRelay,
-      now: 10_000,
-    })).toEqual(cachedRelay.relay)
-
-    expect(getReusableRelaySource({
-      cachedRelay,
-      now: 20_001,
-    })).toBeNull()
-
-    const previousQuote = buildPolygonTransferQuote({
-      amount: 116_440_000,
-      recipient: '0x0000000000000000000000000000000000000001',
-      transfer: Transfer.UserPaymentToMerchant,
-      fee: 4_000_000n,
-      balance: 500_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/previous',
-        baseRelayFee: 4n,
-        pctRelayFee: 5n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000033',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000044',
-        minGasPrice: 6n,
-      },
-      now: 1_000,
-    })
-
-    expect(getReusableRelaySource({
-      previousQuote,
-      cachedRelay,
-      now: 20_001,
-    })).toEqual({
-      url: 'https://relay.example/previous',
-      baseRelayFee: 4n,
-      pctRelayFee: 5n,
-      relayManagerAddress: '0x0000000000000000000000000000000000000033',
-      relayWorkerAddress: '0x0000000000000000000000000000000000000044',
-      minGasPrice: 6n,
-    })
-  })
-
-  it('builds transfer quotes from a warmed fee snapshot', async () => {
-    const { buildPolygonTransferFeeSnapshot, buildPolygonTransferQuoteFromSnapshot } = await import('./polygon-usdt')
-
-    const snapshot = buildPolygonTransferFeeSnapshot({
-      fee: 4_000_000n,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: 1_000,
-    })
 
     const quote = buildPolygonTransferQuoteFromSnapshot({
       snapshot,
@@ -678,41 +279,37 @@ describe('polygon-usdt quote helpers', () => {
         transfer: Transfer.UserPaymentToMerchant,
       },
       balance: 500_000_000,
-      now: 2_000,
     })
 
-    expect(quote.fee).toBe(4_000_000)
-    expect(quote.totalDebit).toBe(120_440_000)
-    expect(quote.maxSendable).toBe(496_000_000)
-    expect(quote.expiresAt).toBe(snapshot.expiresAt)
-  })
-
-  it('builds stable transfer quote metadata', async () => {
-    const { buildPolygonTransferQuote, POLYGON_TRANSFER_QUOTE_TTL_MS } = await import('./polygon-usdt')
-
-    const quote = buildPolygonTransferQuote({
+    expect(quote).toEqual({
       amount: 116_440_000,
       recipient: '0x0000000000000000000000000000000000000001',
       transfer: Transfer.UserPaymentToMerchant,
+      fee: 4_000_000,
+      totalDebit: 120_440_000,
+      maxSendable: 496_000_000,
+      expiresAt: 121_000,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-1',
+    })
+  })
+
+  it('caps the max sendable amount at zero when the fee exceeds the balance', async () => {
+    const { buildPolygonTransferQuote } = await import('./polygon-usdt')
+
+    const quote = buildPolygonTransferQuote({
+      amount: 1_000_000,
+      recipient: '0x0000000000000000000000000000000000000001',
+      transfer: Transfer.UserPaymentToMerchant,
       fee: 4_000_000n,
-      balance: 500_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: 1_000,
+      balance: 3_000_000,
+      expiresAt: 121_000,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-1',
     })
 
-    expect(quote.fee).toBe(4_000_000)
-    expect(quote.totalDebit).toBe(120_440_000)
-    expect(quote.maxSendable).toBe(496_000_000)
-    expect(quote.expiresAt).toBe(1_000 + POLYGON_TRANSFER_QUOTE_TTL_MS)
+    expect(quote.totalDebit).toBe(5_000_000)
+    expect(quote.maxSendable).toBe(0)
   })
 
   it('refreshes stale quotes once before sending', async () => {
@@ -724,17 +321,9 @@ describe('polygon-usdt quote helpers', () => {
       transfer: Transfer.UserPaymentToMerchant,
       fee: 4_000_000n,
       balance: 500_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/stale',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: 1_000,
+      expiresAt: 21_000,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-stale',
     })
 
     const freshQuote = buildPolygonTransferQuote({
@@ -743,17 +332,9 @@ describe('polygon-usdt quote helpers', () => {
       transfer: Transfer.UserPaymentToMerchant,
       fee: 4_000_000n,
       balance: 500_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/fresh',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: staleQuote.expiresAt + 1,
+      expiresAt: staleQuote.expiresAt + 20_001,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-fresh',
     })
 
     const buildFreshQuote = vi.fn().mockResolvedValue(freshQuote)
@@ -783,17 +364,9 @@ describe('polygon-usdt quote helpers', () => {
       transfer: Transfer.UserPaymentToMerchant,
       fee: 4_000_000n,
       balance: 500_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/stale',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: 1_000,
+      expiresAt: 21_000,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-stale',
     })
 
     const freshQuote = buildPolygonTransferQuote({
@@ -802,17 +375,9 @@ describe('polygon-usdt quote helpers', () => {
       transfer: Transfer.UserPaymentToMerchant,
       fee: 5_000_000n,
       balance: 500_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/fresh',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: staleQuote.expiresAt + 1,
+      expiresAt: staleQuote.expiresAt + 20_001,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-fresh',
     })
 
     const buildFreshQuote = vi.fn().mockResolvedValue(freshQuote)
@@ -839,17 +404,9 @@ describe('polygon-usdt quote helpers', () => {
       transfer: Transfer.UserPaymentToMerchant,
       fee: 2_000_000n,
       balance: 118_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/stale',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: 1_000,
+      expiresAt: 21_000,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-stale',
     })
 
     const buildFreshQuote = vi.fn().mockResolvedValue(buildPolygonTransferQuote({
@@ -858,17 +415,9 @@ describe('polygon-usdt quote helpers', () => {
       transfer: Transfer.UserPaymentToMerchant,
       fee: 4_000_000n,
       balance: 118_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/fresh',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: staleQuote.expiresAt + 1,
+      expiresAt: staleQuote.expiresAt + 20_001,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-fresh',
     }))
 
     await expect(resolvePolygonTransferQuote({

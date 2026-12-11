@@ -206,15 +206,7 @@ const paymentFlow: FlowInit = async () => {
   if (!useApp().isNimiqAsset) {
     const { usePolygonUsdt } = await import('@/stores/polygon-usdt')
     const polygonUsdt = usePolygonUsdt()
-    void Promise.allSettled([
-      polygonUsdt.primeTransferFee(),
-      polygonUsdt.primeHtlcFee(),
-    ]).then((results) => {
-      if (results[0].status === 'rejected')
-        logger.error('Failed to warm Polygon transfer fee snapshot', results[0].reason)
-      if (results[1].status === 'rejected')
-        logger.error('Failed to warm Polygon HTLC fee snapshot', results[1].reason)
-    })
+    polygonUsdt.primeTransferFee().catch(error => logger.error('Failed to warm Polygon transfer fee snapshot', error))
   }
 
   const flowName = FlowName.Payment

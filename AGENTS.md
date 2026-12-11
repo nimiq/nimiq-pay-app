@@ -84,6 +84,16 @@ Common mistakes, gotchas, and confusion points in this project. If something sur
 - Client listeners (`client.addTransactionListener`, `client.addHeadChangedListener`) return a numeric ID and must be cleaned up via `client.removeListener` before re-registering. Anything registered inside a store action that can run more than once (e.g. logout → login) must capture the ID and remove the previous one first; see `registerWalletListeners` in `src/stores/sync/lifecycle.ts` and `init` in `src/stores/remote-signer.ts` for the canonical pattern.
 - On login/sync paths, hydrate UI state from the local DB cache (e.g. `useTransactions().refreshFromDb()`) before any network call. Never show an empty list while waiting for consensus when the data is already on disk.
 
+## Polygon USDT relays
+
+- Plain USDT transfers go through `@nimiq/gasless-sdk` (`src/lib/polygon/gasless.ts`). The GaslessTransfer contract has no HTLC support, so USDT → Lightning swaps are disabled: `src/lib/polygon/htlc-relay.ts` rejects HTLC fee quotes, funding and refunds, and `isPolygonHtlcRelayAvailable` makes the string parser reject a Lightning invoice paid with USDT. The swap and refund code in `src/stores/polygon-usdt.ts` stays. To re-enable them, implement `fetchPolygonHtlcFeeSnapshot` and `relayHtlcTransaction` in `htlc-relay.ts` and set the flag to `true`.
+- `relayHtlcTransaction` must call `beforeRelay` before contacting the relay and `beforeBroadcast(hash)` before the transaction can reach the chain. The swap and refund recovery rows are written in those callbacks.
+- `polygonUsdtConfig.gasless` pins the contract, relay addresses and deploy block. The relay client compares them with the relay's `/v1/info` and throws `pin_mismatch` on any difference, including the token list (`POLYGON_TOKENS` holds USDC and USDT0).
+- Store the signed `TransferVersion` in `polygon_payment_attempts` before submitting. Never persist or log a `SignedTransfer`, a submit body or a token signature.
+- A stored attempt blocks the sender's next payment until `confirmOnChain` at the finalized block reports `expired`, `nonce_consumed` or `other_payment_executed`. A relay `failed` or `expired` does not prove the transfer cannot execute, even when the SDK marks it `final` and lists no broadcast. No timeout clears an attempt.
+- `relayGaslessTransfer` calls `onBroadcast(hash)` once the relay reports its transaction. `sendPayment` then stores the hash in the attempt's `relay_hash` and adds the `pending` history row. The relay can mine the transfer under another hash after a speed-up, so move the row with `replacePolygonTransactionHash` before updating its status. A ruled-out attempt marks its row `failed`.
+- `src/lib/polygon/gasless.ts` pulls in viem. Load it with a dynamic `import()` so it stays out of the startup bundle.
+
 ## Data & schema
 
 ### SQLite statement batches
