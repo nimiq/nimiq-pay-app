@@ -414,6 +414,10 @@ export function useCurrencyPriceApi() {
   }
 }
 
+export function isCplOrderPayable(status: string) {
+  return status === 'pending' || status === 'paying'
+}
+
 export function useCplApi() {
   interface OrderByIdArg { id: MaybeRef<string> }
   interface OrderByIdRes {
