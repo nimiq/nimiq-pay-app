@@ -27,6 +27,8 @@ const { query, run } = useConn()
 const CPL_URL_ID_PARAM = 'cpl_id'
 const LN_URL_PARAM = 'lightning'
 const NIM_MESSAGE_MAX_BYTES = 64
+const CPL_CURRENCY_BY_PROTOCOL: Record<string, string> = { 'nimiq:': 'nim', 'bitcoin:': 'btc', 'polygon:': 'usdc' }
+const SUPPORTED_CPL_CURRENCIES = ['nim']
 
 export enum QRDataFormat {
   NimiqAddress = 'nimiqAddress',
@@ -107,7 +109,7 @@ export function useStringParser() {
       return { error: i18n.t('Invalid URL'), data: undefined }
     }
 
-    if (url.protocol === 'ethereum:' || url.protocol === 'polygon:')
+    if ((url.protocol === 'ethereum:' || url.protocol === 'polygon:') && !url.searchParams.has(CPL_URL_ID_PARAM))
       return parsePolygonRequestLink(content)
 
     const rail = getRailFromUrl(url)
@@ -154,7 +156,8 @@ export function useStringParser() {
 
   // CPL uses the following format: https://github.com/nimiq/nimiq-utils/blob/0b1cf9123c8f2218255eefdf48407fe14f5e8873/src/request-link-encoding/RequestLinkEncoding.ts#L217
   async function parseCPLUrl({ searchParams, pathname: recipient, protocol }: URL): Promise<Result<PaymentRequestData, string>> {
-    if (protocol !== 'nimiq:') {
+    const currency = CPL_CURRENCY_BY_PROTOCOL[protocol]
+    if (!SUPPORTED_CPL_CURRENCIES.includes(currency)) {
       return {
         error: i18n.t('Invalid link format. CPLinks are only supported for NIM.'),
         data: undefined,
@@ -185,15 +188,17 @@ export function useStringParser() {
     const cplApi = useCplApi()
     const [{ data: cplRes, error }, checkoutRecipient] = await Promise.all([
       cplApi.getOrderById({ id: paymentRef }),
-      cplApi.getCheckoutNimRecipient({ id: paymentRef }),
+      cplApi.getCheckoutRecipient({ id: paymentRef, currency }),
     ])
     if (error || !cplRes)
       return { error: i18n.t('Invalid CPLink. Could not fetch payment details.'), data: undefined }
 
-    const { brandName, fiatCurrency, fiatAmount, itemDescription, status } = cplRes
+    const { acceptedCurrencies, brandName, fiatCurrency, fiatAmount, itemDescription, status } = cplRes
     if (!isCplOrderPayable(status))
       return { error: i18n.t('This order is already paid.'), data: undefined }
-    if (checkoutRecipient && checkoutRecipient !== ValidationUtils.normalizeAddress(recipient))
+    if (!acceptedCurrencies.includes(currency))
+      return { error: i18n.t('This CPLink doesn\'t match its order.'), data: undefined }
+    if (checkoutRecipient && ValidationUtils.normalizeAddress(checkoutRecipient) !== ValidationUtils.normalizeAddress(recipient))
       return { error: i18n.t('This CPLink doesn\'t match its order.'), data: undefined }
     const cplRecipientCheck = checkoutRecipient ? 'match' : 'unverified'
     const merchantName = brandName || searchParams.get('label') || undefined
