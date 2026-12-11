@@ -11,8 +11,8 @@ Track progress in `<repo>/.claude/worktrees/.ship/<ISSUE>/state.md`, same as `sh
 "Resolve conflicts in PR #n" or "update the branch" still `land` run, shorter. Do in order:
 
 1. Steps 1-2 below (context, worktree).
-2. Step 4 (merge `origin/main`, signed merge commit). Then `git submodule update --init --recursive` and `pnpm install --frozen-lockfile`: `main` may have moved pin or lockfile.
-3. Check fix survived merge: read PR's own hunks on merged tree.
+2. Step 4 (rebase onto `origin/main`). Then `git submodule update --init --recursive` and `pnpm install --frozen-lockfile`: `main` may have moved pin or lockfile.
+3. Check fix survived: `git range-diff origin/main..<old-head> origin/main..HEAD` shows only context changes, and PR's own hunks read right on new tree.
 4. Step 6 delta review only if resolution edited non-test source, or files merged from `main` overlap PR's hunks.
 5. Step 7 in full: checks, push, `gh pr checks <n> --watch` until done. Never report while CI runs.
 6. PR has no Before/After table and change device-testable → step 8's device run too.
@@ -23,7 +23,8 @@ Track progress in `<repo>/.claude/worktrees/.ship/<ISSUE>/state.md`, same as `sh
 1. **Context:** `gh pr view <n> --json title,body,headRefName,baseRefName,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,commits`, plus linked Linear issue.
 2. **Worktree:** reuse `<repo>/.claude/worktrees/<issue>` if on PR branch. Else `git worktree add <repo>/.claude/worktrees/<issue> <headRefName>` after `git fetch origin`, then rest of SKILL.md phase 2 (`.env` symlink, `local.properties`, submodules, `pnpm install`). Never touch main checkout.
 3. **Still relevant?** Issue still open? `main` moved under it? Check if code merged since PR opened already fixes bug, or changed code path so fix now wrong/incomplete. PR obsolete → say so with evidence, stop for this PR.
-4. **Conflicts or behind:** merge `origin/main` into branch, resolve (no force-push). Same when `mergeStateStatus` is `BEHIND` with no conflicts: branch protection wants it current. Rebase only if user asks; ask before required force-push; say what it changes for reviewers. After resolving, re-check fix against new `main` code. Merges can silently undo it.
+4. **Conflicts or behind:** note old head in `state.md`, then `git rebase origin/main` and resolve per commit. Rebase drops earlier merge-from-main commits; check every rebased commit stays signed (`git log --show-signature`). Same when `mergeStateStatus` is `BEHIND` with no conflicts: branch protection wants it current. Branch has commits by someone else → merge `origin/main` instead (signed merge commit, normal push), unless user asks to rebase: rebase rewrites their commits. After resolving, re-check fix against new `main` code. Rebases and merges can silently undo it.
+   Rebased branch needs force-push. Once step 7 checks pass, ask user; say what it changes for reviewers (old commit links stop resolving). On OK: `git push --force-with-lease=<branch>:<old head> origin <branch>`.
 5. **Review threads:** list unresolved:
    ```
    gh api graphql -f query='query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{id isResolved path line comments(first:20){nodes{author{login} body url}}}}}}}' -f o=nimiq -f r=nimiq-pay-app -F n=<n>
@@ -33,7 +34,7 @@ Track progress in `<repo>/.claude/worktrees/.ship/<ISSUE>/state.md`, same as `sh
    - Wrong or out of scope: reply with reason, leave unresolved for human.
    - Also read bot comments (CodeQL, CLA, CI annotations), handle real ones.
 6. **Delta review:** run repo `reviewer` agent on changes since last-reviewed commit, with brief in `references/review.md`, round N, prior findings. Fix `Important` findings. Budget: 3 rounds (SKILL.md phase 5); each new batch of outside review feedback gets own 3. Open finding goes under **Blocked on me** in plain words: what user or Mini App sees, plus concrete fix, so answer can be "fix it".
-7. **Checks:** run lint, typecheck, tests in worktree. Push. Then `gh pr checks <n> --watch`. Fix failures caused by this PR. Failures also on `main`: link failing main run, don't fix here.
+7. **Checks:** run lint, typecheck, tests in worktree. Push (rebased branch: force-push per step 4). Then `gh pr checks <n> --watch`. Fix failures caused by this PR. Failures also on `main`: link failing main run, don't fix here.
 8. **Description and evidence:**
    - Body matches current diff.
    - `Closes` vs `Refs` right: `Closes` only if PR fully fixes issue.
