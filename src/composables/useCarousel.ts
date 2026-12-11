@@ -31,13 +31,10 @@ export function useCarousel(scroller: MaybeRef<HTMLElement | undefined>, options
   }
 
   onMounted(async () => {
-    if (elRef.value && activeIndex.value >= 0 && activeIndex.value < elRef.value.children.length) {
-      const item = elRef.value.children[activeIndex.value]
-      window.requestAnimationFrame(() =>
-        item.scrollIntoView({ behavior: 'instant', inline: 'center', block: 'nearest' }),
-      )
-      setTimeout(() => item.scrollIntoView({ behavior: 'instant', inline: 'center', block: 'nearest' }), 50)
-    }
+    const scrollToActiveSlide = () =>
+      elRef.value?.children[activeIndex.value]?.scrollIntoView({ behavior: 'instant', inline: 'center', block: 'nearest' })
+    window.requestAnimationFrame(scrollToActiveSlide)
+    setTimeout(scrollToActiveSlide, 50)
   })
 
   return {
