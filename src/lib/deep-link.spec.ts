@@ -262,6 +262,18 @@ describe('handleDeepLink', () => {
     expect(launchMiniApp).not.toHaveBeenCalled()
   })
 
+  it('forwards nimiq: payment requests to the payment flow', async () => {
+    const handleDeepLink = await loadHandler()
+    const link = 'nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1.25&label=Shop'
+    await handleDeepLink(event(link))
+
+    expect(initializeFlow).toHaveBeenCalledWith('Payment', {
+      initialState: { qrCodeScanner: link, startedFromDeepLink: true },
+      analyticsSource: 'nimiq_deeplink',
+    })
+    expect(launchMiniApp).not.toHaveBeenCalled()
+  })
+
   it('ignores unrelated URL schemes', async () => {
     const handleDeepLink = await loadHandler()
     await handleDeepLink(event('https://nimiq.com/somewhere'))

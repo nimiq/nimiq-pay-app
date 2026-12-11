@@ -33,6 +33,14 @@ export async function handleDeepLink(event: URLOpenListenerEvent): Promise<void>
       })
       return
 
+    case 'nimiq:':
+      await until(useDecrypt().decrypted).toBeTruthy()
+      initializeFlow(FlowName.Payment, {
+        initialState: { qrCodeScanner: url.toString(), startedFromDeepLink: true },
+        analyticsSource: 'nimiq_deeplink',
+      })
+      return
+
     case 'nimiqpay:': {
       if (url.host !== 'miniapp') {
         logger.warn('Unknown nimiqpay action:', url.host)
