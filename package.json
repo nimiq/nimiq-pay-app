@@ -64,7 +64,6 @@
     "@nimiq/gasless-sdk": "^0.2.0",
     "@nimiq/utils": "^0.12.4",
     "@nimiq/vue3-components": "github:nimiq/vue3-components#build/full",
-    "@opengsn/common": "^2.2.6",
     "@vueuse/components": "^14.4.0",
     "@vueuse/core": "^14.4.0",
     "@vueuse/integrations": "^14.4.0",
@@ -154,26 +153,15 @@
     },
     "onlyBuiltDependencies": [
       "@swc/core",
-      "@web3-js/scrypt-shim",
-      "@web3-js/websocket",
       "bufferutil",
       "bun",
       "core-js",
       "electron",
       "es5-ext",
       "esbuild",
-      "keccak",
-      "protobufjs",
-      "secp256k1",
       "sharp",
       "utf-8-validate",
       "vue-demi"
-    ],
-    "ignoredBuiltDependencies": [
-      "@web3-js/websocket"
-    ],
-    "patchedDependencies": {
-      "randombytes@2.1.0": "patches/randombytes@2.1.0.patch"
-    }
+    ]
   }
 }

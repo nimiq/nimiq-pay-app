@@ -12,7 +12,6 @@ const state = vi.hoisted(() => ({
     dismiss: vi.fn(async () => {}),
   })),
   primeTransferFee: vi.fn(() => new Promise(() => {})),
-  primeHtlcFee: vi.fn(() => new Promise(() => {})),
   polygonSendPayment: vi.fn(),
   polygonSendSwapPayment: vi.fn(),
   isUsdtMaintenanceActive: false,
@@ -93,7 +92,6 @@ vi.mock('@/stores/app', () => ({
 vi.mock('@/stores/polygon-usdt', () => ({
   usePolygonUsdt: () => ({
     primeTransferFee: state.primeTransferFee,
-    primeHtlcFee: state.primeHtlcFee,
     sendPayment: state.polygonSendPayment,
     sendSwapPayment: state.polygonSendSwapPayment,
   }),
@@ -196,7 +194,6 @@ describe('initializeFlow analytics and setup hooks', () => {
     state.closeModal.mockClear()
     state.create.mockClear()
     state.primeTransferFee.mockClear()
-    state.primeHtlcFee.mockClear()
     state.isNimiqAsset = false
     state.isUsdtMaintenanceActive = false
     state.activeAsset = 'NIM'
@@ -227,7 +224,6 @@ describe('initializeFlow analytics and setup hooks', () => {
 
     expect(state.closeModal).toHaveBeenCalledTimes(1)
     expect(state.primeTransferFee).toHaveBeenCalledTimes(1)
-    expect(state.primeHtlcFee).toHaveBeenCalledTimes(1)
     expect(state.create).toHaveBeenCalledTimes(1)
   })
 

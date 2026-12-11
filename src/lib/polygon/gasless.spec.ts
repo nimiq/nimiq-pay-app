@@ -91,7 +91,6 @@ describe('polygon gasless transfers', () => {
       transfer: { address: polygonUsdtConfig.gasless.transferContract },
       relays: polygonUsdtConfig.gasless.relays,
       deployBlock: polygonUsdtConfig.gasless.deployBlock,
-      extraDeniedRecipients: [polygonUsdtConfig.transferContract, polygonUsdtConfig.htlcContract],
     })
     expect(pins.tokens.map(token => token.address)).toContain(polygonUsdtConfig.tokenContract)
   })

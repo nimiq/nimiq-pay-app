@@ -45,7 +45,7 @@ describe('installNodeGlobals', () => {
     else Reflect.deleteProperty(testGlobals, 'process')
   })
 
-  it('provides browser globals required by legacy OpenGSN dependencies', () => {
+  it('provides the Node globals that browser dependencies expect', () => {
     expect(installNodeGlobals).toBeTypeOf('function')
 
     installNodeGlobals()

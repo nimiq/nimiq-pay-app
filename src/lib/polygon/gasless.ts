@@ -30,7 +30,6 @@ const pins = definePins({
   relays: gasless.relays,
   tokens: POLYGON_TOKENS,
   deployBlock: gasless.deployBlock,
-  extraDeniedRecipients: [polygonUsdtConfig.transferContract, polygonUsdtConfig.htlcContract],
 })
 const relay = new RelayClient(gasless.relayUrl, { pins })
 

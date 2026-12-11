@@ -1,12 +1,13 @@
 import type { GaslessTransferResult } from '@/lib/polygon/gasless'
+import type { PolygonRelayCallbacks, PolygonRelayOutcome } from '@/lib/polygon/htlc-relay'
 import type { SwapHtlc } from '@/types/swapHtlcs'
 import { Interface } from 'ethers'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Asset, Chain } from '@/lib/assets'
-import { POLYGON_BRIDGED_TOKEN_ABI, POLYGON_HTLC_RECIPIENT_ABI, POLYGON_RELAY_HUB_ABI, POLYGON_TRANSFER_RECIPIENT_ABI } from '@/lib/polygon/abis'
+import { POLYGON_BRIDGED_TOKEN_ABI, POLYGON_HTLC_RECIPIENT_ABI } from '@/lib/polygon/abis'
 import { polygonUsdtConfig } from '@/lib/polygon/config'
-import { getRegisteredPoolAddress } from '@/lib/polygon/uniswap'
+import { getRegisteredPoolAddress } from '@/lib/polygon/legacy-fee-pool'
 import { SQLQuery } from '@/lib/sql-queries'
 import { markAsUnknownTransactionTitle, Rail, Transfer } from '@/types/transactions'
 import { usePolygonUsdt } from './polygon-usdt'
@@ -17,12 +18,9 @@ const mocks = vi.hoisted(() => ({
     getTransactionReceipt: vi.fn(),
     getBlock: vi.fn(),
     getLogs: vi.fn(),
-    getTransactionCount: vi.fn(),
-    broadcastTransaction: vi.fn(),
-    getTransaction: vi.fn(),
-    send: vi.fn(),
   },
-  relayTransaction: vi.fn(),
+  relayHtlc: vi.fn(),
+  htlcFee: vi.fn(),
   gasless: {
     quote: vi.fn(),
     sign: vi.fn(),
@@ -30,7 +28,6 @@ const mocks = vi.hoisted(() => ({
     confirm: vi.fn(),
   },
   balanceOf: vi.fn(),
-  wait: vi.fn(),
   query: vi.fn(),
   run: vi.fn(),
   getSwap: vi.fn(),
@@ -70,21 +67,10 @@ vi.mock('ethers', async (importOriginal) => {
         interface: new actual.Interface(abi),
         getNonce: vi.fn().mockResolvedValue(0n),
         balanceOf: mocks.balanceOf,
-        getRequiredRelayGas: vi.fn().mockResolvedValue(100n),
-        getGasAndDataLimits: vi.fn().mockResolvedValue({ acceptanceBudget: 100n }),
-        calldataGasCost: vi.fn().mockResolvedValue(10n),
       }
     }),
-    Transaction: { from: vi.fn(() => ({ hash: mocks.relayHash })) },
   }
 })
-vi.mock('@opengsn/common', () => ({
-  HttpClient: vi.fn(() => ({ relayTransaction: mocks.relayTransaction })),
-  HttpWrapper: vi.fn(),
-}))
-vi.mock('@opengsn/common/dist/EIP712/TypedRequestData', () => ({
-  TypedRequestData: vi.fn(() => ({ types: {}, domain: {}, message: {} })),
-}))
 vi.mock('@/composables/useLogger', () => ({
   useLogger: () => ({ log: vi.fn(), warn: vi.fn(), error: mocks.loggerError }),
 }))
@@ -116,22 +102,10 @@ vi.mock('@/stores/local-wallet', () => ({
   }),
 }))
 vi.mock('@/stores/transactions', () => ({ useTransactions: () => mocks.transactions }))
-vi.mock('@/lib/polygon/opengsn', () => ({
-  getBestRelay: vi.fn().mockResolvedValue({
-    url: 'https://relay.example',
-    baseRelayFee: 1n,
-    pctRelayFee: 1n,
-    minGasPrice: 1n,
-    relayWorkerAddress: mocks.walletAddress,
-    relayManagerAddress: mocks.walletAddress,
-  }),
-  getRelayAddr: vi.fn().mockResolvedValue({
-    ready: true,
-    networkId: '137',
-    minGasPrice: '1',
-    relayWorkerAddress: mocks.walletAddress,
-    relayManagerAddress: mocks.walletAddress,
-  }),
+vi.mock('@/lib/polygon/htlc-relay', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/polygon/htlc-relay')>(),
+  fetchPolygonHtlcFeeSnapshot: mocks.htlcFee,
+  relayHtlcTransaction: mocks.relayHtlc,
 }))
 vi.mock('@/lib/polygon/gasless', () => ({
   quoteGaslessTransferFee: mocks.gasless.quote,
@@ -139,10 +113,7 @@ vi.mock('@/lib/polygon/gasless', () => ({
   relayGaslessTransfer: mocks.gasless.relay,
   confirmFinalizedGaslessTransfer: mocks.gasless.confirm,
 }))
-vi.mock('@/lib/polygon/uniswap', () => ({
-  quoteWrappedNativePrice: vi.fn().mockResolvedValue({ amountOut: 1n, amountIn: 1n }),
-  getRegisteredPoolAddress: vi.fn(),
-}))
+vi.mock('@/lib/polygon/legacy-fee-pool', () => ({ getRegisteredPoolAddress: vi.fn() }))
 vi.mock('@/lib/polygon/token-meta-tx', () => ({ resolveTokenMetaTxDomain: vi.fn().mockResolvedValue({}) }))
 vi.mock('@/composables/useFastspotV2', () => ({
   useFastspotApiV2: async () => ({ getSwap: mocks.getSwap, provideFundingProof: mocks.provideFundingProof }),
@@ -160,7 +131,6 @@ vi.mock('@/composables/useBitcoinLightning', () => ({
 const now = 1_800_000_000_000
 const headBlock = 90_000_000
 const refundInterface = new Interface(POLYGON_HTLC_RECIPIENT_ABI)
-const relayInterface = new Interface(POLYGON_RELAY_HUB_ABI)
 const minedReceipt = { hash: mocks.relayHash, status: 1, blockNumber: headBlock - 2, logs: [] }
 const feeSnapshot = {
   fee: 10_000,
@@ -188,23 +158,19 @@ let persistedHtlc: SwapHtlc | null
 let persistedPayment: Record<string, unknown> | null
 let persistedPaymentAttempt: Record<string, any> | null
 
-function relayReceipt(to: string = polygonUsdtConfig.htlcContract, selector = refundInterface.getFunction('refund')!.selector) {
-  const event = relayInterface.encodeEventLog(relayInterface.getEvent('TransactionRelayed')!, [
-    mocks.walletAddress,
-    mocks.walletAddress,
-    mocks.walletAddress,
-    to,
-    to,
-    selector,
-    0,
-    1n,
-  ])
-  return {
-    hash: mocks.relayHash,
-    to: polygonUsdtConfig.openGsnRelayHubContract,
-    status: 1,
-    blockNumber: headBlock - 2,
-    logs: [{ ...event, address: polygonUsdtConfig.openGsnRelayHubContract }],
+function relayHtlcAs(status: PolygonRelayOutcome['status']) {
+  return async (_wallet: unknown, _data: string, callbacks: PolygonRelayCallbacks) => {
+    await callbacks.beforeRelay?.()
+    await callbacks.beforeBroadcast?.(mocks.relayHash)
+    return { hash: mocks.relayHash, status }
+  }
+}
+
+function loseRelayResponse(error: Error, afterAttemptPersisted = () => {}) {
+  return async (_wallet: unknown, _data: string, callbacks: PolygonRelayCallbacks) => {
+    await callbacks.beforeRelay?.()
+    afterAttemptPersisted()
+    throw error
   }
 }
 
@@ -268,14 +234,11 @@ beforeEach(() => {
     refund_block: null,
   }
   mocks.provider.getBlockNumber.mockResolvedValue(headBlock)
-  mocks.provider.getTransactionCount.mockResolvedValue(0)
   mocks.provider.getTransactionReceipt.mockResolvedValue(null)
   mocks.provider.getBlock.mockResolvedValue({ timestamp: now / 1000 })
   mocks.provider.getLogs.mockResolvedValue([])
-  mocks.provider.send.mockResolvedValue('0x1')
-  mocks.provider.broadcastTransaction.mockResolvedValue({ wait: mocks.wait })
-  mocks.wait.mockResolvedValue(relayReceipt())
-  mocks.relayTransaction.mockResolvedValue('0xserialized')
+  mocks.htlcFee.mockResolvedValue({ fee: 10_000, expiresAt: now + 120_000 })
+  mocks.relayHtlc.mockImplementation(relayHtlcAs('mined'))
   mocks.gasless.quote.mockResolvedValue(feeSnapshot)
   mocks.gasless.sign.mockResolvedValue(signedTransfer)
   mocks.gasless.relay.mockImplementation(relayGaslessAs({ status: 'executed', hash: mocks.relayHash, blockNumber: headBlock - 2 }))
@@ -361,8 +324,8 @@ afterEach(() => {
 })
 
 describe('polygon refund recovery through the store', () => {
-  it('reports a rejected refund receipt without treating it as pending', async () => {
-    mocks.wait.mockResolvedValueOnce({ ...relayReceipt(), status: 0 })
+  it('reports a rejected refund without treating it as pending', async () => {
+    mocks.relayHtlc.mockImplementationOnce(relayHtlcAs('rejected'))
 
     const result = await recreateStore().refundPolygonSwapHtlc({ ...persistedHtlc! })
 
@@ -379,25 +342,23 @@ describe('polygon refund recovery through the store', () => {
   })
 
   it('reports a refund that keeps failing only once per session', async () => {
-    mocks.wait.mockResolvedValueOnce({ ...relayReceipt(), status: 0 }).mockResolvedValueOnce({ ...relayReceipt(), status: 0 })
+    mocks.relayHtlc.mockImplementationOnce(relayHtlcAs('rejected')).mockImplementationOnce(relayHtlcAs('rejected'))
     const store = recreateStore()
 
     await store.refundPolygonSwapHtlc({ ...persistedHtlc! })
     await store.refundPolygonSwapHtlc({ ...persistedHtlc! })
 
-    expect(mocks.relayTransaction).toHaveBeenCalledTimes(2)
+    expect(mocks.relayHtlc).toHaveBeenCalledTimes(2)
     expect(mocks.trackSwapStep).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ step: 'refund', ok: false, swap_id: 'swap-id' }))
   })
 
   it('persists the attempt before contacting the relay and waits after a lost response across store recreation', async () => {
     const lostResponse = new Error('relay response lost')
-    mocks.relayTransaction.mockImplementationOnce(async () => {
+    mocks.relayHtlc.mockImplementationOnce(loseRelayResponse(lostResponse, () => {
       expect(persistedHtlc).toMatchObject({ refund_hash: null, refund_timestamp: now, refund_block: headBlock })
-      throw lostResponse
-    })
+    }))
     await expect(recreateStore().refundPolygonSwapHtlc({ ...persistedHtlc! })).rejects.toThrow(lostResponse)
     expect(persistedHtlc).toMatchObject({ refund_hash: null, refund_timestamp: now, refund_block: headBlock })
-    expect(mocks.provider.broadcastTransaction).not.toHaveBeenCalled()
     expect(mocks.trackSwapStep).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       step: 'refund',
       ok: false,
@@ -407,12 +368,12 @@ describe('polygon refund recovery through the store', () => {
     }))
 
     await expect(recreateStore().refundPolygonSwapHtlc({ ...persistedHtlc! })).resolves.toMatchObject({ refunded: false })
-    expect(mocks.relayTransaction).toHaveBeenCalledTimes(1)
+    expect(mocks.relayHtlc).toHaveBeenCalledTimes(1)
     expect(mocks.transactions.setPolygonSwapHtlcRefunded).not.toHaveBeenCalled()
   })
 
   it('finds the matching Refund event after a lost relay response and finalizes without resubmission', async () => {
-    mocks.relayTransaction.mockRejectedValueOnce(new Error('relay response lost'))
+    mocks.relayHtlc.mockImplementationOnce(loseRelayResponse(new Error('relay response lost')))
     await expect(recreateStore().refundPolygonSwapHtlc({ ...persistedHtlc! })).rejects.toThrow('relay response lost')
     const originalHash = persistedHtlc!.tx_hash
     mocks.provider.getLogs.mockImplementationOnce(async (filter) => {
@@ -428,29 +389,28 @@ describe('polygon refund recovery through the store', () => {
     await expect(recreateStore().refundPolygonSwapHtlc({ ...persistedHtlc! })).resolves.toMatchObject({ refunded: true })
     expect(mocks.transactions.setPolygonSwapHtlcRefunded).toHaveBeenCalledWith(originalHash)
     expect(persistedHtlc).toBeNull()
-    expect(mocks.relayTransaction).toHaveBeenCalledTimes(1)
+    expect(mocks.relayHtlc).toHaveBeenCalledTimes(1)
   })
 
   it('retries an ambiguous attempt only after grace and retains its earliest scan block', async () => {
     persistedHtlc = { ...persistedHtlc!, refund_timestamp: now - 5 * 60_000, refund_block: headBlock - 100 }
-    mocks.relayTransaction.mockImplementationOnce(async () => {
+    mocks.relayHtlc.mockImplementationOnce(loseRelayResponse(new Error('another lost response'), () => {
       expect(persistedHtlc).toMatchObject({ refund_timestamp: now, refund_block: headBlock - 100 })
-      throw new Error('another lost response')
-    })
+    }))
     await expect(recreateStore().refundPolygonSwapHtlc({ ...persistedHtlc })).rejects.toThrow('another lost response')
-    expect(mocks.relayTransaction).toHaveBeenCalledTimes(1)
+    expect(mocks.relayHtlc).toHaveBeenCalledTimes(1)
     expect(persistedHtlc?.refund_block).toBe(headBlock - 100)
   })
 
   it('finalizes a stored successful refund receipt without sending another refund', async () => {
     persistedHtlc = { ...persistedHtlc!, refund_hash: mocks.relayHash, refund_timestamp: now - 1000, refund_block: headBlock - 10 }
     const originalHash = persistedHtlc.tx_hash
-    mocks.provider.getTransactionReceipt.mockResolvedValueOnce(relayReceipt())
+    mocks.provider.getTransactionReceipt.mockResolvedValueOnce(minedReceipt)
 
     await expect(recreateStore().refundPolygonSwapHtlc({ ...persistedHtlc })).resolves.toEqual({ refunded: true, hash: mocks.relayHash })
     expect(mocks.transactions.setPolygonSwapHtlcRefunded).toHaveBeenCalledWith(originalHash)
     expect(persistedHtlc).toBeNull()
-    expect(mocks.relayTransaction).not.toHaveBeenCalled()
+    expect(mocks.relayHtlc).not.toHaveBeenCalled()
     expect(mocks.trackSwapStep).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ step: 'refund', ok: true, asset: Asset.USDT, swap_id: 'swap-id' }))
   })
 
@@ -461,7 +421,7 @@ describe('polygon refund recovery through the store', () => {
 
     await expect(recreateStore().refundPolygonSwapHtlc({ ...persistedHtlc })).resolves.toEqual({ refunded: false, hash: mocks.relayHash })
     expect(persistedHtlc).toEqual(originalRow)
-    expect(mocks.relayTransaction).not.toHaveBeenCalled()
+    expect(mocks.relayHtlc).not.toHaveBeenCalled()
     expect(mocks.transactions.setPolygonSwapHtlcRefunded).not.toHaveBeenCalled()
   })
 
@@ -488,7 +448,7 @@ describe('polygon refund recovery through the store', () => {
 
       await expect(recreateStore().refundPolygonSwapHtlc({ ...persistedHtlc! })).resolves.toEqual({ refunded: true, hash: mocks.relayHash })
       expect(mocks.run).toHaveBeenCalledWith(SQLQuery.SetRecoveredSwapHtlcId, [mocks.htlcId, fundingHash])
-      const refundData = mocks.relayTransaction.mock.calls[0]![1].relayRequest.request.data
+      const refundData = mocks.relayHtlc.mock.calls[0]![1]
       expect(refundInterface.decodeFunctionData('refund', refundData)[0]).toBe(mocks.htlcId)
       expect(mocks.transactions.setPolygonSwapHtlcRefunded).toHaveBeenCalledWith(fundingHash)
       expect(persistedHtlc).toBeNull()
@@ -504,7 +464,7 @@ describe('polygon refund recovery through the store', () => {
       expect(mocks.run).toHaveBeenCalledWith(SQLQuery.SetSwapHtlcIdRecoveryFailed, [fundingHash])
       expect(mocks.run).not.toHaveBeenCalledWith(SQLQuery.DeleteSwapHtlc, expect.anything())
       expect(mocks.transactions.updateTransactionStatus).toHaveBeenCalledWith({ hash: fundingHash, status: 'failed', timestamp: undefined })
-      expect(mocks.relayTransaction).not.toHaveBeenCalled()
+      expect(mocks.relayHtlc).not.toHaveBeenCalled()
     })
 
     it('keeps the row retryable when the funding receipt is missing', async () => {
@@ -514,7 +474,7 @@ describe('polygon refund recovery through the store', () => {
       expect(mocks.run).not.toHaveBeenCalledWith(SQLQuery.SetSwapHtlcIdRecoveryFailed, expect.anything())
       expect(mocks.run).not.toHaveBeenCalledWith(SQLQuery.DeleteSwapHtlc, expect.anything())
       expect(mocks.transactions.updateTransactionStatus).not.toHaveBeenCalled()
-      expect(mocks.relayTransaction).not.toHaveBeenCalled()
+      expect(mocks.relayHtlc).not.toHaveBeenCalled()
     })
 
     it('keeps the row retryable when the funding receipt lookup fails', async () => {
@@ -522,7 +482,7 @@ describe('polygon refund recovery through the store', () => {
 
       await expect(recreateStore().refundPolygonSwapHtlc({ ...persistedHtlc! })).rejects.toThrow('RPC unavailable')
       expect(mocks.run).not.toHaveBeenCalledWith(SQLQuery.SetSwapHtlcIdRecoveryFailed, expect.anything())
-      expect(mocks.relayTransaction).not.toHaveBeenCalled()
+      expect(mocks.relayHtlc).not.toHaveBeenCalled()
     })
   })
 
@@ -532,7 +492,7 @@ describe('polygon refund recovery through the store', () => {
 
     await expect(recreateStore().refundPolygonSwapHtlc({ ...persistedHtlc })).resolves.toEqual({ refunded: false, preimage: 'late-secret' })
     expect(mocks.provider.getTransactionReceipt).not.toHaveBeenCalled()
-    expect(mocks.relayTransaction).not.toHaveBeenCalled()
+    expect(mocks.relayHtlc).not.toHaveBeenCalled()
     expect(persistedHtlc).not.toBeNull()
   })
 })
@@ -546,7 +506,7 @@ describe('polygon payment submission through the store', () => {
     await expect(store.sendPayment({ recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment'))
       .resolves
       .toMatchObject({ outcome: 'rejected', error: 'USDT maintenance notice' })
-    expect(mocks.relayTransaction).not.toHaveBeenCalled()
+    expect(mocks.gasless.relay).not.toHaveBeenCalled()
   })
 
   it.each(['sendPayment', 'sendSwapPayment'] as const)('reports %s as in progress until it settles', async (send) => {
@@ -1033,23 +993,21 @@ describe('polygon payment submission through the store', () => {
 
     expect(result).toMatchObject({ rejected: true, error: 'USDT maintenance notice' })
     expect(mocks.confirmSwap).not.toHaveBeenCalled()
-    expect(mocks.relayTransaction).not.toHaveBeenCalled()
+    expect(mocks.relayHtlc).not.toHaveBeenCalled()
   })
 
   it('retains swap recovery when both replacement persistence attempts fail', async () => {
     const replacementHash = `0x${'ab'.repeat(32)}`
     persistedHtlc = null
     const store = recreateStore()
-    const receipt = relayReceipt(polygonUsdtConfig.htlcContract, refundInterface.getFunction('openWithApproval')!.selector)
-    mocks.wait.mockRejectedValueOnce(Object.assign(new Error('transaction repriced'), {
-      code: 'TRANSACTION_REPLACED',
-      cancelled: false,
-      reason: 'repriced',
-      replacement: { hash: replacementHash },
-      receipt: { ...receipt, hash: replacementHash },
-    }))
+    mocks.relayHtlc.mockImplementationOnce(async (_wallet, _data, callbacks: PolygonRelayCallbacks) => {
+      await callbacks.beforeRelay?.()
+      await callbacks.beforeBroadcast?.(mocks.relayHash)
+      await callbacks.onReplaced?.(mocks.relayHash, replacementHash).catch(() => {})
+      return { hash: replacementHash, status: 'mined' }
+    })
     mocks.transactions.replacePolygonTransactionHash.mockRejectedValue(new Error('database unavailable'))
-    mocks.provider.getTransactionReceipt.mockResolvedValueOnce({ ...receipt, hash: replacementHash })
+    mocks.provider.getTransactionReceipt.mockResolvedValueOnce({ ...minedReceipt, hash: replacementHash })
 
     const result = await store.sendSwapPayment({
       recipient: 'lnbc-invoice',
@@ -1072,17 +1030,18 @@ describe('polygon payment submission through the store', () => {
     expect(mocks.run).not.toHaveBeenCalledWith(SQLQuery.DeleteSwapHtlc, expect.anything())
     expect(mocks.run).not.toHaveBeenCalledWith(SQLQuery.DeleteSwapQuote, expect.anything())
     expect(mocks.provideFundingProof).toHaveBeenCalledWith('swap-id', 'contract-id', replacementHash)
-    expect(mocks.relayTransaction).toHaveBeenCalledOnce()
+    expect(mocks.relayHtlc).toHaveBeenCalledOnce()
   })
 
   it('continues swap funding proof and preimage handling when receipt lookup fails', async () => {
     persistedHtlc = null
     const store = recreateStore()
-    mocks.wait.mockRejectedValueOnce(new Error('confirmation RPC unavailable'))
     mocks.provider.getTransactionReceipt.mockRejectedValueOnce(new Error('receipt RPC unavailable'))
-    mocks.relayTransaction.mockImplementationOnce(async () => {
+    mocks.relayHtlc.mockImplementationOnce(async (_wallet, _data, callbacks: PolygonRelayCallbacks) => {
+      await callbacks.beforeRelay?.()
       expect(persistedHtlc).toMatchObject({ address: mocks.htlcId, tx_hash: null })
-      return '0xserialized'
+      await callbacks.beforeBroadcast?.(mocks.relayHash)
+      return { hash: mocks.relayHash, status: 'pending' }
     })
 
     const result = await store.sendSwapPayment({
@@ -1097,7 +1056,6 @@ describe('polygon payment submission through the store', () => {
     expect(result.error).toBeUndefined()
     expect(result.data?.tx).toMatchObject({ hash: mocks.relayHash, status: 'confirmed', meta: { secret: 'secret' } })
     expect(mocks.transactions.addPolygonSwapTransactionWithRecovery).toHaveBeenCalledWith(expect.objectContaining({ hash: mocks.relayHash, status: 'pending' }), mocks.htlcId)
-    expect(mocks.transactions.addPolygonSwapTransactionWithRecovery.mock.invocationCallOrder[0]).toBeLessThan(mocks.provider.broadcastTransaction.mock.invocationCallOrder[0]!)
     expect(mocks.provideFundingProof).toHaveBeenCalledWith('swap-id', 'contract-id', mocks.relayHash)
     expect(persistedHtlc).toBeNull()
   })
@@ -1105,7 +1063,7 @@ describe('polygon payment submission through the store', () => {
   it('reports uncertain swap funding before waiting for Lightning settlement', async () => {
     persistedHtlc = null
     const store = recreateStore()
-    mocks.wait.mockRejectedValueOnce(new Error('confirmation RPC unavailable'))
+    mocks.relayHtlc.mockImplementationOnce(relayHtlcAs('pending'))
     let releaseNotification!: () => void
     const onFundingUncertain = vi.fn(() => new Promise<void>((resolve) => {
       releaseNotification = resolve
@@ -1134,9 +1092,7 @@ describe('polygon payment submission through the store', () => {
   it('reports mined swap funding before waiting for Lightning settlement', async () => {
     persistedHtlc = null
     const store = recreateStore()
-    const receipt = relayReceipt(polygonUsdtConfig.htlcContract, refundInterface.getFunction('openWithApproval')!.selector)
-    mocks.wait.mockResolvedValueOnce(receipt)
-    mocks.provider.getTransactionReceipt.mockResolvedValueOnce(receipt)
+    mocks.provider.getTransactionReceipt.mockResolvedValueOnce(minedReceipt)
     let settleSwap!: (value: { preimage: string }) => void
     mocks.provideFundingProof.mockReturnValueOnce(new Promise((resolve) => {
       settleSwap = resolve
@@ -1160,155 +1116,6 @@ describe('polygon payment submission through the store', () => {
     settleSwap({ preimage: 'secret' })
     expect((await payment).data?.tx).toMatchObject({ hash: mocks.relayHash, status: 'confirmed' })
   })
-
-  it('defers the expiry refund while swap funding holds the HTLC forwarder nonce', async () => {
-    const expiredHtlc = { ...persistedHtlc!, address: `0x${'9a'.repeat(32)}`, htlc_id: `0x${'9a'.repeat(32)}` }
-    persistedHtlc = null
-    const store = recreateStore()
-    mocks.wait.mockResolvedValueOnce(relayReceipt(polygonUsdtConfig.htlcContract, refundInterface.getFunction('openWithApproval')!.selector))
-    let releaseRelay!: () => void
-    mocks.relayTransaction.mockImplementationOnce(() => new Promise((resolve) => {
-      releaseRelay = () => resolve('0xserialized')
-    }))
-
-    const payment = store.sendSwapPayment({
-      recipient: 'lnbc-invoice',
-      amount: 1_000_000,
-      fee: 1000,
-      transfer: Transfer.UserPaymentToAtomicSwap,
-      paymentRef: 'swap-id',
-      rail: Rail.BitcoinLightning,
-    }, 'Payment')
-    await vi.waitFor(() => expect(mocks.relayTransaction).toHaveBeenCalledOnce())
-
-    await expect(store.refundPolygonSwapHtlc(expiredHtlc)).resolves.toEqual({ refunded: false })
-    expect(mocks.relayTransaction).toHaveBeenCalledOnce()
-    expect(mocks.run).not.toHaveBeenCalledWith(SQLQuery.SetSwapHtlcRefundAttempt, expect.anything())
-
-    releaseRelay()
-    const result = await payment
-    expect(result.error).toBeUndefined()
-    expect(result.data?.tx).toMatchObject({ hash: mocks.relayHash, status: 'confirmed' })
-  })
-
-  it('waits for an in-flight refund before swap funding reads the HTLC forwarder nonce', async () => {
-    const expiredHtlc = { ...persistedHtlc! }
-    const store = recreateStore()
-    mocks.wait
-      .mockResolvedValueOnce(relayReceipt())
-      .mockResolvedValueOnce(relayReceipt(polygonUsdtConfig.htlcContract, refundInterface.getFunction('openWithApproval')!.selector))
-    let releaseRefundRelay!: () => void
-    mocks.relayTransaction.mockImplementationOnce(() => new Promise((resolve) => {
-      releaseRefundRelay = () => resolve('0xserialized')
-    }))
-
-    const refund = store.refundPolygonSwapHtlc(expiredHtlc)
-    await vi.waitFor(() => expect(mocks.relayTransaction).toHaveBeenCalledOnce())
-    expect(mocks.signTypedData).toHaveBeenCalledOnce()
-
-    const payment = store.sendSwapPayment({
-      recipient: 'lnbc-invoice',
-      amount: 1_000_000,
-      fee: 1000,
-      transfer: Transfer.UserPaymentToAtomicSwap,
-      paymentRef: 'swap-id',
-      rail: Rail.BitcoinLightning,
-    }, 'Payment')
-    await vi.waitFor(() => expect(mocks.confirmSwap).toHaveBeenCalledOnce())
-    await new Promise(resolve => setTimeout(resolve, 10))
-    expect(mocks.signTypedData).toHaveBeenCalledOnce()
-
-    releaseRefundRelay()
-    await expect(refund).resolves.toEqual({ refunded: true, hash: mocks.relayHash })
-    const result = await payment
-    expect(result.error).toBeUndefined()
-    expect(mocks.relayTransaction).toHaveBeenCalledTimes(2)
-    expect(mocks.signTypedData).toHaveBeenCalledTimes(3)
-    expect(mocks.signTypedData.mock.invocationCallOrder[1]).toBeGreaterThan(mocks.provider.broadcastTransaction.mock.invocationCallOrder[0]!)
-  })
-
-  it('keeps a pending swap funding nonce reserved from the expiry refund', async () => {
-    const expiredHtlc = { ...persistedHtlc!, address: `0x${'9a'.repeat(32)}`, htlc_id: `0x${'9a'.repeat(32)}` }
-    persistedHtlc = null
-    const store = recreateStore()
-    mocks.wait.mockRejectedValueOnce(new Error('confirmation RPC unavailable'))
-    let releasePreimage!: () => void
-    mocks.provideFundingProof.mockImplementationOnce(() => new Promise((resolve) => {
-      releasePreimage = () => resolve({ preimage: 'secret' })
-    }))
-
-    const payment = store.sendSwapPayment({
-      recipient: 'lnbc-invoice',
-      amount: 1_000_000,
-      fee: 1000,
-      transfer: Transfer.UserPaymentToAtomicSwap,
-      paymentRef: 'swap-id',
-      rail: Rail.BitcoinLightning,
-    }, 'Payment')
-    await vi.waitFor(() => expect(mocks.provideFundingProof).toHaveBeenCalledOnce())
-
-    await expect(store.refundPolygonSwapHtlc(expiredHtlc)).rejects.toThrow('A transaction is already in progress')
-    expect(mocks.relayTransaction).toHaveBeenCalledOnce()
-    expect(mocks.run).not.toHaveBeenCalledWith(SQLQuery.SetSwapHtlcRefundAttempt, expect.anything())
-
-    releasePreimage()
-    const result = await payment
-    expect(result.error).toBeUndefined()
-    expect(result.data?.tx).toMatchObject({ hash: mocks.relayHash, status: 'confirmed' })
-  })
-
-  it('bounds the swap funding confirmation wait so later HTLC relays are not blocked', async () => {
-    const expiredHtlc = { ...persistedHtlc!, address: `0x${'9a'.repeat(32)}`, htlc_id: `0x${'9a'.repeat(32)}` }
-    persistedHtlc = null
-    const store = recreateStore()
-    // Like ethers, the wait only settles on its own timeout: without one it never resolves.
-    let expireWait: (() => void) | undefined
-    mocks.wait.mockImplementationOnce((_confirms?: number, timeout?: number) => new Promise((_resolve, reject) => {
-      if (timeout)
-        expireWait = () => reject(Object.assign(new Error('wait for transaction timeout'), { code: 'TIMEOUT' }))
-    }))
-
-    const payment = store.sendSwapPayment({
-      recipient: 'lnbc-invoice',
-      amount: 1_000_000,
-      fee: 1000,
-      transfer: Transfer.UserPaymentToAtomicSwap,
-      paymentRef: 'swap-id',
-      rail: Rail.BitcoinLightning,
-    }, 'Payment')
-    await vi.waitFor(() => expect(mocks.wait).toHaveBeenCalledOnce())
-    await expect(store.refundPolygonSwapHtlc(expiredHtlc)).resolves.toEqual({ refunded: false })
-
-    expect(expireWait).toBeDefined()
-    expireWait!()
-    const result = await payment
-    expect(result.error).toBeUndefined()
-
-    await expect(store.refundPolygonSwapHtlc(expiredHtlc)).rejects.toThrow('A transaction is already in progress')
-    expect(mocks.relayTransaction).toHaveBeenCalledOnce()
-    expect(mocks.run).not.toHaveBeenCalledWith(SQLQuery.SetSwapHtlcRefundAttempt, expect.anything())
-  })
-
-  it('keeps a refund nonce reserved when the relay response is lost', async () => {
-    const expiredHtlc = { ...persistedHtlc! }
-    persistedHtlc = null
-    const store = recreateStore()
-    mocks.relayTransaction.mockRejectedValueOnce(new Error('timeout of 30000ms exceeded'))
-
-    await expect(store.refundPolygonSwapHtlc(expiredHtlc)).rejects.toThrow('timeout')
-    expect(mocks.run).toHaveBeenCalledWith(SQLQuery.SetSwapHtlcRefundAttempt, expect.anything())
-
-    const result = await store.sendSwapPayment({
-      recipient: 'lnbc-invoice',
-      amount: 1_000_000,
-      fee: 1000,
-      transfer: Transfer.UserPaymentToAtomicSwap,
-      paymentRef: 'swap-id',
-      rail: Rail.BitcoinLightning,
-    }, 'Payment')
-    expect(result.error).toBe('A transaction is already in progress')
-    expect(mocks.relayTransaction).toHaveBeenCalledOnce()
-  })
 })
 
 describe('polygon swap step analytics', () => {
@@ -1323,15 +1130,13 @@ describe('polygon swap step analytics', () => {
 
   beforeEach(() => {
     persistedHtlc = null
-    const receipt = relayReceipt(polygonUsdtConfig.htlcContract, refundInterface.getFunction('openWithApproval')!.selector)
-    mocks.wait.mockResolvedValue(receipt)
-    mocks.provider.getTransactionReceipt.mockResolvedValue(receipt)
+    mocks.provider.getTransactionReceipt.mockResolvedValue(minedReceipt)
   })
 
   it('reports each completed USDT stage with its swap id and duration', async () => {
-    mocks.relayTransaction.mockImplementationOnce(async () => {
+    mocks.relayHtlc.mockImplementationOnce(async (wallet, data, callbacks) => {
       vi.mocked(Date.now).mockReturnValue(now + 25)
-      return '0xserialized'
+      return relayHtlcAs('mined')(wallet, data, callbacks)
     })
 
     const result = await recreateStore().sendSwapPayment(request, 'Payment')
@@ -1373,11 +1178,11 @@ describe('polygon swap step analytics', () => {
 
     expect(result).toMatchObject({ rejected: true, error: 'Invalid swap hash' })
     expect(mocks.trackSwapStep).toHaveBeenCalledWith(expect.objectContaining({ step: 'verify', ok: false, error_reason: 'hash_mismatch' }))
-    expect(mocks.relayTransaction).not.toHaveBeenCalled()
+    expect(mocks.relayHtlc).not.toHaveBeenCalled()
   })
 
   it('reports a lost relay response without claiming funding was rejected', async () => {
-    mocks.relayTransaction.mockRejectedValueOnce(new Error('relay response lost'))
+    mocks.relayHtlc.mockImplementationOnce(loseRelayResponse(new Error('relay response lost')))
 
     const result = await recreateStore().sendSwapPayment(request, 'Payment')
 
@@ -1445,12 +1250,12 @@ describe('polygon transaction reconciliation through the store', () => {
     expect(persistedPayment?.status).toBe('confirmed')
   })
 
-  it.each(['pending', 'mined', 'failed'])('reconciles a direct token transfer stored as %s without requiring OpenGSN', async (status) => {
+  it.each(['pending', 'mined', 'failed'])('reconciles a token transfer stored as %s from its receipt', async (status) => {
     persistedPayment = { hash: mocks.relayHash, status, transfer: Transfer.UserPayment, chain: Chain.Polygon }
     const tokenInterface = new Interface(POLYGON_BRIDGED_TOKEN_ABI)
     const event = tokenInterface.encodeEventLog(tokenInterface.getEvent('Transfer')!, [
       mocks.walletAddress,
-      polygonUsdtConfig.transferContract,
+      polygonUsdtConfig.legacyTransferContract,
       1_000_000n,
     ])
     mocks.provider.getTransactionReceipt.mockResolvedValueOnce({
@@ -1469,33 +1274,6 @@ describe('polygon transaction reconciliation through the store', () => {
     })
   })
 
-  it.each(['pending', 'confirmed'])('rejects unsuccessful OpenGSN execution even when stored as %s', async (status) => {
-    persistedPayment = { hash: mocks.relayHash, status, transfer: Transfer.UserPayment, chain: Chain.Polygon }
-    const receipt = relayReceipt()
-    const event = relayInterface.encodeEventLog(relayInterface.getEvent('TransactionRelayed')!, [
-      mocks.walletAddress,
-      mocks.walletAddress,
-      mocks.walletAddress,
-      polygonUsdtConfig.transferContract,
-      polygonUsdtConfig.transferContract,
-      new Interface(POLYGON_TRANSFER_RECIPIENT_ABI).getFunction('transferWithApproval')!.selector,
-      1,
-      1n,
-    ])
-    mocks.provider.getTransactionReceipt.mockResolvedValueOnce({
-      ...receipt,
-      logs: [{ ...event, address: polygonUsdtConfig.openGsnRelayHubContract }],
-    })
-
-    await recreateStore().updateSingleTransaction(mocks.relayHash)
-
-    expect(mocks.transactions.updateTransactionStatus).toHaveBeenCalledWith({
-      hash: mocks.relayHash,
-      status: 'failed',
-      timestamp: now / 1000,
-    })
-  })
-
   it('does not recreate a replaced hash or clear recovery when a stale preimage lookup finishes', async () => {
     const replacementHash = `0x${'ab'.repeat(32)}`
     persistedPayment = {
@@ -1507,7 +1285,7 @@ describe('polygon transaction reconciliation through the store', () => {
       meta: JSON.stringify({ note: 'keep this metadata' }),
     }
     persistedHtlc = { ...persistedHtlc!, tx_hash: mocks.relayHash }
-    mocks.provider.getTransactionReceipt.mockResolvedValueOnce(relayReceipt())
+    mocks.provider.getTransactionReceipt.mockResolvedValueOnce(minedReceipt)
     let resolvePreimage!: (value: { preimage: string }) => void
     const preimageResponse = new Promise<{ preimage: string }>((resolve) => {
       resolvePreimage = resolve

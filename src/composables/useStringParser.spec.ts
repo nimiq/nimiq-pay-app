@@ -12,6 +12,7 @@ const state = vi.hoisted(() => ({
   getOrderById: vi.fn(),
   getCheckoutNimRecipient: vi.fn(),
   activeAsset: 'NIM' as string,
+  isPolygonHtlcRelayAvailable: true,
   logger: {
     log: vi.fn(),
     error: vi.fn(),
@@ -32,6 +33,12 @@ vi.mock('@/composables/useLogger', () => ({
 vi.mock('@vueuse/core', async () => ({
   ...await vi.importActual<typeof import('@vueuse/core')>('@vueuse/core'),
   useWebSocket: () => ({ data: ref(), send: vi.fn() }),
+}))
+
+vi.mock('@/lib/polygon/htlc-relay', () => ({
+  get isPolygonHtlcRelayAvailable() {
+    return state.isPolygonHtlcRelayAvailable
+  },
 }))
 
 vi.mock('./useApi', async importOriginal => ({
@@ -82,6 +89,7 @@ describe('useStringParser', () => {
     state.logger.error.mockReset()
 
     state.activeAsset = 'NIM'
+    state.isPolygonHtlcRelayAvailable = true
     state.query.mockResolvedValue(undefined)
     state.run.mockResolvedValue(undefined)
   })
@@ -415,6 +423,26 @@ describe('useStringParser', () => {
     expect(data).toBeUndefined()
     expect(error).toBe('Bitcoin Lightning invoice expired.')
     expect(state.createSwap).not.toHaveBeenCalled()
+  })
+
+  it('rejects a Lightning invoice paid with USDT before requesting a swap quote while the HTLC relay is unavailable', async () => {
+    state.activeAsset = 'USDT'
+    state.isPolygonHtlcRelayAvailable = false
+    state.parseBitcoinLightningInvoice.mockResolvedValue({
+      paymentRequest: 'lnbc1usdtswap',
+      sections: [
+        { name: 'timestamp', value: Math.floor(Date.now() / 1e3) },
+        { name: 'coin_network', letters: 'tb' },
+        { name: 'amount', value: '1000' },
+      ],
+    })
+
+    const { useStringParser } = await import('./useStringParser')
+    const result = await useStringParser().getPaymentRequestData('lightning:lnbc1usdtswap')
+
+    expect(result).toEqual({ data: undefined, error: 'Lightning payments with USDT are temporarily unavailable.' })
+    expect(state.createSwap).not.toHaveBeenCalled()
+    expect(state.run).not.toHaveBeenCalled()
   })
 
   it('creates USDT_MATIC swap when active asset is USDT', async () => {

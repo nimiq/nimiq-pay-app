@@ -1,13 +1,13 @@
 import type { TransferVersion } from '@nimiq/gasless-sdk/core'
-import type { RelayRequest } from '@opengsn/common/dist/EIP712/RelayRequest'
 import type { Log, TransactionReceipt } from 'ethers'
 import type { HDNodeWallet } from 'ethers/wallet'
-import type { PolygonHtlcFeeSnapshot, PolygonTransferFeeSnapshot, PolygonTransferQuote, RelayServerInfo } from '@/lib/polygon/types'
+import type { PolygonRelayOutcome } from '@/lib/polygon/htlc-relay'
+import type { PolygonHtlcFeeSnapshot, PolygonTransferFeeSnapshot, PolygonTransferQuote } from '@/lib/polygon/types'
 import type { SavedAddress } from '@/stores/app'
 import type { Result } from '@/types'
 import type { SwapHtlc } from '@/types/swapHtlcs'
 import type { ExternalTransaction, MerchantTransaction, TransactionSentByUser, TransactionTitle, UserReceiptTransaction, UserTransaction } from '@/types/transactions'
-import { Contract, getAddress, Interface, isError, JsonRpcProvider, Signature, Transaction } from 'ethers'
+import { Contract, getAddress, Interface, JsonRpcProvider, Signature } from 'ethers'
 import { defineStore, storeToRefs } from 'pinia'
 import { computed, readonly, shallowRef, watch } from 'vue'
 import { useLogger } from '@/composables/useLogger'
@@ -18,16 +18,16 @@ import { trackSwapCompleted, trackSwapFailed, trackTopUpReceived } from '@/lib/a
 import { Asset, Chain } from '@/lib/assets'
 import { addressesEqual, getRequiredContractEvent, toAddressTopic } from '@/lib/ethereum'
 import { isMockEnabled } from '@/lib/mock-mode'
-import { POLYGON_BRIDGED_TOKEN_ABI, POLYGON_HTLC_RECIPIENT_ABI, POLYGON_RELAY_HUB_ABI, POLYGON_TOKEN_APPROVAL_ABI } from '@/lib/polygon/abis'
+import { POLYGON_BRIDGED_TOKEN_ABI, POLYGON_HTLC_RECIPIENT_ABI, POLYGON_LEGACY_RELAY_HUB_ABI, POLYGON_TOKEN_APPROVAL_ABI } from '@/lib/polygon/abis'
 import { polygonUsdtConfig } from '@/lib/polygon/config'
 import { fetchLogsWithAdaptiveRange } from '@/lib/polygon/history'
-import { getBestRelay, getRelayAddr } from '@/lib/polygon/opengsn'
+import { fetchPolygonHtlcFeeSnapshot, PolygonRelayRejectedError, relayHtlcTransaction } from '@/lib/polygon/htlc-relay'
+import { getRegisteredPoolAddress } from '@/lib/polygon/legacy-fee-pool'
 import { resolveTokenMetaTxDomain } from '@/lib/polygon/token-meta-tx'
-import { getRegisteredPoolAddress, quoteWrappedNativePrice } from '@/lib/polygon/uniswap'
 import { SQLQuery } from '@/lib/sql-queries'
 import { waitForSwapPreimage } from '@/lib/swap-preimage'
 import { startSwapRefund, startSwapSettlement, startSwapStep, trackFundingProof } from '@/lib/swap-telemetry'
-import { parseStoredTransaction, sleep } from '@/lib/utils'
+import { parseStoredTransaction } from '@/lib/utils'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
 import { useFeatureFlags } from '@/stores/feature-flags'
@@ -40,11 +40,6 @@ interface PolygonUsdtClient {
   provider: JsonRpcProvider
   tokenContract: Contract
   htlcContract: Contract
-}
-
-interface CachedRelayEntry {
-  relay: RelayServerInfo
-  expiresAt: number
 }
 
 interface ParsedTransferLog {
@@ -101,20 +96,6 @@ type PersistedPolygonHistoryState
     lastHistorySyncBlock: number
   }
 
-interface RelayExecutionInput {
-  relayRequest: RelayRequest
-  relayUrl: string
-  signature: string
-}
-
-interface PolygonRelayCallbacks {
-  beforeRelay?: () => Promise<void>
-  beforeBroadcast?: (hash: string) => Promise<void>
-  onReplaced?: (oldHash: string, newHash: string) => Promise<void>
-  validateReceipt?: (receipt: TransactionReceipt) => boolean
-  confirmationTimeoutMs?: number
-}
-
 interface PolygonPaymentAttempt {
   network: string
   sender: string
@@ -129,23 +110,11 @@ interface PolygonPaymentAttempt {
   relay_hash: string | null
 }
 
-export interface PolygonRelayOutcome {
-  hash: string
-  status: 'mined' | 'pending' | 'rejected'
-}
-
 export type PolygonPaymentSendResult
   = | { outcome: 'submitted', data: { tx: TransactionSentByUser, serialized: string }, error: undefined }
     | { outcome: 'rejected', data: undefined, error: string }
     | { outcome: 'unknown', data: undefined, error: string }
     | { outcome: 'previous-resolved', data: undefined, error: string }
-
-export class PolygonRelayRejectedError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options)
-    this.name = 'PolygonRelayRejectedError'
-  }
-}
 
 type PolygonSendRequest = Pick<ExternalTransaction, 'recipient' | 'amount' | 'message' | 'merchantName' | 'merchantCategory' | 'rail' | 'paymentRef' | 'fee' | 'invoiced' | 'meta' | 'fiatAmount' | 'fiatFeeAmount' | 'fiatCurrency' | 'railMerchantId'> & {
   transfer: Transfer.UserPayment | Transfer.UserPaymentToMerchant | Transfer.UserPaymentToAtomicSwap
@@ -155,61 +124,23 @@ export type PolygonUsdtHomeBalanceState = 'loading' | 'resolved-empty' | 'resolv
 
 const logger = useLogger('polygon-usdt')
 const tokenInterface = new Interface(POLYGON_BRIDGED_TOKEN_ABI)
-const relayHubInterface = new Interface(POLYGON_RELAY_HUB_ABI)
 const htlcInterface = new Interface(POLYGON_HTLC_RECIPIENT_ABI)
+const legacyRelayHubInterface = new Interface(POLYGON_LEGACY_RELAY_HUB_ABI)
 const htlcRefundTopicHash = getRequiredContractEvent(htlcInterface, 'Refund').topicHash
 const htlcOpenTopicHash = getRequiredContractEvent(htlcInterface, 'Open').topicHash
 let clientPromise: Promise<PolygonUsdtClient> | null = null
 let resolvedRpcUrl: string = polygonUsdtConfig.rpcUrl
 let poolAddressPromise: Promise<string> | null = null
-let calldataGasCostPromise: Promise<bigint> | null = null
-let cachedRelay: CachedRelayEntry | null = null
-let requiredHtlcRelayGasPromise: Promise<bigint> | null = null
-let htlcAcceptanceBudgetPromise: Promise<bigint> | null = null
 const activePolygonPaymentSends = new Set<string>()
 
-export const POLYGON_HTLC_FEE_TTL_MS = 20_000
-const CACHED_RELAY_TTL_MS = 5 * 60_000
 const INITIAL_HISTORY_SCAN_MAX_RANGES_PER_PASS = 20
 const CONCURRENT_RANGE_FETCHES = 4
 const BLOCK_TS_CACHE_MAX = 5_000
 const POLYGON_RELAY_AMBIGUITY_GRACE_MS = 5 * 60_000
-const HTLC_RELAY_CONFIRMATION_TIMEOUT_MS = 2 * 60_000
 const POLYGON_PAYMENT_FINALITY_BLOCKS = 10
 
 export function shouldRetryMissingPolygonRelay(submittedAt: number | null | undefined, now = Date.now()) {
   return !submittedAt || now - submittedAt >= POLYGON_RELAY_AMBIGUITY_GRACE_MS
-}
-
-export function shouldValidateOpenGsnTransaction(
-  receipt: Pick<TransactionReceipt, 'to'>,
-) {
-  return !!receipt.to && addressesEqual(receipt.to, polygonUsdtConfig.openGsnRelayHubContract)
-}
-
-export function isSuccessfulOpenGsnReceipt(
-  receipt: Pick<TransactionReceipt, 'logs'>,
-  relayRequest?: RelayRequest,
-) {
-  for (const log of receipt.logs) {
-    if (!addressesEqual(log.address, polygonUsdtConfig.openGsnRelayHubContract))
-      continue
-
-    try {
-      const parsed = relayHubInterface.parseLog(log)
-      if (!parsed || parsed.name !== 'TransactionRelayed')
-        continue
-      if (relayRequest && (!addressesEqual(String(parsed.args.from), relayRequest.request.from)
-        || !addressesEqual(String(parsed.args.to), relayRequest.request.to)
-        || String(parsed.args.selector).toLowerCase() !== relayRequest.request.data.slice(0, 10).toLowerCase())) {
-        continue
-      }
-      return BigInt(parsed.args.status) === 0n
-    }
-    catch {
-    }
-  }
-  return false
 }
 
 const blockTimestampCache = new Map<number, number>()
@@ -244,14 +175,6 @@ interface BuildPolygonTransferQuoteInput extends PolygonTransferQuoteRequest {
   expiresAt: number
   relay: string
   quoteId: string
-}
-
-interface BuildPolygonHtlcFeeSnapshotInput {
-  fee: bigint
-  gasLimit: bigint
-  gasPrice: bigint
-  relay: RelayServerInfo
-  now?: number
 }
 
 interface BuildPolygonTransferQuoteFromSnapshotInput {
@@ -340,136 +263,6 @@ export function buildPolygonTransferQuote(input: BuildPolygonTransferQuoteInput)
     relay: input.relay,
     quoteId: input.quoteId,
   }
-}
-
-export function buildPolygonHtlcFeeSnapshot(input: BuildPolygonHtlcFeeSnapshotInput): PolygonHtlcFeeSnapshot {
-  const now = input.now ?? Date.now()
-
-  return {
-    fee: toSafeNumber(input.fee, 'fee'),
-    expiresAt: now + POLYGON_HTLC_FEE_TTL_MS,
-    gasLimit: input.gasLimit.toString(),
-    gasPrice: input.gasPrice.toString(),
-    relay: {
-      url: input.relay.url,
-      baseRelayFee: input.relay.baseRelayFee.toString(),
-      pctRelayFee: input.relay.pctRelayFee.toString(),
-      relayManagerAddress: input.relay.relayManagerAddress,
-      relayWorkerAddress: input.relay.relayWorkerAddress,
-      minGasPrice: input.relay.minGasPrice.toString(),
-    },
-  }
-}
-
-export function fetchNetworkGasPrice(provider: Pick<JsonRpcProvider, 'send'>) {
-  return provider.send('eth_gasPrice', []).then(value => BigInt(value))
-}
-
-export async function broadcastPolygonRelayTransaction(
-  provider: Pick<JsonRpcProvider, 'broadcastTransaction'>,
-  relayTx: string,
-) {
-  return provider.broadcastTransaction(relayTx).catch((error) => {
-    logger.error('Failed to broadcast relayed Polygon transaction', error)
-    return null
-  })
-}
-
-export async function fetchPolygonTransactionReceipt(
-  provider: Pick<JsonRpcProvider, 'getTransactionReceipt'>,
-  hash: string,
-) {
-  return provider.getTransactionReceipt(hash).catch((error) => {
-    logger.error('Failed to fetch Polygon transaction receipt', error, { hash })
-    return null
-  })
-}
-
-export async function completePolygonRelayTransaction(
-  provider: Pick<JsonRpcProvider, 'broadcastTransaction' | 'getTransaction'>,
-  relayTx: string,
-  relayHash: string,
-  callbacks: Omit<PolygonRelayCallbacks, 'beforeRelay'> = {},
-): Promise<PolygonRelayOutcome> {
-  try {
-    await callbacks.beforeBroadcast?.(relayHash)
-    let txResponse = await broadcastPolygonRelayTransaction(provider, relayTx)
-    const MAX_RELAY_RETRIES = 30
-    for (let attempt = 0; !txResponse && attempt < MAX_RELAY_RETRIES; attempt++) {
-      txResponse = await provider.getTransaction(relayHash)
-      if (!txResponse)
-        await sleep(1_000)
-    }
-
-    if (!txResponse)
-      throw new Error(i18n.t('Polygon transaction not found after relay'))
-
-    const receipt = await txResponse.wait(1, callbacks.confirmationTimeoutMs)
-    if (!receipt)
-      throw new Error(i18n.t('Transaction was not mined on Polygon'))
-    if (receipt.status === 0 || (callbacks.validateReceipt && !callbacks.validateReceipt(receipt)))
-      return { hash: relayHash, status: 'rejected' }
-    return { hash: relayHash, status: 'mined' }
-  }
-  catch (error) {
-    if (isError(error, 'TRANSACTION_REPLACED')) {
-      if (error.cancelled || error.reason !== 'repriced' || error.receipt.status === 0
-        || (callbacks.validateReceipt && !callbacks.validateReceipt(error.receipt))) {
-        return { hash: relayHash, status: 'rejected' }
-      }
-
-      try {
-        await callbacks.onReplaced?.(relayHash, error.replacement.hash)
-      }
-      catch (persistenceError) {
-        logger.error('Failed to persist mined Polygon replacement', persistenceError, { oldHash: relayHash, newHash: error.replacement.hash })
-      }
-      return { hash: error.replacement.hash, status: 'mined' }
-    }
-    if (typeof error === 'object' && error && 'receipt' in error
-      && typeof error.receipt === 'object' && error.receipt && 'status' in error.receipt
-      && error.receipt.status === 0) {
-      logger.error('Polygon relay transaction reverted', error, { hash: relayHash })
-      return { hash: relayHash, status: 'rejected' }
-    }
-    logger.error('Polygon relay submitted; confirmation lookup failed', error, { hash: relayHash })
-    return { hash: relayHash, status: 'pending' }
-  }
-}
-
-export async function submitPolygonRelayTransaction(
-  provider: Pick<JsonRpcProvider, 'broadcastTransaction' | 'getTransaction'>,
-  requestRelay: () => Promise<{ relayTx: string, relayHash: string }>,
-  callbacks: PolygonRelayCallbacks = {},
-) {
-  await callbacks.beforeRelay?.()
-
-  let relay: { relayTx: string, relayHash: string }
-  try {
-    relay = await requestRelay()
-  }
-  catch (error) {
-    if (error instanceof Error && error.message.startsWith('Got error response from relay:'))
-      throw new PolygonRelayRejectedError(error.message, { cause: error })
-    throw error
-  }
-
-  return completePolygonRelayTransaction(
-    provider,
-    relay.relayTx,
-    relay.relayHash,
-    callbacks,
-  )
-}
-
-export function getReusableRelaySource(input: {
-  cachedRelay?: { relay: RelayServerInfo, expiresAt: number } | null
-  now?: number
-}) {
-  if (input.cachedRelay && input.cachedRelay.expiresAt > (input.now ?? Date.now()))
-    return { ...input.cachedRelay.relay }
-
-  return null
 }
 
 export function buildPolygonTransferQuoteFromSnapshot(input: BuildPolygonTransferQuoteFromSnapshotInput): PolygonTransferQuote {
@@ -615,7 +408,7 @@ async function getPoolAddress(client: PolygonUsdtClient) {
   if (!poolAddressPromise) {
     poolAddressPromise = getRegisteredPoolAddress({
       provider: client.provider,
-      registryAddress: polygonUsdtConfig.transferContract,
+      registryAddress: polygonUsdtConfig.legacyTransferContract,
       tokenAddress: polygonUsdtConfig.tokenContract,
     }).catch((error) => {
       poolAddressPromise = null
@@ -694,151 +487,6 @@ function deserializePolygonHistoryState(value?: string | null): PersistedPolygon
   return null
 }
 
-async function getTokenQuotePerBaseUnit(client: PolygonUsdtClient) {
-  const quote = await quoteWrappedNativePrice({
-    provider: client.provider,
-    registryAddress: polygonUsdtConfig.transferContract,
-    tokenAddress: polygonUsdtConfig.tokenContract,
-    quoterAddress: polygonUsdtConfig.uniswapQuoterContract,
-    wrappedNativeTokenAddress: polygonUsdtConfig.wrappedNativeTokenContract,
-  })
-
-  const tokenQuotePerBaseUnit = quote.amountOut / quote.amountIn
-  if (tokenQuotePerBaseUnit <= 0n)
-    throw new Error('Failed to quote Polygon relay fee')
-
-  return tokenQuotePerBaseUnit
-}
-
-async function getCalldataGasCost(client: PolygonUsdtClient) {
-  if (!calldataGasCostPromise) {
-    const relayHub = new Contract(polygonUsdtConfig.openGsnRelayHubContract, POLYGON_RELAY_HUB_ABI, client.provider)
-    calldataGasCostPromise = relayHub.calldataGasCost(1220).then((value: bigint) => BigInt(value.toString())).catch((error: unknown) => {
-      calldataGasCostPromise = null
-      throw error
-    })
-  }
-
-  return calldataGasCostPromise
-}
-
-function calculateBufferedGasPrice(networkGasPrice: bigint, minGasPrice: bigint) {
-  return (networkGasPrice > minGasPrice ? networkGasPrice : minGasPrice) * 110n / 100n
-}
-
-async function resolveReusableRelay(): Promise<RelayServerInfo | null> {
-  const reusableRelay = getReusableRelaySource({ cachedRelay })
-  if (!reusableRelay)
-    return null
-
-  const relayAddr = await getRelayAddr(reusableRelay.url).catch((error) => {
-    logger.error('Failed to validate reusable Polygon relay', error, { relayUrl: reusableRelay.url })
-    return null
-  })
-  if (!relayAddr?.ready) {
-    if (cachedRelay?.relay.url === reusableRelay.url)
-      cachedRelay = null
-    return null
-  }
-  if (relayAddr.networkId !== String(polygonUsdtConfig.networkId)) {
-    if (cachedRelay?.relay.url === reusableRelay.url)
-      cachedRelay = null
-    return null
-  }
-
-  const resolvedRelay = {
-    ...reusableRelay,
-    minGasPrice: BigInt(relayAddr.minGasPrice),
-    relayWorkerAddress: getAddress(relayAddr.relayWorkerAddress),
-    relayManagerAddress: getAddress(relayAddr.relayManagerAddress),
-  }
-
-  cachedRelay = {
-    relay: resolvedRelay,
-    expiresAt: Date.now() + CACHED_RELAY_TTL_MS,
-  }
-
-  return resolvedRelay
-}
-
-async function fetchPolygonHtlcFeeSnapshot() {
-  const client = await getClient()
-  const [networkGasPrice, gasLimit, tokenQuotePerBaseUnit, reusableRelay] = await Promise.all([
-    fetchNetworkGasPrice(client.provider),
-    getRequiredHtlcRelayGas(client),
-    getTokenQuotePerBaseUnit(client),
-    resolveReusableRelay(),
-  ])
-
-  const calculateChainTokenFee = ({ baseRelayFee, pctRelayFee, minGasPrice }: RelayServerInfo) => {
-    const gasPrice = calculateBufferedGasPrice(networkGasPrice, minGasPrice)
-    const chainTokenFee = gasPrice * gasLimit * (pctRelayFee + 100n) / 100n + baseRelayFee
-    return { gasPrice, chainTokenFee }
-  }
-
-  let relay: RelayServerInfo
-  if (reusableRelay) {
-    relay = reusableRelay
-  }
-  else {
-    relay = await Promise.all([
-      getHtlcAcceptanceBudget(client),
-      getCalldataGasCost(client),
-    ]).then(async ([acceptanceBudget, dataGasCost]) => getBestRelay({
-      provider: client.provider,
-      config: {
-        relayHubAddress: polygonUsdtConfig.openGsnRelayHubContract,
-        networkId: polygonUsdtConfig.networkId,
-        rpcMaxBlockRange: polygonUsdtConfig.rpcMaxBlockRange,
-        relayVersionPrefix: polygonUsdtConfig.relayVersionPrefix,
-        preferredRelaySuffixes: [...polygonUsdtConfig.preferredRelaySuffixes],
-        maxRelayCandidates: polygonUsdtConfig.maxRelayCandidates,
-      },
-      requiredMaxAcceptanceBudget: acceptanceBudget + dataGasCost,
-      calculateFee: ({ baseRelayFee, pctRelayFee, minGasPrice }) => {
-        const { chainTokenFee } = calculateChainTokenFee({ baseRelayFee, pctRelayFee, minGasPrice } as RelayServerInfo)
-        return { chainTokenFee }
-      },
-    }))
-  }
-
-  cachedRelay = {
-    relay,
-    expiresAt: Date.now() + CACHED_RELAY_TTL_MS,
-  }
-
-  const { gasPrice, chainTokenFee } = calculateChainTokenFee(relay)
-  const fee = (chainTokenFee / tokenQuotePerBaseUnit) * 110n / 100n
-
-  return buildPolygonHtlcFeeSnapshot({ fee: fee > 0n ? fee : 1n, gasLimit, gasPrice, relay })
-}
-
-async function getRequiredHtlcRelayGas(client: PolygonUsdtClient) {
-  if (!requiredHtlcRelayGasPromise) {
-    requiredHtlcRelayGasPromise = client.htlcContract.getRequiredRelayGas(
-      client.htlcContract.interface.getFunction('openWithApproval')!.selector,
-    ).then(result => BigInt(result.toString())).catch((error) => {
-      requiredHtlcRelayGasPromise = null
-      throw error
-    })
-  }
-
-  return requiredHtlcRelayGasPromise
-}
-
-async function getHtlcAcceptanceBudget(client: PolygonUsdtClient) {
-  if (!htlcAcceptanceBudgetPromise) {
-    htlcAcceptanceBudgetPromise = client.htlcContract.getGasAndDataLimits().then((limits) => {
-      return BigInt(((limits.acceptanceBudget ?? limits[0]) as bigint).toString())
-    }).catch((error) => {
-      htlcAcceptanceBudgetPromise = null
-      throw error
-    })
-  }
-
-  return htlcAcceptanceBudgetPromise
-}
-
 async function signTokenApproval(client: PolygonUsdtClient, wallet: HDNodeWallet, approvalAmount: bigint, tokenNonce: bigint, spenderContract: string) {
   const tokenApprovalContract = new Contract(polygonUsdtConfig.tokenContract, POLYGON_TOKEN_APPROVAL_ABI)
   const functionSignature = tokenApprovalContract.interface.encodeFunctionData('approve', [
@@ -877,129 +525,21 @@ async function signTokenApproval(client: PolygonUsdtClient, wallet: HDNodeWallet
   }
 }
 
-async function relayTransaction(
-  { relayRequest, relayUrl, signature }: RelayExecutionInput,
-  callbacks: Omit<PolygonRelayCallbacks, 'validateReceipt'> = {},
-) {
-  const client = await getClient()
-  const [{ HttpClient, HttpWrapper }, relayMaxNonce] = await Promise.all([
-    import('@opengsn/common'),
-    client.provider.getTransactionCount(relayRequest.relayData.relayWorker),
-  ])
-
-  return submitPolygonRelayTransaction(
-    client.provider,
-    async () => {
-      const httpClient = new HttpClient(new HttpWrapper(), console)
-      const relayTx = await httpClient.relayTransaction(relayUrl, {
-        relayRequest,
-        metadata: {
-          approvalData: '0x',
-          relayHubAddress: polygonUsdtConfig.openGsnRelayHubContract,
-          relayMaxNonce: relayMaxNonce + 3,
-          signature,
-        },
-      })
-
-      const relayHash = Transaction.from(relayTx).hash
-      if (!relayHash)
-        throw new Error(i18n.t('Could not determine Polygon transaction hash'))
-      return { relayTx, relayHash }
-    },
-    {
-      ...callbacks,
-      validateReceipt: receipt => isSuccessfulOpenGsnReceipt(receipt, relayRequest),
-    },
-  )
-}
-
-async function buildHtlcRelayEnvelope(
-  wallet: HDNodeWallet,
-  data: string,
-  feeSnapshot: PolygonHtlcFeeSnapshot,
-): Promise<RelayExecutionInput & { fee: bigint }> {
-  const client = await getClient()
-  const [forwarderNonceRaw, blockNumber] = await Promise.all([
-    client.htlcContract.getNonce(wallet.address),
-    client.provider.getBlockNumber(),
-  ])
-  const fee = BigInt(feeSnapshot.fee)
-  const relay = feeSnapshot.relay
-
-  const relayRequest: RelayRequest = {
-    request: {
-      from: wallet.address,
-      to: polygonUsdtConfig.htlcContract,
-      data,
-      value: '0',
-      nonce: BigInt(forwarderNonceRaw.toString()).toString(),
-      gas: feeSnapshot.gasLimit,
-      validUntil: String(blockNumber + 2 * 60 * 30),
-    },
-    relayData: {
-      gasPrice: feeSnapshot.gasPrice,
-      pctRelayFee: relay.pctRelayFee,
-      baseRelayFee: relay.baseRelayFee,
-      relayWorker: relay.relayWorkerAddress,
-      paymaster: polygonUsdtConfig.htlcContract,
-      paymasterData: '0x',
-      clientId: String(Math.floor(Math.random() * 1e6)),
-      forwarder: polygonUsdtConfig.htlcContract,
-    },
-  }
-
-  const { TypedRequestData } = await import('@opengsn/common/dist/EIP712/TypedRequestData')
-  const typedData = new TypedRequestData(
-    polygonUsdtConfig.networkId,
-    polygonUsdtConfig.htlcContract,
-    {
-      request: relayRequest.request,
-      relayData: relayRequest.relayData,
-    },
-  )
-  const { EIP712Domain, ...cleanedTypes } = typedData.types
-  const signature = await wallet.signTypedData(typedData.domain, cleanedTypes as any, typedData.message)
-
-  return {
-    fee,
-    relayRequest,
-    relayUrl: relay.url,
-    signature,
-  }
-}
-
-// Swap funding and expiry refunds sign with the same on-chain HTLC forwarder nonce. Hold it from the
-// read in buildHtlcRelayEnvelope until the relay returns, so two relays can't sign the same nonce.
-let htlcForwarderRelay: Promise<unknown> | null = null
-
-async function withHtlcForwarderNonce<T>(relay: () => Promise<T>): Promise<T> {
-  const current = (htlcForwarderRelay ?? Promise.resolve()).catch(() => {}).then(relay)
-  htlcForwarderRelay = current
-  try {
-    return await current
-  }
-  finally {
-    if (htlcForwarderRelay === current)
-      htlcForwarderRelay = null
-  }
-}
-
-async function buildHtlcRelayExecution(
+async function encodeHtlcOpenWithApproval(
   wallet: HDNodeWallet,
   htlcId: string,
   amount: bigint,
   recipientAddress: string,
   hash: string,
   timeout: number,
-  feeSnapshot: PolygonHtlcFeeSnapshot,
-): Promise<RelayExecutionInput & { fee: bigint }> {
+  fee: bigint,
+) {
   const client = await getClient()
   const tokenNonceRaw = await client.tokenContract.getNonce(wallet.address)
   const tokenNonce = BigInt(tokenNonceRaw.toString())
-  const fee = BigInt(feeSnapshot.fee)
   const approval = amount + fee
   const { sigR, sigS, sigV } = await signTokenApproval(client, wallet, approval, tokenNonce, polygonUsdtConfig.htlcContract)
-  const data = client.htlcContract.interface.encodeFunctionData('openWithApproval', [
+  return client.htlcContract.interface.encodeFunctionData('openWithApproval', [
     htlcId,
     polygonUsdtConfig.tokenContract,
     amount,
@@ -1013,7 +553,6 @@ async function buildHtlcRelayExecution(
     sigS,
     sigV,
   ])
-  return buildHtlcRelayEnvelope(wallet, data, feeSnapshot)
 }
 
 async function fetchGroupedTransfers(address: string, fromBlock: number, toBlock: number, options: FetchGroupedTransfersOptions = {}) {
@@ -1084,10 +623,26 @@ async function fetchGroupedTransfers(address: string, fromBlock: number, toBlock
   }))
 }
 
+function isRevertedLegacyRelayCall(receipt: Pick<TransactionReceipt, 'to' | 'logs'>) {
+  const relayHub = polygonUsdtConfig.legacyRelayHubContract
+  if (!receipt.to || !addressesEqual(receipt.to, relayHub))
+    return false
+  return !receipt.logs.some((log) => {
+    if (!addressesEqual(log.address, relayHub))
+      return false
+    try {
+      const parsed = legacyRelayHubInterface.parseLog(log)
+      return parsed?.name === 'TransactionRelayed' && BigInt(parsed.args.status) === 0n
+    }
+    catch {
+      return false
+    }
+  })
+}
+
 export async function fetchPolygonTransactionState(
   provider: Pick<JsonRpcProvider, 'getTransactionReceipt' | 'getBlockNumber' | 'getBlock'>,
   hash: string,
-  validateReceipt?: (receipt: TransactionReceipt) => boolean,
 ): Promise<{ status: 'pending' | 'mined' | 'confirmed' | 'failed', timestamp?: number, lookupFailed?: boolean }> {
   let receipt
   try {
@@ -1104,7 +659,7 @@ export async function fetchPolygonTransactionState(
     provider.getBlockNumber(),
     receipt.blockNumber ? provider.getBlock(receipt.blockNumber) : null,
   ])
-  if (!receipt.status || (validateReceipt && !validateReceipt(receipt)))
+  if (!receipt.status || isRevertedLegacyRelayCall(receipt))
     return { status: 'failed', timestamp: block.status === 'fulfilled' ? block.value?.timestamp : undefined }
 
   return {
@@ -1113,13 +668,8 @@ export async function fetchPolygonTransactionState(
   }
 }
 
-async function getTransactionState(hash: string, validateOpenGsn = false) {
-  const client = await getClient()
-  return fetchPolygonTransactionState(
-    client.provider,
-    hash,
-    receipt => !(validateOpenGsn || shouldValidateOpenGsnTransaction(receipt)) || isSuccessfulOpenGsnReceipt(receipt),
-  )
+async function getTransactionState(hash: string) {
+  return fetchPolygonTransactionState((await getClient()).provider, hash)
 }
 
 type PolygonPaymentAttemptReconciliation
@@ -1353,9 +903,6 @@ export const usePolygonUsdt = defineStore('polygon-usdt', () => {
       resolvedRpcUrl = newUrl
       clientPromise = null
       poolAddressPromise = null
-      calldataGasCostPromise = null
-      requiredHtlcRelayGasPromise = null
-      htlcAcceptanceBudgetPromise = null
     }
   }, { immediate: true })
 
@@ -1723,14 +1270,13 @@ export const usePolygonUsdt = defineStore('polygon-usdt', () => {
     tx: T,
     hash: string,
     description = 'transaction',
-    validateOpenGsn = false,
   ): Promise<T> {
     let enrichedTx = tx
     try {
       const storedTx = parseStoredTransaction(await query<ExternalTransaction | null>(SQLQuery.GetTransactionByHash, [hash], { single: true }))
       if (storedTx)
         enrichedTx = storedTx as T
-      const state = await getTransactionState(hash, validateOpenGsn)
+      const state = await getTransactionState(hash)
       if (!state.lookupFailed && state.status !== 'pending') {
         await useTransactions().updateTransactionStatus({ hash, status: state.status, timestamp: state.timestamp })
         enrichedTx = {
@@ -2043,35 +1589,6 @@ export const usePolygonUsdt = defineStore('polygon-usdt', () => {
     return htlcFeeSnapshotPromise
   }
 
-  // A pending relay was accepted and can still mine, but getNonce reads the latest block.
-  let pendingHtlcForwarderNonce: { from: string, nonce: bigint, at: number } | null = null
-
-  async function relayHtlcTransaction(execution: RelayExecutionInput, callbacks: Omit<PolygonRelayCallbacks, 'validateReceipt'>) {
-    const from = execution.relayRequest.request.from
-    const nonce = BigInt(execution.relayRequest.request.nonce)
-    const pending = pendingHtlcForwarderNonce
-    if (pending?.from === from && nonce <= pending.nonce && !shouldRetryMissingPolygonRelay(pending.at))
-      throw new Error(i18n.t('A transaction is already in progress'))
-    try {
-      const outcome = await relayTransaction(execution, {
-        ...callbacks,
-        confirmationTimeoutMs: HTLC_RELAY_CONFIRMATION_TIMEOUT_MS,
-        beforeRelay: async () => {
-          await callbacks.beforeRelay?.()
-          // The relay can broadcast even if its HTTP response is lost.
-          pendingHtlcForwarderNonce = { from, nonce, at: Date.now() }
-        },
-      })
-      pendingHtlcForwarderNonce = outcome.status === 'pending' ? { from, nonce, at: Date.now() } : null
-      return outcome
-    }
-    catch (error) {
-      if (error instanceof PolygonRelayRejectedError)
-        pendingHtlcForwarderNonce = null
-      throw error
-    }
-  }
-
   async function sendSwapPayment(
     request: PolygonSendRequest,
     title: TransactionTitle,
@@ -2161,82 +1678,80 @@ export const usePolygonUsdt = defineStore('polygon-usdt', () => {
       let tx: MerchantTransaction | undefined
       let receipt: PolygonRelayOutcome
       try {
-        receipt = await withHtlcForwarderNonce(async () => {
-          const feeSnapshot = await primeHtlcFee()
-          if (options.maxFee !== undefined && feeSnapshot.fee > options.maxFee)
-            throw new Error(i18n.t('Polygon fee changed; review the payment again'))
-          ensureApprovedSender()
+        const feeSnapshot = await primeHtlcFee()
+        if (options.maxFee !== undefined && feeSnapshot.fee > options.maxFee)
+          throw new Error(i18n.t('Polygon fee changed; review the payment again'))
+        ensureApprovedSender()
 
-          const execution = await buildHtlcRelayExecution(
-            wallet,
-            htlcDetails.address,
-            BigInt(usdtContract.amount),
-            usdtContract.redeemAddress,
-            `0x${swap.hash}`,
-            usdtContract.timeout,
-            feeSnapshot,
-          )
-          ensureApprovedSender()
+        const data = await encodeHtlcOpenWithApproval(
+          wallet,
+          htlcDetails.address,
+          BigInt(usdtContract.amount),
+          usdtContract.redeemAddress,
+          `0x${swap.hash}`,
+          usdtContract.timeout,
+          BigInt(feeSnapshot.fee),
+        )
+        ensureApprovedSender()
 
-          return relayHtlcTransaction(execution, {
-            beforeRelay: async () => {
-              if (isUsdtMaintenanceActive.value)
-                throw new PolygonRelayRejectedError(usdtMaintenanceNotice.value)
-              const existingRow = await query<SwapHtlc | null>(
-                SQLQuery.GetSwapHtlcByAddress,
-                [provisionalSwapHtlcKey, provisionalSwapHtlcKey],
-                { single: true },
-              )
-              if (existingRow?.tx_hash) {
-                fundingPossible = true
-                throw new Error(i18n.t('Polygon swap transaction is already pending'))
-              }
-              if (existingRow) {
-                fundingPossible = true
-                ensureApprovedSender()
-                return
-              }
-
-              await run(
-                SQLQuery.InsertSwapHtlcProvisional,
-                [
-                  provisionalSwapHtlcKey,
-                  usdtContract.amount,
-                  usdtContract.timeout * 1000,
-                  swap.id,
-                  swap.status,
-                  htlcDetails.address,
-                ],
-              )
-              createdProvisionalRow = true
-              try {
-                ensureApprovedSender()
-              }
-              catch (error) {
-                await run(SQLQuery.DeleteSwapHtlc, [provisionalSwapHtlcKey])
-                createdProvisionalRow = false
-                throw error
-              }
+        receipt = await relayHtlcTransaction(wallet, data, {
+          beforeRelay: async () => {
+            if (isUsdtMaintenanceActive.value)
+              throw new PolygonRelayRejectedError(usdtMaintenanceNotice.value)
+            const existingRow = await query<SwapHtlc | null>(
+              SQLQuery.GetSwapHtlcByAddress,
+              [provisionalSwapHtlcKey, provisionalSwapHtlcKey],
+              { single: true },
+            )
+            if (existingRow?.tx_hash) {
               fundingPossible = true
-            },
-            beforeBroadcast: async (relayHash) => {
-              tx = buildOutgoingTransaction(
-                request,
-                title,
-                wallet.address,
-                relayHash,
-                Date.now(),
-                feeSnapshot.fee,
-                'pending',
-              ) as MerchantTransaction
-              await useTransactions().addPolygonSwapTransactionWithRecovery(tx, provisionalSwapHtlcKey)
-            },
-            onReplaced: async (oldHash, newHash) => {
-              await useTransactions().replacePolygonTransactionHash(oldHash, newHash, provisionalSwapHtlcKey)
-              if (tx?.hash === oldHash)
-                tx = { ...tx, hash: newHash }
-            },
-          })
+              throw new Error(i18n.t('Polygon swap transaction is already pending'))
+            }
+            if (existingRow) {
+              fundingPossible = true
+              ensureApprovedSender()
+              return
+            }
+
+            await run(
+              SQLQuery.InsertSwapHtlcProvisional,
+              [
+                provisionalSwapHtlcKey,
+                usdtContract.amount,
+                usdtContract.timeout * 1000,
+                swap.id,
+                swap.status,
+                htlcDetails.address,
+              ],
+            )
+            createdProvisionalRow = true
+            try {
+              ensureApprovedSender()
+            }
+            catch (error) {
+              await run(SQLQuery.DeleteSwapHtlc, [provisionalSwapHtlcKey])
+              createdProvisionalRow = false
+              throw error
+            }
+            fundingPossible = true
+          },
+          beforeBroadcast: async (relayHash) => {
+            tx = buildOutgoingTransaction(
+              request,
+              title,
+              wallet.address,
+              relayHash,
+              Date.now(),
+              feeSnapshot.fee,
+              'pending',
+            ) as MerchantTransaction
+            await useTransactions().addPolygonSwapTransactionWithRecovery(tx, provisionalSwapHtlcKey)
+          },
+          onReplaced: async (oldHash, newHash) => {
+            await useTransactions().replacePolygonTransactionHash(oldHash, newHash, provisionalSwapHtlcKey)
+            if (tx?.hash === oldHash)
+              tx = { ...tx, hash: newHash }
+          },
         })
         relay.end(receipt.status !== 'rejected', { tx_state: receipt.status })
       }
@@ -2289,7 +1804,7 @@ export const usePolygonUsdt = defineStore('polygon-usdt', () => {
       )
       trackFundingProof(patchedSwap, swapContext)
 
-      tx = await enrichPersistedTransaction(tx, receipt.hash, 'swap transaction', true)
+      tx = await enrichPersistedTransaction(tx, receipt.hash, 'swap transaction')
       if (tx.status === 'failed') {
         fundingRejected = true
         throw new Error(i18n.t('Polygon swap transaction failed'))
@@ -2399,7 +1914,7 @@ export const usePolygonUsdt = defineStore('polygon-usdt', () => {
       }
 
       if (htlc.refund_hash) {
-        const state = await getTransactionState(htlc.refund_hash, true)
+        const state = await getTransactionState(htlc.refund_hash)
         if (state.status === 'pending' && (state.lookupFailed || !shouldRetryMissingPolygonRelay(htlc.refund_timestamp)))
           return { refunded: false, hash: htlc.refund_hash }
         if (state.status === 'mined' || state.status === 'confirmed')
@@ -2435,19 +1950,12 @@ export const usePolygonUsdt = defineStore('polygon-usdt', () => {
       async function persistRefundHash(refundHash: string) {
         await run(SQLQuery.SetSwapHtlcRefundHash, [refundHash, Date.now(), refundBlock, htlc.address])
       }
-      if (htlcForwarderRelay) {
-        logger.log('Deferring Polygon HTLC refund while another HTLC relay is in flight', htlc.address)
-        return { refunded: false }
-      }
-      const receipt = await withHtlcForwarderNonce(async () => {
-        const execution = await buildHtlcRelayEnvelope(wallet, data, feeSnapshot)
-        return relayHtlcTransaction(execution, {
-          beforeRelay: async () => {
-            await run(SQLQuery.SetSwapHtlcRefundAttempt, [Date.now(), refundBlock, htlc.address])
-          },
-          beforeBroadcast: persistRefundHash,
-          onReplaced: async (_oldHash, newHash) => persistRefundHash(newHash),
-        })
+      const receipt = await relayHtlcTransaction(wallet, data, {
+        beforeRelay: async () => {
+          await run(SQLQuery.SetSwapHtlcRefundAttempt, [Date.now(), refundBlock, htlc.address])
+        },
+        beforeBroadcast: persistRefundHash,
+        onReplaced: async (_oldHash, newHash) => persistRefundHash(newHash),
       })
 
       if (receipt.status === 'pending')
