@@ -1,0 +1,21 @@
+appId: ${APP_ID}
+name: "Group: Mini Apps Discover search"
+
+tags:
+  - franciscoGroup
+  - quarantine
+
+---
+# One session and one wallet for the Mini Apps flows that use the Discover search box
+# (subflows/tap_mini_apps_search.yaml), apart from mini_apps.yaml: on Android they need
+# id="mini-apps-search" (PR #6). mini_apps_recent expects an empty Recently Viewed, so it runs
+# before any flow opens a Mini App; returning_to_app_mini_apps makes its own new wallet.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+- runFlow: ../../subflows/create_account.yaml
+- evalScript: ${output.sharedWallet = true}
+
+- runFlow: ../francisco_tests/mini_apps_recent.yaml
+- runFlow: ../francisco_tests/returning_to_app_mini_apps.yaml
+- runFlow: ../francisco_tests/mini_apps_screen.yaml
+- runFlow: ../francisco_tests/mini_apps_search.yaml
+- runFlow: ../francisco_tests/mini_apps_cinima_app.yaml

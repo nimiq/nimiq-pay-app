@@ -1,0 +1,20 @@
+appId: ${APP_ID}
+name: "Group: testnet wallet"
+
+tags:
+  - franciscoGroup
+  - quarantine
+  # CI skips it until the MAESTRO_TESTNET_WALLET_WORDS secret is set.
+  - needsTestnetWallet
+
+---
+# One session and one import of the shared funded testnet wallet for the flows that need its
+# balance (subflows/start_testnet_wallet.yaml). settings_nim_decimals leaves 2 decimals on home,
+# which the send flows' balance checks don't expect, so it comes last.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+- runFlow: ../../subflows/start_testnet_wallet.yaml
+- evalScript: ${output.sharedWallet = true}
+
+- runFlow: ../francisco_tests/pay_nim_manual.yaml
+- runFlow: ../francisco_tests/withdraw_nim_testnet.yaml
+- runFlow: ../francisco_tests/settings_nim_decimals.yaml
