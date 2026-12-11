@@ -20,6 +20,7 @@ import {
   trackWalletCreated,
   trackWalletEntrySelected,
   trackWalletImported,
+  trackWeb3Request,
 } from './analytics'
 
 const state = vi.hoisted(() => ({
@@ -174,6 +175,21 @@ describe('buildPaymentAnalyticsProps', () => {
     })
     expect(props.amount_range).toBe('10-100')
   })
+
+  it('reports whether a CPLink recipient was checked against its order', async () => {
+    const { Asset } = await import('@/lib/assets')
+    const { PaymentMethod, Rail, Transfer } = await import('@/types/transactions')
+    const props = buildPaymentAnalyticsProps({
+      asset: Asset.NIM,
+      paymentMethod: PaymentMethod.NIM,
+      payWithPuntos: false,
+      rail: Rail.CryptoPaymentLink,
+      amount: 1_000_000,
+      transfer: Transfer.UserPaymentToMerchant,
+      cplRecipientCheck: 'unverified',
+    })
+    expect(props.cpl_recipient_check).toBe('unverified')
+  })
 })
 
 describe('trackTopUpReceived', () => {
@@ -316,6 +332,27 @@ describe('core analytics events', () => {
       event: 'wallet_imported',
       properties: { entry_method: 'import' },
     })
+  })
+
+  it.each([
+    ['nimiq_staking_add_stake', 'staking'],
+    ['nimiq_send_transaction', 'send'],
+    ['nimiq_sign', undefined],
+  ] as const)('classifies %s without changing its request type', (requestType, transactionKind) => {
+    trackWeb3Request({
+      requestType,
+      blockchain: 'nimiq',
+      dappUrl: 'https://example.test/',
+      dappName: 'Test',
+      approved: true,
+      success: false,
+    })
+
+    expect(state.capture).toHaveBeenCalledWith({
+      event: 'miniapp_web3_request',
+      properties: expect.objectContaining({ request_type: requestType }),
+    })
+    expect(state.capture.mock.calls[0][0].properties.transaction_kind).toBe(transactionKind)
   })
 
   it('captures a held deeplink replayed after unlock without its URL', () => {

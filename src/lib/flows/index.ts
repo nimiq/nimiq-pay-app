@@ -24,11 +24,12 @@ import {
 } from '@/lib/analytics'
 import { Asset, assetToPaymentMethod } from '@/lib/assets'
 import { FlowName, StepName } from '@/lib/flows/steps.types'
-import { isPaymentTransferType, PaymentMethod, Transfer } from '@/types/transactions'
+import { isPaymentTransferType, PaymentMethod, Rail, Transfer } from '@/types/transactions'
 
 const logger = useLogger('flows/index.ts')
 
 const LIGHTNING_SETTLEMENT_WAIT_MS = 45_000
+const CPL_ORDER_RECHECK_TIMEOUT_MS = 15_000
 
 const FEATURE_FLOW_MAP: Partial<Record<FlowName, FeatureName>> = {
   [FlowName.Payment]: 'pay',
@@ -261,6 +262,7 @@ const paymentFlow: FlowInit = async () => {
       rail: request?.rail,
       amount: request?.amount || 0,
       transfer: request?.transfer,
+      cplRecipientCheck: request?.cplRecipientCheck,
     })
     const setPaymentAnalyticsStatus = (status: 'completed' | 'failed' | 'cancelled' | 'unknown') => {
       if (previewState?.paymentAnalytics)
@@ -286,6 +288,16 @@ const paymentFlow: FlowInit = async () => {
       useToast().setToast({
         message: i18n.t('Payment sent. Waiting for Lightning confirmation; it will be refunded automatically if it fails.'),
       })
+    }
+
+    if (payment.request.rail === Rail.CryptoPaymentLink && payment.request.paymentRef) {
+      const [{ isCplOrderPayable, useCplApi }, { promiseWithTimeout }] = await Promise.all([import('@/composables/useApi'), import('@/lib/utils')])
+      const recheck = await promiseWithTimeout(useCplApi().getOrderById({ id: payment.request.paymentRef }), CPL_ORDER_RECHECK_TIMEOUT_MS).catch(() => undefined)
+      const order = recheck && !recheck.error ? recheck.data : undefined
+      if (!order)
+        return failPayment(i18n.t('Invalid CPLink. Could not fetch payment details.'))
+      if (!isCplOrderPayable(order.status))
+        return failPayment(i18n.t('This order is already paid.'))
     }
 
     logger.log(`🤑  Initializing payment process with ${payment.method}`, payment)
@@ -432,6 +444,7 @@ const paymentFlow: FlowInit = async () => {
             rail: request.rail,
             amount: request.amount || 0,
             transfer: request.transfer,
+            cplRecipientCheck: request.cplRecipientCheck,
           }),
           cancelled_at_step: 'pin',
         })

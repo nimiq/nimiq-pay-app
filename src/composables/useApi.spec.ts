@@ -197,3 +197,80 @@ describe('current price staleness reports', () => {
     expect(logger.error).not.toHaveBeenCalled()
   })
 })
+
+describe('order lookup for CPLinks', () => {
+  beforeEach(() => logger.error.mockReset())
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    '../../../../../evil/databases/(default)/documents/orders/x',
+    '..',
+    '.',
+    'a/b',
+    'a?b',
+    'a#b',
+    '%2e%2e',
+    '',
+  ])('rejects order id %j without a request', async (id) => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const { useCplApi } = await import('./useApi')
+
+    const result = await useCplApi().getOrderById({ id })
+
+    expect(fetch).not.toHaveBeenCalled()
+    expect(result).toMatchObject({ data: undefined, hasError: true, error: { error: { code: 404, status: 'NOT_FOUND' } } })
+    expect(logger.error).toHaveBeenCalledWith('Invalid CPL order id')
+  })
+
+  it('fetches a plain order id from the checkout-service project', async () => {
+    const fetch = vi.fn(async (_url: URL) => new Response('{}', { status: 404 }))
+    vi.stubGlobal('fetch', fetch)
+    const { useCplApi } = await import('./useApi')
+
+    await useCplApi().getOrderById({ id: 'PZEdCP62' })
+
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(String(fetch.mock.calls[0][0])).toBe('https://firestore.googleapis.com/v1/projects/checkout-service-staging-0/databases/(default)/documents/orders/PZEdCP62')
+  })
+})
+
+describe('recipient lookup for CPLinks', () => {
+  const checkoutOptions = {
+    paymentOptions: [
+      { currency: 'btc', protocolSpecific: { recipient: 'bc1qexample' } },
+      { currency: 'nim', protocolSpecific: { recipient: 'NQ51 PF64 3FPJ 86JE RCTP 5R7F 0BR5 U41V ELP6' } },
+    ],
+  }
+
+  beforeEach(() => logger.error.mockReset())
+
+  afterEach(() => vi.unstubAllGlobals())
+
+  it.each([
+    ['a JSON body', checkoutOptions],
+    ['a JSON-encoded string body', JSON.stringify(checkoutOptions)],
+  ])('reads the NIM recipient of the order from %s', async (_, body) => {
+    const fetch = vi.fn(async (_url: URL, _init: RequestInit) => new Response(JSON.stringify(body), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    const { useCplApi } = await import('./useApi')
+
+    await expect(useCplApi().getCheckoutNimRecipient({ id: 'PZEdCP62' })).resolves.toBe('NQ51 PF64 3FPJ 86JE RCTP 5R7F 0BR5 U41V ELP6')
+    expect(String(fetch.mock.calls[0][0])).toBe('https://checkout-service-staging-0.web.app/api/generate-checkout-options')
+    expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'POST', body: '{"order_id":"PZEdCP62"}' })
+  })
+
+  it.each([
+    ['the request fails', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['the order is not found', async () => new Response('{"status":"ERROR"}', { status: 400 })],
+    ['the order has no NIM option', async () => new Response(JSON.stringify({ paymentOptions: [checkoutOptions.paymentOptions[0]] }), { status: 200 })],
+    ['the body is not JSON', async () => new Response('<html></html>', { status: 200 })],
+  ])('returns no recipient when %s', async (_, respond) => {
+    vi.stubGlobal('fetch', vi.fn(respond))
+    const { useCplApi } = await import('./useApi')
+
+    await expect(useCplApi().getCheckoutNimRecipient({ id: 'PZEdCP62' })).resolves.toBeUndefined()
+    expect(logger.error).toHaveBeenCalledWith('Could not verify CPLink recipient', expect.any(Error))
+  })
+})

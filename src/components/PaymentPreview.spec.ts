@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, ref } from 'vue'
 import { Asset, Chain } from '@/lib/assets'
+import { CPL_PRICE_TIMEOUT_MS } from '@/lib/cpl'
 import { StepName } from '@/lib/flows/steps.types'
 import { MerchantCategory, Rail, Transfer } from '@/types/transactions'
 
@@ -9,6 +10,7 @@ const usdtBalance = ref(0)
 const polygonConsensus = ref<'established' | 'connecting'>('established')
 const isHtlcActive = ref(true)
 const isRemoteOk = ref(true)
+const remoteBalance = ref(0)
 const selectedFiat = ref('EUR')
 const isUsdtMaintenanceActive = ref(false)
 const usdtMaintenanceNotice = ref('USDT maintenance notice')
@@ -186,7 +188,7 @@ vi.mock('@/stores/remote-signer', () => ({
   useRemoteSigner: () => ({
     isHtlcActive,
     isRemoteOk,
-    remoteBalance: 0,
+    get remoteBalance() { return remoteBalance.value },
   }),
 }))
 
@@ -287,6 +289,7 @@ describe('paymentPreview', () => {
     polygonConsensus.value = 'established'
     isHtlcActive.value = true
     isRemoteOk.value = true
+    remoteBalance.value = 0
     selectedFiat.value = 'EUR'
     checkPointsPaymentValidity.mockClear()
     useGoCryptoMonitoring.mockClear()
@@ -887,6 +890,33 @@ describe('paymentPreview', () => {
     expect(setToast).toHaveBeenCalledWith(expect.objectContaining({ message: 'Payment expired', type: 'error' }))
   })
 
+  it.each([
+    ['shows', 'unverified', true],
+    ['hides', 'match', false],
+  ] as const)('%s the CPLink recipient warning when the recipient check is %s', async (_, cplRecipientCheck, shown) => {
+    const wrapper = await mountComponent({
+      state: {
+        [StepName.QRCodeScanner]: {
+          amount: 183_000,
+          asset: Asset.NIM,
+          chain: Chain.Nimiq,
+          fee: 0,
+          fiatCurrency: 'EUR',
+          fiatAmount: 1.5,
+          merchantCategory: MerchantCategory.Shop,
+          paymentRef: 'PZEdCP62',
+          rail: Rail.CryptoPaymentLink,
+          recipient: 'NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6',
+          transfer: Transfer.UserPaymentToMerchant,
+          cplRecipientCheck,
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="cpl-recipient-warning"]').exists()).toBe(shown)
+  })
+
   it('starts GoCrypto monitoring when the payment rail is GoCrypto at mount', async () => {
     const unhandled = vi.fn()
     process.on('unhandledRejection', unhandled)
@@ -911,5 +941,118 @@ describe('paymentPreview', () => {
 
     expect(useGoCryptoMonitoring).toHaveBeenCalledOnce()
     expect(unhandled).not.toHaveBeenCalled()
+  })
+
+  describe('cplink amount check', () => {
+    const CRC_PER_NIM = 1 / 1.83
+
+    function cplState(amount: number, fiatCurrency = 'crc') {
+      return {
+        [StepName.QRCodeScanner]: {
+          amount,
+          asset: Asset.NIM,
+          chain: Chain.Nimiq,
+          fee: 0,
+          fiatAmount: 1,
+          fiatCurrency,
+          fiatFeeAmount: 0,
+          merchantCategory: MerchantCategory.Shop,
+          merchantName: 'Maxi Shoes',
+          paymentRef: 'PZEdCP62',
+          rail: Rail.CryptoPaymentLink,
+          recipient: 'NQ51 PF64 3FPJ 86JE RCTP 5R7F 0BR5 U41V ELP6',
+          transfer: Transfer.UserPaymentToMerchant,
+        },
+      }
+    }
+
+    beforeEach(() => {
+      remoteBalance.value = 10_000_000_000
+      usePrice.mockImplementation((amount: number, options?: { fiatCurrency?: string }) => ({
+        getFiatPrice: vi.fn(async () => {}),
+        fiat: {
+          total: amount / 1e5 * CRC_PER_NIM,
+          currency: options?.fiatCurrency,
+        },
+      }))
+    })
+
+    it('shows no warning when the NIM amount matches the order price', async () => {
+      const wrapper = await mountComponent({ state: cplState(183_000) })
+      await flushPromises()
+
+      expect(usePrice).toHaveBeenCalledWith(183_000, expect.objectContaining({ fiatCurrency: 'CRC' }))
+      expect(wrapper.find('[data-testid="cpl-amount-mismatch-warning"]').exists()).toBe(false)
+    })
+
+    it('warns without blocking Pay when the NIM amount is far above the order price', async () => {
+      const wrapper = await mountComponent({ state: cplState(5_000_000_000) })
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="cpl-amount-mismatch-warning"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="payment-preview-pay"]').attributes('disabled')).toBeUndefined()
+    })
+
+    it('keeps Pay disabled until the NIM amount is priced', async () => {
+      let resolvePrice!: () => void
+      usePrice.mockImplementation(() => ({
+        getFiatPrice: vi.fn(() => new Promise<void>((resolve) => {
+          resolvePrice = resolve
+        })),
+        fiat: { total: 0, currency: 'CRC' },
+      }))
+      const wrapper = await mountComponent({ state: cplState(5_000_000_000) })
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="cpl-amount-mismatch-warning"]').exists()).toBe(false)
+      expect(wrapper.get('[data-testid="payment-preview-pay"]').attributes('disabled')).toBeDefined()
+
+      resolvePrice()
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="cpl-amount-mismatch-warning"]').exists()).toBe(true)
+      expect(wrapper.get('[data-testid="payment-preview-pay"]').attributes('disabled')).toBeUndefined()
+    })
+
+    it('warns and enables Pay when the price lookup stalls', async () => {
+      vi.useFakeTimers()
+      try {
+        usePrice.mockImplementation(() => ({
+          getFiatPrice: vi.fn(() => new Promise<void>(() => {})),
+          fiat: { total: 0, currency: 'CRC' },
+        }))
+        const wrapper = await mountComponent({ state: cplState(183_000) })
+        await flushPromises()
+        expect(wrapper.get('[data-testid="payment-preview-pay"]').attributes('disabled')).toBeDefined()
+
+        await vi.advanceTimersByTimeAsync(CPL_PRICE_TIMEOUT_MS)
+        await flushPromises()
+
+        expect(wrapper.find('[data-testid="cpl-amount-mismatch-warning"]').exists()).toBe(true)
+        expect(wrapper.get('[data-testid="payment-preview-pay"]').attributes('disabled')).toBeUndefined()
+      }
+      finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('warns when only an older cached price is available', async () => {
+      usePrice.mockImplementation((amount: number) => ({
+        getFiatPrice: vi.fn(async () => {}),
+        fiat: { total: amount / 1e5 * CRC_PER_NIM, currency: 'CRC', usingClosestPreviousPrice: true },
+      }))
+      const wrapper = await mountComponent({ state: cplState(183_000) })
+      await flushPromises()
+
+      expect(wrapper.find('[data-testid="cpl-amount-mismatch-warning"]').exists()).toBe(true)
+    })
+
+    it('warns when the order currency has no price to compare against', async () => {
+      const wrapper = await mountComponent({ state: cplState(183_000, 'xyz') })
+      await flushPromises()
+
+      expect(usePrice).not.toHaveBeenCalled()
+      expect(wrapper.find('[data-testid="cpl-amount-mismatch-warning"]').exists()).toBe(true)
+    })
   })
 })

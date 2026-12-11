@@ -1,3 +1,4 @@
+import type { CplRecipientCheck, StepName } from '@/lib/flows/steps.types'
 import type { TargetedRemoteSignerRecoveryResult } from '@/stores/sync/remote-signers'
 import type { PaymentMethod, Rail, TransactionSendResult, UserReceiptTransaction } from '@/types/transactions'
 import { Device } from '@capacitor/device'
@@ -79,6 +80,10 @@ export function trackWalletImported(): void {
   capture('wallet_imported', { entry_method: 'import' })
 }
 
+export function trackWalletImportStep(step: StepName, outcome: 'viewed' | 'error' | 'exited'): void {
+  capture('wallet_import_step', { step, outcome })
+}
+
 export function trackDeepLinkReplayedAfterUnlock(pageReloaded: boolean): void {
   capture('deeplink_replayed_after_unlock', { page_reloaded: pageReloaded })
 }
@@ -110,6 +115,7 @@ export interface PaymentEventProperties {
   transfer_type: Rail | undefined
   amount_range: AmountRange
   is_atomic_swap: boolean
+  cpl_recipient_check?: CplRecipientCheck
 }
 
 export type PaymentAnalyticsStatus = 'started' | 'completed' | 'failed' | 'cancelled' | 'unknown'
@@ -137,6 +143,7 @@ export function buildPaymentAnalyticsProps(opts: {
   rail: Rail | undefined
   amount: number
   transfer: Transfer | undefined
+  cplRecipientCheck?: CplRecipientCheck
 }): PaymentEventProperties {
   const { decimals } = assetRegistry[opts.asset]
   const humanAmount = opts.amount / (10 ** decimals)
@@ -146,6 +153,7 @@ export function buildPaymentAnalyticsProps(opts: {
     transfer_type: opts.rail,
     amount_range: getAmountRange(humanAmount),
     is_atomic_swap: opts.transfer === Transfer.UserPaymentToAtomicSwap,
+    cpl_recipient_check: opts.cplRecipientCheck,
   }
 }
 
@@ -365,6 +373,8 @@ export function trackWeb3Request(opts: {
 }): void {
   capture('miniapp_web3_request', {
     request_type: opts.requestType,
+    ...(opts.requestType.startsWith('nimiq_staking_') ? { transaction_kind: 'staking' } : {}),
+    ...(opts.requestType === 'nimiq_send_transaction' ? { transaction_kind: 'send' } : {}),
     blockchain: opts.blockchain,
     dapp_url: opts.dappUrl,
     dapp_name: opts.dappName,
