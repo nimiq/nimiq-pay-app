@@ -2,14 +2,17 @@ import type { Address, Transaction as NimiqTransaction } from '@nimiq/core'
 import type { MaybeRef } from 'vue'
 import type { AsyncResultApi, ResultApi } from '@/types'
 import type { Rail } from '@/types/transactions'
+import { ValidationUtils } from '@nimiq/utils'
 import { useWebSocket } from '@vueuse/core'
 import { readonly, ref, toValue as v, watch } from 'vue'
 import { useLogger } from '@/composables/useLogger'
 import { i18n } from '@/i18n/i18n-setup'
 import { isDev, isTestnet } from '@/lib/index'
 import { isMockEnabled } from '@/lib/mock-mode'
+import { nativeFetch } from '@/lib/nativeFetch'
 import { promiseWithTimeout } from '@/lib/utils'
 import { Fiat, useApp } from '@/stores/app'
+import { useDevice } from './useDevice'
 import { getServerTime, toSeconds } from './useTime'
 
 const logger = useLogger('useApi')
@@ -18,7 +21,10 @@ const basePointsUrl = new URL(isTestnet ? 'https://bonus-nim.zeromox.com/api/' :
 const baseCosignerUrl = new URL(isTestnet ? 'https://pay-test-cos.nim.sh/' : 'https://cs1.nimpay.app/')
 const baseCurrencyPriceUrl = new URL('https://prices.nim.sh/')
 const cplApiUrl = new URL('https://firestore.googleapis.com/')
+const cplCheckoutApiUrl = new URL(isTestnet ? 'https://checkout-service-staging-0.web.app/api/' : 'https://cplink.com/api/')
 const baseNotificationsUrl = new URL('https://nimiq-pay-notifications.pages.dev/api/')
+
+const CPL_ORDER_ID_PATTERN = /^[\w-]+$/
 
 const MAX_CRYPTO_PRICE_AGE_SECONDS = 60 * 60
 const MAX_FIAT_PRICE_AGE_SECONDS = 3 * 24 * 60 * 60
@@ -457,7 +463,7 @@ export function useCplApi() {
     }
     const notFoundError = { error: { message: i18n.t('No payment details found'), code: 404, status: 'NOT_FOUND' } }
     const orderId = v(id)
-    if (!/^[\w-]+$/.test(orderId)) {
+    if (!CPL_ORDER_ID_PATTERN.test(orderId)) {
       logger.error('Invalid CPL order id')
       return { data: undefined, status: 404, hasError: true, error: notFoundError }
     }
@@ -487,8 +493,36 @@ export function useCplApi() {
     }
   }
 
+  async function getCheckoutNimRecipient({ id }: OrderByIdArg): Promise<string | undefined> {
+    interface CheckoutOptionsRes { paymentOptions: { currency: string, protocolSpecific: { recipient?: string } }[] }
+    const { isAndroid, isIOS } = useDevice()
+    try {
+      if (!CPL_ORDER_ID_PATTERN.test(v(id)))
+        throw new Error('Invalid CPL order id')
+      const response = await (isAndroid || isIOS ? nativeFetch : fetch)(new URL('generate-checkout-options', cplCheckoutApiUrl), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({ order_id: v(id) }),
+      })
+      if (!response.ok)
+        throw new Error(`CPL checkout options returned status ${response.status}`)
+      // CapacitorHttp hands back the body as a string when the server does not label it as JSON
+      const body: CheckoutOptionsRes | string = await response.json()
+      const { paymentOptions }: CheckoutOptionsRes = typeof body === 'string' ? JSON.parse(body) : body
+      const recipient = paymentOptions.find(option => option.currency === 'nim')?.protocolSpecific.recipient
+      if (!recipient)
+        throw new Error('CPL checkout options have no NIM recipient')
+      return ValidationUtils.normalizeAddress(recipient)
+    }
+    catch (error) {
+      logger.error('Could not verify CPLink recipient', error)
+      return undefined
+    }
+  }
+
   return {
     getOrderById,
+    getCheckoutNimRecipient,
   }
 }
 
