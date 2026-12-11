@@ -421,6 +421,7 @@ function handlePay() {
     amount: payment.value.amount,
     transfer: payment.value.transfer,
     cplRecipientCheck: payment.value.cplRecipientCheck,
+    hasMessage: !!payment.value.message,
   }))
 
   loading.value = true
@@ -680,7 +681,7 @@ const footerMessageClass = computed(() => canPayWithPuntos.value ? 'min-h-[4rem]
               {{ $t('Exceeding 30-day swap limit. Your payment allowance for BTC LN is {remainingFiatLimits}', { remainingFiatLimits }) }}
             </p>
             <p
-              v-else-if="[PointsState.NotEligibleForPayment, PointsState.InsufficientPoints, PointsState.Error].includes(pointsState)"
+              v-else-if="[PointsState.InsufficientPoints, PointsState.Error].includes(pointsState) || (pointsState === PointsState.NotEligibleForPayment && !payment.message)"
               :class="pointsState === PointsState.Error ? 'text-pumpkin' : 'opacity-60'"
             >
               {{ pointsMessage }}

@@ -158,6 +158,7 @@ describe('buildPaymentAnalyticsProps', () => {
       rail: Rail.CryptoPaymentLink,
       amount: 1_000_000,
       transfer: Transfer.UserPaymentToMerchant,
+      hasMessage: false,
     })
     expect(props.amount_range).toBe('1-10')
   })
@@ -172,6 +173,7 @@ describe('buildPaymentAnalyticsProps', () => {
       rail: Rail.CryptoPaymentLink,
       amount: 50_000_000,
       transfer: Transfer.UserPaymentToMerchant,
+      hasMessage: false,
     })
     expect(props.amount_range).toBe('10-100')
   })
@@ -187,8 +189,24 @@ describe('buildPaymentAnalyticsProps', () => {
       amount: 1_000_000,
       transfer: Transfer.UserPaymentToMerchant,
       cplRecipientCheck: 'unverified',
+      hasMessage: false,
     })
     expect(props.cpl_recipient_check).toBe('unverified')
+  })
+
+  it('reports whether the payment request carries a message', async () => {
+    const { Asset } = await import('@/lib/assets')
+    const { PaymentMethod, Rail, Transfer } = await import('@/types/transactions')
+    const props = buildPaymentAnalyticsProps({
+      asset: Asset.NIM,
+      paymentMethod: PaymentMethod.NIM,
+      payWithPuntos: false,
+      rail: Rail.NimiqWallet,
+      amount: 125_000,
+      transfer: Transfer.UserPaymentToMerchant,
+      hasMessage: true,
+    })
+    expect(props.has_message).toBe(true)
   })
 })
 
@@ -532,6 +550,7 @@ describe('trackPaymentUnknown', () => {
       transfer_type: undefined,
       amount_range: '1-10',
       is_atomic_swap: true,
+      has_message: false,
       duration_ms: 31000,
       error_reason: 'Timeout for NQ07 0000 0000 0000 0000 0000 0000 0000 0000',
     })
@@ -560,6 +579,7 @@ describe('failure error reasons', () => {
       transfer_type: undefined,
       amount_range: '1-10',
       is_atomic_swap: false,
+      has_message: false,
       error_reason: 'Rejected for NQ07 0000 0000 0000 0000 0000 0000 0000 0000',
     })
 

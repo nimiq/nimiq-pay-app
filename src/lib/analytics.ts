@@ -116,6 +116,7 @@ export interface PaymentEventProperties {
   amount_range: AmountRange
   is_atomic_swap: boolean
   cpl_recipient_check?: CplRecipientCheck
+  has_message: boolean
 }
 
 export type PaymentAnalyticsStatus = 'started' | 'completed' | 'failed' | 'cancelled' | 'unknown'
@@ -144,6 +145,7 @@ export function buildPaymentAnalyticsProps(opts: {
   amount: number
   transfer: Transfer | undefined
   cplRecipientCheck?: CplRecipientCheck
+  hasMessage: boolean
 }): PaymentEventProperties {
   const { decimals } = assetRegistry[opts.asset]
   const humanAmount = opts.amount / (10 ** decimals)
@@ -154,6 +156,7 @@ export function buildPaymentAnalyticsProps(opts: {
     amount_range: getAmountRange(humanAmount),
     is_atomic_swap: opts.transfer === Transfer.UserPaymentToAtomicSwap,
     cpl_recipient_check: opts.cplRecipientCheck,
+    has_message: opts.hasMessage,
   }
 }
 

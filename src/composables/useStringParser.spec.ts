@@ -183,6 +183,31 @@ describe('useStringParser', () => {
     expect(data).toMatchObject({ recipient: 'NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6', amount: 0 })
   })
 
+  it('keeps the message of a Nimiq wallet request', async () => {
+    const { useStringParser } = await import('./useStringParser')
+    const { data, error } = await useStringParser().getPaymentRequestData('nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1.25&message=Order%20123')
+
+    expect(error).toBeUndefined()
+    expect(data).toMatchObject({ amount: 125000, message: 'Order 123', rail: Rail.NimiqWallet })
+  })
+
+  it('accepts a Nimiq wallet request message of exactly 64 bytes', async () => {
+    const message = 'é'.repeat(32)
+    const { useStringParser } = await import('./useStringParser')
+    const { data, error } = await useStringParser().getPaymentRequestData(`nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1&message=${encodeURIComponent(message)}`)
+
+    expect(error).toBeUndefined()
+    expect(data?.message).toBe(message)
+  })
+
+  it('rejects a Nimiq wallet request whose message exceeds 64 bytes', async () => {
+    const { useStringParser } = await import('./useStringParser')
+    const { data, error } = await useStringParser().getPaymentRequestData(`nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1&message=${encodeURIComponent('é'.repeat(32))}a`)
+
+    expect(data).toBeUndefined()
+    expect(error).toBe('The payment message is too long.')
+  })
+
   it.each([
     ['a bad checksum', 'nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP7?amount=1'],
     ['a non-address path', 'nimiq:hello?amount=1'],

@@ -15,6 +15,8 @@ const selectedFiat = ref('EUR')
 const isUsdtMaintenanceActive = ref(false)
 const usdtMaintenanceNotice = ref('USDT maintenance notice')
 const checkPointsPaymentValidity = vi.fn()
+const pointsState = ref('not-registered')
+const pointsMessage = ref('')
 const setToast = vi.fn()
 const usePrice = vi.fn()
 const getPriceNow = vi.fn()
@@ -151,8 +153,8 @@ vi.mock('@/composables/usePointsPayment', () => ({
   },
   usePointsPayment: () => ({
     hasCashback: ref(false),
-    message: ref(''),
-    pointsState: ref('not-registered'),
+    message: pointsMessage,
+    pointsState,
     checkPointsPaymentValidity,
     isEligible: ref(false),
   }),
@@ -292,6 +294,8 @@ describe('paymentPreview', () => {
     remoteBalance.value = 0
     selectedFiat.value = 'EUR'
     checkPointsPaymentValidity.mockClear()
+    pointsState.value = 'not-registered'
+    pointsMessage.value = ''
     useGoCryptoMonitoring.mockClear()
     goCryptoMonitoringError.value = undefined
     setToast.mockClear()
@@ -941,6 +945,34 @@ describe('paymentPreview', () => {
 
     expect(useGoCryptoMonitoring).toHaveBeenCalledOnce()
     expect(unhandled).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['without Points', 'not-registered', ''],
+    ['when Points can\'t pay it', 'not-eligible', 'This payment is not eligible for receiving or paying with Points.'],
+  ])('shows the message of a Nimiq request %s', async (_, state, message) => {
+    remoteBalance.value = 10_000_000_000
+    pointsState.value = state
+    pointsMessage.value = message
+    const wrapper = await mountComponent({
+      state: {
+        [StepName.QRCodeScanner]: {
+          amount: 125_000,
+          asset: Asset.NIM,
+          chain: Chain.Nimiq,
+          fee: 0,
+          merchantCategory: MerchantCategory.Shop,
+          message: 'Order 123',
+          paymentRef: '',
+          rail: Rail.NimiqWallet,
+          recipient: 'NQ51 PF64 3FPJ 86JE RCTP 5R7F 0BR5 U41V ELP6',
+          transfer: Transfer.UserPaymentToMerchant,
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Order 123')
   })
 
   describe('cplink amount check', () => {
