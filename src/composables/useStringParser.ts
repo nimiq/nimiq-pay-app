@@ -25,6 +25,7 @@ const { query, run } = useConn()
 
 const CPL_URL_ID_PARAM = 'cpl_id'
 const LN_URL_PARAM = 'lightning'
+const NIM_MESSAGE_MAX_BYTES = 64
 
 export enum QRDataFormat {
   NimiqAddress = 'nimiqAddress',
@@ -345,6 +346,10 @@ export function useStringParser() {
     if (!Number.isSafeInteger(lunaAmount) || nimAmount < 0)
       return { error: i18n.t('Invalid amount'), data: undefined }
 
+    const message = searchParams.get('message') || undefined
+    if (message && new TextEncoder().encode(message).length > NIM_MESSAGE_MAX_BYTES)
+      return { error: i18n.t('The payment message is too long.'), data: undefined }
+
     const data: PaymentRequestData = {
       recipient,
       amount: lunaAmount,
@@ -353,7 +358,7 @@ export function useStringParser() {
       rail: Rail.NimiqWallet,
       paymentRef: '',
       transfer: Transfer.UserPaymentToMerchant,
-      message: undefined,
+      message,
       asset: Asset.NIM,
       chain: Chain.Nimiq,
     }

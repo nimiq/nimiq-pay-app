@@ -263,6 +263,7 @@ const paymentFlow: FlowInit = async () => {
       amount: request?.amount || 0,
       transfer: request?.transfer,
       cplRecipientCheck: request?.cplRecipientCheck,
+      hasMessage: !!request?.message,
     })
     const setPaymentAnalyticsStatus = (status: 'completed' | 'failed' | 'cancelled' | 'unknown') => {
       if (previewState?.paymentAnalytics)
@@ -445,6 +446,7 @@ const paymentFlow: FlowInit = async () => {
             amount: request.amount || 0,
             transfer: request.transfer,
             cplRecipientCheck: request.cplRecipientCheck,
+            hasMessage: !!request.message,
           }),
           cancelled_at_step: 'pin',
         })
