@@ -131,6 +131,7 @@ export const useApp = defineStore('app', () => {
   const localNotificationsStatus = useStorageAsync<LocalNotificationsStatus>('localNotificationsStatus', LocalNotificationsStatus.PROMPT, kvPreferences(), sharedOptions)
   const closedNotifications = useStorageAsync<string[]>('closedNotifications', [], kv(), sharedOptions)
   const isBiometricEnabled = useStorageAsync('isBiometricEnabled', false, kvPreferences())
+  const allowAnyPhoneUnlock = useStorageAsync('allowAnyPhoneUnlock', false, kvPreferences(), sharedOptions)
   const displayedPaymentRequests = useStorageAsync<string[]>('displayedPaymentRequests', [], kv(), sharedOptions)
   const showAnimations = useStorageAsync('showAnimations', !useReducedMotion().value, kvPreferences(), sharedOptions)
   const showHiddenTransactions = useStorageAsync('showHiddenTransactions', false, kvPreferences(), sharedOptions)
@@ -278,6 +279,7 @@ export const useApp = defineStore('app', () => {
     localNotificationsStatus,
     closedNotifications,
     isBiometricEnabled,
+    allowAnyPhoneUnlock,
     displayedPaymentRequests,
     showAnimations,
     showHiddenTransactions,
