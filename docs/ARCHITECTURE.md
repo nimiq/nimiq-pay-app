@@ -47,7 +47,7 @@ The cosigner is a WebSocket service (`src/composables/useApi.ts`). Its trusted p
 
 ## USDT on Polygon
 
-USDT uses ethers v6 (`src/stores/polygon-usdt.ts`, `src/lib/polygon/`). Transfers are gasless through OpenGSN relays (`src/lib/polygon/opengsn.ts`). The default RPC is a public endpoint. `VITE_POLYGON_RPC_URL` overrides it.
+USDT uses ethers v6 (`src/stores/polygon-usdt.ts`, `src/lib/polygon/`). Transfers are gasless through Nimiq's GaslessTransfer contract and relay, using `@nimiq/gasless-sdk` (`src/lib/polygon/gasless.ts`): the user signs a token permit and a transfer intent, the relay pays the gas and takes its fee in USDT. Lightning swap HTLCs are still funded and refunded through OpenGSN relays (`src/lib/polygon/opengsn.ts`), because GaslessTransfer only moves tokens between addresses. The default RPC is a public endpoint. `VITE_POLYGON_RPC_URL` overrides it.
 
 ## Flows
 
@@ -77,7 +77,7 @@ Mini Apps are off unless `VITE_ENABLE_MINI_APPS` is set.
 | Notifications feed | In-app announcements | `src/composables/useApi.ts` |
 | Fastspot | Lightning swaps | `src/composables/useFastspotV1.ts`, `useFastspotV2.ts` |
 | GoCrypto | Point-of-sale payments | `src/composables/useGoCrypto.ts` |
-| Polygon RPC, OpenGSN relays | USDT | `src/lib/polygon/` |
+| Polygon RPC, Nimiq gasless relay, OpenGSN relays | USDT | `src/lib/polygon/` |
 | PostHog | Analytics, feature flags, error reports | `src/lib/analytics.ts` |
 | Capgo updater + Cloudflare R2 | Signed OTA web bundles | `capacitor.config.ts`, [README](../README.md#over-the-air-updates-ota) |
 | Firebase Cloud Messaging | Push notifications | `android/`, `ios/` |

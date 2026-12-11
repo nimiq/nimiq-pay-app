@@ -7,6 +7,7 @@ import { getSwapHtlcKey } from '@/stores/transactions'
 import { Transfer } from '@/types/transactions'
 
 const loggerError = vi.fn()
+const GASLESS_RELAY = polygonUsdtConfig.gasless.relays[0]
 
 const txMocks = vi.hoisted(() => ({
   addReceiptTransactions: vi.fn(),
@@ -133,25 +134,6 @@ describe('polygon-usdt quote helpers', () => {
 
     expect(send).toHaveBeenCalledTimes(1)
     expect(send).toHaveBeenCalledWith('eth_gasPrice', [])
-  })
-
-  it('retries the required relay gas lookup after a failed RPC call', async () => {
-    vi.resetModules()
-    const { getRequiredRelayGas } = await import('./polygon-usdt')
-    const lookup = vi.fn()
-      .mockRejectedValueOnce(new Error('network error'))
-      .mockResolvedValueOnce(70_000n)
-    const client = {
-      transferContract: {
-        getRequiredRelayGas: lookup,
-        interface: new Interface(['function transferWithApproval()']),
-      },
-    } as any
-
-    await expect(getRequiredRelayGas(client)).rejects.toThrow('network error')
-    await expect(getRequiredRelayGas(client)).resolves.toBe(70_000n)
-    await expect(getRequiredRelayGas(client)).resolves.toBe(70_000n)
-    expect(lookup).toHaveBeenCalledTimes(2)
   })
 
   it('logs relay broadcast RPC errors before falling back to polling', async () => {
@@ -594,8 +576,8 @@ describe('polygon-usdt quote helpers', () => {
     expect(getLogs).toHaveBeenNthCalledWith(2, expect.objectContaining({ fromBlock: 100 }))
   })
 
-  it('reuses a cached relay when no previous quote is available', async () => {
-    const { buildPolygonTransferQuote, getReusableRelaySource } = await import('./polygon-usdt')
+  it('reuses a cached relay until it expires', async () => {
+    const { getReusableRelaySource } = await import('./polygon-usdt')
 
     const cachedRelay = {
       relay: {
@@ -618,44 +600,12 @@ describe('polygon-usdt quote helpers', () => {
       cachedRelay,
       now: 20_001,
     })).toBeNull()
-
-    const previousQuote = buildPolygonTransferQuote({
-      amount: 116_440_000,
-      recipient: '0x0000000000000000000000000000000000000001',
-      transfer: Transfer.UserPaymentToMerchant,
-      fee: 4_000_000n,
-      balance: 500_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/previous',
-        baseRelayFee: 4n,
-        pctRelayFee: 5n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000033',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000044',
-        minGasPrice: 6n,
-      },
-      now: 1_000,
-    })
-
-    expect(getReusableRelaySource({
-      previousQuote,
-      cachedRelay,
-      now: 20_001,
-    })).toEqual({
-      url: 'https://relay.example/previous',
-      baseRelayFee: 4n,
-      pctRelayFee: 5n,
-      relayManagerAddress: '0x0000000000000000000000000000000000000033',
-      relayWorkerAddress: '0x0000000000000000000000000000000000000044',
-      minGasPrice: 6n,
-    })
   })
 
-  it('builds transfer quotes from a warmed fee snapshot', async () => {
-    const { buildPolygonTransferFeeSnapshot, buildPolygonTransferQuoteFromSnapshot } = await import('./polygon-usdt')
+  it('expires HTLC fee snapshots after the fee TTL', async () => {
+    const { buildPolygonHtlcFeeSnapshot, POLYGON_HTLC_FEE_TTL_MS } = await import('./polygon-usdt')
 
-    const snapshot = buildPolygonTransferFeeSnapshot({
+    const snapshot = buildPolygonHtlcFeeSnapshot({
       fee: 4_000_000n,
       gasLimit: 123_000n,
       gasPrice: 456_000_000n,
@@ -669,6 +619,32 @@ describe('polygon-usdt quote helpers', () => {
       },
       now: 1_000,
     })
+
+    expect(snapshot).toEqual({
+      fee: 4_000_000,
+      expiresAt: 1_000 + POLYGON_HTLC_FEE_TTL_MS,
+      gasLimit: '123000',
+      gasPrice: '456000000',
+      relay: {
+        url: 'https://relay.example',
+        baseRelayFee: '1',
+        pctRelayFee: '2',
+        relayManagerAddress: '0x0000000000000000000000000000000000000011',
+        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
+        minGasPrice: '3',
+      },
+    })
+  })
+
+  it('builds transfer quotes from a relay fee snapshot', async () => {
+    const { buildPolygonTransferQuoteFromSnapshot } = await import('./polygon-usdt')
+
+    const snapshot = {
+      fee: 4_000_000,
+      expiresAt: 121_000,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-1',
+    }
 
     const quote = buildPolygonTransferQuoteFromSnapshot({
       snapshot,
@@ -678,41 +654,37 @@ describe('polygon-usdt quote helpers', () => {
         transfer: Transfer.UserPaymentToMerchant,
       },
       balance: 500_000_000,
-      now: 2_000,
     })
 
-    expect(quote.fee).toBe(4_000_000)
-    expect(quote.totalDebit).toBe(120_440_000)
-    expect(quote.maxSendable).toBe(496_000_000)
-    expect(quote.expiresAt).toBe(snapshot.expiresAt)
-  })
-
-  it('builds stable transfer quote metadata', async () => {
-    const { buildPolygonTransferQuote, POLYGON_TRANSFER_QUOTE_TTL_MS } = await import('./polygon-usdt')
-
-    const quote = buildPolygonTransferQuote({
+    expect(quote).toEqual({
       amount: 116_440_000,
       recipient: '0x0000000000000000000000000000000000000001',
       transfer: Transfer.UserPaymentToMerchant,
+      fee: 4_000_000,
+      totalDebit: 120_440_000,
+      maxSendable: 496_000_000,
+      expiresAt: 121_000,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-1',
+    })
+  })
+
+  it('caps the max sendable amount at zero when the fee exceeds the balance', async () => {
+    const { buildPolygonTransferQuote } = await import('./polygon-usdt')
+
+    const quote = buildPolygonTransferQuote({
+      amount: 1_000_000,
+      recipient: '0x0000000000000000000000000000000000000001',
+      transfer: Transfer.UserPaymentToMerchant,
       fee: 4_000_000n,
-      balance: 500_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: 1_000,
+      balance: 3_000_000,
+      expiresAt: 121_000,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-1',
     })
 
-    expect(quote.fee).toBe(4_000_000)
-    expect(quote.totalDebit).toBe(120_440_000)
-    expect(quote.maxSendable).toBe(496_000_000)
-    expect(quote.expiresAt).toBe(1_000 + POLYGON_TRANSFER_QUOTE_TTL_MS)
+    expect(quote.totalDebit).toBe(5_000_000)
+    expect(quote.maxSendable).toBe(0)
   })
 
   it('refreshes stale quotes once before sending', async () => {
@@ -724,17 +696,9 @@ describe('polygon-usdt quote helpers', () => {
       transfer: Transfer.UserPaymentToMerchant,
       fee: 4_000_000n,
       balance: 500_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/stale',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: 1_000,
+      expiresAt: 21_000,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-stale',
     })
 
     const freshQuote = buildPolygonTransferQuote({
@@ -743,17 +707,9 @@ describe('polygon-usdt quote helpers', () => {
       transfer: Transfer.UserPaymentToMerchant,
       fee: 4_000_000n,
       balance: 500_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/fresh',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: staleQuote.expiresAt + 1,
+      expiresAt: staleQuote.expiresAt + 20_001,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-fresh',
     })
 
     const buildFreshQuote = vi.fn().mockResolvedValue(freshQuote)
@@ -783,17 +739,9 @@ describe('polygon-usdt quote helpers', () => {
       transfer: Transfer.UserPaymentToMerchant,
       fee: 4_000_000n,
       balance: 500_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/stale',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: 1_000,
+      expiresAt: 21_000,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-stale',
     })
 
     const freshQuote = buildPolygonTransferQuote({
@@ -802,17 +750,9 @@ describe('polygon-usdt quote helpers', () => {
       transfer: Transfer.UserPaymentToMerchant,
       fee: 5_000_000n,
       balance: 500_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/fresh',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: staleQuote.expiresAt + 1,
+      expiresAt: staleQuote.expiresAt + 20_001,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-fresh',
     })
 
     const buildFreshQuote = vi.fn().mockResolvedValue(freshQuote)
@@ -839,17 +779,9 @@ describe('polygon-usdt quote helpers', () => {
       transfer: Transfer.UserPaymentToMerchant,
       fee: 2_000_000n,
       balance: 118_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/stale',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: 1_000,
+      expiresAt: 21_000,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-stale',
     })
 
     const buildFreshQuote = vi.fn().mockResolvedValue(buildPolygonTransferQuote({
@@ -858,17 +790,9 @@ describe('polygon-usdt quote helpers', () => {
       transfer: Transfer.UserPaymentToMerchant,
       fee: 4_000_000n,
       balance: 118_000_000,
-      gasLimit: 123_000n,
-      gasPrice: 456_000_000n,
-      relay: {
-        url: 'https://relay.example/fresh',
-        baseRelayFee: 1n,
-        pctRelayFee: 2n,
-        relayManagerAddress: '0x0000000000000000000000000000000000000011',
-        relayWorkerAddress: '0x0000000000000000000000000000000000000022',
-        minGasPrice: 3n,
-      },
-      now: staleQuote.expiresAt + 1,
+      expiresAt: staleQuote.expiresAt + 20_001,
+      relay: GASLESS_RELAY,
+      quoteId: 'quote-fresh',
     }))
 
     await expect(resolvePolygonTransferQuote({

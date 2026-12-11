@@ -19,4 +19,11 @@ export const polygonUsdtConfig = {
   relayVersionPrefix: '2.',
   preferredRelaySuffixes: ['.fastspot.io'],
   maxRelayCandidates: 10,
+  gasless: {
+    relayUrl: 'https://nim-gasless-relayer.up.railway.app',
+    transferContract: '0x7d049246587AB0f61C89482514e13cCE31AF89b3' as const,
+    relays: ['0xc897f4060C77A0D5854346C64fC60FaC0f98D1bf'],
+    deployBlock: 98_752_478,
+    maxAcceptableFee: 500_000n,
+  },
 } as const

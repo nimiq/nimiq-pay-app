@@ -56,12 +56,18 @@ export interface PolygonTransferQuote {
   totalDebit: number
   maxSendable: number
   expiresAt: number
-  gasLimit: string
-  gasPrice: string
-  relay: PolygonTransferQuoteRelay
+  relay: string
+  quoteId: string
 }
 
 export interface PolygonTransferFeeSnapshot {
+  fee: number
+  expiresAt: number
+  relay: string
+  quoteId: string
+}
+
+export interface PolygonHtlcFeeSnapshot {
   fee: number
   expiresAt: number
   gasLimit: string

@@ -1,3 +1,4 @@
+import type { GaslessTransferResult } from '@/lib/polygon/gasless'
 import type { SwapHtlc } from '@/types/swapHtlcs'
 import { Interface } from 'ethers'
 import { createPinia, setActivePinia } from 'pinia'
@@ -8,7 +9,7 @@ import { polygonUsdtConfig } from '@/lib/polygon/config'
 import { getRegisteredPoolAddress } from '@/lib/polygon/uniswap'
 import { SQLQuery } from '@/lib/sql-queries'
 import { markAsUnknownTransactionTitle, Rail, Transfer } from '@/types/transactions'
-import { isMatchingRelayCall, usePolygonUsdt } from './polygon-usdt'
+import { usePolygonUsdt } from './polygon-usdt'
 
 const mocks = vi.hoisted(() => ({
   provider: {
@@ -22,6 +23,12 @@ const mocks = vi.hoisted(() => ({
     send: vi.fn(),
   },
   relayTransaction: vi.fn(),
+  gasless: {
+    quote: vi.fn(),
+    sign: vi.fn(),
+    relay: vi.fn(),
+    confirm: vi.fn(),
+  },
   balanceOf: vi.fn(),
   wait: vi.fn(),
   query: vi.fn(),
@@ -34,6 +41,7 @@ const mocks = vi.hoisted(() => ({
   trackSwapStep: vi.fn(),
   loggerError: vi.fn(),
   isUsdtMaintenanceActive: false,
+  maintenance: { value: false },
   transactions: {
     setPolygonSwapHtlcRefunded: vi.fn(),
     setSwapPreimage: vi.fn(),
@@ -46,6 +54,7 @@ const mocks = vi.hoisted(() => ({
     updateTransactionStatus: vi.fn(),
   },
   walletAddress: '0x00000000000000000000000000000000000000AA',
+  privateKey: `0x${'01'.repeat(32)}`,
   relayHash: `0x${'12'.repeat(32)}`,
   htlcId: `0x${'34'.repeat(32)}`,
   swapHash: '56'.repeat(32),
@@ -85,7 +94,12 @@ vi.mock('@/lib/mock-mode', () => ({ isMockEnabled: false }))
 vi.mock('@/lib/analytics', () => ({ trackSwapCompleted: vi.fn(), trackSwapFailed: vi.fn(), trackSwapStep: mocks.trackSwapStep, trackTopUpReceived: vi.fn() }))
 vi.mock('@/stores/feature-flags', async () => {
   const { ref } = await import('vue')
-  return { useFeatureFlags: () => ({ polygonRpcUrl: ref('https://polygon.example'), isUsdtMaintenanceActive: ref(mocks.isUsdtMaintenanceActive), usdtMaintenanceNotice: ref('USDT maintenance notice') }) }
+  return {
+    useFeatureFlags: () => {
+      mocks.maintenance = ref(mocks.isUsdtMaintenanceActive)
+      return { polygonRpcUrl: ref('https://polygon.example'), isUsdtMaintenanceActive: mocks.maintenance, usdtMaintenanceNotice: ref('USDT maintenance notice') }
+    },
+  }
 })
 vi.mock('@/stores/conn', () => ({ useConn: () => ({ query: mocks.query, run: mocks.run }) }))
 vi.mock('@/stores/app', () => ({ useApp: () => ({ withdrawalAddressesHistory: [] }) }))
@@ -95,6 +109,7 @@ vi.mock('@/stores/local-wallet', () => ({
     getEthWallet: () => ({
       data: {
         address: mocks.walletAddress,
+        privateKey: mocks.privateKey,
         signTypedData: mocks.signTypedData,
       },
     }),
@@ -118,6 +133,12 @@ vi.mock('@/lib/polygon/opengsn', () => ({
     relayManagerAddress: mocks.walletAddress,
   }),
 }))
+vi.mock('@/lib/polygon/gasless', () => ({
+  quoteGaslessTransferFee: mocks.gasless.quote,
+  signGaslessTransfer: mocks.gasless.sign,
+  relayGaslessTransfer: mocks.gasless.relay,
+  confirmFinalizedGaslessTransfer: mocks.gasless.confirm,
+}))
 vi.mock('@/lib/polygon/uniswap', () => ({
   quoteWrappedNativePrice: vi.fn().mockResolvedValue({ amountOut: 1n, amountIn: 1n }),
   getRegisteredPoolAddress: vi.fn(),
@@ -140,6 +161,29 @@ const now = 1_800_000_000_000
 const headBlock = 90_000_000
 const refundInterface = new Interface(POLYGON_HTLC_RECIPIENT_ABI)
 const relayInterface = new Interface(POLYGON_RELAY_HUB_ABI)
+const minedReceipt = { hash: mocks.relayHash, status: 1, blockNumber: headBlock - 2, logs: [] }
+const feeSnapshot = {
+  fee: 10_000,
+  expiresAt: now + 120_000,
+  relay: polygonUsdtConfig.gasless.relays[0],
+  quoteId: 'quote-1',
+}
+const signedTransfer = {
+  id: `0x${'9a'.repeat(32)}`,
+  request: {
+    token: polygonUsdtConfig.tokenContract,
+    from: mocks.walletAddress,
+    to: mocks.walletAddress,
+    amount: '1000000',
+    fee: '10000',
+    relay: polygonUsdtConfig.gasless.relays[0],
+    nonce: '7',
+    deadline: String(now / 1000 + 600),
+  },
+  signature: `0x${'5e'.repeat(65)}`,
+  authorization: { mode: 'permit', v: 27, r: `0x${'6f'.repeat(32)}`, s: `0x${'7a'.repeat(32)}` },
+  authHash: `0x${'8b'.repeat(32)}`,
+}
 let persistedHtlc: SwapHtlc | null
 let persistedPayment: Record<string, unknown> | null
 let persistedPaymentAttempt: Record<string, any> | null
@@ -164,29 +208,11 @@ function relayReceipt(to: string = polygonUsdtConfig.htlcContract, selector = re
   }
 }
 
-function paymentTransferLog(recipient = mocks.walletAddress, amount = 1_000_000n) {
-  const event = new Interface(POLYGON_BRIDGED_TOKEN_ABI).encodeEventLog(
-    new Interface(POLYGON_BRIDGED_TOKEN_ABI).getEvent('Transfer')!,
-    [mocks.walletAddress, recipient, amount],
-  )
-  return {
-    ...event,
-    address: polygonUsdtConfig.tokenContract,
-    transactionHash: mocks.relayHash,
-    blockNumber: headBlock + 1,
-    index: 0,
+function relayGaslessAs(result: GaslessTransferResult) {
+  return async (_rpcUrl: string, _signed: unknown, _quote: unknown, onBroadcast: (hash: string) => Promise<void>) => {
+    await onBroadcast(mocks.relayHash)
+    return result
   }
-}
-
-function persistedRelayCallData() {
-  const relayRequest = JSON.parse(persistedPaymentAttempt!.relay_request_json)
-  return relayInterface.encodeFunctionData('relayCall', [
-    1n,
-    relayRequest,
-    persistedPaymentAttempt!.signature,
-    '0x',
-    1n,
-  ])
 }
 
 function recreateStore() {
@@ -250,6 +276,10 @@ beforeEach(() => {
   mocks.provider.broadcastTransaction.mockResolvedValue({ wait: mocks.wait })
   mocks.wait.mockResolvedValue(relayReceipt())
   mocks.relayTransaction.mockResolvedValue('0xserialized')
+  mocks.gasless.quote.mockResolvedValue(feeSnapshot)
+  mocks.gasless.sign.mockResolvedValue(signedTransfer)
+  mocks.gasless.relay.mockImplementation(relayGaslessAs({ status: 'executed', hash: mocks.relayHash, blockNumber: headBlock - 2 }))
+  mocks.gasless.confirm.mockResolvedValue({ status: 'pending', txHash: null, blockNumber: null, executedTransfer: null })
   mocks.getSwap.mockResolvedValue({ status: 'expired' })
   mocks.provideFundingProof.mockResolvedValue({ preimage: 'secret' })
   mocks.confirmSwap.mockResolvedValue({
@@ -317,7 +347,7 @@ beforeEach(() => {
         relay_hash: values[10],
       }
     }
-    else if (sql === SQLQuery.SetPolygonPaymentAttemptRelayHash && persistedPaymentAttempt) {
+    else if (sql === SQLQuery.SetPolygonPaymentAttemptRelayHash) {
       persistedPaymentAttempt = { ...persistedPaymentAttempt, relay_hash: values[0] }
     }
     else if (sql === SQLQuery.DeletePolygonPaymentAttempt) {
@@ -530,30 +560,84 @@ describe('polygon payment submission through the store', () => {
     expect(store.isSendingPayment).toBe(false)
   })
 
-  it('persists intent before relay contact and blocks sequential retries after a lost response', async () => {
-    mocks.relayTransaction.mockImplementationOnce(async () => {
+  it('persists the signed version without signatures before relay contact and blocks retries while it is open', async () => {
+    mocks.gasless.relay.mockImplementationOnce(async () => {
       expect(persistedPaymentAttempt).toMatchObject({
         sender: mocks.walletAddress,
+        relay_request_json: JSON.stringify({ request: signedTransfer.request, authHash: signedTransfer.authHash }),
+        signature: '',
         relay_hash: null,
-        start_block: headBlock,
       })
-      throw new Error('relay response lost')
+      return { status: 'unclear' }
     })
 
     const firstStore = recreateStore()
     firstStore.balance = 10_000_000
     const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
-    await expect(firstStore.sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'unknown' })
+    const result = await firstStore.sendPayment(request, 'Payment')
+    expect(result.outcome).toBe('unknown')
+    expect(result.error).toContain('Do not retry')
+    expect(JSON.stringify(persistedPaymentAttempt)).not.toContain(signedTransfer.signature)
+    expect(JSON.stringify(persistedPaymentAttempt)).not.toContain(signedTransfer.authorization.r)
 
     const restartedStore = recreateStore()
     restartedStore.balance = 10_000_000
     await expect(restartedStore.sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'unknown' })
-    expect(mocks.relayTransaction).toHaveBeenCalledTimes(1)
+    expect(mocks.gasless.confirm).toHaveBeenCalledWith(
+      'https://polygon.example',
+      { request: signedTransfer.request, authHash: signedTransfer.authHash },
+      null,
+    )
+    expect(mocks.gasless.sign).toHaveBeenCalledTimes(1)
+    expect(mocks.gasless.relay).toHaveBeenCalledTimes(1)
     expect(mocks.transactions.addPaymentTransaction).not.toHaveBeenCalled()
     expect(persistedPaymentAttempt).not.toBeNull()
   })
 
-  it('does not contact relay when durable intent persistence fails', async () => {
+  it('signs the approved quote and reports the executed transfer', async () => {
+    mocks.provider.getTransactionReceipt.mockResolvedValue(minedReceipt)
+    const store = recreateStore()
+    store.balance = 10_000_000
+    const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
+    const quote = await store.refreshTransferQuote(request)
+
+    const result = await store.sendPayment(request, 'Payment', { quote })
+
+    expect(mocks.gasless.quote).toHaveBeenCalledTimes(1)
+    expect(mocks.gasless.sign).toHaveBeenCalledWith('https://polygon.example', mocks.privateKey, quote)
+    expect(mocks.gasless.relay).toHaveBeenCalledWith('https://polygon.example', signedTransfer, quote, expect.any(Function))
+    expect(result.error).toBeUndefined()
+    expect(result.data?.serialized).toBe(mocks.relayHash)
+    expect(result.data?.tx).toMatchObject({
+      hash: mocks.relayHash,
+      sender: mocks.walletAddress,
+      recipient: mocks.walletAddress,
+      amount: 1_000_000,
+      fee: 10_000,
+      status: 'mined',
+      timestamp: now / 1000,
+    })
+    expect(persistedPayment).toMatchObject({ hash: mocks.relayHash, fee: 10_000 })
+    expect(mocks.transactions.updateTransactionStatus).toHaveBeenCalledWith({ hash: mocks.relayHash, status: 'mined', timestamp: now / 1000 })
+    expect(persistedPaymentAttempt).toBeNull()
+  })
+
+  it('refuses to sign when the relay fee rose above the approved quote', async () => {
+    const store = recreateStore()
+    store.balance = 10_000_000
+    const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
+    const approvedQuote = await store.refreshTransferQuote(request)
+    vi.mocked(Date.now).mockReturnValue(approvedQuote.expiresAt + 1)
+    mocks.gasless.quote.mockResolvedValueOnce({ ...feeSnapshot, fee: 20_000, expiresAt: approvedQuote.expiresAt + 120_000 })
+
+    await expect(store.sendPayment(request, 'Payment', { quote: approvedQuote }))
+      .resolves
+      .toMatchObject({ outcome: 'rejected', error: 'Polygon fee changed; review the payment again' })
+    expect(mocks.gasless.sign).not.toHaveBeenCalled()
+    expect(persistedPaymentAttempt).toBeNull()
+  })
+
+  it('does not contact the relay when durable intent persistence fails', async () => {
     mocks.run.mockImplementationOnce(async (sql) => {
       if (sql === SQLQuery.InsertPolygonPaymentAttempt)
         throw new Error('database unavailable')
@@ -565,23 +649,41 @@ describe('polygon payment submission through the store', () => {
       { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment },
       'Payment',
     )).resolves.toMatchObject({ outcome: 'rejected' })
-    expect(mocks.relayTransaction).not.toHaveBeenCalled()
-    expect(mocks.provider.broadcastTransaction).not.toHaveBeenCalled()
+    expect(mocks.gasless.relay).not.toHaveBeenCalled()
   })
 
-  it('keeps relay intent unknown when transaction persistence fails after relay response', async () => {
+  it('does not contact the relay when maintenance starts while signing', async () => {
+    const store = recreateStore()
+    store.balance = 10_000_000
+    mocks.gasless.sign.mockImplementationOnce(async () => {
+      mocks.maintenance.value = true
+      return signedTransfer
+    })
+
+    await expect(store.sendPayment({ recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment'))
+      .resolves
+      .toMatchObject({ outcome: 'rejected', error: 'USDT maintenance notice' })
+    expect(mocks.gasless.relay).not.toHaveBeenCalled()
+    expect(persistedPaymentAttempt).toBeNull()
+  })
+
+  it('keeps the attempt when transaction persistence fails after the broadcast and recovers it later', async () => {
     mocks.transactions.addPaymentTransaction.mockRejectedValueOnce(new Error('database unavailable'))
+    const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
     const store = recreateStore()
     store.balance = 10_000_000
 
-    await expect(store.sendPayment(
-      { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment },
-      'Payment',
-    )).resolves.toMatchObject({ outcome: 'unknown' })
+    await expect(store.sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'unknown' })
     expect(persistedPaymentAttempt).toMatchObject({ relay_hash: mocks.relayHash })
+
+    mocks.gasless.confirm.mockResolvedValueOnce({ status: 'executed', txHash: mocks.relayHash, blockNumber: BigInt(headBlock - 2), executedTransfer: null })
+    await expect(recreateStore().sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'previous-resolved' })
+    expect(persistedPayment).toMatchObject({ hash: mocks.relayHash })
+    expect(persistedPaymentAttempt).toBeNull()
+    expect(mocks.gasless.relay).toHaveBeenCalledTimes(1)
   })
 
-  it('recovers an exact relayed merchant payment after restart and preserves metadata', async () => {
+  it('recovers an executed merchant payment after restart and preserves metadata', async () => {
     const merchantRequest = {
       recipient: mocks.walletAddress,
       amount: 1_000_000,
@@ -597,40 +699,21 @@ describe('polygon payment submission through the store', () => {
       meta: { orderId: 'order-7' },
     } as const
     const merchantTitle = markAsUnknownTransactionTitle('Coffee Shop')
-    mocks.relayTransaction.mockRejectedValueOnce(new Error('relay response lost'))
+    mocks.gasless.relay.mockResolvedValueOnce({ status: 'unclear' })
     const firstStore = recreateStore()
     firstStore.balance = 10_000_000
     await expect(firstStore.sendPayment(merchantRequest, merchantTitle)).resolves.toMatchObject({ outcome: 'unknown' })
 
     mocks.provider.getBlockNumber.mockResolvedValue(headBlock + 20)
-    mocks.provider.getLogs.mockResolvedValueOnce([paymentTransferLog()])
-    mocks.provider.getTransaction.mockResolvedValue({
-      to: polygonUsdtConfig.openGsnRelayHubContract,
-      data: persistedRelayCallData(),
-    })
-    expect(isMatchingRelayCall(
-      { to: polygonUsdtConfig.openGsnRelayHubContract, data: persistedRelayCallData() },
-      JSON.parse(persistedPaymentAttempt!.relay_request_json),
-      persistedPaymentAttempt!.signature,
-    )).toBe(true)
-    const mismatchedRequest = JSON.parse(persistedPaymentAttempt!.relay_request_json)
-    mismatchedRequest.request.nonce = String(Number(mismatchedRequest.request.nonce) + 1)
-    expect(isMatchingRelayCall(
-      { to: polygonUsdtConfig.openGsnRelayHubContract, data: persistedRelayCallData() },
-      mismatchedRequest,
-      persistedPaymentAttempt!.signature,
-    )).toBe(false)
-    mocks.provider.getTransactionReceipt.mockResolvedValue(relayReceipt(
-      polygonUsdtConfig.transferContract,
-      new Interface(POLYGON_TRANSFER_RECIPIENT_ABI).getFunction('transferWithApproval')!.selector,
-    ))
-
+    mocks.gasless.confirm.mockResolvedValueOnce({ status: 'executed', txHash: mocks.relayHash, blockNumber: BigInt(headBlock - 2), executedTransfer: null })
     const restartedStore = recreateStore()
     restartedStore.balance = 10_000_000
     await expect(restartedStore.sendPayment(merchantRequest, merchantTitle)).resolves.toMatchObject({ outcome: 'previous-resolved' })
-    expect(mocks.relayTransaction).toHaveBeenCalledTimes(1)
+    expect(mocks.gasless.relay).toHaveBeenCalledTimes(1)
     expect(persistedPayment).toMatchObject({
       hash: mocks.relayHash,
+      status: 'confirmed',
+      fee: 10_000,
       merchantName: 'Coffee Shop',
       rail: Rail.GoCrypto,
       railMerchantId: 'merchant-id',
@@ -643,130 +726,119 @@ describe('polygon payment submission through the store', () => {
     expect(persistedPaymentAttempt).toBeNull()
   })
 
-  it('keeps an expired attempt guarded when a matching Transfer transaction cannot be loaded', async () => {
-    mocks.relayTransaction.mockRejectedValueOnce(new Error('relay response lost'))
+  it.each(['pending', 'unresolved'] as const)('keeps an attempt guarded while its finalized outcome is %s', async (status) => {
+    mocks.gasless.relay.mockResolvedValueOnce({ status: 'unclear' })
+    const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
     const firstStore = recreateStore()
     firstStore.balance = 10_000_000
-    const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
     await firstStore.sendPayment(request, 'Payment')
 
-    const validUntil = Number(JSON.parse(persistedPaymentAttempt!.relay_request_json).request.validUntil)
-    mocks.provider.getBlockNumber.mockResolvedValue(validUntil + 20)
-    mocks.provider.getLogs.mockResolvedValueOnce([paymentTransferLog()])
-    mocks.provider.getTransaction.mockResolvedValueOnce(null)
+    mocks.gasless.confirm.mockResolvedValueOnce({ status, txHash: null, blockNumber: null, executedTransfer: null })
+    const result = await recreateStore().sendPayment(request, 'Payment')
 
-    const restartedStore = recreateStore()
-    restartedStore.balance = 10_000_000
-    await expect(restartedStore.sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'unknown' })
+    expect(result.outcome).toBe('unknown')
+    expect(result.error).toContain('Do not retry')
     expect(persistedPaymentAttempt).not.toBeNull()
-    expect(mocks.relayTransaction).toHaveBeenCalledTimes(1)
+    expect(mocks.gasless.relay).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps an expired attempt guarded when the log provider has not indexed the safe head', async () => {
-    mocks.relayTransaction.mockRejectedValueOnce(new Error('relay response lost'))
+  it('keeps an attempt guarded when the finalized outcome cannot be read', async () => {
+    mocks.gasless.relay.mockResolvedValueOnce({ status: 'unclear' })
+    const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
     const firstStore = recreateStore()
     firstStore.balance = 10_000_000
-    const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
     await firstStore.sendPayment(request, 'Payment')
 
-    const validUntil = Number(JSON.parse(persistedPaymentAttempt!.relay_request_json).request.validUntil)
-    mocks.provider.getBlockNumber.mockResolvedValue(validUntil + 20)
-    const missingHeadError = Object.assign(new Error('block not found for eth_getLogs'), {
-      error: { data: { details: { latestBlock: validUntil - 1 } } },
-    })
-    mocks.provider.getLogs.mockRejectedValueOnce(missingHeadError).mockResolvedValueOnce([])
-
-    const restartedStore = recreateStore()
-    restartedStore.balance = 10_000_000
-    await expect(restartedStore.sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'unknown' })
+    mocks.gasless.confirm.mockRejectedValueOnce(new Error('finalized block unavailable'))
+    await expect(recreateStore().sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'unknown' })
     expect(persistedPaymentAttempt).not.toBeNull()
-    expect(mocks.provider.getLogs).toHaveBeenCalledTimes(1)
+    expect(mocks.gasless.relay).toHaveBeenCalledTimes(1)
   })
 
-  it('clears a fully scanned expired attempt before a later deliberate retry', async () => {
-    mocks.relayTransaction.mockRejectedValueOnce(new Error('relay response lost'))
+  it('keeps guarding an attempt that stays undecidable, however old it is', async () => {
+    mocks.gasless.relay.mockResolvedValueOnce({ status: 'unclear' })
     const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
-    const firstStore = recreateStore()
-    firstStore.balance = 10_000_000
-    await firstStore.sendPayment(request, 'Payment')
-
-    const validUntil = Number(JSON.parse(persistedPaymentAttempt!.relay_request_json).request.validUntil)
-    mocks.provider.getBlockNumber.mockResolvedValue(validUntil + 20)
-    const restartedStore = recreateStore()
-    restartedStore.balance = 10_000_000
-    await expect(restartedStore.sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'rejected' })
-    expect(persistedPaymentAttempt).toBeNull()
-
-    mocks.provider.getBlockNumber.mockResolvedValue(validUntil + 21)
-    mocks.wait.mockResolvedValueOnce(relayReceipt(
-      polygonUsdtConfig.transferContract,
-      new Interface(POLYGON_TRANSFER_RECIPIENT_ABI).getFunction('transferWithApproval')!.selector,
-    ))
-    await expect(restartedStore.sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'submitted' })
-    expect(mocks.relayTransaction).toHaveBeenCalledTimes(2)
-  })
-
-  it('blocks an overlapping send before it can build a second signed request', async () => {
-    let releaseSigning!: () => void
-    const signingBlocked = new Promise<void>((resolve) => {
-      releaseSigning = resolve
-    })
-    let signingStarted!: () => void
-    const started = new Promise<void>((resolve) => {
-      signingStarted = resolve
-    })
-    mocks.signTypedData.mockImplementationOnce(async () => {
-      signingStarted()
-      await signingBlocked
-      return `0x${'11'.repeat(64)}1b`
-    })
-    mocks.wait.mockResolvedValueOnce(relayReceipt(
-      polygonUsdtConfig.transferContract,
-      new Interface(POLYGON_TRANSFER_RECIPIENT_ABI).getFunction('transferWithApproval')!.selector,
-    ))
     const store = recreateStore()
     store.balance = 10_000_000
-    const first = store.sendPayment({ recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment')
-    await started
+    await store.sendPayment(request, 'Payment')
 
-    const second = await store.sendPayment({ recipient: mocks.walletAddress, amount: 2_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment')
-    expect(second).toMatchObject({ outcome: 'rejected' })
-    releaseSigning()
-    await expect(first).resolves.toMatchObject({ outcome: 'submitted' })
-    expect(mocks.relayTransaction).toHaveBeenCalledOnce()
-    expect(mocks.signTypedData).toHaveBeenCalledTimes(2)
+    vi.mocked(Date.now).mockReturnValue(now + 24 * 60 * 60_000)
+    mocks.gasless.confirm.mockResolvedValueOnce({ status: 'unresolved', reason: 'no_history', txHash: null, blockNumber: null, executedTransfer: null })
+    const result = await store.sendPayment(request, 'Payment')
+
+    expect(result.outcome).toBe('unknown')
+    expect(result.error).toContain('Do not retry')
+    expect(persistedPaymentAttempt).not.toBeNull()
+    expect(mocks.gasless.relay).toHaveBeenCalledTimes(1)
   })
 
-  it('clears an explicit relay rejection so a deliberate retry can send', async () => {
-    mocks.relayTransaction.mockRejectedValueOnce(new Error('Got error response from relay: rejected'))
+  it.each(['expired', 'nonce_consumed', 'other_payment_executed'] as const)(
+    'clears an attempt whose finalized outcome is %s before a later deliberate retry',
+    async (status) => {
+      mocks.gasless.relay.mockResolvedValueOnce({ status: 'unclear' })
+      const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
+      const firstStore = recreateStore()
+      firstStore.balance = 10_000_000
+      await firstStore.sendPayment(request, 'Payment')
+
+      mocks.gasless.confirm.mockResolvedValueOnce({ status, txHash: null, blockNumber: null, executedTransfer: null })
+      const restartedStore = recreateStore()
+      restartedStore.balance = 10_000_000
+      await expect(restartedStore.sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'rejected' })
+      expect(persistedPaymentAttempt).toBeNull()
+      expect(mocks.transactions.addPaymentTransaction).not.toHaveBeenCalled()
+
+      await expect(restartedStore.sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'submitted' })
+      expect(mocks.gasless.relay).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it('stores the pending payment and its hash at the broadcast and reports unknown while the outcome is open', async () => {
+    mocks.gasless.relay.mockImplementationOnce(relayGaslessAs({ status: 'unclear' }))
     const store = recreateStore()
     store.balance = 10_000_000
-    const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
-
-    await expect(store.sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'rejected' })
-    expect(persistedPaymentAttempt).toBeNull()
-
-    mocks.wait.mockResolvedValueOnce(relayReceipt(
-      polygonUsdtConfig.transferContract,
-      new Interface(POLYGON_TRANSFER_RECIPIENT_ABI).getFunction('transferWithApproval')!.selector,
-    ))
-    await expect(store.sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'submitted' })
-    expect(mocks.relayTransaction).toHaveBeenCalledTimes(2)
-  })
-
-  it('reports unknown when post-submission confirmation lookup fails', async () => {
-    const store = recreateStore()
-    store.balance = 10_000_000
-    mocks.wait.mockRejectedValueOnce(new Error('confirmation RPC unavailable'))
 
     const result = await store.sendPayment({ recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment')
 
     expect(result.outcome).toBe('unknown')
     expect(result.error).toContain('Do not retry')
     expect(mocks.transactions.addPaymentTransaction).toHaveBeenCalledOnce()
-    expect(mocks.transactions.addPaymentTransaction.mock.invocationCallOrder[0]).toBeLessThan(mocks.provider.broadcastTransaction.mock.invocationCallOrder[0]!)
+    expect(persistedPayment).toMatchObject({ hash: mocks.relayHash, status: 'pending', fee: 10_000 })
+    expect(persistedPaymentAttempt).toMatchObject({ relay_hash: mocks.relayHash })
     expect(mocks.transactions.replaceTransaction).not.toHaveBeenCalled()
     expect(mocks.transactions.updateTransactionStatus).not.toHaveBeenCalled()
+  })
+
+  it('marks the pending payment as failed once its finalized outcome rules it out', async () => {
+    mocks.gasless.relay.mockImplementationOnce(relayGaslessAs({ status: 'unclear' }))
+    const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
+    const firstStore = recreateStore()
+    firstStore.balance = 10_000_000
+    await firstStore.sendPayment(request, 'Payment')
+
+    mocks.gasless.confirm.mockResolvedValueOnce({ status: 'expired', txHash: null, blockNumber: null, executedTransfer: null })
+    await expect(recreateStore().sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'rejected', error: 'Polygon transaction failed' })
+
+    expect(mocks.gasless.confirm).toHaveBeenCalledWith(
+      'https://polygon.example',
+      { request: signedTransfer.request, authHash: signedTransfer.authHash },
+      mocks.relayHash,
+    )
+    expect(mocks.transactions.updateTransactionStatus).toHaveBeenCalledWith({ hash: mocks.relayHash, status: 'failed', timestamp: undefined })
+    expect(persistedPaymentAttempt).toBeNull()
+  })
+
+  it('keeps a ruled-out attempt guarded when its pending payment cannot be marked as failed', async () => {
+    mocks.gasless.relay.mockImplementationOnce(relayGaslessAs({ status: 'unclear' }))
+    const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
+    const firstStore = recreateStore()
+    firstStore.balance = 10_000_000
+    await firstStore.sendPayment(request, 'Payment')
+
+    mocks.gasless.confirm.mockResolvedValueOnce({ status: 'expired', txHash: null, blockNumber: null, executedTransfer: null })
+    mocks.transactions.updateTransactionStatus.mockRejectedValueOnce(new Error('database unavailable'))
+    await expect(recreateStore().sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'unknown' })
+    expect(persistedPaymentAttempt).not.toBeNull()
   })
 
   it.each(['restart', 'recovery persistence failure', 'live replacement persistence failure'])(
@@ -775,7 +847,6 @@ describe('polygon payment submission through the store', () => {
       const rows = new Map<string, Record<string, unknown>>()
       mocks.transactions.addPaymentTransaction.mockImplementation(async (tx) => {
         rows.set(tx.hash, { ...tx })
-        persistedPayment = { ...tx }
       })
       mocks.transactions.replacePolygonTransactionHash.mockImplementation(async (oldHash, newHash) => {
         const old = rows.get(oldHash)
@@ -784,24 +855,12 @@ describe('polygon payment submission through the store', () => {
           rows.set(newHash, { ...old, hash: newHash })
       })
       const replacementHash = `0x${'ab'.repeat(32)}`
-      const receipt = {
-        ...relayReceipt(polygonUsdtConfig.transferContract, new Interface(POLYGON_TRANSFER_RECIPIENT_ABI).getFunction('transferWithApproval')!.selector),
-        hash: replacementHash,
-      }
       if (scenario === 'live replacement persistence failure') {
-        mocks.wait.mockRejectedValueOnce(Object.assign(new Error('transaction repriced'), {
-          code: 'TRANSACTION_REPLACED',
-          cancelled: false,
-          reason: 'repriced',
-          replacement: { hash: replacementHash },
-          receipt,
-        }))
-        mocks.transactions.replacePolygonTransactionHash
-          .mockRejectedValueOnce(new Error('database unavailable'))
-          .mockRejectedValueOnce(new Error('database unavailable'))
+        mocks.gasless.relay.mockImplementationOnce(relayGaslessAs({ status: 'executed', hash: replacementHash, blockNumber: headBlock - 2 }))
+        mocks.transactions.replacePolygonTransactionHash.mockRejectedValueOnce(new Error('database unavailable'))
       }
       else {
-        mocks.wait.mockRejectedValueOnce(new Error('confirmation RPC unavailable'))
+        mocks.gasless.relay.mockImplementationOnce(relayGaslessAs({ status: 'unclear' }))
       }
       const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
       const firstStore = recreateStore()
@@ -810,11 +869,8 @@ describe('polygon payment submission through the store', () => {
       expect(rows.get(mocks.relayHash)?.status).toBe('pending')
       expect(persistedPaymentAttempt?.relay_hash).toBe(mocks.relayHash)
 
-      const data = persistedRelayCallData()
       mocks.provider.getBlockNumber.mockResolvedValue(headBlock + 20)
-      mocks.provider.getLogs.mockResolvedValue([{ ...paymentTransferLog(), transactionHash: replacementHash }])
-      mocks.provider.getTransaction.mockImplementation(async hash => hash === replacementHash ? { to: polygonUsdtConfig.openGsnRelayHubContract, data } : null)
-      mocks.provider.getTransactionReceipt.mockImplementation(async hash => hash === replacementHash ? receipt : null)
+      mocks.gasless.confirm.mockResolvedValue({ status: 'executed', txHash: replacementHash, blockNumber: BigInt(headBlock - 2), executedTransfer: null })
       if (scenario === 'recovery persistence failure') {
         mocks.transactions.replacePolygonTransactionHash.mockRejectedValueOnce(new Error('database unavailable'))
         expect((await recreateStore().sendPayment(request, 'Payment')).outcome).toBe('unknown')
@@ -826,75 +882,131 @@ describe('polygon payment submission through the store', () => {
       expect([...rows.keys()]).toEqual([replacementHash])
       expect(rows.get(replacementHash)?.status).toBe('confirmed')
       expect(persistedPaymentAttempt).toBeNull()
-      expect(mocks.relayTransaction).toHaveBeenCalledOnce()
+      expect(mocks.gasless.relay).toHaveBeenCalledOnce()
     },
   )
 
-  it('preserves confirmed replacement state and metadata when receipt lookup fails', async () => {
+  it('moves the pending payment to the hash the transfer was mined with', async () => {
     const replacementHash = `0x${'ab'.repeat(32)}`
+    mocks.gasless.relay.mockImplementationOnce(relayGaslessAs({ status: 'executed', hash: replacementHash, blockNumber: headBlock - 2 }))
+    mocks.provider.getTransactionReceipt.mockResolvedValue({ ...minedReceipt, hash: replacementHash })
     const store = recreateStore()
     store.balance = 10_000_000
-    const receipt = relayReceipt(polygonUsdtConfig.transferContract, new Interface(POLYGON_TRANSFER_RECIPIENT_ABI).getFunction('transferWithApproval')!.selector)
-    mocks.wait.mockRejectedValueOnce(Object.assign(new Error('transaction repriced'), {
-      code: 'TRANSACTION_REPLACED',
-      cancelled: false,
-      reason: 'repriced',
-      replacement: { hash: replacementHash },
-      receipt,
-    }))
-    mocks.transactions.replacePolygonTransactionHash.mockImplementationOnce(async () => {
-      persistedPayment = {
-        ...persistedPayment!,
-        hash: replacementHash,
-        status: 'confirmed',
-        timestamp: 123,
-        meta: JSON.stringify({ note: 'restored metadata' }),
-      }
-    })
-    mocks.provider.getTransactionReceipt.mockRejectedValueOnce(new Error('receipt RPC unavailable'))
-
-    const result = await store.sendPayment({ recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment')
-
-    expect(result.error).toBeUndefined()
-    expect(result.data?.tx).toMatchObject({ hash: replacementHash, status: 'confirmed', timestamp: 123, meta: { note: 'restored metadata' } })
-    expect(mocks.transactions.replacePolygonTransactionHash).toHaveBeenCalledWith(mocks.relayHash, replacementHash)
-    expect(mocks.transactions.updateTransactionStatus).not.toHaveBeenCalled()
-    expect(mocks.transactions.replaceTransaction).not.toHaveBeenCalled()
-    expect(persistedPayment).toMatchObject({ hash: replacementHash, status: 'confirmed' })
-  })
-
-  it('retries failed replacement persistence and returns the mined replacement hash', async () => {
-    const replacementHash = `0x${'ab'.repeat(32)}`
-    const store = recreateStore()
-    store.balance = 10_000_000
-    const receipt = relayReceipt(polygonUsdtConfig.transferContract, new Interface(POLYGON_TRANSFER_RECIPIENT_ABI).getFunction('transferWithApproval')!.selector)
-    mocks.wait.mockRejectedValueOnce(Object.assign(new Error('transaction repriced'), {
-      code: 'TRANSACTION_REPLACED',
-      cancelled: false,
-      reason: 'repriced',
-      replacement: { hash: replacementHash },
-      receipt: { ...receipt, hash: replacementHash },
-    }))
-    mocks.transactions.replacePolygonTransactionHash.mockRejectedValueOnce(new Error('database unavailable'))
-    mocks.provider.getTransactionReceipt.mockResolvedValueOnce({ ...receipt, hash: replacementHash })
 
     const result = await store.sendPayment({ recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment')
 
     expect(result.error).toBeUndefined()
     expect(result.data?.serialized).toBe(replacementHash)
-    expect(result.data?.tx.hash).toBe(replacementHash)
-    expect(mocks.transactions.replacePolygonTransactionHash).toHaveBeenCalledWith(mocks.relayHash, replacementHash)
-    expect(mocks.transactions.replacePolygonTransactionHash).toHaveBeenCalledTimes(2)
+    expect(result.data?.tx).toMatchObject({ hash: replacementHash, status: 'mined' })
+    expect(mocks.transactions.replacePolygonTransactionHash).toHaveBeenCalledExactlyOnceWith(mocks.relayHash, replacementHash)
     expect(persistedPayment?.hash).toBe(replacementHash)
-    expect(mocks.relayTransaction).toHaveBeenCalledOnce()
+    expect(persistedPaymentAttempt).toBeNull()
+  })
+
+  it('keeps the attempt guarded when the mined transaction reads as reverted', async () => {
+    mocks.provider.getTransactionReceipt.mockResolvedValue({ ...minedReceipt, status: 0 })
+    const store = recreateStore()
+    store.balance = 10_000_000
+
+    const result = await store.sendPayment({ recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment')
+
+    expect(result.outcome).toBe('unknown')
+    expect(persistedPaymentAttempt).toMatchObject({ relay_hash: mocks.relayHash })
+  })
+
+  it('reports the executed payment when its attempt cannot be cleared', async () => {
+    const persist = mocks.run.getMockImplementation()!
+    mocks.run.mockImplementation(async (sql, values) => {
+      if (sql === SQLQuery.DeletePolygonPaymentAttempt)
+        throw new Error('database unavailable')
+      return persist(sql, values)
+    })
+    const store = recreateStore()
+    store.balance = 10_000_000
+
+    const result = await store.sendPayment({ recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment')
+
+    expect(result.outcome).toBe('submitted')
+    expect(result.data?.serialized).toBe(mocks.relayHash)
+  })
+
+  it('blocks an overlapping send before it can sign a second request', async () => {
+    let releaseSigning!: () => void
+    const signingBlocked = new Promise<void>((resolve) => {
+      releaseSigning = resolve
+    })
+    let signingStarted!: () => void
+    const started = new Promise<void>((resolve) => {
+      signingStarted = resolve
+    })
+    mocks.gasless.sign.mockImplementationOnce(async () => {
+      signingStarted()
+      await signingBlocked
+      return signedTransfer
+    })
+    const store = recreateStore()
+    store.balance = 10_000_000
+    const first = store.sendPayment({ recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment')
+    await started
+
+    const second = await store.sendPayment({ recipient: mocks.walletAddress, amount: 2_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment')
+    expect(second).toMatchObject({ outcome: 'rejected' })
+    releaseSigning()
+    await expect(first).resolves.toMatchObject({ outcome: 'submitted' })
+    expect(mocks.gasless.sign).toHaveBeenCalledOnce()
+    expect(mocks.gasless.relay).toHaveBeenCalledOnce()
+  })
+
+  it('clears an explicit relay refusal so a deliberate retry can send', async () => {
+    mocks.gasless.relay.mockResolvedValueOnce({ status: 'refused', reason: 'fee is below the current quote' })
+    const store = recreateStore()
+    store.balance = 10_000_000
+    const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
+
+    await expect(store.sendPayment(request, 'Payment'))
+      .resolves
+      .toMatchObject({ outcome: 'rejected', error: 'fee is below the current quote' })
+    expect(persistedPaymentAttempt).toBeNull()
+
+    await expect(store.sendPayment(request, 'Payment')).resolves.toMatchObject({ outcome: 'submitted' })
+    expect(mocks.gasless.relay).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps a refused attempt guarded when it cannot be cleared', async () => {
+    mocks.gasless.relay.mockResolvedValueOnce({ status: 'refused', reason: 'fee is below the current quote' })
+    const persist = mocks.run.getMockImplementation()!
+    mocks.run.mockImplementation(async (sql, values) => {
+      if (sql === SQLQuery.DeletePolygonPaymentAttempt)
+        throw new Error('database unavailable')
+      return persist(sql, values)
+    })
+    const store = recreateStore()
+    store.balance = 10_000_000
+
+    await expect(store.sendPayment({ recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment'))
+      .resolves
+      .toMatchObject({ outcome: 'unknown' })
+    expect(persistedPaymentAttempt).not.toBeNull()
+  })
+
+  it('reports unknown when relaying fails unexpectedly', async () => {
+    mocks.gasless.relay.mockRejectedValueOnce(new Error('unexpected relay client failure'))
+    const store = recreateStore()
+    store.balance = 10_000_000
+
+    const result = await store.sendPayment({ recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment }, 'Payment')
+
+    expect(result.outcome).toBe('unknown')
+    expect(result.error).toContain('Do not retry')
+    expect(persistedPaymentAttempt).not.toBeNull()
+    expect(mocks.transactions.addPaymentTransaction).not.toHaveBeenCalled()
   })
 
   it('does not report a confirmed payment as failed when balance refresh throws', async () => {
     const store = recreateStore()
     store.balance = 10_000_000
-    const receipt = relayReceipt(polygonUsdtConfig.transferContract, new Interface(POLYGON_TRANSFER_RECIPIENT_ABI).getFunction('transferWithApproval')!.selector)
-    mocks.wait.mockResolvedValueOnce(receipt)
-    mocks.provider.getTransactionReceipt.mockResolvedValueOnce({ ...receipt, blockNumber: headBlock - 20 })
+    mocks.gasless.relay.mockImplementationOnce(relayGaslessAs({ status: 'executed', hash: mocks.relayHash, blockNumber: headBlock - 20 }))
+    mocks.provider.getTransactionReceipt.mockResolvedValueOnce({ ...minedReceipt, blockNumber: headBlock - 20 })
     mocks.getEthAddress.mockImplementationOnce(() => {
       throw new Error('wallet state temporarily unavailable')
     })
