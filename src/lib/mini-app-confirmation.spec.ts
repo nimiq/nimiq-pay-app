@@ -218,6 +218,28 @@ describe('requestUserConfirmation typed data funds access', () => {
     }))
   })
 
+  it('shows a gasless transfer fee apart from the recipient amount', async () => {
+    await requestUserConfirmation({
+      type: 'typed-data-funds',
+      network: 'ethereum',
+      url: 'https://app.example',
+      name: 'Example',
+      data: {
+        ...data,
+        kind: 'gasless_transfer',
+        primaryType: 'GaslessTransfer',
+        allowances: [{ token: 'USDT0', amount: '5.0', unlimited: false }],
+        fee: { token: 'USDT0', amount: '0.1', unlimited: false },
+        expiry: '1900000000',
+      },
+    })
+
+    expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
+      subtitle: `Example asks for a signature that lets ${data.spender} move up to 5.0 USDT0 from your wallet.`,
+      rows: expect.arrayContaining([{ title: 'Fee', value: '0.1 USDT0' }]),
+    }))
+  })
+
   it('marks an unlimited allowance with no expiry', async () => {
     await requestUserConfirmation({
       type: 'typed-data-funds',

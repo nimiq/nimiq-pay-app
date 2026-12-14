@@ -317,7 +317,7 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
 
     case 'typed-data-funds': {
       const appName = request.name || new URL(request.url).hostname
-      const { spender, allowances, expiry, verifyingContract, primaryType } = request.data
+      const { spender, allowances, fee, expiry, verifyingContract, primaryType } = request.data
       const amount = allowances
         .map(({ token, amount, unlimited }) => unlimited ? i18n.t('unlimited {token}', { token }) : i18n.t('up to {amount} {token}', { amount, token }))
         .join(', ')
@@ -326,6 +326,8 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
         { title: i18n.t('Contract'), value: verifyingContract },
         { title: i18n.t('Type'), value: primaryType },
       ]
+      if (fee)
+        rows.push({ title: i18n.t('Fee'), value: `${fee.amount} ${fee.token}` })
       if (expiry !== undefined) {
         const validUntil = new Date(Number(expiry) * 1000)
         rows.push({ title: i18n.t('Valid until'), value: expiry === null || Number.isNaN(validUntil.getTime()) ? i18n.t('No expiry') : validUntil.toLocaleString() })

@@ -6,11 +6,11 @@ msgstr ""
 msgid "\"{word}\" is an invalid recovery word"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:338
+#: src/lib/mini-app-confirmation.ts:340
 msgid "{appName} asks for a signature that can move funds from your wallet."
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:337
+#: src/lib/mini-app-confirmation.ts:339
 msgid "{appName} asks for a signature that lets {spender} move {amount} from your wallet."
 msgstr ""
 
@@ -34,7 +34,7 @@ msgstr ""
 msgid "{appName} requests this payment:"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:376
+#: src/lib/mini-app-confirmation.ts:378
 msgid "{appName} wants to add and switch to this network:"
 msgstr ""
 
@@ -42,7 +42,7 @@ msgstr ""
 msgid "{appName} wants to prepare payments and check Lightning invoice history for this wallet during this session."
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:377
+#: src/lib/mini-app-confirmation.ts:379
 msgid "{appName} wants to switch to this network:"
 msgstr ""
 
@@ -105,7 +105,7 @@ msgstr ""
 #: src/lib/mini-app-confirmation.ts:119
 #: src/lib/mini-app-confirmation.ts:127
 #: src/lib/mini-app-confirmation.ts:132
-#: src/lib/mini-app-confirmation.ts:365
+#: src/lib/mini-app-confirmation.ts:367
 msgid "Action"
 msgstr ""
 
@@ -122,8 +122,8 @@ msgstr ""
 msgid "Add another address"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:365
-#: src/lib/mini-app-confirmation.ts:374
+#: src/lib/mini-app-confirmation.ts:367
+#: src/lib/mini-app-confirmation.ts:376
 msgid "Add Network"
 msgstr ""
 
@@ -177,7 +177,7 @@ msgstr ""
 msgid "All"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:335
+#: src/lib/mini-app-confirmation.ts:337
 msgid "Allow access to your funds?"
 msgstr ""
 
@@ -235,7 +235,7 @@ msgstr ""
 msgid "App Settings"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:381
+#: src/lib/mini-app-confirmation.ts:383
 msgid "Approve Network"
 msgstr ""
 
@@ -336,10 +336,10 @@ msgstr ""
 #: src/components/TheHomeTransactions.vue:68
 #: src/components/WithdrawalAddressList.vue:21
 #: src/composables/useBiometric.ts:48
-#: src/composables/useMiniAppHost.ts:2145
+#: src/composables/useMiniAppHost.ts:2162
 #: src/lib/mini-app-confirmation.ts:161
 #: src/lib/mini-app-confirmation.ts:37
-#: src/lib/mini-app-confirmation.ts:382
+#: src/lib/mini-app-confirmation.ts:384
 #: src/lib/mini-app-confirmation.ts:71
 msgid "Cancel"
 msgstr ""
@@ -369,7 +369,7 @@ msgstr ""
 msgid "Cashlink has no balance"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:367
+#: src/lib/mini-app-confirmation.ts:369
 msgid "Chain ID"
 msgstr ""
 
@@ -620,7 +620,7 @@ msgstr ""
 msgid "Deleting your phone number from the Cryptocity Points system will result in the permanent loss of any Points you currently hold."
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:399
+#: src/lib/mini-app-confirmation.ts:401
 msgid "Deny"
 msgstr ""
 
@@ -820,6 +820,7 @@ msgstr ""
 msgid "Features"
 msgstr ""
 
+#: src/lib/mini-app-confirmation.ts:330
 #: src/lib/mini-app-confirmation.ts:96
 msgid "Fee"
 msgstr ""
@@ -971,7 +972,7 @@ msgstr ""
 
 #: src/components/NimWithdraw.vue:170
 #: src/components/PaymentAmountInput.vue:155
-#: src/composables/useMiniAppHost.ts:2349
+#: src/composables/useMiniAppHost.ts:2366
 msgid "Insufficient funds"
 msgstr ""
 
@@ -1292,7 +1293,7 @@ msgstr ""
 #: src/components/TransactionDetails.vue:46
 #: src/lib/mini-app-confirmation.ts:245
 #: src/lib/mini-app-confirmation.ts:255
-#: src/lib/mini-app-confirmation.ts:366
+#: src/lib/mini-app-confirmation.ts:368
 msgid "Network"
 msgstr ""
 
@@ -1389,7 +1390,7 @@ msgstr ""
 msgid "No entries in this cycle yet"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:331
+#: src/lib/mini-app-confirmation.ts:333
 msgid "No expiry"
 msgstr ""
 
@@ -1731,7 +1732,7 @@ msgstr ""
 msgid "Position {position}: {glyph} ({code}). {reason}."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2145
+#: src/composables/useMiniAppHost.ts:2162
 msgid "Preparing your Lightning payment"
 msgstr ""
 
@@ -1776,7 +1777,7 @@ msgstr ""
 msgid "Really delete your Cryptocity Points account?"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:396
+#: src/lib/mini-app-confirmation.ts:398
 msgid "Reason"
 msgstr ""
 
@@ -1815,7 +1816,7 @@ msgstr ""
 #: src/lib/mini-app-confirmation.ts:198
 #: src/lib/mini-app-confirmation.ts:292
 #: src/lib/mini-app-confirmation.ts:312
-#: src/lib/mini-app-confirmation.ts:343
+#: src/lib/mini-app-confirmation.ts:345
 msgid "Reject"
 msgstr ""
 
@@ -1870,7 +1871,7 @@ msgstr ""
 msgid "Rewards Notifications"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:371
+#: src/lib/mini-app-confirmation.ts:373
 msgid "RPC Host"
 msgstr ""
 
@@ -2025,11 +2026,11 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:398
+#: src/lib/mini-app-confirmation.ts:400
 msgid "Share"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:391
+#: src/lib/mini-app-confirmation.ts:393
 msgid "Share device ID with {appName}?"
 msgstr ""
 
@@ -2041,7 +2042,7 @@ msgstr ""
 msgid "Sign"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:342
+#: src/lib/mini-app-confirmation.ts:344
 msgid "Sign anyway"
 msgstr ""
 
@@ -2113,7 +2114,7 @@ msgstr ""
 
 #: src/composables/useApi.ts:337
 #: src/composables/useApi.ts:345
-#: src/composables/useMiniAppHost.ts:2350
+#: src/composables/useMiniAppHost.ts:2367
 #: src/lib/tx.ts:205
 #: src/lib/tx.ts:275
 #: src/lib/tx.ts:378
@@ -2209,13 +2210,13 @@ msgstr ""
 msgid "Swap timed out waiting for Lightning payment confirmation"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:365
-#: src/lib/mini-app-confirmation.ts:374
-#: src/lib/mini-app-confirmation.ts:381
+#: src/lib/mini-app-confirmation.ts:367
+#: src/lib/mini-app-confirmation.ts:376
+#: src/lib/mini-app-confirmation.ts:383
 msgid "Switch Network"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:555
+#: src/composables/useMiniAppHost.ts:561
 msgid "Switched to {chain}"
 msgstr ""
 
@@ -2251,7 +2252,7 @@ msgstr ""
 msgid "The exchange rate is unfavorable. Please try again later"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2141
+#: src/composables/useMiniAppHost.ts:2158
 msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
 
@@ -2343,7 +2344,7 @@ msgstr ""
 msgid "This merchant is not registered to receive Points payments."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:532
+#: src/composables/useMiniAppHost.ts:538
 msgid "This network is not supported by Nimiq Pay"
 msgstr ""
 
@@ -2468,7 +2469,7 @@ msgstr ""
 msgid "Unhide transaction?"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:392
+#: src/lib/mini-app-confirmation.ts:394
 msgid "Unique to this Mini App on this device. Cannot be used to track you across other Mini Apps."
 msgstr ""
 
@@ -2533,7 +2534,7 @@ msgstr ""
 msgid "Use {amount}"
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:331
+#: src/lib/mini-app-confirmation.ts:333
 msgid "Valid until"
 msgstr ""
 

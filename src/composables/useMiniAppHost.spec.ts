@@ -2236,6 +2236,31 @@ describe('signTypedMessage funds access warning', () => {
     }))
   })
 
+  it('shows the recipient amount of a gasless transfer apart from its relay fee', async () => {
+    const zeroHash = `0x${'0'.repeat(64)}`
+    const { result, requestUserConfirmation } = await signTyped({
+      types: {
+        GaslessTransfer: [{ name: 'token', type: 'address' }, { name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }, { name: 'fee', type: 'uint256' }, { name: 'relay', type: 'address' }, { name: 'nonce', type: 'uint256' }, { name: 'deadline', type: 'uint256' }, { name: 'auth', type: 'TokenAuth' }],
+        TokenAuth: [{ name: 'mode', type: 'uint8' }, { name: 'v', type: 'uint8' }, { name: 'r', type: 'bytes32' }, { name: 's', type: 'bytes32' }],
+      },
+      domain: { name: 'Nimiq Gasless Transfer', version: '3', chainId: 137, verifyingContract: polygonUsdtConfig.gasless.transferContract },
+      primaryType: 'GaslessTransfer',
+      message: { token: polygonUsdtConfig.tokenContract, from: ethAddress, to: attacker, amount: '5000000', fee: '100000', relay: polygonUsdtConfig.gasless.relays[0], nonce: '0', deadline: '1900000000', auth: { mode: 0, v: 0, r: zeroHash, s: zeroHash } },
+    })
+
+    await expect(result).resolves.toBe('0x5167')
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'typed-data-funds',
+      data: expect.objectContaining({
+        kind: 'gasless_transfer',
+        spender: attacker,
+        allowances: [{ token: 'USDT0', amount: '5.0', unlimited: false }],
+        fee: { token: 'USDT0', amount: '0.1', unlimited: false },
+        expiry: '1900000000',
+      }),
+    }))
+  })
+
   it('warns about a Permit2 allowance', async () => {
     const usdc = '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359'
     const { result, requestUserConfirmation } = await signTyped({

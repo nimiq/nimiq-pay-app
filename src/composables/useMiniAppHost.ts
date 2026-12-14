@@ -164,6 +164,7 @@ export interface TypedDataFundsAccess {
   primaryType: string
   spender?: string
   allowances: Array<{ token: string, amount: string, unlimited: boolean }>
+  fee?: { token: string, amount: string, unlimited: boolean }
   expiry?: string | null
 }
 
@@ -177,7 +178,7 @@ function tokenAllowance(token: unknown, value: unknown): TypedDataFundsAccess['a
   }
 }
 
-function decodeFundsMessage({ primaryType, message, domain }: TypedData): Pick<TypedDataFundsAccess, 'kind' | 'spender' | 'allowances' | 'expiry'> {
+function decodeFundsMessage({ primaryType, message, domain }: TypedData): Pick<TypedDataFundsAccess, 'kind' | 'spender' | 'allowances' | 'fee' | 'expiry'> {
   if (primaryType === 'MetaTransaction') {
     const call = erc20Interface.parseTransaction({ data: String(message.functionSignature) })
     if (!call)
@@ -197,7 +198,8 @@ function decodeFundsMessage({ primaryType, message, domain }: TypedData): Pick<T
     return {
       kind: 'gasless_transfer',
       spender: getAddress(String(message.to)),
-      allowances: [tokenAllowance(message.token, BigInt(String(message.amount)) + BigInt(String(message.fee)))],
+      allowances: [tokenAllowance(message.token, message.amount)],
+      fee: tokenAllowance(message.token, message.fee),
       expiry: String(message.deadline),
     }
   }
