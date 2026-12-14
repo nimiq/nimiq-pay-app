@@ -334,6 +334,8 @@ export const qrCodeScannerStep: StepInit<{ expect: QRDataFormat, overrideHeight?
       if (defaultProps?.expect === QRDataFormat.PaymentRequest && qrCodeScanner && typeof qrCodeScanner === 'string') {
         const { getPaymentRequestData } = (await import('@/composables/useStringParser')).useStringParser()
         const { data, error } = await getPaymentRequestData(qrCodeScanner)
+        if (state[StepName.QRCodeScanner] !== qrCodeScanner)
+          return
         if (!data)
           return err(error)
         state[StepName.QRCodeScanner] = data

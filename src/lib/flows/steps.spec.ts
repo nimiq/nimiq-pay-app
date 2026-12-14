@@ -95,6 +95,30 @@ describe('qrCodeScannerStep', () => {
     expect(callbacks.err).not.toHaveBeenCalled()
     expect(callbacks.navigateTo).not.toHaveBeenCalled()
   })
+
+  it('leaves a payment picked while the link was loading alone', async () => {
+    const callbacks = {
+      navigateTo: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+      err: vi.fn(),
+      finalizeFlow: vi.fn(async () => {}),
+    } satisfies StepCallbacks
+    const step = await qrCodeScannerStep({
+      flowName: FlowName.Payment,
+      props: { expect: QRDataFormat.PaymentRequest },
+    })
+    const state = { qrCodeScanner: 'https://pay.example/slow-link' } as State
+    const scannedPayment = { recipient: 'NQ377C3VVMN8FRPNFXS9PLAGJMRE8SC6KUSQ', amount: 5 } as PaymentRequestData
+
+    const linkLoaded = step.beforeRender?.(state, callbacks)
+    state[StepName.QRCodeScanner] = scannedPayment
+    await linkLoaded
+
+    expect(callbacks.err).not.toHaveBeenCalled()
+    expect(callbacks.navigateTo).not.toHaveBeenCalled()
+    expect(state[StepName.QRCodeScanner]).toBe(scannedPayment)
+  })
 })
 
 describe('paymentRequestManualInputStep', () => {
