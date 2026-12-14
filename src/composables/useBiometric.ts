@@ -5,6 +5,7 @@ import { SecureStorage, StorageError } from '@aparajita/capacitor-secure-storage
 import { createSharedComposable } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, ref } from 'vue'
+import { useDevice } from '@/composables/useDevice'
 import { useLogger } from '@/composables/useLogger'
 import { i18n } from '@/i18n/i18n-setup'
 import { useApp } from '@/stores/app'
@@ -13,7 +14,8 @@ const logger = useLogger('useBiometric')
 const pinKey = 'pin'
 
 function _useBiometric() {
-  const { isBiometricEnabled } = storeToRefs(useApp())
+  const { isBiometricEnabled, allowAnyPhoneUnlock } = storeToRefs(useApp())
+  const { isAndroid } = useDevice()
   const biometry = ref<CheckBiometryResult>({
     isAvailable: false,
     strongBiometryIsAvailable: false,
@@ -32,17 +34,24 @@ function _useBiometric() {
    * For example, on a typical device, if the device supports both fingerprint and face authentication, isAvailable will be true if either is enrolled,
    * but strongBiometryIsAvailable will be true only if fingerprint authentication is enrolled.
    */
-  const isBiometricSupported = computed(() => biometry.value.strongBiometryIsAvailable)
+  function supportsBiometric(anyPhoneUnlock: boolean) {
+    return anyPhoneUnlock ? biometry.value.isAvailable : biometry.value.strongBiometryIsAvailable
+  }
+  const isBiometricSupported = computed(() => supportsBiometric(allowAnyPhoneUnlock.value))
+  const canAllowAnyPhoneUnlock = computed(() => isAndroid && biometry.value.isAvailable)
   const biometricNotSupportedReason = computed(() => biometry.value.reason)
   let appListener: PluginListenerHandle | undefined
-  const options = {
-    reason: i18n.t('Unlock Nimiq Pay with your biometric data'),
-    cancelTitle: i18n.t('Cancel'),
-    androidTitle: i18n.t('Biometric Authentication'),
-    androidSubtitle: '',
-    allowDeviceCredential: false,
-    androidConfirmationRequired: true,
-    androidBiometryStrength: AndroidBiometryStrength.strong,
+
+  function authenticate(anyPhoneUnlock: boolean) {
+    return BiometricAuth.authenticate({
+      reason: i18n.t('Unlock Nimiq Pay with your biometric data'),
+      cancelTitle: i18n.t('Cancel'),
+      androidTitle: i18n.t('Biometric Authentication'),
+      androidSubtitle: '',
+      androidConfirmationRequired: true,
+      allowDeviceCredential: anyPhoneUnlock,
+      androidBiometryStrength: anyPhoneUnlock ? AndroidBiometryStrength.weak : AndroidBiometryStrength.strong,
+    })
   }
 
   async function updateBiometryInfo() {
@@ -75,12 +84,12 @@ function _useBiometric() {
     }
   }
 
-  async function setPinToSecureStorage(pinCode: string) {
+  async function setPinToSecureStorage(pinCode: string, anyPhoneUnlock = allowAnyPhoneUnlock.value) {
     try {
-      if (!isBiometricSupported.value)
+      if (!supportsBiometric(anyPhoneUnlock))
         return { success: false, error: i18n.t('Biometric is not supported on this device') }
 
-      await BiometricAuth.authenticate(options)
+      await authenticate(anyPhoneUnlock)
       await SecureStorage.set(pinKey, pinCode)
       return { success: true }
     }
@@ -108,10 +117,11 @@ function _useBiometric() {
       if (!isBiometricEnabled.value)
         return { success: false, error: null }
 
-      await BiometricAuth.authenticate(options)
+      await authenticate(allowAnyPhoneUnlock.value)
       const pinCode = await SecureStorage.get(pinKey)
       if (!pinCode) {
         isBiometricEnabled.value = false
+        allowAnyPhoneUnlock.value = false
         return { success: false, error: i18n.t('Something went wrong, please re-enable biometric login') }
       }
       return { success: true, pinCode }
@@ -135,7 +145,9 @@ function _useBiometric() {
 
   return {
     isBiometricEnabled,
+    allowAnyPhoneUnlock,
     isBiometricSupported,
+    canAllowAnyPhoneUnlock,
     biometricNotSupportedReason,
     updateBiometryInfo,
     addBiometricResumeListener,

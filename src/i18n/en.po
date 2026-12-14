@@ -87,7 +87,7 @@ msgid "About"
 msgstr ""
 
 #: src/components/settings/SettingsRoot.vue:32
-#: src/lib/flows/steps.ts:543
+#: src/lib/flows/steps.ts:544
 msgid "Account"
 msgstr ""
 
@@ -124,7 +124,7 @@ msgstr ""
 msgid "Add Stake"
 msgstr ""
 
-#: src/lib/flows/steps.ts:554
+#: src/lib/flows/steps.ts:555
 msgid "Add to address book"
 msgstr ""
 
@@ -169,6 +169,10 @@ msgstr ""
 msgid "All"
 msgstr ""
 
+#: src/components/settings/SettingsSecurity.vue:16
+msgid "Allow face unlock and screen lock"
+msgstr ""
+
 #: src/composables/useGoCryptoMonitoring.ts:103
 msgid "Already paid"
 msgstr ""
@@ -195,15 +199,15 @@ msgstr ""
 msgid "An unknown error occurred while importing words"
 msgstr ""
 
-#: src/composables/useBiometric.ts:98
+#: src/composables/useBiometric.ts:107
 msgid "An unknown error occurred, biometric cannot be used"
 msgstr ""
 
-#: src/modals/EnableBiometricModal.vue:43
+#: src/modals/EnableBiometricModal.vue:46
 msgid "An unknown error ocurred, biometric cannot be used"
 msgstr ""
 
-#: src/composables/useBiometric.ts:131
+#: src/composables/useBiometric.ts:141
 msgid "An unknown error ocurred, please manually input your PIN"
 msgstr ""
 
@@ -241,7 +245,7 @@ msgstr ""
 msgid "Auto-deposit threshold"
 msgstr ""
 
-#: src/components/settings/SettingsSecurity.vue:15
+#: src/components/settings/SettingsSecurity.vue:25
 #: src/modals/LogOutModal/Warning.vue:21
 #: src/modals/MenuModal.vue:57
 msgid "Backup Account"
@@ -260,18 +264,18 @@ msgid "Before securing new funds, Nimiq Pay checks your account history so no ea
 msgstr ""
 
 #: src/components/settings/SettingsSecurity.vue:6
-#: src/composables/useBiometric.ts:41
-#: src/lib/flows/steps.ts:206
+#: src/composables/useBiometric.ts:49
+#: src/lib/flows/steps.ts:207
 #: src/modals/EnableBiometricModal.vue:4
 msgid "Biometric Authentication"
 msgstr ""
 
-#: src/modals/EnableBiometricModal.vue:33
+#: src/modals/EnableBiometricModal.vue:36
 msgid "Biometric authentication enabled"
 msgstr ""
 
-#: src/composables/useBiometric.ts:106
-#: src/composables/useBiometric.ts:81
+#: src/composables/useBiometric.ts:115
+#: src/composables/useBiometric.ts:90
 msgid "Biometric is not supported on this device"
 msgstr ""
 
@@ -287,7 +291,7 @@ msgstr ""
 msgid "Blocked"
 msgstr ""
 
-#: src/lib/flows/steps.ts:305
+#: src/lib/flows/steps.ts:306
 msgid "Bluecode is a European payment service that now supports NIM."
 msgstr ""
 
@@ -319,7 +323,7 @@ msgstr ""
 #: src/components/PhoneInput.vue:63
 #: src/components/TheHomeTransactions.vue:68
 #: src/components/WithdrawalAddressList.vue:21
-#: src/composables/useBiometric.ts:40
+#: src/composables/useBiometric.ts:48
 #: src/composables/useMiniAppHost.ts:2052
 #: src/lib/mini-app-confirmation.ts:160
 #: src/lib/mini-app-confirmation.ts:348
@@ -332,7 +336,7 @@ msgstr ""
 msgid "Cannot create swap"
 msgstr ""
 
-#: src/lib/flows/steps.ts:217
+#: src/lib/flows/steps.ts:218
 msgid "Cannot enable biometric"
 msgstr ""
 
@@ -357,7 +361,7 @@ msgstr ""
 msgid "Chain ID"
 msgstr ""
 
-#: src/components/settings/SettingsSecurity.vue:11
+#: src/components/settings/SettingsSecurity.vue:21
 msgid "Change PIN"
 msgstr ""
 
@@ -387,7 +391,7 @@ msgstr ""
 msgid "Choose a PIN"
 msgstr ""
 
-#: src/lib/flows/steps.ts:511
+#: src/lib/flows/steps.ts:512
 msgid "Choose an address"
 msgstr ""
 
@@ -428,11 +432,11 @@ msgstr ""
 msgid "Confirm Transaction"
 msgstr ""
 
-#: src/lib/flows/steps.ts:500
+#: src/lib/flows/steps.ts:501
 msgid "Confirm Withdrawal"
 msgstr ""
 
-#: src/lib/flows/steps.ts:259
+#: src/lib/flows/steps.ts:260
 msgid "Confirm your phone number"
 msgstr ""
 
@@ -507,7 +511,7 @@ msgstr ""
 msgid "Copy code"
 msgstr ""
 
-#: src/lib/flows/steps.ts:558
+#: src/lib/flows/steps.ts:559
 msgid "Copy or scan the address"
 msgstr ""
 
@@ -536,11 +540,11 @@ msgstr ""
 msgid "Couldn't verify this CPLink's recipient."
 msgstr ""
 
-#: src/lib/flows/steps.ts:659
+#: src/lib/flows/steps.ts:660
 msgid "Create a backup. It's the only way to recover your account."
 msgstr ""
 
-#: src/lib/flows/steps.ts:312
+#: src/lib/flows/steps.ts:313
 msgid "Create a Bluecode Barcode and show it at the cashier to pay."
 msgstr ""
 
@@ -640,7 +644,7 @@ msgid "Enable NFC to pay"
 msgstr ""
 
 #: src/components/EnableNotifications.vue:6
-#: src/lib/flows/steps.ts:281
+#: src/lib/flows/steps.ts:282
 msgid "Enable notifications"
 msgstr ""
 
@@ -674,7 +678,7 @@ msgstr ""
 msgid "Enter manually"
 msgstr ""
 
-#: src/lib/flows/steps.ts:392
+#: src/lib/flows/steps.ts:393
 msgid "Enter payment request"
 msgstr ""
 
@@ -686,7 +690,7 @@ msgstr ""
 msgid "Enter recovery words"
 msgstr ""
 
-#: src/lib/flows/steps.ts:260
+#: src/lib/flows/steps.ts:261
 msgid "Enter the code from the SMS sent to you."
 msgstr ""
 
@@ -714,12 +718,12 @@ msgstr ""
 msgid "Error getting accounts"
 msgstr ""
 
-#: src/composables/useBiometric.ts:90
+#: src/composables/useBiometric.ts:99
 msgid "Error using BiometricAuth"
 msgstr ""
 
-#: src/composables/useBiometric.ts:127
-#: src/composables/useBiometric.ts:94
+#: src/composables/useBiometric.ts:103
+#: src/composables/useBiometric.ts:137
 msgid "Error using SecureStorage"
 msgstr ""
 
@@ -842,12 +846,12 @@ msgid "Gas Price"
 msgstr ""
 
 #: src/components/settings/SettingsRoot.vue:6
-#: src/lib/flows/steps.ts:538
+#: src/lib/flows/steps.ts:539
 msgid "General"
 msgstr ""
 
 #: src/components/OnBoardingScreen.vue:32
-#: src/lib/flows/steps.ts:319
+#: src/lib/flows/steps.ts:320
 msgid "Get Cryptocity Points as cashback rewards or complete challenges to earn them."
 msgstr ""
 
@@ -855,7 +859,7 @@ msgstr ""
 msgid "Get free NIM"
 msgstr ""
 
-#: src/lib/flows/steps.ts:282
+#: src/lib/flows/steps.ts:283
 msgid "Get important info on transactions, top-ups, security and more."
 msgstr ""
 
@@ -867,7 +871,7 @@ msgstr ""
 msgid "Get Started"
 msgstr ""
 
-#: src/lib/flows/steps.ts:558
+#: src/lib/flows/steps.ts:559
 msgid "Give it a name so you recognise it later"
 msgstr ""
 
@@ -943,7 +947,7 @@ msgstr ""
 msgid "Incoming Payments"
 msgstr ""
 
-#: src/lib/flows/steps.ts:185
+#: src/lib/flows/steps.ts:186
 #: src/lib/flows/steps.ts:88
 msgid "Insert PIN to confirm"
 msgstr ""
@@ -1040,7 +1044,7 @@ msgstr ""
 #: src/composables/useStringParser.ts:171
 #: src/composables/useStringParser.ts:349
 #: src/composables/useStringParser.ts:50
-#: src/lib/flows/steps.ts:577
+#: src/lib/flows/steps.ts:578
 msgid "Invalid Nimiq address"
 msgstr ""
 
@@ -1052,21 +1056,21 @@ msgstr ""
 msgid "Invalid Nimiq Wallet request. Only Nimiq Wallet requests are supported."
 msgstr ""
 
-#: src/lib/flows/steps.ts:242
+#: src/lib/flows/steps.ts:243
 msgid "Invalid phone number"
 msgstr ""
 
 #: src/composables/useDecrypt.ts:36
 #: src/composables/useDecrypt.ts:53
 #: src/composables/useDecrypt.ts:83
-#: src/modals/EnableBiometricModal.vue:23
+#: src/modals/EnableBiometricModal.vue:25
 msgid "Invalid PIN"
 msgstr ""
 
 #: src/lib/flows/steps.ts:111
 #: src/lib/flows/steps.ts:115
-#: src/lib/flows/steps.ts:196
-#: src/lib/flows/steps.ts:198
+#: src/lib/flows/steps.ts:197
+#: src/lib/flows/steps.ts:199
 msgid "Invalid PIN code"
 msgstr ""
 
@@ -1101,7 +1105,7 @@ msgstr ""
 
 #: src/composables/useQRScanner.ts:94
 #: src/composables/useStringParser.ts:43
-#: src/lib/flows/steps.ts:570
+#: src/lib/flows/steps.ts:571
 msgid "Invalid USDT address"
 msgstr ""
 
@@ -1155,6 +1159,10 @@ msgstr ""
 
 #: src/composables/useNotifications.ts:249
 msgid "Learn what is new in this update"
+msgstr ""
+
+#: src/components/settings/SettingsSecurity.vue:13
+msgid "Less secure: anyone who knows your screen lock, or can fool your face unlock, can open Nimiq Pay and access your funds."
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:171
@@ -1249,7 +1257,7 @@ msgid "Message"
 msgstr ""
 
 #: src/components/settings/SettingsRoot.vue:25
-#: src/lib/flows/steps.ts:542
+#: src/lib/flows/steps.ts:543
 #: src/modals/MenuModal.vue:40
 msgid "Mini Apps"
 msgstr ""
@@ -1442,7 +1450,7 @@ msgstr ""
 msgid "Notifications about new campaigns and other important events"
 msgstr ""
 
-#: src/lib/flows/steps.ts:290
+#: src/lib/flows/steps.ts:291
 msgid "Notifications cannot be enabled, skipping this step."
 msgstr ""
 
@@ -1492,7 +1500,7 @@ msgstr ""
 msgid "Pay with {asset}"
 msgstr ""
 
-#: src/lib/flows/steps.ts:311
+#: src/lib/flows/steps.ts:312
 msgid "Pay with Bluecode"
 msgstr ""
 
@@ -1534,8 +1542,8 @@ msgstr ""
 msgid "Payment is being processed"
 msgstr ""
 
-#: src/lib/flows/steps.ts:441
-#: src/lib/flows/steps.ts:454
+#: src/lib/flows/steps.ts:442
+#: src/lib/flows/steps.ts:455
 msgid "Payment preview"
 msgstr ""
 
@@ -1545,8 +1553,8 @@ msgstr ""
 
 #: src/components/PaymentRequestDetectedNotification.vue:12
 #: src/components/PaymentRequestManualInput.vue:17
-#: src/lib/flows/steps.ts:411
-#: src/lib/flows/steps.ts:422
+#: src/lib/flows/steps.ts:412
+#: src/lib/flows/steps.ts:423
 msgid "Payment Request"
 msgstr ""
 
@@ -1571,7 +1579,7 @@ msgid "Payment was refunded"
 msgstr ""
 
 #: src/components/settings/SettingsRoot.vue:18
-#: src/lib/flows/steps.ts:540
+#: src/lib/flows/steps.ts:541
 #: src/modals/MenuModal.vue:14
 msgid "Payments"
 msgstr ""
@@ -1619,12 +1627,12 @@ msgstr ""
 msgid "Please confirm your PIN code"
 msgstr ""
 
-#: src/lib/flows/steps.ts:239
+#: src/lib/flows/steps.ts:240
 msgid "Please enter a phone number"
 msgstr ""
 
 #: src/lib/flows/steps.ts:108
-#: src/lib/flows/steps.ts:194
+#: src/lib/flows/steps.ts:195
 msgid "Please enter a PIN code"
 msgstr ""
 
@@ -1632,7 +1640,7 @@ msgstr ""
 msgid "Please enter a promo code"
 msgstr ""
 
-#: src/lib/flows/steps.ts:264
+#: src/lib/flows/steps.ts:265
 msgid "Please enter a verification code"
 msgstr ""
 
@@ -1640,7 +1648,7 @@ msgstr ""
 msgid "Please enter at least ten characters"
 msgstr ""
 
-#: src/lib/flows/steps.ts:246
+#: src/lib/flows/steps.ts:247
 msgid "Please wait {time} minute before requesting a new code | Please wait {time} minutes before requesting a new code"
 msgstr ""
 
@@ -1759,7 +1767,7 @@ msgstr ""
 msgid "Receive Push Notifications"
 msgstr ""
 
-#: src/lib/flows/steps.ts:588
+#: src/lib/flows/steps.ts:589
 msgid "Receive USDT on Polygon"
 msgstr ""
 
@@ -1823,7 +1831,7 @@ msgstr ""
 msgid "Rescan pending NIM"
 msgstr ""
 
-#: src/lib/flows/steps.ts:261
+#: src/lib/flows/steps.ts:262
 msgid "Resend"
 msgstr ""
 
@@ -1855,7 +1863,7 @@ msgid "Save"
 msgstr ""
 
 #: src/components/settings/SettingsPayments.vue:26
-#: src/lib/flows/steps.ts:541
+#: src/lib/flows/steps.ts:542
 msgid "Saved addresses"
 msgstr ""
 
@@ -1889,12 +1897,12 @@ msgstr ""
 msgid "Scan incomplete. Try again later."
 msgstr ""
 
-#: src/lib/flows/steps.ts:326
-#: src/lib/flows/steps.ts:617
+#: src/lib/flows/steps.ts:327
+#: src/lib/flows/steps.ts:618
 msgid "Scan QR code"
 msgstr ""
 
-#: src/lib/flows/steps.ts:618
+#: src/lib/flows/steps.ts:619
 msgid "Scan the QR code to send NIM to this address"
 msgstr ""
 
@@ -1908,7 +1916,7 @@ msgid "Search submissions"
 msgstr ""
 
 #: src/components/settings/SettingsRoot.vue:12
-#: src/lib/flows/steps.ts:539
+#: src/lib/flows/steps.ts:540
 msgid "Security"
 msgstr ""
 
@@ -1932,7 +1940,7 @@ msgstr ""
 msgid "Send"
 msgstr ""
 
-#: src/lib/flows/steps.ts:590
+#: src/lib/flows/steps.ts:591
 msgid "Send a transaction to the address below. Top up as much as you like."
 msgstr ""
 
@@ -1944,19 +1952,19 @@ msgstr ""
 msgid "Send logs"
 msgstr ""
 
-#: src/lib/flows/steps.ts:555
+#: src/lib/flows/steps.ts:556
 msgid "Send NIM to this address"
 msgstr ""
 
-#: src/lib/flows/steps.ts:588
+#: src/lib/flows/steps.ts:589
 msgid "Send NIM to top up"
 msgstr ""
 
-#: src/lib/flows/steps.ts:590
+#: src/lib/flows/steps.ts:591
 msgid "Send USDT on Polygon to the address below."
 msgstr ""
 
-#: src/lib/flows/steps.ts:555
+#: src/lib/flows/steps.ts:556
 msgid "Send USDT to this address"
 msgstr ""
 
@@ -1994,7 +2002,7 @@ msgstr ""
 msgid "Set an amount"
 msgstr ""
 
-#: src/lib/flows/steps.ts:537
+#: src/lib/flows/steps.ts:538
 #: src/modals/MenuModal.vue:51
 msgid "Settings"
 msgstr ""
@@ -2114,7 +2122,7 @@ msgstr ""
 msgid "Something went wrong while starting the camera"
 msgstr ""
 
-#: src/composables/useBiometric.ts:115
+#: src/composables/useBiometric.ts:125
 msgid "Something went wrong, please re-enable biometric login"
 msgstr ""
 
@@ -2201,7 +2209,7 @@ msgstr ""
 msgid "Terms of service"
 msgstr ""
 
-#: src/lib/flows/steps.ts:672
+#: src/lib/flows/steps.ts:673
 msgid "Test your backup"
 msgstr ""
 
@@ -2276,7 +2284,7 @@ msgstr ""
 msgid "There are currently no free NIM available."
 msgstr ""
 
-#: src/lib/flows/steps.ts:658
+#: src/lib/flows/steps.ts:659
 msgid "There is no \"Forgot password\""
 msgstr ""
 
@@ -2378,7 +2386,7 @@ msgstr ""
 msgid "Total fees"
 msgstr ""
 
-#: src/lib/flows/steps.ts:633
+#: src/lib/flows/steps.ts:634
 msgid "Transaction"
 msgstr ""
 
@@ -2446,15 +2454,15 @@ msgstr ""
 msgid "Unknown error processing payment request"
 msgstr ""
 
-#: src/composables/useBiometric.ts:39
+#: src/composables/useBiometric.ts:47
 msgid "Unlock Nimiq Pay with your biometric data"
 msgstr ""
 
-#: src/lib/flows/steps.ts:207
+#: src/lib/flows/steps.ts:208
 msgid "Unlock the app using Fingerprint instead of PIN"
 msgstr ""
 
-#: src/lib/flows/steps.ts:207
+#: src/lib/flows/steps.ts:208
 msgid "Unlock the app using Touch ID/Face ID instead of PIN"
 msgstr ""
 
@@ -2503,11 +2511,11 @@ msgstr ""
 msgid "Verify"
 msgstr ""
 
-#: src/lib/flows/steps.ts:318
+#: src/lib/flows/steps.ts:319
 msgid "Verify your ID"
 msgstr ""
 
-#: src/lib/flows/steps.ts:231
+#: src/lib/flows/steps.ts:232
 msgid "Verify your phone number"
 msgstr ""
 
@@ -2574,7 +2582,7 @@ msgstr ""
 msgid "We value your opinion. Please enter at least ten characters."
 msgstr ""
 
-#: src/lib/flows/steps.ts:679
+#: src/lib/flows/steps.ts:680
 msgid "We're working on something special"
 msgstr ""
 
@@ -2590,7 +2598,7 @@ msgstr ""
 msgid "What do you want to do?"
 msgstr ""
 
-#: src/lib/flows/steps.ts:304
+#: src/lib/flows/steps.ts:305
 msgid "What is Bluecode?"
 msgstr ""
 
@@ -2665,7 +2673,7 @@ msgid "Why this address is flagged"
 msgstr ""
 
 #: src/components/NimWithdraw.vue:74
-#: src/lib/flows/steps.ts:475
+#: src/lib/flows/steps.ts:476
 #: src/views/HomeView.vue:40
 msgid "Withdraw"
 msgstr ""
@@ -2686,11 +2694,11 @@ msgstr ""
 msgid "Withdrawal unit"
 msgstr ""
 
-#: src/lib/flows/steps.ts:665
+#: src/lib/flows/steps.ts:666
 msgid "Write down these words"
 msgstr ""
 
-#: src/lib/flows/steps.ts:666
+#: src/lib/flows/steps.ts:667
 msgid ""
 "Write the words below on a piece of paper in the exact order.\n"
 "Keep your recovery words safe and never share them with anyone!"
@@ -2787,7 +2795,7 @@ msgstr ""
 msgid "You will receive {amount} Point | You will receive {amount} Points"
 msgstr ""
 
-#: src/lib/flows/steps.ts:232
+#: src/lib/flows/steps.ts:233
 msgid "You will receive an SMS with a verification code"
 msgstr ""
 

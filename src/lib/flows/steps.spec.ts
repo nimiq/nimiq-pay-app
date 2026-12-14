@@ -1,12 +1,27 @@
 import type { PaymentRequestData, State, StepCallbacks } from './steps.types'
 import { describe, expect, it, vi } from 'vitest'
+import { computed, ref } from 'vue'
 import { QRDataFormat } from '@/composables/useStringParser'
 import { useApp } from '@/stores/app'
-import { paymentPreviewStep, paymentRequestManualInputStep, qrCodeScannerStep } from './steps'
+import { paymentPreviewStep, paymentRequestManualInputStep, pinCodeConfirmStep, qrCodeScannerStep } from './steps'
 import { FlowName, StepName } from './steps.types'
 
 vi.mock('@/stores/app', () => ({
   useApp: vi.fn(),
+}))
+
+const allowAnyPhoneUnlock = ref(false)
+
+vi.mock('@/composables/useBiometric', () => ({
+  useBiometric: () => ({ allowAnyPhoneUnlock, isBiometricSupported: computed(() => allowAnyPhoneUnlock.value) }),
+}))
+
+vi.mock('@/composables/useDecrypt', () => ({
+  useDecrypt: () => ({ decrypt: async () => undefined, decrypted: ref(true) }),
+}))
+
+vi.mock('@/composables/useDevice', () => ({
+  useDevice: () => ({ isWeb: true, isIOS: false, isAndroid: true }),
 }))
 
 vi.mock('@/composables/useStringParser', () => ({
@@ -88,5 +103,25 @@ describe('paymentPreviewStep', () => {
 
     expect(callbacks.finalizeFlow).toHaveBeenCalledOnce()
     expect(callbacks.navigateTo).not.toHaveBeenCalled()
+  })
+})
+
+describe('pinCodeConfirmStep', () => {
+  it('does not carry any phone unlock over to a new wallet', async () => {
+    allowAnyPhoneUnlock.value = true
+    const callbacks = {
+      navigateTo: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+      err: vi.fn(),
+      finalizeFlow: vi.fn(async () => {}),
+    } satisfies StepCallbacks
+    const step = await pinCodeConfirmStep({ flowName: FlowName.Setup })
+
+    await step.beforeNext?.({ pinCode: '1234', pinCodeConfirm: '1234' } as State, callbacks)
+
+    expect(allowAnyPhoneUnlock.value).toBe(false)
+    expect(callbacks.next).not.toHaveBeenCalled()
+    expect(callbacks.navigateTo).toHaveBeenCalledExactlyOnceWith({ skipAheadBy: 2 })
   })
 })

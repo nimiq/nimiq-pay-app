@@ -10,7 +10,9 @@ import { i18n } from '@/i18n/i18n-setup'
 import { sha256Hex } from '@/lib/crypto'
 import { useApp } from '@/stores/app'
 
-const { isBiometricEnabled, setPinToSecureStorage } = useBiometric()
+const props = defineProps<{ enableAnyPhoneUnlock?: boolean }>()
+
+const { isBiometricEnabled, allowAnyPhoneUnlock, setPinToSecureStorage } = useBiometric()
 const { closeModal } = useModal()
 const { pinHash } = storeToRefs(useApp())
 const errorMsg = ref('')
@@ -27,9 +29,10 @@ async function handleSubmit(pin: string) {
     return
   }
 
-  const { success, error } = await setPinToSecureStorage(pin)
+  const { success, error } = await setPinToSecureStorage(pin, props.enableAnyPhoneUnlock)
   if (success) {
     isBiometricEnabled.value = true
+    allowAnyPhoneUnlock.value = props.enableAnyPhoneUnlock
     useToast().setToast({ message: i18n.t('Biometric authentication enabled') })
     closeModal()
   }
