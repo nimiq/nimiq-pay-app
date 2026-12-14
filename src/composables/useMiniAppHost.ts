@@ -7,10 +7,11 @@ import type { PaymentRequestData } from '@/lib/flows/steps.types'
 import type { PartialSendTxArgs, PartialStakingTxArgs, PartialUserTxArgs, StakingData, TransactionSendResult } from '@/types/transactions'
 import { Toast } from '@capacitor/toast'
 import { InAppBrowser } from '@capgo/capacitor-inappbrowser'
+import { POLYGON_TOKENS } from '@nimiq/gasless-sdk/core'
 import { until } from '@vueuse/core'
 import { createBirpc } from 'birpc'
 import { ExtendedDialog } from 'capacitor-extended-dialog'
-import { getAddress, Interface, keccak256 } from 'ethers'
+import { formatUnits, getAddress, Interface, keccak256, TypedDataEncoder } from 'ethers'
 import { ref, watch } from 'vue'
 import { i18n } from '@/i18n/i18n-setup'
 import { isTestnet } from '@/lib'
@@ -19,7 +20,7 @@ import { Asset, formatUsdtAmount } from '@/lib/assets'
 import { deriveAppScopedId } from '@/lib/device-identifier'
 import { hexToBytes } from '@/lib/ethereum/hex-utils'
 import { addressesEqual, isValidEthAddress, parseChainId } from '@/lib/ethereum/validation'
-import { polygonUsdtConfig } from '@/lib/polygon/config'
+import { polygonFundsSignatureContracts, polygonUsdtConfig } from '@/lib/polygon/config'
 import { SQLQuery } from '@/lib/sql-queries'
 import { safeOrigin } from '@/lib/url-safety'
 import { sleep } from '@/lib/utils'
@@ -51,9 +52,21 @@ const logger = useLogger('MiniAppHost')
 const ETH_ADDRESS_MISMATCH_MESSAGE = 'Requested address does not match the wallet address'
 // Policy::MINIMUM_STAKE in core-rs-albatross primitives/src/policy.rs (luna); the web-client does not export it
 const MINIMUM_STAKE = 10_000_000
-const erc20TransferInterface = new Interface([
+const erc20Interface = new Interface([
   'function transfer(address to, uint256 amount) returns (bool)',
+  'function approve(address spender, uint256 amount) returns (bool)',
+  'function transferFrom(address from, address to, uint256 amount) returns (bool)',
 ])
+const PERMIT2_PRIMARY_TYPES = new Set([
+  'PermitSingle',
+  'PermitBatch',
+  'PermitTransferFrom',
+  'PermitBatchTransferFrom',
+  'PermitWitnessTransferFrom',
+  'PermitBatchWitnessTransferFrom',
+])
+// Permit2 caps allowances at uint160; ERC-20 approvals use uint256
+const UNLIMITED_TOKEN_AMOUNT = (1n << 160n) - 1n
 
 export interface MiniAppSessionState {
   url: string
@@ -134,6 +147,94 @@ interface MiniAppLightningAttempt {
   owner: string
   swap_id: string
   tx_hash: string | null
+}
+
+interface TypedData {
+  types: Record<string, Array<{ name: string, type: string }>>
+  domain: Record<string, unknown>
+  primaryType: string
+  message: Record<string, unknown>
+}
+
+export type TypedDataFundsAccessKind = 'meta_transaction' | 'permit' | 'permit2' | 'gasless_transfer' | 'unknown'
+
+export interface TypedDataFundsAccess {
+  kind: TypedDataFundsAccessKind
+  verifyingContract: string
+  primaryType: string
+  spender?: string
+  allowances: Array<{ token: string, amount: string, unlimited: boolean }>
+  transfer?: TypedDataFundsAccess['allowances'][number] & { receiver: string }
+  fee?: TypedDataFundsAccess['allowances'][number] & { receiver: string }
+  expiry?: string | null
+}
+
+function tokenAllowance(token: unknown, value: unknown): TypedDataFundsAccess['allowances'][number] {
+  const amount = BigInt(String(value))
+  const knownToken = POLYGON_TOKENS.find(({ address }) => addressesEqual(address, String(token)))
+  return {
+    token: knownToken?.symbol ?? getAddress(String(token)),
+    amount: knownToken ? formatUnits(amount, knownToken.decimals) : amount.toString(),
+    unlimited: amount >= UNLIMITED_TOKEN_AMOUNT,
+  }
+}
+
+function decodeFundsMessage({ primaryType, message, domain }: TypedData): Pick<TypedDataFundsAccess, 'kind' | 'spender' | 'allowances' | 'transfer' | 'fee' | 'expiry'> {
+  if (primaryType === 'MetaTransaction') {
+    const call = erc20Interface.parseTransaction({ data: String(message.functionSignature) })
+    if (!call)
+      return { kind: 'meta_transaction', allowances: [] }
+    const spender = call.name === 'transferFrom' ? call.args[1] : call.args[0]
+    return { kind: 'meta_transaction', spender: getAddress(String(spender)), allowances: [tokenAllowance(domain.verifyingContract, call.args.at(-1))] }
+  }
+  if (primaryType === 'Permit') {
+    return {
+      kind: 'permit',
+      spender: getAddress(String(message.spender)),
+      allowances: [tokenAllowance(domain.verifyingContract, message.value)],
+      expiry: null,
+    }
+  }
+  if (primaryType === 'GaslessTransfer') {
+    return {
+      kind: 'gasless_transfer',
+      allowances: [tokenAllowance(message.token, BigInt(String(message.amount)) + BigInt(String(message.fee)))],
+      transfer: { receiver: getAddress(String(message.to)), ...tokenAllowance(message.token, message.amount) },
+      fee: { receiver: getAddress(String(message.relay)), ...tokenAllowance(message.token, message.fee) },
+      expiry: String(message.deadline),
+    }
+  }
+  if (PERMIT2_PRIMARY_TYPES.has(primaryType)) {
+    const isAllowancePermit = primaryType === 'PermitSingle' || primaryType === 'PermitBatch'
+    const allowanceDetails = isAllowancePermit ? [message.details].flat() as Array<{ token: unknown, amount: unknown, expiration: unknown }> : undefined
+    const permits = allowanceDetails ?? [message.permitted].flat() as Array<{ token: unknown, amount: unknown }>
+    return {
+      kind: 'permit2',
+      spender: getAddress(String(message.spender)),
+      allowances: permits.map(({ token, amount }) => tokenAllowance(token, amount)),
+      expiry: allowanceDetails
+        ? String(allowanceDetails.map(({ expiration }) => BigInt(String(expiration)) || BigInt(String(message.sigDeadline))).reduce((a, b) => a > b ? a : b))
+        : String(message.deadline),
+    }
+  }
+  return { kind: 'unknown', allowances: [] }
+}
+
+function decodeTypedDataFundsAccess(typedData: TypedData): TypedDataFundsAccess | null {
+  const verifyingContract = typedData.domain.verifyingContract
+  if (typeof verifyingContract !== 'string' || !polygonFundsSignatureContracts.some(contract => addressesEqual(contract, verifyingContract)))
+    return null
+  const base = { verifyingContract: getAddress(verifyingContract), primaryType: typedData.primaryType }
+  const signedFields = typedData.types[typedData.primaryType] ?? []
+  if (Object.keys(typedData.message).some(key => !signedFields.some(({ name }) => name === key)))
+    return { ...base, kind: 'unknown', allowances: [] }
+  try {
+    return { ...base, ...decodeFundsMessage(typedData) }
+  }
+  catch (error) {
+    logger.warn('[MiniAppHost] Failed to decode funds typed data:', error)
+    return { ...base, kind: 'unknown', allowances: [] }
+  }
 }
 
 interface DecodedAssetTransfer {
@@ -227,6 +328,11 @@ export type UserConfirmationRequest
         message: string
         isHex: boolean
       }
+    })
+    | (MiniAppBase & {
+      type: 'typed-data-funds'
+      network: Network
+      data: TypedDataFundsAccess
     })
     | (MiniAppBase & {
       type: 'chain'
@@ -695,7 +801,7 @@ export class MiniAppHost {
     if (!data || data === '0x')
       return null
 
-    const transferSelector = erc20TransferInterface.getFunction('transfer')?.selector
+    const transferSelector = erc20Interface.getFunction('transfer')?.selector
     if (!transferSelector || !data.startsWith(transferSelector))
       return null
 
@@ -704,7 +810,7 @@ export class MiniAppHost {
 
     let parsed: ReturnType<Interface['parseTransaction']>
     try {
-      parsed = erc20TransferInterface.parseTransaction({ data })
+      parsed = erc20Interface.parseTransaction({ data })
     }
     catch {
       throw new InvalidTransactionError('Invalid Polygon USDT transfer calldata')
@@ -883,12 +989,7 @@ export class MiniAppHost {
       throw new InternalError('Invalid Ethereum address format')
     }
 
-    let typedData: {
-      types: Record<string, Array<{ name: string, type: string }>>
-      domain: Record<string, unknown>
-      primaryType: string
-      message: Record<string, unknown>
-    }
+    let typedData: TypedData
     try {
       typedData = JSON.parse(raw)
     }
@@ -898,6 +999,17 @@ export class MiniAppHost {
 
     if (!typedData.types || !typedData.domain || !typedData.primaryType || !typedData.message) {
       throw new InternalError('Invalid typed data: missing required EIP-712 fields (types, domain, primaryType, message)')
+    }
+
+    // ethers signs the root struct of `types` and ignores the request's primaryType
+    const { EIP712Domain, ...types } = typedData.types
+    let signedPrimaryType: string | undefined
+    try {
+      signedPrimaryType = TypedDataEncoder.getPrimaryType(types)
+    }
+    catch {}
+    if (signedPrimaryType !== typedData.primaryType) {
+      throw new InvalidRequestError(`Invalid typed data: primaryType ${typedData.primaryType} is not the root type of types`)
     }
 
     const typedChainId = parseChainId((typedData.domain as { chainId?: unknown })?.chainId)
@@ -913,23 +1025,25 @@ export class MiniAppHost {
       }
     }
 
-    const displayMessage = `Domain: ${typedData.domain.name || 'Unknown'}\n`
-      + `Chain: ${typedData.domain.chainId}\n`
-      + `Type: ${typedData.primaryType}\n\n`
-      + `Message:\n${JSON.stringify(typedData.message, null, 2)}`
+    const { name, chainId, verifyingContract } = typedData.domain
+    const displayMessage = [
+      `Domain: ${name || 'Unknown'}`,
+      `Chain: ${chainId ?? 'Unknown'}`,
+      ...(verifyingContract ? [`Contract: ${verifyingContract}`] : []),
+      `Type: ${typedData.primaryType}`,
+      '',
+      `Message:\n${JSON.stringify(typedData.message, null, 2)}`,
+    ].join('\n')
+    const fundsAccess = decodeTypedDataFundsAccess(typedData)
 
     if (!this.config.requestUserConfirmation) {
       throw new InternalError('Confirmation handler not provided')
     }
-    const confirmed = await this.config.requestUserConfirmation({
-      url: this.config.url,
-      name: this.config.title,
-      type: 'message',
-      data: { message: displayMessage, isHex: false },
-      network: 'ethereum',
-    })
+    const confirmed = await this.config.requestUserConfirmation(fundsAccess
+      ? { url: this.config.url, name: this.config.title, type: 'typed-data-funds', data: fundsAccess, network: 'ethereum' }
+      : { url: this.config.url, name: this.config.title, type: 'message', data: { message: displayMessage, isHex: false }, network: 'ethereum' })
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'sign_typed_data', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false })
+      trackWeb3Request({ requestType: 'sign_typed_data', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false, typedDataFundsAccess: fundsAccess?.kind })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -942,11 +1056,8 @@ export class MiniAppHost {
       throw new InvalidRequestError(ETH_ADDRESS_MISMATCH_MESSAGE)
     }
 
-    // Remove EIP712Domain from types (ethers.js handles it automatically)
-    const { EIP712Domain, ...types } = typedData.types
-
     const signature = await ethWallet.signTypedData(typedData.domain, types, typedData.message)
-    trackWeb3Request({ requestType: 'sign_typed_data', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true })
+    trackWeb3Request({ requestType: 'sign_typed_data', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true, typedDataFundsAccess: fundsAccess?.kind })
     return signature
   }
 
