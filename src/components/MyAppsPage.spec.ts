@@ -12,7 +12,7 @@ import { myAppsGrabKey, myAppsPagerPageKey } from '@/lib/my-apps-pager'
 import { iconView } from '@/lib/my-apps-reconcile'
 import { getGoogleFaviconUrl } from '@/lib/site-metadata'
 
-const { clearToast, confirm, flags, impact, interpolate, launchMiniApp, observed, preferences, setToast, shareMiniApp, showModal } = vi.hoisted(() => ({
+const { clearToast, confirm, flags, impact, interpolate, launchMiniApp, observed, pendingReads, preferences, setToast, shareMiniApp, showModal } = vi.hoisted(() => ({
   interpolate: (message: string, values: Record<string, unknown> = {}) => message.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key])),
   clearToast: vi.fn(),
   confirm: vi.fn(),
@@ -20,6 +20,7 @@ const { clearToast, confirm, flags, impact, interpolate, launchMiniApp, observed
   impact: vi.fn(() => Promise.resolve()),
   launchMiniApp: vi.fn(),
   preferences: new Map<string, string>(),
+  pendingReads: new Map<string, Promise<void>>(),
   setToast: vi.fn(),
   shareMiniApp: vi.fn(),
   showModal: vi.fn(),
@@ -108,7 +109,11 @@ vi.mock('@/stores/feature-flags', () => ({ useFeatureFlags: () => flags }))
 vi.mock('@/stores/app', () => ({
   useApp: () => ({ language: 'en', selectedFiat: 'EUR', showAnimations }),
   kvPreferences: () => ({
-    getItem: async (key: string) => preferences.get(key) ?? null,
+    getItem: async (key: string) => {
+      const value = preferences.get(key) ?? null
+      await pendingReads.get(key)
+      return value
+    },
     setItem: async (key: string, value: string) => { preferences.set(key, value) },
     removeItem: async (key: string) => { preferences.delete(key) },
   }),
@@ -150,7 +155,7 @@ function view(scope: string, widgetId: string, extra: Partial<WidgetView> = {}):
 const tiles = ref<Tile[]>([])
 const Portal = defineComponent({ props: { to: { type: String, required: true } }, template: '<div data-testid="portal" :data-to="to"><slot /></div>' })
 
-function render({ index = 0, page = 1, width = 336, height = 630, widget = true as boolean | Component, frame = true as boolean | Component, grab = shallowReactive<MyAppsGrab>({}), errorHandler = undefined as ((error: unknown) => void) | undefined } = {}) {
+function render({ index = 0, page = 1, width = 336, height = 630, widget = true as boolean | Component, frame = true as boolean | Component, card = true, grab = shallowReactive<MyAppsGrab>({}), errorHandler = undefined as ((error: unknown) => void) | undefined } = {}) {
   const pagerPage = ref(page)
   const wrapper = mount(MyAppsPage, {
     props: { index },
@@ -158,7 +163,7 @@ function render({ index = 0, page = 1, width = 336, height = 630, widget = true 
       config: { errorHandler },
       provide: { [myAppsPagerPageKey as symbol]: pagerPage, [myAppsGrabKey as symbol]: grab },
       mocks: { $t: interpolate },
-      stubs: { MiniAppWidget: widget, MiniAppActionsSheet: true, MyAppsHoldCard: true, MyAppsHoldFrame: frame, DialogPortal: Portal, teleport: true },
+      stubs: { MiniAppWidget: widget, MiniAppActionsSheet: true, MyAppsHoldCard: card, MyAppsHoldFrame: frame, DialogPortal: Portal, teleport: true },
     },
     attachTo: document.body,
   })
@@ -208,6 +213,7 @@ beforeEach(() => {
   observed.callback = undefined
   preferences.clear()
   preferences.set('myAppsTipSeen', 'true')
+  pendingReads.clear()
   currentToast.value = null
   documentVisibility.value = 'visible'
   isMyAppsVisible.value = true
@@ -217,6 +223,7 @@ beforeEach(() => {
   Object.assign(myApps, { ready: true, rows: 6, measuredRows: undefined, undoToken: undefined })
   Object.defineProperty(myApps, 'tiles', { configurable: true, get: () => tiles.value })
   Object.defineProperty(myApps, 'pages', { configurable: true, get: () => pageCount(tiles.value) })
+  Object.defineProperty(myApps, 'appTiles', { configurable: true, get: () => tiles.value.filter(tile => tile.kind === 'app').sort((a, b) => a.p - b.p || a.r - b.r || a.c - b.c) })
   Object.assign(myApps, { canUndo: false, shown: undefined })
   Object.assign(miniApps, { featuredDApps: [], nonFeaturedDApps: [] })
   Object.assign(widgets, { active: true, views: [] })
@@ -482,7 +489,7 @@ describe('myAppsPage', () => {
   })
 
   it('draws nothing before it is measured or before My Apps is ready', async () => {
-    const wrapper = mount(MyAppsPage, { props: { index: 0 }, global: { mocks: { $t: (message: string) => message } } })
+    const wrapper = mount(MyAppsPage, { props: { index: 0 }, global: { mocks: { $t: (message: string) => message }, stubs: { MyAppsWhatsNewSheet: true } } })
     expect(wrapper.findAll('[data-testid="my-apps-tile"]')).toHaveLength(0)
     myApps.ready = false
     observed.callback?.([{ contentRect: { width: 336, height: 630 } }])
@@ -1250,15 +1257,7 @@ describe('the first-visit tip', () => {
     vi.useRealTimers()
   })
 
-  it('shows the first-visit tip once with widgets on and never with widgets off', async () => {
-    widgets.active = false
-    const off = await visit()
-    vi.advanceTimersByTime(5000)
-    expect(setToast).not.toHaveBeenCalled()
-    expect(preferences.has('myAppsTipSeen')).toBe(false)
-    off.wrapper.unmount()
-
-    widgets.active = true
+  it('shows the first-visit tip once to someone new with widgets on, and neither the tip nor What\'s new with widgets off', async () => {
     const first = await visit()
     vi.advanceTimersByTime(699)
     expect(setToast).not.toHaveBeenCalled()
@@ -1268,9 +1267,20 @@ describe('the first-visit tip', () => {
     expect(preferences.get('myAppsTipSeen')).toBe('true')
     first.wrapper.unmount()
 
-    await visit()
+    const again = await visit()
     vi.advanceTimersByTime(5000)
     expect(setToast).toHaveBeenCalledOnce()
+    again.wrapper.unmount()
+
+    preferences.clear()
+    setToast.mockClear()
+    widgets.active = false
+    const off = await visit()
+    vi.advanceTimersByTime(5000)
+    await nextTick()
+    expect(setToast).not.toHaveBeenCalled()
+    expect(off.wrapper.find('[data-testid="whats-new-sheet"]').exists()).toBe(false)
+    expect(preferences.has('myAppsTipSeen')).toBe(false)
   })
 
   it('shows the tip only on the first page, and only while it is shown', async () => {
@@ -1301,6 +1311,32 @@ describe('the first-visit tip', () => {
     expect(setToast).toHaveBeenCalledExactlyOnceWith(TIP)
   })
 
+  it('shows the tip once a toast that was up when it was due goes away', async () => {
+    currentToast.value = {}
+    await visit()
+    vi.advanceTimersByTime(5000)
+    expect(setToast).not.toHaveBeenCalled()
+    currentToast.value = null
+    await nextTick()
+    vi.advanceTimersByTime(699)
+    expect(setToast).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(setToast).toHaveBeenCalledExactlyOnceWith(TIP)
+  })
+
+  it('waits again for a toast that comes up before the tip is due', async () => {
+    await visit()
+    vi.advanceTimersByTime(300)
+    currentToast.value = {}
+    await nextTick()
+    vi.advanceTimersByTime(5000)
+    expect(setToast).not.toHaveBeenCalled()
+    currentToast.value = null
+    await nextTick()
+    vi.advanceTimersByTime(700)
+    expect(setToast).toHaveBeenCalledExactlyOnceWith(TIP)
+  })
+
   it('waits while a tile is held', async () => {
     const { wrapper } = await visit()
     const icon = wrapper.get('[data-testid="my-apps-app"]')
@@ -1315,6 +1351,665 @@ describe('the first-visit tip', () => {
     await nextTick()
     vi.advanceTimersByTime(700)
     expect(setToast).toHaveBeenCalledExactlyOnceWith(TIP)
+  })
+
+  describe('what\'s new instead, for someone who used My Apps before widgets', () => {
+    const REMINDER = { duration: 6000, position: 'bottom', positionAnchor: 'my-apps-dots', htmlAttributes: { 'data-hold-ui': '' }, action: { label: 'Got it', run: expect.any(Function) } }
+    const LATER = { message: 'Any time: press and hold an app', subtitle: 'Then tap Widgets, or drag a corner', ...REMINDER }
+    const NONE = { message: 'No widgets found yet', subtitle: 'Press and hold an app any time to check', type: 'warning', ...REMINDER }
+    const B = 'https://b.example/'
+    const C = 'https://c.example/'
+    const icons = [swapSpace, app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 }), app(C, 'C', { p: 0, r: 2, c: 2, w: 1, h: 1 })]
+    const priced: WidgetFile = { widgets: [{ id: 'price', name: 'Price', sizes: ['2x2'], content: { value: { text: 'price' }, tone: 'neutral', rows: [] }, translations: {} }] }
+
+    const isOpen = (wrapper: ReturnType<typeof render>['wrapper']) => wrapper.find('[data-testid="whats-new-sheet"]').exists()
+    const whatsNew = (wrapper: ReturnType<typeof render>['wrapper']) => wrapper.findComponent({ name: 'MyAppsWhatsNewSheet' })
+    const tryIt = (wrapper: ReturnType<typeof render>['wrapper']) => wrapper.get('[data-testid="whats-new-try"]').trigger('click')
+    const lit = (wrapper: ReturnType<typeof render>['wrapper']) => holdCard(wrapper).findAll('[data-testid="hold-card-action"]').filter(action => action.attributes('data-pulse') !== undefined).map(action => action.text())
+
+    async function openWhatsNew(options: Parameters<typeof render>[0] = {}) {
+      preferences.set('myAppsUsedWithoutWidgets', 'true')
+      const visited = await visit(options)
+      vi.advanceTimersByTime(700)
+      await nextTick()
+      expect(isOpen(visited.wrapper)).toBe(true)
+      return visited
+    }
+
+    function lookUpLater() {
+      const answers = new Map<string, (found: unknown) => void>()
+      widgets.discover.mockImplementation((url: string) => new Promise(resolve => answers.set(url, resolve)))
+      return answers
+    }
+
+    function withWidget(url: string) {
+      widgets.widgetFiles.set(`${url}shop/`, priced)
+      return { ok: true, value: { scope: `${url}shop/`, file: priced } }
+    }
+
+    it('notes a visit to the first page with widgets off, and shows neither', async () => {
+      widgets.active = false
+      await visit({ index: 1, page: 2 })
+      const first = await visit({ page: 2 })
+      await flushPromises()
+      expect(preferences.get('myAppsUsedWithoutWidgets')).toBe('false')
+      first.pagerPage.value = 1
+      await flushPromises()
+      expect(preferences.get('myAppsUsedWithoutWidgets')).toBe('true')
+      vi.advanceTimersByTime(5000)
+      await nextTick()
+      expect(isOpen(first.wrapper)).toBe(false)
+      expect(setToast).not.toHaveBeenCalled()
+    })
+
+    it('opens once widgets are switched on in a page first shown with them off', async () => {
+      widgets.active = false
+      const { wrapper } = await visit()
+      vi.advanceTimersByTime(5000)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      widgets.active = true
+      await nextTick()
+      vi.advanceTimersByTime(699)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      vi.advanceTimersByTime(1)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+      expect(setToast).not.toHaveBeenCalled()
+    })
+
+    it('stores at set-up that someone new did not use My Apps before', async () => {
+      await visit()
+      expect(preferences.get('myAppsUsedWithoutWidgets')).toBe('false')
+      vi.advanceTimersByTime(700)
+      expect(setToast).toHaveBeenCalledExactlyOnceWith(TIP)
+    })
+
+    it('gives the tip, not What\'s new, to someone new whose first visit ended before the tip, once Home has noted that visit', async () => {
+      const first = await visit()
+      vi.advanceTimersByTime(300)
+      first.wrapper.unmount()
+      preferences.set('myAppsVisited', 'true')
+
+      const { wrapper } = await visit()
+      vi.advanceTimersByTime(700)
+      await nextTick()
+      expect(setToast).toHaveBeenCalledExactlyOnceWith(TIP)
+      expect(isOpen(wrapper)).toBe(false)
+      expect(preferences.get('myAppsUsedWithoutWidgets')).toBe('false')
+    })
+
+    it('counts someone Home saw on My Apps before this fact existed as used before, and stores it', async () => {
+      preferences.set('myAppsVisited', 'true')
+      const { wrapper } = await visit()
+      expect(preferences.get('myAppsUsedWithoutWidgets')).toBe('true')
+      vi.advanceTimersByTime(700)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+    })
+
+    it('notes a visit with widgets off for someone stored as new', async () => {
+      preferences.set('myAppsUsedWithoutWidgets', 'false')
+      widgets.active = false
+      await visit()
+      expect(preferences.get('myAppsUsedWithoutWidgets')).toBe('true')
+    })
+
+    it('counts a failed read as not used before, stores nothing and raises no unhandled rejection', async () => {
+      const failed = Promise.reject(new Error('read failed'))
+      failed.catch(() => {})
+      pendingReads.set('myAppsUsedWithoutWidgets', failed)
+      preferences.set('myAppsVisited', 'true')
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      try {
+        const errorHandler = vi.fn()
+        const { wrapper } = await visit({ errorHandler })
+        await new Promise(resolve => setImmediate(resolve))
+        vi.advanceTimersByTime(700)
+        await nextTick()
+        expect(setToast).toHaveBeenCalledExactlyOnceWith(TIP)
+        expect(isOpen(wrapper)).toBe(false)
+        expect(preferences.has('myAppsUsedWithoutWidgets')).toBe(false)
+        expect(errorHandler).not.toHaveBeenCalled()
+        expect(unhandled).not.toHaveBeenCalled()
+      }
+      finally {
+        process.off('unhandledRejection', unhandled)
+      }
+    })
+
+    it('keeps the stored fact when only the read of the visit Home noted fails', async () => {
+      const failed = Promise.reject(new Error('read failed'))
+      failed.catch(() => {})
+      pendingReads.set('myAppsVisited', failed)
+      preferences.set('myAppsUsedWithoutWidgets', 'true')
+      const { wrapper } = await visit()
+      vi.advanceTimersByTime(700)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+      expect(setToast).not.toHaveBeenCalled()
+    })
+
+    it('decides nothing and stores nothing for someone with no stored fact when the read of the visit Home noted fails, and reads both again next time', async () => {
+      const failed = Promise.reject(new Error('read failed'))
+      failed.catch(() => {})
+      pendingReads.set('myAppsVisited', failed)
+      preferences.set('myAppsVisited', 'true')
+      const first = await visit()
+      vi.advanceTimersByTime(5000)
+      await nextTick()
+      expect(preferences.has('myAppsUsedWithoutWidgets')).toBe(false)
+      expect(setToast).not.toHaveBeenCalled()
+      expect(isOpen(first.wrapper)).toBe(false)
+      first.wrapper.unmount()
+
+      pendingReads.clear()
+      const { wrapper } = await visit()
+      expect(preferences.get('myAppsUsedWithoutWidgets')).toBe('true')
+      vi.advanceTimersByTime(700)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+    })
+
+    it('opens in the tip\'s slot, without marking the tip seen or looking anything up', async () => {
+      for (const usedBefore of ['myAppsUsedWithoutWidgets', 'myAppsVisited']) {
+        preferences.clear()
+        preferences.set(usedBefore, 'true')
+        const { wrapper } = await visit()
+        vi.advanceTimersByTime(699)
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(false)
+        vi.advanceTimersByTime(1)
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(true)
+        await flushPromises()
+        expect(preferences.has('myAppsTipSeen')).toBe(false)
+        expect(setToast).not.toHaveBeenCalled()
+        expect(widgets.discover).not.toHaveBeenCalled()
+        wrapper.unmount()
+      }
+    })
+
+    it('leaves the tip to someone new, also once Home notes this first visit', async () => {
+      for (const homeNotesVisit of [false, true]) {
+        preferences.clear()
+        setToast.mockClear()
+        const { wrapper } = render()
+        if (homeNotesVisit)
+          preferences.set('myAppsVisited', 'true')
+        await flushPromises()
+        vi.advanceTimersByTime(700)
+        expect(setToast).toHaveBeenCalledExactlyOnceWith(TIP)
+        vi.advanceTimersByTime(5000)
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(false)
+        wrapper.unmount()
+      }
+    })
+
+    it('shows neither once the tip was seen', async () => {
+      preferences.set('myAppsTipSeen', 'true')
+      preferences.set('myAppsUsedWithoutWidgets', 'true')
+      const { wrapper } = await visit()
+      vi.advanceTimersByTime(5000)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      expect(setToast).not.toHaveBeenCalled()
+    })
+
+    it('waits while a tile is held', async () => {
+      preferences.set('myAppsUsedWithoutWidgets', 'true')
+      const { wrapper } = await visit()
+      const icon = wrapper.get('[data-testid="my-apps-app"]')
+      icon.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      vi.advanceTimersByTime(420)
+      await nextTick()
+      vi.advanceTimersByTime(5000)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      icon.element.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+      icon.element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+      holdCard(wrapper).vm.$emit('open')
+      await nextTick()
+      vi.advanceTimersByTime(700)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+    })
+
+    it('waits while a press has not become a hold yet, and opens once the hold is let go', async () => {
+      preferences.set('myAppsUsedWithoutWidgets', 'true')
+      const { wrapper } = await visit()
+      vi.advanceTimersByTime(400)
+      const icon = wrapper.get('[data-testid="my-apps-app"]')
+      icon.element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      await nextTick()
+      vi.advanceTimersByTime(300)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      vi.advanceTimersByTime(120)
+      await nextTick()
+      expect(holdCard(wrapper).exists()).toBe(true)
+      icon.element.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+      vi.advanceTimersByTime(5000)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      await nextTick()
+      expect(holdCard(wrapper).exists()).toBe(false)
+      vi.advanceTimersByTime(699)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      vi.advanceTimersByTime(1)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+    })
+
+    it('waits while the actions sheet is open, and opens once it closes', async () => {
+      preferences.set('myAppsUsedWithoutWidgets', 'true')
+      const { wrapper } = await visit()
+      await more(wrapper, swapSpace.id).trigger('click')
+      holdCard(wrapper).vm.$emit('info')
+      await nextTick()
+      const actions = wrapper.findComponent({ name: 'MiniAppActionsSheet' })
+      expect(actions.props('open')).toBe(true)
+      vi.advanceTimersByTime(5000)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      actions.vm.$emit('update:open', false)
+      await nextTick()
+      vi.advanceTimersByTime(699)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      vi.advanceTimersByTime(1)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+    })
+
+    it('waits while another page drags a tile', async () => {
+      preferences.set('myAppsUsedWithoutWidgets', 'true')
+      const grab = shallowReactive<MyAppsGrab>({ owner: 1, drag: { id: 'app https://other.example/', newPage: false } })
+      const { wrapper } = await visit({ grab })
+      vi.advanceTimersByTime(5000)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      grab.owner = undefined
+      grab.drag = undefined
+      await nextTick()
+      vi.advanceTimersByTime(699)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      vi.advanceTimersByTime(1)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+    })
+
+    it('waits while nothing tells yet whether My Apps was used before', async () => {
+      for (const slow of ['myAppsUsedWithoutWidgets', 'myAppsVisited']) {
+        preferences.clear()
+        preferences.set(slow, 'true')
+        let read!: () => void
+        pendingReads.set(slow, new Promise(resolve => read = resolve))
+        const { wrapper } = await visit()
+        vi.advanceTimersByTime(5000)
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(false)
+        expect(setToast).not.toHaveBeenCalled()
+        read()
+        await flushPromises()
+        vi.advanceTimersByTime(700)
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(true)
+        wrapper.unmount()
+        pendingReads.clear()
+      }
+    })
+
+    it('does not open over a toast that is up, and opens on the next visit', async () => {
+      preferences.set('myAppsUsedWithoutWidgets', 'true')
+      currentToast.value = {}
+      const first = await visit()
+      vi.advanceTimersByTime(5000)
+      await nextTick()
+      expect(isOpen(first.wrapper)).toBe(false)
+      first.wrapper.unmount()
+
+      currentToast.value = null
+      const { wrapper } = await visit()
+      vi.advanceTimersByTime(700)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+    })
+
+    it('opens once a toast that was up when it was due goes away', async () => {
+      preferences.set('myAppsUsedWithoutWidgets', 'true')
+      currentToast.value = {}
+      const { wrapper } = await visit()
+      vi.advanceTimersByTime(5000)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      currentToast.value = null
+      await nextTick()
+      vi.advanceTimersByTime(700)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+    })
+
+    it('leaves a reminder on Later and marks the tip seen', async () => {
+      const { wrapper } = await openWhatsNew()
+      await wrapper.get('[data-testid="whats-new-later"]').trigger('click')
+      await flushPromises()
+      expect(isOpen(wrapper)).toBe(false)
+      expect(preferences.get('myAppsTipSeen')).toBe('true')
+      expect(setToast).toHaveBeenCalledExactlyOnceWith(LATER)
+      expect(widgets.discover).not.toHaveBeenCalled()
+      wrapper.unmount()
+
+      const again = await visit()
+      vi.advanceTimersByTime(5000)
+      await nextTick()
+      expect(isOpen(again.wrapper)).toBe(false)
+      expect(setToast).toHaveBeenCalledOnce()
+    })
+
+    it('holds the first icon that has a widget on Try it, with Widgets lit in its card while it stays held', async () => {
+      tiles.value = [catalog, ...icons]
+      const answers = lookUpLater()
+      const { wrapper } = await openWhatsNew({ card: false })
+      expect(widgets.discover).not.toHaveBeenCalled()
+      await tryIt(wrapper)
+      await flushPromises()
+      expect(preferences.has('myAppsTipSeen')).toBe(false)
+      expect(widgets.discover.mock.calls).toEqual([[SWAP_SPACE], [B], [C]])
+      expect(whatsNew(wrapper).props()).toMatchObject({ open: true, looking: true })
+
+      answers.get(B)!(withWidget(B))
+      await flushPromises()
+      expect(holdCard(wrapper).exists()).toBe(false)
+      answers.get(SWAP_SPACE)!({ ok: false, error: 'none', kind: 'none' })
+      await flushPromises()
+      expect(whatsNew(wrapper).props()).toMatchObject({ open: false, looking: false })
+      expect(isOpen(wrapper)).toBe(false)
+      expect(holdCard(wrapper).props('tile')).toEqual(icons[1])
+      expect(lit(wrapper)).toEqual(['Widgets'])
+      expect(setToast).not.toHaveBeenCalled()
+      expect(preferences.get('myAppsTipSeen')).toBe('true')
+
+      document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+      await nextTick()
+      expect(holdCard(wrapper).exists()).toBe(false)
+      await more(wrapper, `app ${B}`).trigger('click')
+      expect(holdCard(wrapper).props('tile')).toEqual(icons[1])
+      expect(lit(wrapper)).toEqual([])
+      expect(widgets.discover).toHaveBeenCalledTimes(3)
+    })
+
+    describe('once the lit card closes, without the tile being let go', () => {
+      async function litCard(options: Parameters<typeof render>[0] = {}) {
+        tiles.value = [catalog, ...icons]
+        widgets.discover.mockImplementation((url: string) => Promise.resolve(url === B ? withWidget(B) : { ok: false, error: 'none', kind: 'none' }))
+        const { wrapper } = await openWhatsNew({ card: false, ...options })
+        await tryIt(wrapper)
+        await flushPromises()
+        expect(holdCard(wrapper).props('tile')).toEqual(icons[1])
+        expect(lit(wrapper)).toEqual(['Widgets'])
+        return wrapper
+      }
+
+      async function pickASize(wrapper: ReturnType<typeof render>['wrapper']) {
+        myApps.setTileShape.mockResolvedValueOnce({ done: true, undoToken: 9 })
+        holdCard(wrapper).vm.$emit('widgets')
+        await flushPromises()
+        wrapper.findComponent({ name: 'MyAppsWidgetsSheet' }).vm.$emit('pick', { widget: { scope: `${B}shop/`, widgetId: 'price' }, shape: { w: 2, h: 2 }, name: 'price' })
+        await flushPromises()
+        expect(myApps.setTileShape).toHaveBeenCalledOnce()
+        expect(holdCard(wrapper).exists()).toBe(false)
+      }
+
+      async function pressAndHold(wrapper: ReturnType<typeof render>['wrapper']) {
+        const element = cell(wrapper, `app ${B}`).element
+        element.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+        vi.advanceTimersByTime(420)
+        element.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }))
+        await nextTick()
+      }
+
+      it('stops the pulse after Widgets is tapped and a size picked, when the tile is pressed and held again', async () => {
+        const wrapper = await litCard()
+        await pickASize(wrapper)
+        await pressAndHold(wrapper)
+        expect(holdCard(wrapper).props('tile')).toEqual(icons[1])
+        expect(lit(wrapper)).toEqual([])
+      })
+
+      it('stops the pulse after Widgets is tapped and a size picked, when More lets the tile go and holds it in one go', async () => {
+        const wrapper = await litCard()
+        await pickASize(wrapper)
+        await more(wrapper, `app ${B}`).trigger('click')
+        expect(holdCard(wrapper).props('tile')).toEqual(icons[1])
+        expect(lit(wrapper)).toEqual([])
+      })
+
+      it('stops the pulse once a corner resize starts, when the tile is pressed and held again', async () => {
+        const wrapper = await litCard({ frame: false })
+        const handle = cell(wrapper, `app ${B}`).get('[data-handle="br"]').element
+        pointer(handle, 'pointerdown', 100, 300)
+        await nextTick()
+        expect(holdCard(wrapper).exists()).toBe(false)
+        pointer(handle, 'pointerup', 100, 300)
+        await flushPromises()
+        expect(myApps.setTileShape).not.toHaveBeenCalled()
+        await pressAndHold(wrapper)
+        expect(holdCard(wrapper).props('tile')).toEqual(icons[1])
+        expect(lit(wrapper)).toEqual([])
+      })
+    })
+
+    it('says so on Try it when no icon on the page has a widget, and holds nothing', async () => {
+      tiles.value = [catalog, ...icons]
+      widgets.discover.mockImplementation((url: string) => {
+        if (url !== B)
+          return Promise.resolve({ ok: false, error: 'none', kind: 'none' })
+        widgets.widgetFiles.set(url, { widgets: [] })
+        return Promise.resolve({ ok: true, value: { scope: url, file: { widgets: [] } } })
+      })
+      const { wrapper } = await openWhatsNew()
+      await tryIt(wrapper)
+      await flushPromises()
+      expect(isOpen(wrapper)).toBe(false)
+      expect(setToast).toHaveBeenCalledExactlyOnceWith(NONE)
+      expect(holdCard(wrapper).exists()).toBe(false)
+      expect(preferences.get('myAppsTipSeen')).toBe('true')
+    })
+
+    it('stops waiting for lookups that do not answer after 4 s', async () => {
+      tiles.value = [catalog, ...icons.slice(0, 2)]
+      widgets.discover.mockImplementation(() => new Promise(() => {}))
+      const { wrapper } = await openWhatsNew()
+      await tryIt(wrapper)
+      await flushPromises()
+      vi.advanceTimersByTime(3999)
+      await flushPromises()
+      expect(isOpen(wrapper)).toBe(true)
+      expect(setToast).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      await flushPromises()
+      expect(isOpen(wrapper)).toBe(false)
+      expect(setToast).toHaveBeenCalledExactlyOnceWith(NONE)
+      expect(holdCard(wrapper).exists()).toBe(false)
+    })
+
+    it('holds an icon that answered with a widget when an earlier one never answers, after 4 s', async () => {
+      tiles.value = [catalog, ...icons.slice(0, 2)]
+      const answers = lookUpLater()
+      const { wrapper } = await openWhatsNew()
+      await tryIt(wrapper)
+      answers.get(B)!(withWidget(B))
+      await flushPromises()
+      vi.advanceTimersByTime(3999)
+      await flushPromises()
+      expect(holdCard(wrapper).exists()).toBe(false)
+      vi.advanceTimersByTime(1)
+      await flushPromises()
+      expect(isOpen(wrapper)).toBe(false)
+      expect(holdCard(wrapper).props()).toMatchObject({ tile: icons[1], pulseWidgets: true })
+      expect(setToast).not.toHaveBeenCalled()
+    })
+
+    it('counts a failed lookup as no widget, with no unhandled rejection', async () => {
+      tiles.value = [catalog, ...icons.slice(0, 2)]
+      widgets.discover.mockImplementation(() => Promise.reject(new Error('offline')))
+      const unhandled = vi.fn()
+      process.on('unhandledRejection', unhandled)
+      try {
+        const errorHandler = vi.fn()
+        const { wrapper } = await openWhatsNew({ errorHandler })
+        await tryIt(wrapper)
+        await flushPromises()
+        await new Promise(resolve => setImmediate(resolve))
+        expect(isOpen(wrapper)).toBe(false)
+        expect(setToast).toHaveBeenCalledExactlyOnceWith(NONE)
+        expect(holdCard(wrapper).exists()).toBe(false)
+        expect(errorHandler).not.toHaveBeenCalled()
+        expect(unhandled).not.toHaveBeenCalled()
+      }
+      finally {
+        process.off('unhandledRejection', unhandled)
+      }
+    })
+
+    it('looks up the first six icons of the page, in reading order', async () => {
+      const cells = [[2, 2], [2, 3], [3, 2], [3, 3], [4, 0], [4, 1], [4, 2], [4, 3]]
+      const urls = cells.map(([r, c]) => `https://${r}${c}.example/`)
+      tiles.value = [catalog, app(X, 'Alice', { p: 0, r: 2, c: 0, w: 2, h: 2 }, 'main'), ...cells.map(([r, c], i) => app(urls[i]!, `App ${r}${c}`, { p: 0, r: r!, c: c!, w: 1, h: 1 })).reverse(), app('https://next.example/', 'Next', { p: 1, r: 0, c: 0, w: 1, h: 1 })]
+      widgets.views = [view(X, 'main')]
+      const { wrapper } = await openWhatsNew()
+      await tryIt(wrapper)
+      expect(widgets.discover.mock.calls).toEqual(urls.slice(0, 6).map(url => [url]))
+    })
+
+    it('closes quietly when My Apps is hidden, the pager leaves the page or widgets go off, and comes back while widgets stay on', async () => {
+      const { wrapper, pagerPage } = await openWhatsNew()
+      const comesBack = async () => {
+        vi.advanceTimersByTime(699)
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(false)
+        vi.advanceTimersByTime(1)
+        await nextTick()
+        expect(isOpen(wrapper)).toBe(true)
+      }
+      isMyAppsVisible.value = false
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      isMyAppsVisible.value = true
+      await nextTick()
+      await comesBack()
+
+      pagerPage.value = 0
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      pagerPage.value = 1
+      await nextTick()
+      await comesBack()
+
+      documentVisibility.value = 'hidden'
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+      documentVisibility.value = 'visible'
+      await nextTick()
+      impact.mockClear()
+      vi.advanceTimersByTime(700)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+      expect(impact).not.toHaveBeenCalled()
+
+      widgets.active = false
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      vi.advanceTimersByTime(5000)
+      await flushPromises()
+      expect(isOpen(wrapper)).toBe(false)
+      expect(setToast).not.toHaveBeenCalled()
+      expect(preferences.has('myAppsTipSeen')).toBe(false)
+    })
+
+    it('does nothing with an answer that comes after the sheet closed, and opens again as Try it was not answered', async () => {
+      tiles.value = [catalog, swapSpace]
+      const answers = lookUpLater()
+      const { wrapper } = await openWhatsNew()
+      await tryIt(wrapper)
+      await flushPromises()
+      expect(whatsNew(wrapper).props('looking')).toBe(true)
+      isMyAppsVisible.value = false
+      await nextTick()
+      expect(whatsNew(wrapper).props()).toMatchObject({ open: false, looking: false })
+      answers.get(SWAP_SPACE)!(withWidget(SWAP_SPACE))
+      await flushPromises()
+      expect(holdCard(wrapper).exists()).toBe(false)
+      expect(setToast).not.toHaveBeenCalled()
+      expect(preferences.has('myAppsTipSeen')).toBe(false)
+      isMyAppsVisible.value = true
+      await nextTick()
+      vi.advanceTimersByTime(699)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(false)
+      vi.advanceTimersByTime(1)
+      await nextTick()
+      expect(whatsNew(wrapper).props()).toMatchObject({ open: true, looking: false })
+      expect(holdCard(wrapper).exists()).toBe(false)
+      expect(setToast).not.toHaveBeenCalled()
+    })
+
+    it('acts only for the latest Try it when the sheet came back while an earlier lookup still runs', async () => {
+      tiles.value = [catalog, ...icons]
+      widgets.discover.mockImplementation(() => new Promise(() => {}))
+      const { wrapper } = await openWhatsNew()
+      await tryIt(wrapper)
+      await flushPromises()
+      isMyAppsVisible.value = false
+      await nextTick()
+      isMyAppsVisible.value = true
+      await nextTick()
+      vi.advanceTimersByTime(700)
+      await nextTick()
+      expect(isOpen(wrapper)).toBe(true)
+
+      const answers = lookUpLater()
+      await tryIt(wrapper)
+      await flushPromises()
+      impact.mockClear()
+      vi.advanceTimersByTime(3300)
+      await flushPromises()
+      expect(whatsNew(wrapper).props()).toMatchObject({ open: true, looking: true })
+      expect(setToast).not.toHaveBeenCalled()
+      expect(preferences.has('myAppsTipSeen')).toBe(false)
+
+      answers.get(SWAP_SPACE)!({ ok: false, error: 'none', kind: 'none' })
+      answers.get(B)!({ ok: false, error: 'none', kind: 'none' })
+      answers.get(C)!(withWidget(C))
+      await flushPromises()
+      expect(whatsNew(wrapper).props()).toMatchObject({ open: false, looking: false })
+      expect(holdCard(wrapper).props('tile')).toEqual(icons[2])
+      expect(impact).toHaveBeenCalledOnce()
+      expect(setToast).not.toHaveBeenCalled()
+      expect(preferences.get('myAppsTipSeen')).toBe('true')
+    })
+
+    it('does nothing with an answer that comes after the page went away', async () => {
+      tiles.value = [catalog, swapSpace]
+      const answers = lookUpLater()
+      const { wrapper } = await openWhatsNew()
+      await tryIt(wrapper)
+      await flushPromises()
+      impact.mockClear()
+      wrapper.unmount()
+      answers.get(SWAP_SPACE)!(withWidget(SWAP_SPACE))
+      await flushPromises()
+      vi.advanceTimersByTime(5000)
+      expect(impact).not.toHaveBeenCalled()
+      expect(setToast).not.toHaveBeenCalled()
+    })
   })
 })
 

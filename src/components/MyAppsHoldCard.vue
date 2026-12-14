@@ -4,7 +4,7 @@ import type { Box } from '@/lib/my-apps-hold'
 import type { Tile } from '@/lib/my-apps-reconcile'
 import type { WidgetView } from '@/stores/mini-app-widgets'
 import { unrefElement, useElementSize } from '@vueuse/core'
-import { motion } from 'motion-v'
+import { motion, useReducedMotion } from 'motion-v'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, useTemplateRef } from 'vue'
 import AppsAddIcon from '@/components/icons/apps-add.vue'
@@ -21,7 +21,7 @@ import { useApp } from '@/stores/app'
 import { useMiniAppWidgets } from '@/stores/mini-app-widgets'
 import { useMyApps } from '@/stores/my-apps'
 
-const { tile, anchor, bounds, widgetFile } = defineProps<{
+const { tile, anchor, bounds, widgetFile, pulseWidgets } = defineProps<{
   tile: Tile
   /** The held tile on screen, its frame included. */
   anchor: Box
@@ -29,6 +29,8 @@ const { tile, anchor, bounds, widgetFile } = defineProps<{
   bounds: Box
   /** The held app's widget file, once known. */
   widgetFile?: WidgetFile
+  /** Lights the Widgets action, for What's new's Try it. */
+  pulseWidgets?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -36,7 +38,14 @@ const emit = defineEmits<{
   (e: 'useNewName' | 'usePermissions', view: WidgetView): void
 }>()
 
+const WIDGETS_PULSE = {
+  animate: { boxShadow: ['0px 0px 0px 0px rgba(5, 130, 202, 0.45)', '0px 0px 0px 10px rgba(5, 130, 202, 0)', '0px 0px 0px 10px rgba(5, 130, 202, 0)'] },
+  transition: { duration: 1.5, times: [0, 0.7, 1], ease: 'easeOut' as const, repeat: Infinity },
+}
+
 const { showAnimations } = storeToRefs(useApp())
+const reducedMotion = useReducedMotion()
+const pulses = computed(() => pulseWidgets && showAnimations.value && !reducedMotion.value)
 const myApps = useMyApps()
 const widgets = useMiniAppWidgets()
 
@@ -52,7 +61,7 @@ const actions = computed(() => {
     ...(tile.kind === 'catalog'
       ? [{ event: 'open' as const, label: i18n.t('Open'), icon: ArrowUpRightIcon }]
       : [{ event: 'share' as const, label: i18n.t('Share'), icon: ShareIcon }]),
-    ...(showsWidgets ? [{ event: 'widgets' as const, label: i18n.t('Widgets'), icon: AppsIcon }] : []),
+    ...(showsWidgets ? [{ event: 'widgets' as const, label: i18n.t('Widgets'), icon: AppsIcon, lit: pulseWidgets }] : []),
     ...(tile.kind === 'catalog' ? [] : [{ event: 'remove' as const, label: i18n.t('Remove'), icon: RemoveIcon }]),
   ]
 })
@@ -170,10 +179,19 @@ onBeforeUnmount(() => {
           :key="action.event"
           type="button"
           data-testid="hold-card-action"
+          :data-pulse="action.lit || undefined"
           class="flex min-h-[60px] flex-1 flex-col items-center justify-center gap-1 rounded-xl text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset"
-          :class="action.event === 'remove' ? 'text-cherry active:bg-cherry/[0.06] focus-visible:ring-cherry' : 'text-space active:bg-space/[0.04] focus-visible:ring-sky'"
+          :class="action.event === 'remove' ? 'text-cherry active:bg-cherry/[0.06] focus-visible:ring-cherry' : action.lit ? 'relative bg-sky/10 text-sky focus-visible:ring-sky' : 'text-space active:bg-space/[0.04] focus-visible:ring-sky'"
           @click="emit(action.event)"
         >
+          <motion.span
+            v-if="pulses && action.lit"
+            data-testid="hold-card-pulse"
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-0 rounded-xl"
+            :animate="WIDGETS_PULSE.animate"
+            :transition="WIDGETS_PULSE.transition"
+          />
           <component :is="action.icon" class="size-[22px]" aria-hidden="true" />
           <span>{{ action.label }}</span>
         </button>

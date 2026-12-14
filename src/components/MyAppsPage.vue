@@ -24,6 +24,7 @@ import MyAppsDropSpot from '@/components/MyAppsDropSpot.vue'
 import MyAppsHoldCard from '@/components/MyAppsHoldCard.vue'
 import MyAppsHoldFrame from '@/components/MyAppsHoldFrame.vue'
 import MyAppsRemoveTarget from '@/components/MyAppsRemoveTarget.vue'
+import MyAppsWhatsNewSheet from '@/components/MyAppsWhatsNewSheet.vue'
 import MyAppsWidgetsSheet from '@/components/MyAppsWidgetsSheet.vue'
 import { useDevice } from '@/composables/useDevice'
 import { Modal, useModal } from '@/composables/useModal'
@@ -66,6 +67,9 @@ const PULSE = { animate: { scale: [1, 1.09, 1] }, transition: { duration: 0.8, r
 const GROW_TOAST_MS = 340 + 720
 const TIP_DELAY_MS = 700
 const TIP_MS = 7000
+const WHATS_NEW_TOAST_MS = 6000
+const TRY_IT_APPS = 6
+const TRY_IT_WAIT_MS = 4000
 
 const myApps = useMyApps()
 const widgets = useMiniAppWidgets()
@@ -219,7 +223,7 @@ const growing = ref(false)
 const grownId = ref<string>()
 
 const [DefineTile, ReuseTile] = createReusableTemplate<{ tile: DrawnTile, lifted: boolean, bare?: boolean, live?: boolean }>()
-const { heldId, drag, resize, hold, release } = useMyAppsGesture(grid, { onTap, onHold, onDrop, onEdge, onResize })
+const { heldId, drag, resize, pressing, hold, release } = useMyAppsGesture(grid, { onTap, onHold, onDrop, onEdge, onResize })
 const heldTile = computed(() => heldId.value === undefined ? undefined : myApps.tiles.find(tile => tile.id === heldId.value))
 const heldDrawn = computed(() => tileViews.value.find(tile => tile.id === heldId.value))
 const heldGap = computed(() => {
@@ -238,20 +242,98 @@ const catalogFeatured = ref<string>()
 const catalogTurns = computed(() => isShown.value && busyId.value === undefined && !grab.drag)
 const isTipRead = ref(false)
 const isTipSeen = useStorageAsync('myAppsTipSeen', false, kvPreferences(), { writeDefaults: false, onReady: () => isTipRead.value = true })
-const tipDue = computed(() => index === 0 && isShown.value && isTipRead.value && !isTipSeen.value && widgets.active && busyId.value === undefined && resizeId.value === undefined && !sheetOpen.value)
-const { start: showTipLater, stop: cancelTip } = useTimeoutFn(() => {
-  if (toast.value)
+const usedBefore = ref<boolean>()
+if (index === 0) {
+  const preferences = kvPreferences()
+  Promise.all([preferences.getItem('myAppsUsedWithoutWidgets'), Promise.resolve(preferences.getItem('myAppsVisited')).catch(() => undefined)])
+    .then(async ([stored, visited]) => {
+      if (stored === null && visited === undefined)
+        return
+      usedBefore.value = (stored ?? visited) === 'true'
+      if (stored === null)
+        await preferences.setItem('myAppsUsedWithoutWidgets', String(usedBefore.value))
+    })
+    .catch(() => usedBefore.value ??= false)
+}
+watch(() => index === 0 && isShown.value && usedBefore.value === false && !widgets.active, (shownWithoutWidgets) => {
+  if (!shownWithoutWidgets)
     return
+  usedBefore.value = true
+  Promise.resolve(kvPreferences().setItem('myAppsUsedWithoutWidgets', 'true')).catch(() => {})
+})
+const whatsNewOpen = ref(false)
+const lookup = shallowRef<symbol>()
+const pulsedWidgetsId = ref<string>()
+const storedFactsRead = computed(() => isTipRead.value && usedBefore.value !== undefined)
+const nothingElseGoingOn = computed(() => grab.owner === undefined && !pressing.value && resizeId.value === undefined && !sheetOpen.value && !menuOpen.value)
+const tipDue = computed(() => index === 0 && isShown.value && storedFactsRead.value && !isTipSeen.value && widgets.active && nothingElseGoingOn.value && !toast.value)
+const { start: showTipLater, stop: cancelTip } = useTimeoutFn(() => {
+  if (usedBefore.value) {
+    whatsNewOpen.value = true
+    return
+  }
   isTipSeen.value = true
-  void setToast({
-    message: i18n.t('Press and hold an app'),
-    subtitle: i18n.t('Tap Widgets for a live widget, or drag a corner'),
-    duration: TIP_MS,
-    ...MY_APPS_TOAST,
-    action: { label: i18n.t('Got it'), run: () => {} },
-  })
+  hint(i18n.t('Press and hold an app'), i18n.t('Tap Widgets for a live widget, or drag a corner'), TIP_MS)
 }, TIP_DELAY_MS, { immediate: false })
 watch(tipDue, due => due ? showTipLater() : cancelTip(), { immediate: true })
+watch(() => isMyAppsVisible.value && pagerPage.value === index + 1 && widgets.active, (stays) => {
+  if (stays)
+    return
+  whatsNewOpen.value = false
+  lookup.value = undefined
+})
+watch(() => heldTile.value && placed.value && !cardHidden.value ? heldTile.value.id : undefined, id => id !== pulsedWidgetsId.value && (pulsedWidgetsId.value = undefined))
+onScopeDispose(() => lookup.value = undefined)
+
+function hint(message: string, subtitle: string, duration: number, type?: 'warning') {
+  void setToast({ message, subtitle, duration, type, ...MY_APPS_TOAST, action: { label: i18n.t('Got it'), run: () => {} } })
+}
+
+function remindLater() {
+  isTipSeen.value = true
+  whatsNewOpen.value = false
+  hint(i18n.t('Any time: press and hold an app'), i18n.t('Then tap Widgets, or drag a corner'), WHATS_NEW_TOAST_MS)
+}
+
+async function tryWidgets() {
+  const tap = Symbol('Try it')
+  lookup.value = tap
+  const icons = myApps.appTiles.filter(tile => tile.p === index && !tile.widget).slice(0, TRY_IT_APPS)
+  const scopes: Array<string | null | undefined> = icons.map(() => undefined)
+  const picked = await new Promise<number>((resolve) => {
+    const timer = setTimeout(() => resolve(scopes.findIndex(scope => !!scope)), TRY_IT_WAIT_MS)
+    const settle = () => {
+      const first = scopes.findIndex(scope => scope !== null)
+      if (first === -1 || scopes[first] !== undefined) {
+        clearTimeout(timer)
+        resolve(first)
+      }
+    }
+    icons.forEach((tile, i) => {
+      void widgets.discover(tile.appUrl)
+        .then(found => found.ok && widgets.widgetFiles.get(found.value.scope)?.widgets.length ? found.value.scope : null, () => null)
+        .then((scope) => {
+          scopes[i] = scope
+          settle()
+        })
+    })
+    settle()
+  })
+  if (lookup.value !== tap)
+    return
+  lookup.value = undefined
+  whatsNewOpen.value = false
+  isTipSeen.value = true
+  const tile = icons[picked]
+  const scope = scopes[picked]
+  if (!tile || !scope) {
+    hint(i18n.t('No widgets found yet'), i18n.t('Press and hold an app any time to check'), WHATS_NEW_TOAST_MS, 'warning')
+    return
+  }
+  discoveredScopes.set(tile.appUrl, scope)
+  pulsedWidgetsId.value = tile.id
+  hold(tile.id)
+}
 
 const heldScope = computed(() => {
   const tile = heldTile.value
@@ -896,6 +978,7 @@ function onUsePermissions(view: WidgetView) {
           :anchor="placed.anchor"
           :bounds="placed.bounds"
           :widget-file="heldFile"
+          :pulse-widgets="heldTile.id === pulsedWidgetsId"
           @info="showActions"
           @share="share"
           @widgets="sheetId = heldId; cardHidden = true; sheetOpen = true"
@@ -948,5 +1031,6 @@ function onUsePermissions(view: WidgetView) {
       @stop-sharing="menuView && widgets.revokePermissions(menuView.scope, menuView.widgetId)"
       @use-new-name="menuView?.pendingAppName && widgets.approveName(menuView.scope, menuView.pendingAppName)"
     />
+    <MyAppsWhatsNewSheet v-if="index === 0" :open="whatsNewOpen" :looking="lookup !== undefined" @later="remindLater" @try="tryWidgets" />
   </section>
 </template>

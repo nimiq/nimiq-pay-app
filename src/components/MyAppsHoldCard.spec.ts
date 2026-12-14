@@ -7,8 +7,8 @@ import { defineComponent } from 'vue'
 import { MINI_APP_FALLBACK_ICON } from '@/lib/mini-app-icons'
 import { getGoogleFaviconUrl } from '@/lib/site-metadata'
 
-const { myApps, widgets } = await vi.hoisted(async () => {
-  const { reactive } = await import('vue')
+const { myApps, reducedMotion, showAnimations, widgets } = await vi.hoisted(async () => {
+  const { reactive, ref } = await import('vue')
   return {
     myApps: reactive({
       tiles: [] as Tile[],
@@ -16,17 +16,26 @@ const { myApps, widgets } = await vi.hoisted(async () => {
       iconFor: (appUrl: string) => `${appUrl}logo.png`,
     }),
     widgets: reactive({ active: true, views: [] as WidgetView[] }),
+    showAnimations: ref(false),
+    reducedMotion: ref(false),
   }
 })
 
 vi.mock('@/stores/my-apps', () => ({ useMyApps: () => myApps }))
 vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => widgets }))
-vi.mock('@/stores/app', () => ({ useApp: () => ({ showAnimations: false }) }))
+vi.mock('@/stores/app', () => ({ useApp: () => ({ showAnimations }) }))
 vi.mock('pinia', () => ({ storeToRefs: <T>(store: T) => store }))
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (message: string, values: Record<string, unknown> = {}) => message.replace(/\{(\w+)\}/g, (_, key) => String(values[key])) } }))
-vi.mock('motion-v', () => ({ motion: { div: defineComponent({ template: '<div><slot /></div>' }) } }))
+vi.mock('motion-v', () => ({
+  motion: {
+    div: defineComponent({ template: '<div><slot /></div>' }),
+    span: defineComponent({ template: '<span><slot /></span>' }),
+  },
+  useReducedMotion: () => reducedMotion,
+}))
 
 const { default: MyAppsHoldCard } = await import('./MyAppsHoldCard.vue')
+const { motion } = await import('motion-v')
 
 enableAutoUnmount(afterEach)
 
@@ -43,9 +52,9 @@ function view(widgetId: string, extra: Partial<WidgetView> = {}): WidgetView {
   return { key: `${X}#${widgetId}`, scope: X, widgetId, appName: 'Alice', appIcon: '', size: '2x2', sizes: ['2x2'], value: { text: 'Hi' }, tone: 'neutral', rows: [], launchTitle: 'Alice', analyticsName: 'x.example', ...extra }
 }
 
-function render(tile: Tile, widgetFile: WidgetFile | null = file) {
+function render(tile: Tile, widgetFile: WidgetFile | null = file, pulseWidgets?: boolean) {
   return mount(MyAppsHoldCard, {
-    props: { tile, anchor, bounds, widgetFile: widgetFile ?? undefined },
+    props: { tile, anchor, bounds, widgetFile: widgetFile ?? undefined, pulseWidgets },
     global: { mocks: { $t: (message: string, values: Record<string, unknown> = {}) => message.replace(/\{(\w+)\}/g, (_, key) => String(values[key])) } },
   })
 }
@@ -57,6 +66,8 @@ function actions(wrapper: ReturnType<typeof render>) {
 beforeEach(() => {
   myApps.tiles = [catalog, alice, more, icon]
   Object.assign(widgets, { active: true, views: [] })
+  showAnimations.value = false
+  reducedMotion.value = false
 })
 
 describe('myAppsHoldCard', () => {
@@ -74,6 +85,56 @@ describe('myAppsHoldCard', () => {
     await wrapper.get('[aria-label="About Yonder"]').trigger('click')
     expect(wrapper.emitted('info')).toHaveLength(1)
     expect(render(more).get('[data-testid="hold-card-name"]').text()).toBe(`name of ${X}`)
+  })
+
+  it('leaves every action a plain button without the pulse', () => {
+    showAnimations.value = true
+    for (const [tile, widgetFile] of [[icon, file], [alice, file], [catalog, null]] as const) {
+      const wrapper = render(tile, widgetFile)
+      expect(wrapper.findAll('[data-testid="hold-card-action"]')).toHaveLength(tile === catalog ? 2 : 3)
+      for (const action of wrapper.findAll('[data-testid="hold-card-action"]')) {
+        expect(action.element.tagName).toBe('BUTTON')
+        expect(action.attributes('data-pulse')).toBeUndefined()
+        expect(action.element.children).toHaveLength(2)
+        expect(action.classes()).toEqual(expect.arrayContaining(action.text() === 'Remove' ? ['text-cherry', 'active:bg-cherry/[0.06]'] : ['text-space', 'active:bg-space/[0.04]']))
+        expect(action.classes()).not.toEqual(expect.arrayContaining(['relative']))
+        expect(action.classes()).not.toContain('bg-sky/10')
+      }
+      expect(wrapper.find('[data-pulse]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="hold-card-pulse"]').exists()).toBe(false)
+    }
+  })
+
+  it('lights Widgets for Try it, with a ring inside it that pulses only while motion is on', () => {
+    const actionsOf = (wrapper: ReturnType<typeof render>) => wrapper.findAll('[data-testid="hold-card-action"]')
+    const rings = (wrapper: ReturnType<typeof render>) => actionsOf(wrapper).map(action => action.findAll('[data-testid="hold-card-pulse"]').length)
+    showAnimations.value = true
+    const wrapper = render(icon, file, true)
+    const [share, widgetsAction, remove] = actionsOf(wrapper)
+    expect(rings(wrapper)).toEqual([0, 1, 0])
+    expect([share, widgetsAction, remove].map(action => action!.attributes('data-pulse'))).toEqual([undefined, 'true', undefined])
+    expect(widgetsAction!.classes()).toEqual(expect.arrayContaining(['bg-sky/10', 'text-sky', 'focus-visible:ring-2', 'focus-visible:ring-inset', 'focus-visible:ring-sky']))
+    expect(widgetsAction!.classes()).not.toContain('text-space')
+    expect(widgetsAction!.attributes('style')).toBeUndefined()
+    const ring = widgetsAction!.get('[data-testid="hold-card-pulse"]')
+    expect(ring.attributes('aria-hidden')).toBe('true')
+    expect(ring.attributes('tabindex')).toBeUndefined()
+    expect(ring.classes()).toEqual(expect.arrayContaining(['pointer-events-none', 'absolute', 'inset-0', 'rounded-xl']))
+    const pulse = wrapper.getComponent(motion.span)
+    expect(pulse.vm.$attrs.animate).toEqual({ boxShadow: expect.any(Array) })
+    expect(pulse.vm.$attrs.transition).toMatchObject({ duration: 1.5, repeat: Infinity })
+
+    for (const still of [() => reducedMotion.value = true, () => showAnimations.value = false]) {
+      reducedMotion.value = false
+      showAnimations.value = true
+      still()
+      const calm = render(icon, file, true)
+      const lit = actionsOf(calm)[1]!
+      expect(lit.attributes('data-pulse')).toBe('true')
+      expect(lit.classes()).toEqual(expect.arrayContaining(['bg-sky/10', 'text-sky']))
+      expect(rings(calm)).toEqual([0, 0, 0])
+      expect(lit.element.children).toHaveLength(2)
+    }
   })
 
   it('hides Widgets while widgets are off', () => {

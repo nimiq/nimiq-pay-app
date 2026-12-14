@@ -80,16 +80,16 @@ msgstr ""
 msgid "{minutes} min left at most"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:545
-#: src/components/MyAppsPage.vue:624
+#: src/components/MyAppsPage.vue:627
+#: src/components/MyAppsPage.vue:706
 msgid "{name} is an icon again"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:617
+#: src/components/MyAppsPage.vue:699
 msgid "{name} is now {w} × {h}"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:628
+#: src/components/MyAppsPage.vue:710
 msgid "{name} is now a widget"
 msgstr ""
 
@@ -102,7 +102,7 @@ msgstr ""
 msgid "{name} preview"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:736
+#: src/components/MyAppsPage.vue:818
 msgid "{name} removed"
 msgstr ""
 
@@ -150,7 +150,7 @@ msgid "{shape} · No room on this page"
 msgstr ""
 
 #. A tile's shape while it is resized in My Apps, when the page has no room for a bigger one, e.g. "2 × 2 · Page full"
-#: src/components/MyAppsPage.vue:315
+#: src/components/MyAppsPage.vue:397
 msgid "{shape} · Page full"
 msgstr ""
 
@@ -347,7 +347,7 @@ msgid "Allow face unlock and screen lock"
 msgstr ""
 
 #: src/components/MiniAppActionsSheet.vue:107
-#: src/components/MyAppsHoldCard.vue:73
+#: src/components/MyAppsHoldCard.vue:82
 msgid "Allow sending your addresses"
 msgstr ""
 
@@ -388,6 +388,10 @@ msgstr ""
 
 #: src/composables/useBiometric.ts:143
 msgid "An unknown error ocurred, please manually input your PIN"
+msgstr ""
+
+#: src/components/MyAppsPage.vue:295
+msgid "Any time: press and hold an app"
 msgstr ""
 
 #: src/components/competition/CompetitionAppDetail.vue:57
@@ -851,7 +855,7 @@ msgstr ""
 msgid "Don't open"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:618
+#: src/components/MyAppsPage.vue:700
 msgid "Drag a corner to fine-tune it"
 msgstr ""
 
@@ -1128,7 +1132,7 @@ msgstr ""
 msgid "Good"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:251
+#: src/components/MyAppsPage.vue:289
 #: src/components/OnBoardingScreen.vue:22
 #: src/components/TheHomeAmounts.vue:58
 msgid "Got it"
@@ -1154,13 +1158,13 @@ msgstr ""
 msgid "Hide transaction?"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:545
-#: src/components/MyAppsPage.vue:621
-#: src/components/MyAppsPage.vue:625
+#: src/components/MyAppsPage.vue:627
+#: src/components/MyAppsPage.vue:703
+#: src/components/MyAppsPage.vue:707
 msgid "Hold it to pick a widget any time"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:621
+#: src/components/MyAppsPage.vue:703
 msgid "Hold it to pick another size"
 msgstr ""
 
@@ -1561,8 +1565,8 @@ msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:29
 #: src/components/MyAppsCatalogTile.vue:45
-#: src/components/MyAppsHoldCard.vue:45
-#: src/components/MyAppsPage.vue:206
+#: src/components/MyAppsHoldCard.vue:54
+#: src/components/MyAppsPage.vue:210
 msgid "Mini App Catalog"
 msgstr ""
 
@@ -1585,11 +1589,11 @@ msgstr ""
 msgid "Minimum NIM Decimals"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:207
+#: src/components/MyAppsPage.vue:211
 msgid "More actions for {name}"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:205
+#: src/components/MyAppsPage.vue:209
 msgid "More actions for {widget} ({app})"
 msgstr ""
 
@@ -1597,7 +1601,7 @@ msgstr ""
 msgid "More widgets"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:593
+#: src/components/MyAppsPage.vue:675
 msgid "Move or remove an app, or pick a smaller size"
 msgstr ""
 
@@ -1780,7 +1784,7 @@ msgstr ""
 msgid "No room"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:593
+#: src/components/MyAppsPage.vue:675
 msgid "No room for {w} × {h} on this page"
 msgstr ""
 
@@ -1800,6 +1804,10 @@ msgstr ""
 
 #: src/stores/polygon-usdt.ts:1670
 msgid "No USDT HTLC found in swap"
+msgstr ""
+
+#: src/components/MyAppsPage.vue:330
+msgid "No widgets found yet"
 msgstr ""
 
 #: src/modals/MiniAppWarningModal.vue:83
@@ -1847,7 +1855,7 @@ msgstr ""
 msgid "Only {count} out of {total} remaining."
 msgstr ""
 
-#: src/components/MyAppsHoldCard.vue:53
+#: src/components/MyAppsHoldCard.vue:62
 msgid "Open"
 msgstr ""
 
@@ -2127,8 +2135,12 @@ msgstr ""
 msgid "Preparing your Lightning payment"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:247
+#: src/components/MyAppsPage.vue:276
 msgid "Press and hold an app"
+msgstr ""
+
+#: src/components/MyAppsPage.vue:330
+msgid "Press and hold an app any time to check"
 msgstr ""
 
 #: src/modals/ChangelogModal.vue:26
@@ -2229,7 +2241,7 @@ msgstr ""
 msgid "Relay"
 msgstr ""
 
-#: src/components/MyAppsHoldCard.vue:56
+#: src/components/MyAppsHoldCard.vue:65
 #: src/components/MyAppsRemoveTarget.vue:7
 msgid "Remove"
 msgstr ""
@@ -2461,7 +2473,7 @@ msgid "Settings"
 msgstr ""
 
 #: src/components/MiniAppActionsSheet.vue:81
-#: src/components/MyAppsHoldCard.vue:54
+#: src/components/MyAppsHoldCard.vue:63
 #: src/lib/mini-app-confirmation.ts:421
 msgid "Share"
 msgstr ""
@@ -2482,7 +2494,7 @@ msgstr ""
 msgid "Show hidden transactions"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:629
+#: src/components/MyAppsPage.vue:711
 msgid "Shown as {w} × {h}. Drag a corner to resize it."
 msgstr ""
 
@@ -2692,7 +2704,7 @@ msgstr ""
 msgid "Syncing with network."
 msgstr ""
 
-#: src/components/MyAppsPage.vue:248
+#: src/components/MyAppsPage.vue:276
 msgid "Tap Widgets for a live widget, or drag a corner"
 msgstr ""
 
@@ -2720,11 +2732,11 @@ msgstr ""
 msgid "The backup is a list of 12 English words. Please make sure no one can see your screen before continuing."
 msgstr ""
 
-#: src/components/MyAppsPage.vue:620
+#: src/components/MyAppsPage.vue:702
 msgid "The catalog is an icon again"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:620
+#: src/components/MyAppsPage.vue:702
 msgid "The catalog is now {w} × {h}"
 msgstr ""
 
@@ -2789,6 +2801,10 @@ msgstr ""
 
 #: src/components/NimAddressInput.vue:47
 msgid "The USDT stablecoin was originally launched on Ethereum. To avoid high fees and enable fast transactions, the Pay app uses the Polygon version. Funds sent to non-Polygon USDT addresses could be permanently lost."
+msgstr ""
+
+#: src/components/MyAppsPage.vue:295
+msgid "Then tap Widgets, or drag a corner"
 msgstr ""
 
 #: src/lib/faucet.ts:31
@@ -2950,7 +2966,7 @@ msgstr ""
 msgid "Unable to connect to the Points server"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:718
+#: src/components/MyAppsPage.vue:800
 msgid "Undo"
 msgstr ""
 
@@ -3033,7 +3049,7 @@ msgid "Use {amount}"
 msgstr ""
 
 #: src/components/MiniAppActionsSheet.vue:104
-#: src/components/MyAppsHoldCard.vue:72
+#: src/components/MyAppsHoldCard.vue:81
 msgid "Use the new name: {name}"
 msgstr ""
 
@@ -3227,7 +3243,7 @@ msgstr ""
 msgid "Why this address is flagged"
 msgstr ""
 
-#: src/components/MyAppsHoldCard.vue:55
+#: src/components/MyAppsHoldCard.vue:64
 msgid "Widgets"
 msgstr ""
 
@@ -3299,7 +3315,7 @@ msgstr ""
 msgid "You"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:736
+#: src/components/MyAppsPage.vue:818
 msgid "You can add it again from the catalog"
 msgstr ""
 

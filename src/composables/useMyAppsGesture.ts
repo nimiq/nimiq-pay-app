@@ -61,6 +61,7 @@ export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: 
   const heldId = ref<string>()
   const drag = shallowRef<TileDrag>()
   const resize = shallowRef<TileResize>()
+  const pressing = ref(false)
   let press: Press | undefined
   let swallowsClick = false
   let movedAway = false
@@ -90,6 +91,7 @@ export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: 
   function endPress() {
     clearTimeout(press?.timer)
     press = undefined
+    pressing.value = false
   }
 
   function endDrag() {
@@ -149,6 +151,7 @@ export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: 
   function startResize(event: PointerEvent, handle: HTMLElement) {
     const tile = handle.closest<HTMLElement>('[data-tile]')!
     press = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, tile, held: true }
+    pressing.value = true
     swallowsClick = true
     resize.value = { id: tile.dataset.tile!, handle: handle.dataset.handle as Handle, dx: 0, dy: 0 }
   }
@@ -176,6 +179,7 @@ export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: 
       return
     const id = tile.dataset.tile!
     press = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, tile, held: heldId.value === id }
+    pressing.value = true
     if (!tile.hasAttribute('data-no-hold')) {
       press.timer = setTimeout(() => {
         const again = press!.held
@@ -271,5 +275,5 @@ export function useMyAppsGesture(gridEl: Ref<HTMLElement | undefined>, options: 
 
   tryOnScopeDispose(cancel)
 
-  return { heldId, drag, resize, hold, release }
+  return { heldId, drag, resize, pressing, hold, release }
 }
