@@ -31,6 +31,9 @@ vi.mock('@/composables/useStringParser', () => ({
     PaymentRequest: 'paymentRequest',
     NimCashlink: 'nimCashlink',
   },
+  useStringParser: () => ({
+    getPaymentRequestData: async () => ({ data: undefined, error: 'The payment message is too long.' }),
+  }),
 }))
 
 describe('qrCodeScannerStep', () => {
@@ -53,6 +56,44 @@ describe('qrCodeScannerStep', () => {
     expect(callbacks.navigateTo).not.toHaveBeenCalled()
     expect(callbacks.next).not.toHaveBeenCalled()
     expect(callbacks.prev).not.toHaveBeenCalled()
+  })
+
+  it('shows the parse error of a payment link it cannot open', async () => {
+    const callbacks = {
+      navigateTo: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+      err: vi.fn(),
+      finalizeFlow: vi.fn(async () => {}),
+    } satisfies StepCallbacks
+    const step = await qrCodeScannerStep({
+      flowName: FlowName.Payment,
+      props: { expect: QRDataFormat.PaymentRequest },
+    })
+
+    await step.beforeRender?.({ qrCodeScanner: 'nimiq:NQ377C3VVMN8FRPNFXS9PLAGJMRE8SC6KUSQ?message=too-long' } as State, callbacks)
+
+    expect(callbacks.err).toHaveBeenCalledWith('The payment message is too long.')
+    expect(callbacks.navigateTo).not.toHaveBeenCalled()
+  })
+
+  it('leaves an address scanned earlier in the address flow alone', async () => {
+    const callbacks = {
+      navigateTo: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+      err: vi.fn(),
+      finalizeFlow: vi.fn(async () => {}),
+    } satisfies StepCallbacks
+    const step = await qrCodeScannerStep({
+      flowName: FlowName.AddressSelection,
+      props: { expect: QRDataFormat.AssetAddress },
+    })
+
+    await step.beforeRender?.({ qrCodeScanner: 'NQ377C3VVMN8FRPNFXS9PLAGJMRE8SC6KUSQ' } as State, callbacks)
+
+    expect(callbacks.err).not.toHaveBeenCalled()
+    expect(callbacks.navigateTo).not.toHaveBeenCalled()
   })
 })
 
