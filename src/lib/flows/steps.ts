@@ -329,13 +329,15 @@ export const qrCodeScannerStep: StepInit<{ expect: QRDataFormat, overrideHeight?
     allowGoBack,
     overrideHeight: defaultProps?.overrideHeight,
     main: markRaw(props => h(QRScanner, { ...props, ...defaultProps })),
-    async beforeRender(state, { navigateTo }) {
+    async beforeRender(state, { navigateTo, err }) {
       const { qrCodeScanner } = state
-      if (qrCodeScanner && typeof qrCodeScanner === 'string') {
+      if (defaultProps?.expect === QRDataFormat.PaymentRequest && qrCodeScanner && typeof qrCodeScanner === 'string') {
         const { getPaymentRequestData } = (await import('@/composables/useStringParser')).useStringParser()
         const { data, error } = await getPaymentRequestData(qrCodeScanner)
-        if (error || !data)
-          return console.error('Error parsing QR code/invoice when opening from appUrlOpen/detected invoice:', error)
+        if (state[StepName.QRCodeScanner] !== qrCodeScanner)
+          return
+        if (!data)
+          return err(error)
         state[StepName.QRCodeScanner] = data
         // iOS needs to have the modal half open before scrolling works
         if (useDevice().isIOS)
