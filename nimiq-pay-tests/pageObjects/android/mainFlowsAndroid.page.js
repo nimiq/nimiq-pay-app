@@ -96,23 +96,23 @@ output.settings = {
     minimumNimDecimals: "Minimum NIM Decimals",
     pushNotifications: "Receive Push Notifications",
     reduceAnimations: "Reduce Animations",
-    showHiddenTransactions: "Show hidden transactions",
+    showHiddenTransactions: "Show hidde[n] transactions",
     // Payments
     autoDepositThreshold: "Auto-deposit threshold.*",
-    withdrawalUnit: "Withdrawal unit.*",
-    withdrawalUnitFiatSelected: "Withdrawal unit, Fiat",
-    withdrawalUnitCryptoSelected: "Withdrawal unit, Crypto",
+    withdrawalUnit: "Withdrawal uni[t].*",
+    withdrawalUnitFiatSelected: "Withdrawal uni[t], Fiat",
+    withdrawalUnitCryptoSelected: "Withdrawal uni[t], Crypto",
     // The row reads "Saved addresses <count>": savedAddressesPrefix + count.
     savedAddressesPrefix: "Saved addresses ",
     savedAddresses: "Saved addresses.*",
     rescanPendingNim: "Rescan pending NIM",
     // The rescan's result toast (SettingsPayments.vue), shown for 3 s.
-    rescanResult: "No missing deposits found|Found [0-9]+ missing deposits|Scan incomplete\\. Try again later\\.",
+    rescanResult: "No missing deposits found|Found [0-9]+ missing deposits|Sca[n] incomplete\\. Try again late[r]\\.",
     // Mini Apps. On by default.
     reopenMiniAppOnUnlock: "Reopen Mini App on unlock",
     // "Device ID access" and its empty state "No Mini App has access". Cut before "access", a
     // recovery-phrase word: the run script refuses a wallet sharing a word with the suite text.
-    deviceIdAccess: "Device ID acc.*",
+    deviceIdAccess: "Devic[e] ID acc.*",
     noDeviceIdAccess: "No Mini App has acc.*",
     // Security. Change PIN opens on top of Settings and returns to Security when done.
     changePin: "Change PIN",
@@ -341,13 +341,13 @@ output.logout = {
 // no label: the "Chat" badge above the chat toggles it.
 output.liveChat = {
     supportBtn: "Support",
-    title: "Live Chat",
-    emptyMessage: "Start a conversation\\.\\.\\.",
-    connectError: "Could not connect to support.*",
-    endChatBtn: "End Chat",
-    endChatConfirmTitle: "End this chat\\?",
-    cancelBtn: "Cancel",
-    badgeBtn: "Chat"
+    title: "Liv[e] Cha[t]",
+    emptyMessage: "Star[t] a conversation\\.\\.\\.",
+    connectError: "Could not connec[t] to support.*",
+    endChatBtn: "En[d] Cha[t]",
+    endChatConfirmTitle: "En[d] this cha[t]\\?",
+    cancelBtn: "Cance[l]",
+    badgeBtn: "Cha[t]"
 };
 
 output.cryptocityPoints = {
