@@ -159,7 +159,7 @@ const widgetScale = computed(() => Math.min(0.9, (listWidth.value || Number.POSI
 
 const shown = computed(() => entries.value.map((entry) => {
   const { w, h } = entry.shape
-  const room = entry.current || entry.elsewhere || entry.preview.kind === 'icon' || !!sizeOut(myApps.tiles, tile.id, { w, h }, myApps.rows)
+  const room = entry.current || entry.elsewhere || entry.preview.kind === 'icon' || !!sizeOut(myApps.tiles, tile.id, { w, h }, myApps.rows, widgets.active)
   const shape = i18n.t('{w} × {h}', { w, h })
   let label = i18n.t('{name}, {w} by {h}', { name: entry.name, w, h }) /* A Widgets sheet entry for screen readers, e.g. "Price, 2 by 1" */
   let meta = entry.description ? i18n.t('{shape} · {description}', { shape, description: entry.description }) /* Under a Widgets sheet entry: its shape and what it shows, e.g. "2 × 1 · The NIM rate" */ : shape

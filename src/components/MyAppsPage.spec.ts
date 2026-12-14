@@ -1841,7 +1841,7 @@ describe('resizing tiles in My Apps', () => {
       return Promise.resolve({ ok: true, value: { scope: url, file } })
     })
     myApps.setTileShape.mockImplementation(async (id, { widget, shape }) => {
-      commitTo(sizeOut(tiles.value, id, shape, 6)!, tile => tile.id === id && tile.kind === 'app' ? { ...tile, widget } : tile)
+      commitTo(sizeOut(tiles.value, id, shape, 6, widgets.active)!, tile => tile.id === id && tile.kind === 'app' ? { ...tile, widget } : tile)
       widgets.views = [view(widget!.scope, widget!.widgetId, { sizes: price.sizes })]
       return { done: true, undoToken: 9 }
     })
@@ -2008,6 +2008,31 @@ describe('resizing tiles in My Apps', () => {
     expect(myApps.resizeTile).toHaveBeenCalledExactlyOnceWith(alice.id, expect.objectContaining({ item: expect.objectContaining({ r: 2, c: handle === 'l' ? 1 : 0, w: 3, h: 2 }) }))
   })
 
+  it('closes up the icons in their order in the preview of a widget dragged smaller', async () => {
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 0, w: 2, h: 2 }, 'main')
+    const icon = (name: string, r: number, c: number) => app(`https://${name}.example/`, name, { p: 0, r, c, w: 1, h: 1 })
+    const [a, b, c, d, e, f] = [icon('a', 2, 2), icon('b', 2, 3), icon('c', 3, 2), icon('d', 3, 3), icon('e', 4, 0), icon('f', 4, 1)]
+    tiles.value = [catalog, alice, a, b, c, d, e, f]
+    widgets.views = [view(X, 'main', { sizes: ['2x2', '2x1'] })]
+    const wrapper = await holdOnScreen(alice.id)
+
+    const element = stretch(wrapper, alice.id, 'b', { x: 96, y: 500 }, { x: 96, y: 395 })
+    await nextTick()
+    expect(resizing(wrapper)?.props('label')).toBe('2 × 1')
+    expect(cells(wrapper)).toMatchObject({
+      [alice.id]: 'left: 5px; top: 215px; width: 158px; height: 95px;',
+      [a.id]: 'left: 173px; top: 215px; width: 74px; height: 95px;',
+      [b.id]: 'left: 257px; top: 215px; width: 74px; height: 95px;',
+      [c.id]: 'left: 5px; top: 320px; width: 74px; height: 95px;',
+      [d.id]: 'left: 89px; top: 320px; width: 74px; height: 95px;',
+      [e.id]: 'left: 173px; top: 320px; width: 74px; height: 95px;',
+      [f.id]: 'left: 257px; top: 320px; width: 74px; height: 95px;',
+    })
+    pointer(element, 'pointerup', 96, 395)
+    await nextTick()
+    expect(myApps.resizeTile).toHaveBeenCalledExactlyOnceWith(alice.id, expect.objectContaining({ item: expect.objectContaining({ r: 2, c: 0, w: 2, h: 1 }) }))
+  })
+
   it('shows Page full when the page, not the shape list, is the limit', async () => {
     const alice = app(X, 'Alice', { p: 0, r: 2, c: 0, w: 2, h: 2 }, 'main')
     const icon = (r: number, c: number) => app(`https://${r}${c}.example/`, `${r}${c}`, { p: 0, r, c, w: 1, h: 1 })
@@ -2083,16 +2108,16 @@ describe('resizing tiles in My Apps', () => {
   it('keeps an icon that has no room for its widget where the frame shows it, and adds no widget', async () => {
     const b = app(B, 'B', { p: 0, r: 1, c: 0, w: 1, h: 1 })
     const c = app('https://c.example/', 'C', { p: 0, r: 4, c: 2, w: 1, h: 1 })
-    tiles.value = [{ ...catalog, r: 2 }, b, c]
+    tiles.value = [{ ...catalog, r: 2 }, b, c, extra('https://d.example/', 'rates', { p: 0, r: 4, c: 0, w: 2, h: 1 })]
     offerDefaultWidget({ widgets: [{ id: 'tall', sizes: ['2x3'] } as WidgetFile['widgets'][number]] })
     const wrapper = await holdOnScreen(b.id)
 
-    const element = stretch(wrapper, b.id, 'tl', { x: 17, y: 190 }, { x: 306, y: 684 })
+    const element = stretch(wrapper, b.id, 'tl', { x: 17, y: 190 }, { x: 306, y: 640 })
     await nextTick()
     expect(resizing(wrapper)?.props('label')).toBe('Icon')
     expect(preview(wrapper).findComponent({ name: 'MyAppsAppTile' }).props('name')).toBe('B')
     expect(cells(wrapper)[b.id]).toBe('left: 5px; top: 110px; width: 74px; height: 95px;')
-    pointer(element, 'pointerup', 306, 684)
+    pointer(element, 'pointerup', 306, 640)
     await flushPromises()
     expect(widgets.addRefusal).not.toHaveBeenCalled()
     expect(myApps.setTileShape).not.toHaveBeenCalled()
@@ -2417,6 +2442,19 @@ describe('the Widgets sheet', () => {
     expect(clearToast).toHaveBeenCalledWith('No room for 4 × 2 on this page')
   })
 
+  it('offers a size that has room once the icons close up, and picks it', async () => {
+    const icon = (r: number, c: number) => app(`https://${r}${c}.example/`, `${r}${c}`, { p: 0, r, c, w: 1, h: 1 })
+    tiles.value = [catalog, app(X, 'Alice', { p: 0, r: 2, c: 0, w: 4, h: 2 }, 'main'), icon(4, 0), icon(5, 3)]
+    myApps.setTileShape.mockResolvedValue({ done: false })
+    const wrapper = await openSheet('catalog')
+
+    expect(entries(wrapper)).toContain('Catalog, 4 by 3')
+    await entry(wrapper, 'Catalog, 4 by 3').trigger('click')
+    await flushPromises()
+    expect(myApps.setTileShape).toHaveBeenCalledExactlyOnceWith('catalog', { shape: { w: 4, h: 3 } })
+    expect(setToast).not.toHaveBeenCalled()
+  })
+
   it('changes the tile to a picked shape and offers Undo', async () => {
     const b = app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
     const c = app('https://c.example/', 'C', { p: 0, r: 2, c: 2, w: 1, h: 1 })
@@ -2424,7 +2462,7 @@ describe('the Widgets sheet', () => {
     const price = definition('price', ['2x2', '4x1'])
     offer(B, { widgets: [price] })
     myApps.setTileShape.mockImplementation(async (id, { widget, shape }) => {
-      commitTo(sizeOut(tiles.value, id, shape, 6)!, tile => tile.id === id && tile.kind === 'app' ? { ...tile, widget } : tile)
+      commitTo(sizeOut(tiles.value, id, shape, 6, widgets.active)!, tile => tile.id === id && tile.kind === 'app' ? { ...tile, widget } : tile)
       widgets.views = [view(B, 'price', { sizes: price.sizes })]
       return { done: true, undoToken: 9 }
     })
@@ -2531,7 +2569,7 @@ describe('the Widgets sheet', () => {
   it('lists the catalog shapes for the catalog', async () => {
     widgets.active = false
     myApps.setTileShape.mockImplementation(async (id, { shape }) => {
-      commitTo(sizeOut(tiles.value, id, shape, 6)!)
+      commitTo(sizeOut(tiles.value, id, shape, 6, widgets.active)!)
       return { done: true, undoToken: 4 }
     })
     const wrapper = await openSheet('catalog')
@@ -2570,7 +2608,7 @@ describe('the Widgets sheet', () => {
     widgets.views = [view(X, 'main', { sizes: ['2x2', '4x2'] })]
     offer(X, { widgets: [definition('main', ['2x2', '4x2'])] })
     myApps.setTileShape.mockImplementation(async (id, { widget, shape }) => {
-      commitTo(sizeOut(tiles.value, id, shape, 6)!, tile => tile.kind === 'app' && !widget ? { ...tile, widget: undefined } : tile)
+      commitTo(sizeOut(tiles.value, id, shape, 6, widgets.active)!, tile => tile.kind === 'app' && !widget ? { ...tile, widget: undefined } : tile)
       widgets.views = widget ? [view(X, 'main', { size: '4x2', sizes: ['2x2', '4x2'] })] : []
       return { done: true, undoToken: 5 }
     })
@@ -2593,7 +2631,7 @@ describe('the Widgets sheet', () => {
     tiles.value = [catalog, swapSpace, b]
     offer(B, { widgets: [definition('price', ['2x2'])] })
     myApps.setTileShape.mockImplementation(async (id, { widget, shape }) => {
-      commitTo(sizeOut(tiles.value, id, shape, 6)!, tile => tile.id === id && tile.kind === 'app' ? { ...tile, widget } : tile)
+      commitTo(sizeOut(tiles.value, id, shape, 6, widgets.active)!, tile => tile.id === id && tile.kind === 'app' ? { ...tile, widget } : tile)
       widgets.views = [view(B, 'price')]
       myApps.undoToken = 9
       return { done: true, undoToken: 9 }
@@ -2632,7 +2670,7 @@ describe('the Widgets sheet', () => {
     tiles.value = [catalog, swapSpace, b]
     offer(B, { widgets: [definition('price', ['2x2'])] })
     myApps.setTileShape.mockImplementation(async (id, { widget, shape }) => {
-      commitTo(sizeOut(tiles.value, id, shape, 6)!, tile => tile.id === id && tile.kind === 'app' ? { ...tile, widget } : tile)
+      commitTo(sizeOut(tiles.value, id, shape, 6, widgets.active)!, tile => tile.id === id && tile.kind === 'app' ? { ...tile, widget } : tile)
       widgets.views = [view(B, 'price')]
       myApps.undoToken = 9
       return { done: true, undoToken: 9 }
@@ -2657,7 +2695,7 @@ describe('the Widgets sheet', () => {
     tiles.value = [catalog, swapSpace, b]
     offer(B, { widgets: [definition('price', ['2x2'])] })
     myApps.setTileShape.mockImplementation(async (id, { widget, shape }) => {
-      commitTo(sizeOut(tiles.value, id, shape, 6)!, tile => tile.id === id && tile.kind === 'app' ? { ...tile, widget } : tile)
+      commitTo(sizeOut(tiles.value, id, shape, 6, widgets.active)!, tile => tile.id === id && tile.kind === 'app' ? { ...tile, widget } : tile)
       widgets.views = [view(B, 'price')]
       Object.assign(myApps, { canUndo: true, undoToken: 9 })
       return { done: true, undoToken: 9 }

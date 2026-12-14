@@ -287,9 +287,9 @@ function resizeOf({ id, handle, dx, dy }: TileResize) {
   const fx = (handle.includes('l') ? tile.c : tile.c + tile.w) + dx / column.value
   const fy = (handle.includes('t') ? tile.r : tile.r + tile.h) + dy / rowPitch.value
   const request = resizeWant(tile, handle, { fx, fy }, myApps.rows)
-  const fit = resizeFit(myApps.tiles, id, request, shape => shapes.some(it => it.w === shape.w && it.h === shape.h), myApps.rows)
-  const asIcon = tile.kind === 'app' && tile.widget && fit.item.w < 2 ? sizeOut(myApps.tiles, id, ICON, myApps.rows) : null
-  if (tile.kind === 'app' && !tile.widget && fit.item.w > 1 && !sizeOut(myApps.tiles, id, { w: fit.item.w, h: fit.item.h }, myApps.rows))
+  const fit = resizeFit(myApps.tiles, id, request, shape => shapes.some(it => it.w === shape.w && it.h === shape.h), myApps.rows, widgets.active)
+  const asIcon = tile.kind === 'app' && tile.widget && fit.item.w < 2 ? sizeOut(myApps.tiles, id, ICON, myApps.rows, widgets.active) : null
+  if (tile.kind === 'app' && !tile.widget && fit.item.w > 1 && !sizeOut(myApps.tiles, id, { w: fit.item.w, h: fit.item.h }, myApps.rows, widgets.active))
     return { frame: request.frame, fit: { ...fit, items: myApps.tiles, item: tile } }
   return { frame: request.frame, fit: asIcon ? { ...fit, items: asIcon, item: asIcon.find(it => it.id === id)! } : fit }
 }
@@ -554,7 +554,7 @@ async function onResize(at: TileResize) {
       return
     }
     const shape = { w: fit.item.w, h: fit.item.h }
-    const grown = sizeOut(myApps.tiles, tile.id, shape, myApps.rows)?.find(it => it.id === tile.id)
+    const grown = sizeOut(myApps.tiles, tile.id, shape, myApps.rows, widgets.active)?.find(it => it.id === tile.id)
     if (grown)
       committing.add(placeKey('widget', tile.p, grown))
     committing.add(placeKey('widget', tile.p, fit.item))
@@ -588,7 +588,7 @@ async function pickInSheet({ widget, shape, name }: { widget?: WidgetRef, shape:
   const tile = sheetTile.value
   if (busy || !tile || tile.id !== heldId.value)
     return
-  const item = sizeOut(myApps.tiles, tile.id, shape, myApps.rows)?.find(it => it.id === tile.id)
+  const item = sizeOut(myApps.tiles, tile.id, shape, myApps.rows, widgets.active)?.find(it => it.id === tile.id)
   if (!item) {
     warn(i18n.t('No room for {w} × {h} on this page', { w: shape.w, h: shape.h }), i18n.t('Move or remove an app, or pick a smaller size'))
     return

@@ -17,7 +17,7 @@ export interface StoredLayout {
   hidden: Record<string, string>
 }
 export interface WidgetFacts { key: string, scope: string, widgetId: string, appUrl: string, shape: Shape, offered: Shape[], isDefault: boolean, legacySize?: LegacySize }
-export interface ReconcileInput { layout: StoredLayout, widgets: WidgetFacts[] | 'unknown', held: Set<string>, rows: number, nameFor: (appUrl: string) => string }
+export interface ReconcileInput { layout: StoredLayout, widgets: WidgetFacts[] | 'unknown', held: Set<string>, rows: number, nameFor: (appUrl: string) => string, compact: boolean }
 export interface ReconcileResult {
   layout: StoredLayout
   setShapes: { key: string, shape: Shape }[]
@@ -111,7 +111,7 @@ export function iconView(layout: StoredLayout): StoredLayout {
 }
 
 /** Brings a stored layout in step with the widget records, and says which records to change. */
-export function reconcile({ layout, widgets, held, rows, nameFor }: ReconcileInput): ReconcileResult {
+export function reconcile({ layout, widgets, held, rows, nameFor, compact }: ReconcileInput): ReconcileResult {
   const tiles = new Map(layout.tiles.map(tile => [tile.id, tile]))
   const hidden = { ...layout.hidden }
   const setShapes: ReconcileResult['setShapes'] = []
@@ -139,9 +139,9 @@ export function reconcile({ layout, widgets, held, rows, nameFor }: ReconcileInp
     const { p, r, c, w, h } = item
     return { p, r, c, w, h }
   }
-  const fitInPlace = (id: string, shapes: Shape[]): Shape | undefined => {
+  const fitInPlace = (id: string, shapes: Shape[], closeUp: boolean): Shape | undefined => {
     for (const shape of shapes) {
-      const out = sizeOut(items, id, shape, rows)
+      const out = sizeOut(items, id, shape, rows, closeUp)
       if (out) {
         items = out
         return shape
@@ -175,7 +175,7 @@ export function reconcile({ layout, widgets, held, rows, nameFor }: ReconcileInp
       const item = itemOf(tile.id)
       if (sameShape(record.shape, item) && record.offered.some(shape => sameShape(shape, item)))
         continue
-      const shape = fitInPlace(tile.id, shapesToTry(record.offered, record.shape))
+      const shape = fitInPlace(tile.id, shapesToTry(record.offered, record.shape), false)
       if (shape) {
         noteShape(record, shape)
       }
@@ -207,10 +207,11 @@ export function reconcile({ layout, widgets, held, rows, nameFor }: ReconcileInp
       const own = record.legacySize ? shapeSize(SHAPES_OF_SIZES[record.legacySize]) : record.shape
       const shapes = shapesToTry(record.offered, own)
       const setAside = hidden[appUrl]
+      const restoring = setAside === record.key
       const mayTakeIcon = record.legacySize ? widgets.find(other => other.appUrl === appUrl && other.legacySize)?.key === record.key : record.isDefault
-      const takesIcon = setAside === record.key || ((setAside === undefined || !comingLater.has(setAside)) && mayTakeIcon)
+      const takesIcon = restoring || ((setAside === undefined || !comingLater.has(setAside)) && mayTakeIcon)
       const widget = { scope: record.scope, widgetId: record.widgetId }
-      const grown = !app.widget && takesIcon ? fitInPlace(app.id, shapes) : undefined
+      const grown = !app.widget && takesIcon ? fitInPlace(app.id, shapes, compact && !restoring) : undefined
       if (grown) {
         tiles.set(app.id, { ...app, widget })
         noteShape(record, grown)
@@ -223,7 +224,7 @@ export function reconcile({ layout, widgets, held, rows, nameFor }: ReconcileInp
       }
       if (record.legacySize)
         placedLegacy.push(record.key)
-      if (setAside === record.key)
+      if (restoring)
         delete hidden[appUrl]
     }
   }

@@ -155,11 +155,53 @@ export function reflowPage(items: GridItem[], fixed: GridItem, rows: number): Gr
   return null
 }
 
-/** Applies a size picked in the Widgets sheet; null when the shape cannot cover the item's cell or the page has no room. */
-export function sizeOut(items: GridItem[], id: string, shape: Shape, rows: number): GridItem[] | null {
+/**
+ * Puts the fixed item on its own page and places that page's icons, and its larger items that lost their spot, again from the first free cell in reading order,
+ * or else those larger items first, largest first, then the icons; when neither fits, places as `reflowPage` does, and null only when that does not fit either.
+ */
+export function packPage(items: GridItem[], fixed: GridItem, rows: number): GridItem[] | null {
+  const occ: Occupancy = new Set()
+  mark(occ, fixed)
+  const kept = [fixed, ...items.filter(item => item.id !== fixed.id && item.p !== fixed.p)]
+  const page = items.filter(item => item.id !== fixed.id && item.p === fixed.p).sort(byReading)
+  const icons = page.filter(item => item.w * item.h === 1)
+  const displaced: GridItem[] = []
+  for (const item of page.filter(item => item.w * item.h > 1)) {
+    if (fits(occ, rows, item.p, item.r, item.c, item.w, item.h)) {
+      mark(occ, item)
+      kept.push(item)
+    }
+    else {
+      displaced.push(item)
+    }
+  }
+  for (const order of [[...icons, ...displaced].sort(byReading), [...[...displaced].sort(byAreaThenReading), ...icons]]) {
+    const taken = new Set(occ)
+    const out = [...kept]
+    let placedAll = true
+    for (const item of order) {
+      const spot = freeSpot(taken, rows, fixed.p, item, null)
+      if (!spot) {
+        placedAll = false
+        break
+      }
+      const moved = { ...item, r: spot.r, c: spot.c }
+      mark(taken, moved)
+      out.push(moved)
+    }
+    if (placedAll)
+      return out
+  }
+  return reflowPage(items, fixed, rows)
+}
+
+/** Applies a size picked in the Widgets sheet, closing up the page around a new size when `compact`; null when the shape cannot cover the item's cell or the page has no room. */
+export function sizeOut(items: GridItem[], id: string, shape: Shape, rows: number, compact = false): GridItem[] | null {
   const item = items.find(it => it.id === id)
   if (!item)
     return null
+  if (compact && item.w === shape.w && item.h === shape.h)
+    return items
   const spots: Cell[] = []
   for (let r = item.r - shape.h + 1; r <= item.r; r++) {
     for (let c = item.c - shape.w + 1; c <= item.c; c++) {
@@ -168,8 +210,9 @@ export function sizeOut(items: GridItem[], id: string, shape: Shape, rows: numbe
     }
   }
   spots.sort((a, b) => (item.r - a.r) + (item.c - a.c) - ((item.r - b.r) + (item.c - b.c)))
+  const place = compact ? packPage : reflowPage
   for (const spot of spots) {
-    const out = reflowPage(items, { ...item, ...spot, ...shape }, rows)
+    const out = place(items, { ...item, ...spot, ...shape }, rows)
     if (out)
       return out
   }
@@ -225,8 +268,9 @@ function sizeRange(wanted: number, asked: number, was: number, sameSide: boolean
   return wanted >= was ? [was, wanted] : [wanted, wanted]
 }
 
-function bestResize(items: GridItem[], current: GridItem, request: ReturnType<typeof resizeWant>, allowed: (shape: Shape) => boolean, rows: number, snap: boolean) {
+function bestResize(items: GridItem[], current: GridItem, request: ReturnType<typeof resizeWant>, allowed: (shape: Shape) => boolean, rows: number, snap: boolean, compact: boolean) {
   const { want, asked, anchor: { ax, ay, left, top } } = request
+  const place = compact ? packPage : reflowPage
   const right = want.c === ax
   const down = want.r === ay
   const [w0, w1] = sizeRange(want.w, asked.w, current.w, right === !left, snap)
@@ -244,7 +288,7 @@ function bestResize(items: GridItem[], current: GridItem, request: ReturnType<ty
       if (best && size < best.size)
         continue
       const item = { ...current, r, c, w, h }
-      const out = r === current.r && c === current.c && w === current.w && h === current.h ? items : reflowPage(items, item, rows)
+      const out = r === current.r && c === current.c && w === current.w && h === current.h ? items : place(items, item, rows)
       if (!out)
         continue
       const distance = Math.abs(want.w - w) + Math.abs(want.h - h)
@@ -258,13 +302,14 @@ function bestResize(items: GridItem[], current: GridItem, request: ReturnType<ty
 /**
  * The largest allowed size up to the wanted box that the page can make room for. A shrink to a size that is not
  * allowed stops at the smallest allowed size between the asked and the current one. Unchanged when none fits.
+ * With `compact` the page closes up around the new size.
  */
-export function resizeFit(items: GridItem[], id: string, request: ReturnType<typeof resizeWant>, allowed: (shape: Shape) => boolean, rows: number): ResizeResult {
+export function resizeFit(items: GridItem[], id: string, request: ReturnType<typeof resizeWant>, allowed: (shape: Shape) => boolean, rows: number, compact = false): ResizeResult {
   const current = items.find(item => item.id === id)
   if (!current)
     throw new Error(`Unknown grid item ${id}`)
-  const fit = bestResize(items, current, request, allowed, rows, false) ?? bestResize(items, current, request, allowed, rows, true)
-  const unlimited = bestResize(items, current, request, () => true, rows, false)
+  const fit = bestResize(items, current, request, allowed, rows, false, compact) ?? bestResize(items, current, request, allowed, rows, true, compact)
+  const unlimited = bestResize(items, current, request, () => true, rows, false, compact)
   const unlimitedItem = unlimited?.item ?? current
   return {
     items: fit?.items ?? items,

@@ -343,7 +343,7 @@ export const useMyApps = defineStore('my-apps', () => {
       return
     const current = layouts.value[network] ?? defaultLayout(rows.value, SWAP_SPACE)
     const known = recordsKnown.value
-    const result = reconcile({ layout: current, widgets: known ? facts.value : 'unknown', held, rows: rows.value, nameFor })
+    const result = reconcile({ layout: current, widgets: known ? facts.value : 'unknown', held, rows: rows.value, nameFor, compact: widgets.active })
     let layout = result.layout
     if (known) {
       const keys = new Set(facts.value.map(fact => fact.key))
@@ -501,7 +501,7 @@ export const useMyApps = defineStore('my-apps', () => {
     endHold()
     const layout = editable()
     const tile = layout?.tiles.find(it => it.id === id)
-    const items = layout && sizeOut(toGridItems(layout), id, ICON, layout.rows)
+    const items = layout && sizeOut(toGridItems(layout), id, ICON, layout.rows, widgets.active)
     if (!layout || tile?.kind !== 'app' || !tile.widget || !items)
       return undefined
     const token = takeSnapshot()
@@ -560,13 +560,13 @@ export const useMyApps = defineStore('my-apps', () => {
     let items: GridItem[] | null | undefined
     let token: number | undefined
     if (record && held.has(key)) {
-      if (!size || !record.definition.sizes.includes(size) || factOf(key)?.appUrl !== tile.appUrl || !sizeOut(toGridItems(layout), id, shape, layout.rows))
+      if (!size || !record.definition.sizes.includes(size) || factOf(key)?.appUrl !== tile.appUrl || !sizeOut(toGridItems(layout), id, shape, layout.rows, widgets.active))
         return { done: false }
       held.delete(key)
       endHold()
       now = editable()
       target = now?.tiles.find(it => it.id === id)
-      items = now && sizeOut(toGridItems(now), id, shape, now.rows)
+      items = now && sizeOut(toGridItems(now), id, shape, now.rows, widgets.active)
       if (!now || !target || !items)
         return { done: false }
       token = takeSnapshot({ added: widget })
@@ -575,14 +575,14 @@ export const useMyApps = defineStore('my-apps', () => {
     else {
       const file = widgets.widgetFiles.get(widget.scope)
       const definition = file?.widgets.find(it => it.id === widget.widgetId)
-      if (!file || !definition || !size || !definition.sizes.includes(size) || record || !sizeOut(toGridItems(layout), id, shape, layout.rows) || widgets.addRefusal(widget.scope))
+      if (!file || !definition || !size || !definition.sizes.includes(size) || record || !sizeOut(toGridItems(layout), id, shape, layout.rows, widgets.active) || widgets.addRefusal(widget.scope))
         return { done: false }
       if (definition.permissions?.length && !await requestUserConfirmation({ url: widget.scope, type: 'widget', ...widgets.consentFor(widget.scope, definition) }))
         return { done: false }
       endHold()
       now = editable()
       target = now?.tiles.find(it => it.id === id)
-      items = now && sizeOut(toGridItems(now), id, shape, now.rows)
+      items = now && sizeOut(toGridItems(now), id, shape, now.rows, widgets.active)
       if (!now || !target || target.kind === 'catalog' || target.appUrl !== tile.appUrl || !items || factOf(key))
         return { done: false }
       token = takeSnapshot({ added: widget })
@@ -611,7 +611,7 @@ export const useMyApps = defineStore('my-apps', () => {
       return undefined
     endHold()
     const layout = editable()
-    const items = layout && sizeOut(toGridItems(layout), id, shape, layout.rows)
+    const items = layout && sizeOut(toGridItems(layout), id, shape, layout.rows, widgets.active)
     if (!layout || !items)
       return undefined
     const token = takeSnapshot()

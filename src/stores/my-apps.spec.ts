@@ -808,7 +808,7 @@ describe('held widgets and undo', () => {
     const shaped = await myApps.setTileShape('catalog', { shape: { w: 2, h: 2 } })
     expect(shaped).toEqual({ done: true, undoToken: expect.any(Number) })
     await flushPromises()
-    expect(drawn(myApps.tiles)).toEqual(['catalog p0 r0 c0 2x2', SWAP_SPACE_ICON])
+    expect(drawn(myApps.tiles)).toEqual(['catalog p0 r0 c0 2x2', `app ${SWAP_SPACE} p0 r0 c2 1x1`])
     myApps.undo(shaped.undoToken!)
     await flushPromises()
     expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON])
@@ -830,6 +830,44 @@ describe('held widgets and undo', () => {
     await flushPromises()
     expect(drawn(myApps.tiles)).toEqual(before)
     expect(myApps.canUndo).toBe(false)
+  })
+})
+
+describe('closing up around a new size', () => {
+  it('closes up the icons in their order around a widget set to a smaller shape while widgets are on', async () => {
+    const [A, B, C, D, E, F] = ['a', 'b', 'c', 'd', 'e', 'f'].map(name => `https://${name}.example/`) as [string, string, string, string, string, string]
+    const icon = (appUrl: string, r: number, c: number) => ({ kind: 'app', id: tileIdForApp(appUrl), appUrl, name: appUrl, p: 0, r, c, w: 1, h: 1 })
+    memory.set('myAppsLayout', JSON.stringify({ mainnet: { rows: 6, hidden: {}, tiles: [
+      { kind: 'catalog', id: 'catalog', p: 0, r: 0, c: 0, w: 4, h: 2 },
+      { kind: 'app', id: tileIdForApp(X), appUrl: X, name: 'X', widget: { scope: X, widgetId: 'main' }, p: 0, r: 2, c: 0, w: 2, h: 2 },
+      icon(A, 2, 2),
+      icon(B, 2, 3),
+      icon(C, 3, 2),
+      icon(D, 3, 3),
+      icon(E, 4, 0),
+      icon(F, 4, 1),
+    ] } }))
+    memory.set('myAppsLayoutRestored', String(NOW))
+    memory.set('miniAppWidgets', JSON.stringify([storedWidget(X, 'main', '2x2', ['2x2', '2x1'], { appUrl: X, isDefault: true })]))
+    memory.set('miniAppWidgetsRestored', String(NOW))
+    const { myApps, widgets } = await setup()
+    expect(drawn(myApps.tiles)).toEqual([CATALOG, `app ${X} [main] p0 r2 c0 2x2`, `app ${A} p0 r2 c2 1x1`, `app ${B} p0 r2 c3 1x1`, `app ${C} p0 r3 c2 1x1`, `app ${D} p0 r3 c3 1x1`, `app ${E} p0 r4 c0 1x1`, `app ${F} p0 r4 c1 1x1`])
+
+    const shaped = await myApps.setTileShape(tileIdForApp(X), { widget: { scope: X, widgetId: 'main' }, shape: { w: 2, h: 1 } })
+    expect(shaped).toEqual({ done: true, undoToken: expect.any(Number) })
+    await flushPromises()
+    expect(drawn(myApps.tiles)).toEqual([CATALOG, `app ${X} [main] p0 r2 c0 2x1`, `app ${A} p0 r2 c2 1x1`, `app ${B} p0 r2 c3 1x1`, `app ${C} p0 r3 c0 1x1`, `app ${D} p0 r3 c1 1x1`, `app ${E} p0 r3 c2 1x1`, `app ${F} p0 r3 c3 1x1`])
+    expect(widgets.widgets.map(w => w.size)).toEqual(['2x1'])
+  })
+
+  it('leaves the icons where they were when the catalog gets smaller while widgets are off', async () => {
+    const { myApps } = await setup()
+    app.widgetsEnabled = false
+    await flushPromises()
+    const shaped = await myApps.setTileShape('catalog', { shape: { w: 4, h: 1 } })
+    expect(shaped).toEqual({ done: true, undoToken: expect.any(Number) })
+    await flushPromises()
+    expect(drawn(myApps.tiles)).toEqual(['catalog p0 r0 c0 4x1', SWAP_SPACE_ICON])
   })
 })
 

@@ -6,6 +6,7 @@ import {
   dragCell,
   GRID_COLS,
   overlaps,
+  packPage,
   pageCount,
   placeNew,
   reflow,
@@ -491,6 +492,82 @@ describe('more placement rules', () => {
   })
 })
 
+describe('closing up', () => {
+  it('closes the gap when a widget gets smaller', () => {
+    const items = build([['W W a b', 'W W c d', 'e f . .']])
+    const out = packPage(items, { id: 'W', p: 0, r: 0, c: 0, w: 2, h: 1 }, 3)
+    expect(byId(out!)).toEqual(byId(build([['W W a b', 'c d e f', '. . . .']])))
+  })
+
+  it('moves icons along in their order when an icon grows', () => {
+    const items = build([['a b c d', 'e . . .']])
+    const out = packPage(items, { id: 'a', p: 0, r: 0, c: 0, w: 2, h: 2 }, 2)
+    expect(byId(out!)).toEqual(byId(build([['a a b c', 'a a d e']])))
+  })
+
+  it('leaves another widget where it is when its spot stays free', () => {
+    const items = build([['a b V V', 'c d V V', 'e . . .']])
+    const out = packPage(items, { id: 'a', p: 0, r: 0, c: 0, w: 2, h: 1 }, 3)
+    expect(byId(out!)).toEqual(byId(build([['a a V V', 'b c V V', 'd e . .']])))
+  })
+
+  it('places a displaced widget before the icons when reading order leaves it no room', () => {
+    const items = build([['a b c .', 'V V . .', 'V V x .']])
+    const out = packPage(items, { id: 'x', p: 0, r: 2, c: 0, w: 4, h: 1 }, 3)
+    expect(byId(out!)).toEqual(byId(build([['V V a b', 'V V c .', 'x x x x']])))
+  })
+
+  it('says no when the page cannot hold everything', () => {
+    const items = build([['a b c d', 'e f g h']])
+    expect(packPage(items, { id: 'a', p: 0, r: 0, c: 0, w: 2, h: 2 }, 2)).toBeNull()
+  })
+
+  it('places as today when closing up finds no room in either order', () => {
+    const items = build([[
+      '1  0  0  5',
+      '.  0  0  .',
+      '.  0  0  .',
+      '3  3  3  3',
+      '10 10 .  .',
+    ]])
+    const out = sizeOut(items, '10', { w: 2, h: 3 }, 5, true)
+    expect(out).not.toBeNull()
+    expect(gridOf(out!, 0, 5)).toEqual(drawn([
+      '1  .  .  5',
+      '3  3  3  3',
+      '10 10 0  0',
+      '10 10 0  0',
+      '10 10 0  0',
+    ], 5))
+    expect(out).toEqual(sizeOut(items, '10', { w: 2, h: 3 }, 5))
+  })
+
+  it('never moves a tile on another page', () => {
+    const items = build([['W W a .', 'W W . .'], ['q . . r']])
+    const out = packPage(items, { id: 'W', p: 0, r: 0, c: 0, w: 2, h: 1 }, 2)!
+    expect(out.filter(it => it.p === 1)).toEqual(items.filter(it => it.p === 1))
+  })
+
+  it('sizeOut closes up only when asked to', () => {
+    const items = build([['W W a b', 'W W c d', 'e f . .']])
+    expect(byId(sizeOut(items, 'W', { w: 2, h: 1 }, 3, true)!)).toEqual(byId(build([['W W a b', 'c d e f', '. . . .']])))
+    expect(byId(sizeOut(items, 'W', { w: 2, h: 1 }, 3)!)).toEqual(byId(build([['W W a b', '. . c d', 'e f . .']])))
+  })
+
+  it('sizeOut leaves the page as it is when the size does not change', () => {
+    const items = build([['W W a .', 'b c d e']])
+    expect(sizeOut(items, 'W', { w: 2, h: 1 }, 2, true)).toEqual(items)
+  })
+
+  it('resizeFit closes up only when asked to', () => {
+    const items = build([['W W a b', 'W W c d', 'e f . .']])
+    const W = items.find(it => it.id === 'W')!
+    const request = resizeWant(W, 'b', { fx: 2, fy: 1 }, 3)
+    expect(byId(resizeFit(items, 'W', request, () => true, 3, true).items)).toEqual(byId(build([['W W a b', 'c d e f', '. . . .']])))
+    expect(byId(resizeFit(items, 'W', request, () => true, 3).items)).toEqual(byId(build([['W W a b', '. . c d', 'e f . .']])))
+  })
+})
+
 interface Step {
   kind: 'place' | 'move' | 'size' | 'resize' | 'commit'
   rows: number
@@ -499,8 +576,12 @@ interface Step {
   inputBefore: string
   after: GridItem[] | null
   fixed?: GridItem
+  target?: GridItem
   placed?: GridItem
+  shape?: Shape
+  request?: ReturnType<typeof resizeWant>
   resized?: GridItem
+  pageFull?: boolean
   allowed?: (shape: Shape) => boolean
 }
 
@@ -516,7 +597,7 @@ function mulberry32(seed: number) {
 
 const HANDLES: Handle[] = ['tl', 'tr', 'bl', 'br', 't', 'r', 'b', 'l']
 
-function runSequences(onStep: (step: Step) => void) {
+function runSequences(onStep: (step: Step) => void, compact = false) {
   for (let seed = 1; seed <= 200; seed++) {
     const rand = mulberry32(seed)
     const int = (n: number) => Math.floor(rand() * n)
@@ -540,14 +621,14 @@ function runSequences(onStep: (step: Step) => void) {
       else if (roll < 7) {
         const w = 1 + int(GRID_COLS)
         const shape = { w, h: w === 1 ? 1 : 1 + int(rows) }
-        step = { kind: 'size', rows, state, input: state, inputBefore: stateBefore, after: sizeOut(state, target.id, shape, rows) }
+        step = { kind: 'size', rows, state, input: state, inputBefore: stateBefore, after: sizeOut(state, target.id, shape, rows, compact), target, shape }
       }
       else if (roll < 9) {
         const own = (shape: Shape) => (shape.w === target.w && shape.h === target.h) || (shape.w === 2 && shape.h === 2) || (shape.w === 4 && shape.h === 2)
         const allowed = int(2) === 0 ? ANY_SIZE : own
         const request = resizeWant(target, HANDLES[int(HANDLES.length)], { fx: rand() * GRID_COLS, fy: rand() * rows }, rows)
-        const result = resizeFit(state, target.id, request, allowed, rows)
-        step = { kind: 'resize', rows, state, input: state, inputBefore: stateBefore, after: result.items, resized: result.item, allowed }
+        const result = resizeFit(state, target.id, request, allowed, rows, compact)
+        step = { kind: 'resize', rows, state, input: state, inputBefore: stateBefore, after: result.items, target, request, resized: result.item, pageFull: result.pageFull, allowed }
       }
       else {
         step = { kind: 'commit', rows, state, input: state, inputBefore: stateBefore, after: commit(state) }
@@ -569,88 +650,117 @@ function expectNoOverlap(items: GridItem[]) {
 }
 
 describe('invariants over random sequences', () => {
-  it('invariant 1: no overlaps: no two items overlap on any page after any operation', () => {
-    runSequences((step) => {
-      if (step.after)
-        expectNoOverlap(step.after)
+  for (const compact of [false, true]) {
+    it(`invariant 1: no overlaps: no two items overlap on any page after any operation${compact ? ', closing up' : ''}`, () => {
+      runSequences((step) => {
+        if (step.after)
+          expectNoOverlap(step.after)
+      }, compact)
     })
-  })
 
-  it('invariant 2: other pages untouched: items on other pages are returned unchanged by reflowPage', () => {
-    runSequences((step) => {
-      if (step.kind !== 'move' || !step.after || !step.fixed)
-        return
-      for (const item of step.input.filter(it => it.p !== step.fixed!.p))
-        expect(get(step.after, item.id)).toEqual(item)
+    it(`invariant 2: other pages untouched: items on other pages are returned unchanged by reflowPage${compact ? ', closing up' : ''}`, () => {
+      runSequences((step) => {
+        if (step.kind !== 'move' || !step.after || !step.fixed)
+          return
+        for (const item of step.input.filter(it => it.p !== step.fixed!.p))
+          expect(get(step.after, item.id)).toEqual(item)
+      }, compact)
     })
-  })
 
-  it('invariant 3: fixed item exact: the fixed item is in the output exactly as given', () => {
-    runSequences((step) => {
-      if (step.kind === 'move' && step.after)
-        expect(get(step.after, step.fixed!.id)).toEqual(step.fixed)
+    it(`invariant 3: fixed item exact: the fixed item is in the output exactly as given${compact ? ', closing up' : ''}`, () => {
+      runSequences((step) => {
+        if (step.kind === 'move' && step.after)
+          expect(get(step.after, step.fixed!.id)).toEqual(step.fixed)
+      }, compact)
     })
-  })
 
-  it('invariant 4: null means everything is restored: a failed reflowPage leaves the input untouched and a successful one keeps every item once', () => {
+    it(`invariant 4: null means everything is restored: a failed reflowPage leaves the input untouched and a successful one keeps every item once${compact ? ', closing up' : ''}`, () => {
+      runSequences((step) => {
+        if (step.kind !== 'move')
+          return
+        if (!step.after) {
+          expect(JSON.stringify(step.input)).toBe(step.inputBefore)
+          return
+        }
+        expect(step.after).toHaveLength(step.input.length + 1)
+        expect(new Set(step.after.map(item => item.id)).size).toBe(step.after.length)
+        for (const item of step.input.filter(it => !overlaps(it, step.fixed!)))
+          expect(get(step.after, item.id)).toEqual(item)
+      }, compact)
+    })
+
+    it(`invariant 5: no-op is idempotent: reflowPage with an item at its own spot returns the same layout${compact ? ', closing up' : ''}`, () => {
+      runSequences((step) => {
+        const own = step.state[step.state.length - 1]
+        const out = reflowPage(step.state, own, step.rows)
+        expect(out).not.toBeNull()
+        expect(byId(out!)).toEqual(byId(step.state))
+      }, compact)
+    })
+
+    it(`invariant 6: pages stay contiguous: after commit page numbers are 0 to n-1 with no empty page${compact ? ', closing up' : ''}`, () => {
+      runSequences((step) => {
+        if (step.kind !== 'commit')
+          return
+        const pages = [...new Set(step.after!.map(item => item.p))].sort((a, b) => a - b)
+        expect(pages).toEqual(pages.map((_, index) => index))
+      }, compact)
+    })
+
+    it(`invariant 7: new apps are icons: placeNew yields 1x1 on the last page or on last + 1${compact ? ', closing up' : ''}`, () => {
+      runSequences((step) => {
+        if (step.kind !== 'place')
+          return
+        const last = Math.max(0, ...step.input.map(item => item.p))
+        const placed = step.placed!
+        expect(shapeOf(placed)).toEqual({ w: 1, h: 1 })
+        expect([last, last + 1]).toContain(placed.p)
+        if (placed.p === last + 1)
+          expect(placed).toMatchObject({ r: 0, c: 0 })
+      }, compact)
+    })
+
+    it(`invariant 8: resize stays in bounds: resizeFit never yields a 1xN, leaves the page or picks a size that is not allowed${compact ? ', closing up' : ''}`, () => {
+      runSequences((step) => {
+        if (step.kind !== 'resize')
+          return
+        const item = step.resized!
+        expect(item.w === 1 && item.h > 1).toBe(false)
+        expect(item.r).toBeGreaterThanOrEqual(0)
+        expect(item.c).toBeGreaterThanOrEqual(0)
+        expect(item.r + item.h).toBeLessThanOrEqual(step.rows)
+        expect(item.c + item.w).toBeLessThanOrEqual(GRID_COLS)
+        expect(step.allowed!(shapeOf(item))).toBe(true)
+        expect(get(step.after!, item.id)).toEqual(item)
+      }, compact)
+    })
+  }
+
+  it('invariant 9: closing up: a compact size change keeps every item once and on the page, moves no tile on another page, and is never refused or kept smaller where placing as today has room', () => {
+    const area = ({ w, h }: Shape) => w * h
     runSequences((step) => {
-      if (step.kind !== 'move')
+      if (step.kind !== 'size' && step.kind !== 'resize')
         return
-      if (!step.after) {
-        expect(JSON.stringify(step.input)).toBe(step.inputBefore)
-        return
+      const target = step.target!
+      if (step.kind === 'size' && sizeOut(step.input, target.id, step.shape!, step.rows))
+        expect(step.after, 'refused a size that has room today').not.toBeNull()
+      if (step.kind === 'resize') {
+        const today = resizeFit(step.input, target.id, step.request!, step.allowed!, step.rows)
+        if (!today.pageFull)
+          expect(step.pageFull, 'page full where today has room').toBe(false)
+        if (today.item.w !== target.w || today.item.h !== target.h)
+          expect(shapeOf(step.resized!), 'kept the size today changes').not.toEqual(shapeOf(target))
+        if (area(today.item) > area(target))
+          expect(area(step.resized!), 'stopped smaller than today').toBeGreaterThanOrEqual(area(today.item))
       }
-      expect(step.after).toHaveLength(step.input.length + 1)
-      expect(new Set(step.after.map(item => item.id)).size).toBe(step.after.length)
-      for (const item of step.input.filter(it => !overlaps(it, step.fixed!)))
+      if (!step.after)
+        return
+      expect(step.after.map(item => item.id).sort()).toEqual(step.input.map(item => item.id).sort())
+      for (const item of step.after)
+        expect(item.r >= 0 && item.c >= 0 && item.r + item.h <= step.rows && item.c + item.w <= GRID_COLS, `${item.id} on its page`).toBe(true)
+      for (const item of step.input.filter(it => it.p !== target.p))
         expect(get(step.after, item.id)).toEqual(item)
-    })
-  })
-
-  it('invariant 5: no-op is idempotent: reflowPage with an item at its own spot returns the same layout', () => {
-    runSequences((step) => {
-      const own = step.state[step.state.length - 1]
-      const out = reflowPage(step.state, own, step.rows)
-      expect(out).not.toBeNull()
-      expect(byId(out!)).toEqual(byId(step.state))
-    })
-  })
-
-  it('invariant 6: pages stay contiguous: after commit page numbers are 0 to n-1 with no empty page', () => {
-    runSequences((step) => {
-      if (step.kind !== 'commit')
-        return
-      const pages = [...new Set(step.after!.map(item => item.p))].sort((a, b) => a - b)
-      expect(pages).toEqual(pages.map((_, index) => index))
-    })
-  })
-
-  it('invariant 7: new apps are icons: placeNew yields 1x1 on the last page or on last + 1', () => {
-    runSequences((step) => {
-      if (step.kind !== 'place')
-        return
-      const last = Math.max(0, ...step.input.map(item => item.p))
-      const placed = step.placed!
-      expect(shapeOf(placed)).toEqual({ w: 1, h: 1 })
-      expect([last, last + 1]).toContain(placed.p)
-      if (placed.p === last + 1)
-        expect(placed).toMatchObject({ r: 0, c: 0 })
-    })
-  })
-
-  it('invariant 8: resize stays in bounds: resizeFit never yields a 1xN, leaves the page or picks a size that is not allowed', () => {
-    runSequences((step) => {
-      if (step.kind !== 'resize')
-        return
-      const item = step.resized!
-      expect(item.w === 1 && item.h > 1).toBe(false)
-      expect(item.r).toBeGreaterThanOrEqual(0)
-      expect(item.c).toBeGreaterThanOrEqual(0)
-      expect(item.r + item.h).toBeLessThanOrEqual(step.rows)
-      expect(item.c + item.w).toBeLessThanOrEqual(GRID_COLS)
-      expect(step.allowed!(shapeOf(item))).toBe(true)
-      expect(get(step.after!, item.id)).toEqual(item)
-    })
+    }, true)
   })
 })
 

@@ -74,10 +74,10 @@ function record(app: string, widgetId: string, shape: WidgetShape, { offered = [
   }
 }
 
-interface RunOptions { held?: string[], rows?: number }
+interface RunOptions { held?: string[], rows?: number, compact?: boolean }
 
-function run(layout: StoredLayout, widgets: WidgetFacts[] | 'unknown', { held = [], rows = layout.rows }: RunOptions = {}): ReconcileResult {
-  return reconcile({ layout, widgets, held: new Set(held), rows, nameFor })
+function run(layout: StoredLayout, widgets: WidgetFacts[] | 'unknown', { held = [], rows = layout.rows, compact = false }: RunOptions = {}): ReconcileResult {
+  return reconcile({ layout, widgets, held: new Set(held), rows, nameFor, compact })
 }
 
 function expectSound({ rows, tiles }: StoredLayout) {
@@ -113,16 +113,16 @@ function applied(widgets: WidgetFacts[], { setShapes, removeWidgets, placedLegac
     })
 }
 
-function expectStable(result: ReconcileResult, widgets: WidgetFacts[] | 'unknown', held: string[] = []) {
+function expectStable(result: ReconcileResult, widgets: WidgetFacts[] | 'unknown', held: string[] = [], compact = false) {
   const next = widgets === 'unknown' ? widgets : applied(widgets, result)
-  expect(run(result.layout, next, { held }), 'a second pass changes nothing').toEqual({ layout: result.layout, ...nothing })
+  expect(run(result.layout, next, { held, compact }), 'a second pass changes nothing').toEqual({ layout: result.layout, ...nothing })
 }
 
 function expectReconciled(layout: StoredLayout, widgets: WidgetFacts[] | 'unknown', expected: ReconcileResult, options: RunOptions = {}) {
   const result = run(layout, widgets, options)
   expect(result).toEqual(expected)
   expectSound(result.layout)
-  expectStable(result, widgets, options.held)
+  expectStable(result, widgets, options.held, options.compact)
 }
 
 function frozen<T>(value: T): T {
@@ -193,6 +193,31 @@ describe('reconcile', () => {
       removeWidgets: [],
       placedLegacy: [],
     })
+  })
+
+  it('reshapes a widget whose size the file drops without closing up the page, also when compact', () => {
+    const defs = { CAT, A: showing('a', 'price'), B: icon('b'), C: icon('c'), D: icon('d'), E: icon('e'), F: icon('f') }
+    const before = draw([[
+      'CAT CAT CAT CAT',
+      'A   A   B   C',
+      'A   A   D   E',
+      'F   .   .   .',
+    ]], defs)
+    const widgets = [record('a', 'price', '2x2', { offered: ['2x1'] })]
+    const expected = {
+      layout: draw([[
+        'CAT CAT CAT CAT',
+        'A   A   B   C',
+        '.   .   D   E',
+        'F   .   .   .',
+      ]], defs),
+      setShapes: [{ key: keyOf('a', 'price'), shape: { w: 2, h: 1 } }],
+      removeWidgets: [],
+      placedLegacy: [],
+    }
+
+    expectReconciled(before, widgets, expected, { compact: true })
+    expectReconciled(before, widgets, expected)
   })
 
   it('breaks a tie in area by closeness to the old shape, then by the file\'s order', () => {
@@ -280,6 +305,34 @@ describe('reconcile', () => {
         'A   A   B   .',
         'A   A   .   .',
       ]], { CAT, A: showing('a', 'price'), B: icon('b') }),
+      ...nothing,
+    })
+  })
+
+  it('closes up the icons after an icon grown into a new default widget in their order, only when compact', () => {
+    const defs = { CAT, A: icon('a'), B: icon('b'), C: icon('c'), D: icon('d'), E: icon('e') }
+    const grown = { ...defs, A: showing('a', 'price') }
+    const before = draw([[
+      'CAT CAT CAT CAT',
+      'A   B   C   D',
+      'E   .   .   .',
+    ]], defs)
+    const widgets = [record('a', 'price', '2x2', { isDefault: true })]
+
+    expectReconciled(before, widgets, {
+      layout: draw([[
+        'CAT CAT CAT CAT',
+        'A   A   B   C',
+        'A   A   D   E',
+      ]], grown),
+      ...nothing,
+    }, { compact: true })
+    expectReconciled(before, widgets, {
+      layout: draw([[
+        'CAT CAT CAT CAT',
+        'A   A   C   D',
+        'A   A   B   E',
+      ]], grown),
       ...nothing,
     })
   })
@@ -445,6 +498,31 @@ describe('reconcile', () => {
       ]], { CAT, A: showing('a', 'chart'), B: icon('b'), a2: extra('a', 'price') }),
       ...nothing,
     })
+  })
+
+  it('restores widgets set aside while widgets were off without closing up the page, also when compact', () => {
+    const defs = { CAT, A: icon('a'), B: icon('b'), W: icon('w'), V: icon('v') }
+    const before = draw([[
+      'CAT CAT CAT CAT',
+      'CAT CAT CAT CAT',
+      'W   .   A   B',
+      '.   .   .   .',
+      'V   .   .   .',
+      '.   .   .   .',
+    ]], defs, 6, { [urlOf('w')]: keyOf('w', 'main'), [urlOf('v')]: keyOf('v', 'main') })
+    const widgets = [record('w', 'main', '2x2', { isDefault: true }), record('v', 'main', '2x2', { isDefault: true })]
+
+    expectReconciled(before, widgets, {
+      layout: draw([[
+        'CAT CAT CAT CAT',
+        'CAT CAT CAT CAT',
+        'W   W   A   B',
+        'W   W   .   .',
+        'V   V   .   .',
+        'V   V   .   .',
+      ]], { ...defs, W: showing('w', 'main'), V: showing('v', 'main') }, 6),
+      ...nothing,
+    }, { compact: true })
   })
 
   it('leaves tiles alone while the widget list is not readable', () => {
@@ -677,7 +755,7 @@ describe('reconcile', () => {
     frozen(layout)
     frozen(widgets)
 
-    const result = reconcile({ layout, widgets, held, rows: 4, nameFor })
+    const result = reconcile({ layout, widgets, held, rows: 4, nameFor, compact: false })
     iconView(layout)
 
     expect({ layout, widgets, held }).toEqual(before)
