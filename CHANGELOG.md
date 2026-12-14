@@ -2,6 +2,27 @@
 
 All notable changes to Nimiq Pay.
 
+## 2.26.0 — 2026-12-14
+
+### Face unlock and screen lock on Android
+On Android, you can now unlock the app with face unlock or your phone's screen lock. It is off by default because anyone who knows your screen lock could then open the app.
+
+_How to use:_ Go to Settings > Security, turn on "Allow face unlock and screen lock" and confirm with your app PIN.
+
+### Open Nimiq payment links
+Nimiq payment links now open straight into the payment screen and keep the message in the link. The app always asks for your PIN before paying from a link. If a link opens the app while it is locked, it expires after 5 minutes.
+
+_How to use:_ Tap a Nimiq payment link on your phone. The app opens with the payment ready to review.
+
+### Safer checkout payments
+Before you pay a store order, the app checks that the order isn't already paid, that the payment goes to the order's recipient and that the order is in a currency you can pay. If the NIM amount doesn't match the order price, you'll see a warning.
+
+### New way to send USDT
+USDT transfers now go through Nimiq's own relay, which pays the network fee and takes its fee in USDT. Paying Lightning invoices with USDT is paused for now.
+
+### Fixes and improvements
+Mini Apps can use the microphone on Android. When a Mini App opens a link, the warning now shows the site that will really open. The home screen tells you when connecting takes longer than usual, and on Android, Back on the main screen minimizes the app. We also filled in missing German, French, Portuguese and Spanish translations.
+
 ## 2.25.0 — 2026-11-30
 
 ### Tappable links in support chat
