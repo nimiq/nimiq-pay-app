@@ -324,6 +324,10 @@ export function trackStrayHtlcRecovery(props: {
   capture('stray_htlc_recovery', props)
 }
 
+export function trackUsdtPaymentRecovery(props: { outcome: 'resolved' | 'rejected' | 'unknown' }): void {
+  capture('usdt_payment_recovery', props)
+}
+
 export function trackSyncSlow(props: { duration_ms: number, finished: boolean, discovery_complete?: boolean, error_count?: number }): void {
   capture('sync_slow', { stage: 'remote_signer_verification', ...props })
 }
