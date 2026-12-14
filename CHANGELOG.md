@@ -2,6 +2,20 @@
 
 All notable changes to Nimiq Pay.
 
+## 2.26.1 — 2026-12-14
+
+### Safer Mini App signing
+Before you approve a Mini App request that could move tokens from your wallet, Nimiq Pay now shows a red warning. It lists who can receive the funds, the amount, any fee and when the permission expires.
+
+### Payment links open reliably
+Scanning or opening a Nimiq payment link now goes straight to the payment preview instead of getting stuck on the scanner.
+
+### Clearer payment link errors
+If a payment link can't be used, for example because its message is too long, you now see an error explaining why.
+
+### Your chosen payment stays put
+If you scan or type a different code while a payment link is still loading, the slower result no longer replaces the payment you picked or shows an error at the PIN step.
+
 ## 2.26.0 — 2026-12-14
 
 ### Face unlock and screen lock on Android
