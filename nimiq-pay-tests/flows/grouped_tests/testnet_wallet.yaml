@@ -16,5 +16,6 @@ tags:
 - evalScript: ${output.sharedWallet = true}
 
 - runFlow: ../francisco_tests/pay_nim_manual.yaml
+- runFlow: ../francisco_tests/pay_nim_link.yaml
 - runFlow: ../francisco_tests/withdraw_nim_testnet.yaml
 - runFlow: ../francisco_tests/settings_nim_decimals.yaml

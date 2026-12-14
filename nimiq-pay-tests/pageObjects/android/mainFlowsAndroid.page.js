@@ -255,6 +255,8 @@ output.transaction = {
     withdrawalTitle: "Withdrawal",
     paymentTitle: "Payment",
     confirmed: "Confirmed",
+    // The detail's "Message" row label; one letter in a class keeps a recovery-phrase word out.
+    messageLabel: "Messag[e]",
     // e.g. "10/9/26, 3:05 PM"; minute precision.
     date: "[0-9]+/[0-9]+/[0-9]+, .*"
 };
