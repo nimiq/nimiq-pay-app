@@ -1,4 +1,4 @@
-import type { UserConfirmationRequest } from '@/composables/useMiniAppHost'
+import type { TypedDataFundsAccess, UserConfirmationRequest } from '@/composables/useMiniAppHost'
 import { ExtendedDialog } from 'capacitor-extended-dialog'
 import { formatEther } from 'ethers'
 import { useCurrencyFormatter } from '@/composables/useCurrencyFormatter'
@@ -317,7 +317,7 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
 
     case 'typed-data-funds': {
       const appName = request.name || new URL(request.url).hostname
-      const { spender, allowances, fee, expiry, verifyingContract, primaryType } = request.data
+      const { spender, allowances, transfer, fee, expiry, verifyingContract, primaryType } = request.data
       const amount = allowances
         .map(({ token, amount, unlimited }) => unlimited ? i18n.t('unlimited {token}', { token }) : i18n.t('up to {amount} {token}', { amount, token }))
         .join(', ')
@@ -326,8 +326,11 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
         { title: i18n.t('Contract'), value: verifyingContract },
         { title: i18n.t('Type'), value: primaryType },
       ]
+      const formatPayout = ({ token, amount, unlimited }: TypedDataFundsAccess['allowances'][number]) => unlimited ? i18n.t('unlimited {token}', { token }) : `${amount} ${token}`
+      if (transfer)
+        rows.push({ title: i18n.t('Recipient'), value: transfer.receiver }, { title: i18n.t('Amount'), value: formatPayout(transfer) })
       if (fee)
-        rows.push({ title: i18n.t('Fee'), value: `${fee.amount} ${fee.token}` })
+        rows.push({ title: i18n.t('Relay'), value: fee.receiver }, { title: i18n.t('Fee'), value: formatPayout(fee) })
       if (expiry !== undefined) {
         const validUntil = new Date(Number(expiry) * 1000)
         rows.push({ title: i18n.t('Valid until'), value: expiry === null || Number.isNaN(validUntil.getTime()) ? i18n.t('No expiry') : validUntil.toLocaleString() })
@@ -337,7 +340,9 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
         title: i18n.t('Allow access to your funds?'),
         subtitle: spender && amount
           ? i18n.t('{appName} asks for a signature that lets {spender} move {amount} from your wallet.', { appName, spender, amount })
-          : i18n.t('{appName} asks for a signature that can move funds from your wallet.', { appName }),
+          : amount
+            ? i18n.t('{appName} asks for a signature that can move {amount} from your wallet.', { appName, amount })
+            : i18n.t('{appName} asks for a signature that can move funds from your wallet.', { appName }),
         headerLogo: resolveMiniAppLogo(request.url),
         headerLogoCornerRadius: -1,
         rows,

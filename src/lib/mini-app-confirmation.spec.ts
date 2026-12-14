@@ -218,25 +218,80 @@ describe('requestUserConfirmation typed data funds access', () => {
     }))
   })
 
-  it('shows a gasless transfer fee apart from the recipient amount', async () => {
+  const gasless = {
+    ...data,
+    kind: 'gasless_transfer' as const,
+    primaryType: 'GaslessTransfer',
+    spender: undefined,
+    expiry: '1900000000',
+  }
+  const relay = '0x3333333333333333333333333333333333333333'
+
+  it('shows the total outflow and each gasless transfer payout with its receiver', async () => {
     await requestUserConfirmation({
       type: 'typed-data-funds',
       network: 'ethereum',
       url: 'https://app.example',
       name: 'Example',
       data: {
-        ...data,
-        kind: 'gasless_transfer',
-        primaryType: 'GaslessTransfer',
-        allowances: [{ token: 'USDT0', amount: '5.0', unlimited: false }],
-        fee: { token: 'USDT0', amount: '0.1', unlimited: false },
-        expiry: '1900000000',
+        ...gasless,
+        allowances: [{ token: 'USDT0', amount: '5.1', unlimited: false }],
+        transfer: { receiver: data.spender, token: 'USDT0', amount: '5.0', unlimited: false },
+        fee: { receiver: relay, token: 'USDT0', amount: '0.1', unlimited: false },
       },
     })
 
     expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
-      subtitle: `Example asks for a signature that lets ${data.spender} move up to 5.0 USDT0 from your wallet.`,
-      rows: expect.arrayContaining([{ title: 'Fee', value: '0.1 USDT0' }]),
+      subtitle: 'Example asks for a signature that can move up to 5.1 USDT0 from your wallet.',
+      rows: expect.arrayContaining([
+        { title: 'Recipient', value: data.spender },
+        { title: 'Amount', value: '5.0 USDT0' },
+        { title: 'Relay', value: relay },
+        { title: 'Fee', value: '0.1 USDT0' },
+      ]),
+    }))
+  })
+
+  it('names the relay that takes the balance as a gasless transfer fee', async () => {
+    await requestUserConfirmation({
+      type: 'typed-data-funds',
+      network: 'ethereum',
+      url: 'https://app.example',
+      name: 'Example',
+      data: {
+        ...gasless,
+        allowances: [{ token: 'USDT0', amount: '250.000001', unlimited: false }],
+        transfer: { receiver: data.spender, token: 'USDT0', amount: '0.000001', unlimited: false },
+        fee: { receiver: relay, token: 'USDT0', amount: '250.0', unlimited: false },
+      },
+    })
+
+    expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
+      subtitle: 'Example asks for a signature that can move up to 250.000001 USDT0 from your wallet.',
+      rows: expect.arrayContaining([
+        { title: 'Relay', value: relay },
+        { title: 'Fee', value: '250.0 USDT0' },
+      ]),
+    }))
+  })
+
+  it('marks an unlimited gasless transfer fee', async () => {
+    await requestUserConfirmation({
+      type: 'typed-data-funds',
+      network: 'ethereum',
+      url: 'https://app.example',
+      name: 'Example',
+      data: {
+        ...gasless,
+        allowances: [{ token: 'USDT0', amount: '0', unlimited: true }],
+        transfer: { receiver: data.spender, token: 'USDT0', amount: '0.000001', unlimited: false },
+        fee: { receiver: relay, token: 'USDT0', amount: '0', unlimited: true },
+      },
+    })
+
+    expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
+      subtitle: 'Example asks for a signature that can move unlimited USDT0 from your wallet.',
+      rows: expect.arrayContaining([{ title: 'Fee', value: 'unlimited USDT0' }]),
     }))
   })
 
