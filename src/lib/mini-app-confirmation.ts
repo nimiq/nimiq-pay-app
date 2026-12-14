@@ -14,6 +14,7 @@ import { useMiniApps } from '@/stores/mini-apps'
 import { STAKING_CONTRACT_ADDRESS } from '@/stores/nimiq-network'
 
 const logger = useLogger('mini-app-confirmation')
+const DANGER_COLOR = '#D94432'
 
 function resolveMiniAppLogo(url: string): string {
   return useMiniApps().iconForUrl(url) ?? getFaviconUrl(url)
@@ -309,6 +310,39 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
         message: displayMessage,
         confirmButtonTitle: i18n.t('Sign'),
         cancelButtonTitle: i18n.t('Reject'),
+        timeout,
+      })
+      return result.confirmed
+    }
+
+    case 'typed-data-funds': {
+      const appName = request.name || new URL(request.url).hostname
+      const { spender, allowances, expiry, verifyingContract, primaryType } = request.data
+      const amount = allowances
+        .map(({ token, amount, unlimited }) => unlimited ? i18n.t('unlimited {token}', { token }) : i18n.t('up to {amount} {token}', { amount, token }))
+        .join(', ')
+
+      const rows: { title: string, value: string }[] = [
+        { title: i18n.t('Contract'), value: verifyingContract },
+        { title: i18n.t('Type'), value: primaryType },
+      ]
+      if (expiry !== undefined) {
+        const validUntil = new Date(Number(expiry) * 1000)
+        rows.push({ title: i18n.t('Valid until'), value: expiry === null || Number.isNaN(validUntil.getTime()) ? i18n.t('No expiry') : validUntil.toLocaleString() })
+      }
+
+      const result = await ExtendedDialog.sheet({
+        title: i18n.t('Allow access to your funds?'),
+        subtitle: spender && amount
+          ? i18n.t('{appName} asks for a signature that lets {spender} move {amount} from your wallet.', { appName, spender, amount })
+          : i18n.t('{appName} asks for a signature that can move funds from your wallet.', { appName }),
+        headerLogo: resolveMiniAppLogo(request.url),
+        headerLogoCornerRadius: -1,
+        rows,
+        confirmButtonTitle: i18n.t('Sign anyway'),
+        cancelButtonTitle: i18n.t('Reject'),
+        titleColor: DANGER_COLOR,
+        buttonColor: DANGER_COLOR,
         timeout,
       })
       return result.confirmed

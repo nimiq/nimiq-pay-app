@@ -1,3 +1,4 @@
+import { POLYGON_TOKENS } from '@nimiq/gasless-sdk/core'
 import { isTestnet } from '@/lib'
 
 const defaultRpcUrl = isTestnet
@@ -23,3 +24,12 @@ export const polygonUsdtConfig = {
     maxAcceptableFee: 500_000n,
   },
 } as const
+
+export const polygonFundsSignatureContracts: readonly string[] = [
+  ...POLYGON_TOKENS.map(token => token.address),
+  polygonUsdtConfig.gasless.transferContract,
+  polygonUsdtConfig.htlcContract,
+  polygonUsdtConfig.legacyTransferContract,
+  // Uniswap Permit2, the same address on every chain
+  '0x000000000022D473030F116dDEE9F6B43aC78BA3',
+]

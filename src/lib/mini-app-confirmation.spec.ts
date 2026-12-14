@@ -180,3 +180,55 @@ describe('requestUserConfirmation translations', () => {
     }))
   })
 })
+
+describe('requestUserConfirmation typed data funds access', () => {
+  beforeAll(async () => {
+    const { default: enMessages } = await vi.importActual<{ default: Record<string, string> }>('@/i18n/en.po')
+    i18n.setLocaleMessage('en', enMessages)
+  })
+
+  beforeEach(() => {
+    vi.mocked(ExtendedDialog.sheet).mockReset().mockResolvedValue({ confirmed: true })
+  })
+
+  const data = {
+    kind: 'permit' as const,
+    verifyingContract: '0xc2132D05D31c914a87C6611C10748AEb04B58e8F',
+    primaryType: 'Permit',
+    spender: '0x2222222222222222222222222222222222222222',
+  }
+
+  it('names the spender and amount in a red sheet', async () => {
+    await requestUserConfirmation({
+      type: 'typed-data-funds',
+      network: 'ethereum',
+      url: 'https://app.example',
+      name: 'Example',
+      data: { ...data, allowances: [{ token: 'USDT0', amount: '5.0', unlimited: false }], expiry: '1900000000' },
+    })
+
+    expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
+      subtitle: `Example asks for a signature that lets ${data.spender} move up to 5.0 USDT0 from your wallet.`,
+      titleColor: '#D94432',
+      buttonColor: '#D94432',
+      rows: expect.arrayContaining([
+        { title: 'Contract', value: data.verifyingContract },
+        { title: 'Type', value: 'Permit' },
+      ]),
+    }))
+  })
+
+  it('marks an unlimited allowance with no expiry', async () => {
+    await requestUserConfirmation({
+      type: 'typed-data-funds',
+      network: 'ethereum',
+      url: 'https://app.example',
+      data: { ...data, allowances: [{ token: 'USDT0', amount: '0', unlimited: true }], expiry: null },
+    })
+
+    expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
+      subtitle: `app.example asks for a signature that lets ${data.spender} move unlimited USDT0 from your wallet.`,
+      rows: expect.arrayContaining([{ title: 'Valid until', value: 'No expiry' }]),
+    }))
+  })
+})
