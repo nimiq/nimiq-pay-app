@@ -17,8 +17,15 @@ vi.mock('@/composables/useBiometric', () => ({
   useBiometric: () => ({ allowAnyPhoneUnlock, isBiometricEnabled, isBiometricSupported: computed(() => allowAnyPhoneUnlock.value) }),
 }))
 
+const biometricEnabledAtDecrypt: boolean[] = []
+
 vi.mock('@/composables/useDecrypt', () => ({
-  useDecrypt: () => ({ decrypt: async () => undefined, decrypted: ref(true) }),
+  useDecrypt: () => ({
+    decrypt: async () => {
+      biometricEnabledAtDecrypt.push(isBiometricEnabled.value)
+    },
+    decrypted: ref(true),
+  }),
 }))
 
 vi.mock('@/composables/useDevice', () => ({
@@ -143,5 +150,21 @@ describe('pinCodeConfirmStep', () => {
     })
 
     expect(isBiometricEnabled.value).toBe(stillEnabled)
+  })
+
+  it('turns biometric unlock off before the new wallet is stored', async () => {
+    isBiometricEnabled.value = true
+    biometricEnabledAtDecrypt.length = 0
+    const step = await pinCodeConfirmStep({ flowName: FlowName.Login })
+
+    await step.beforeNext?.({ pinCode: '1234', pinCodeConfirm: '1234' } as State, {
+      navigateTo: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+      err: vi.fn(),
+      finalizeFlow: vi.fn(async () => {}),
+    })
+
+    expect(biometricEnabledAtDecrypt).toEqual([false])
   })
 })
