@@ -19,7 +19,7 @@ import { i18n } from '@/i18n/i18n-setup'
 import { applyIconFallback } from '@/lib/mini-app-icons'
 import { localizeDefinition, refusalText, shapeOf, shapeSize } from '@/lib/mini-app-widgets'
 import { sizeOut, TILE_INSET_PX } from '@/lib/my-apps-grid'
-import { WIDGETS_SHEET_TOAST_ANCHOR } from '@/lib/my-apps-pager'
+import { keepOpenForToasts, WIDGETS_SHEET_TOAST_ANCHOR } from '@/lib/my-apps-pager'
 import { CATALOG_SHAPES, ICON, tileWithWidget } from '@/lib/my-apps-reconcile'
 import { useApp } from '@/stores/app'
 import { useFeatureFlags } from '@/stores/feature-flags'
@@ -180,12 +180,6 @@ function choose(entry: Entry) {
     emit('close')
   else
     emit('pick', { widget: entry.widget, shape: entry.shape, name: entry.name })
-}
-
-function keepOpenForToasts(event: CustomEvent<{ originalEvent: Event }>) {
-  const target = event.detail.originalEvent.target
-  if (target instanceof Element && target.closest('ion-toast'))
-    event.preventDefault()
 }
 </script>
 

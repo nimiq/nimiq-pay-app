@@ -191,6 +191,10 @@ msgstr ""
 msgid "A transaction is still pending. Wait for it to resolve before sending another."
 msgstr ""
 
+#: src/components/MyAppsWhatsNewSheet.vue:82
+msgid "A widget shows live info right on your page, like a price, a balance or a savings goal. Press and hold an app and tap Widgets to pick a size, or drag a corner."
+msgstr ""
+
 #: src/modals/MenuModal.vue:69
 msgid "About"
 msgstr ""
@@ -1428,6 +1432,10 @@ msgstr ""
 msgid "Language"
 msgstr ""
 
+#: src/components/MyAppsWhatsNewSheet.vue:96
+msgid "Later"
+msgstr ""
+
 #: src/components/PhoneInput.vue:39
 msgid "Learn more"
 msgstr ""
@@ -1653,6 +1661,10 @@ msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:131
 msgid "New Active Stake"
+msgstr ""
+
+#: src/components/MyAppsWhatsNewSheet.vue:77
+msgid "New in My Apps"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:137
@@ -2917,6 +2929,11 @@ msgstr ""
 msgid "Try another search or category."
 msgstr ""
 
+#: src/components/MyAppsWhatsNewSheet.vue:106
+#: src/components/MyAppsWhatsNewSheet.vue:110
+msgid "Try it"
+msgstr ""
+
 #: src/views/LockdownScreen.vue:24
 msgid "Turn it off, then reopen Nimiq Pay."
 msgstr ""
@@ -3366,6 +3383,10 @@ msgstr ""
 
 #: src/views/HomeView.vue:115
 msgid "Your apps are one swipe away"
+msgstr ""
+
+#: src/components/MyAppsWhatsNewSheet.vue:79
+msgid "Your apps can be widgets now"
 msgstr ""
 
 #: src/components/PaymentPreview.vue:155

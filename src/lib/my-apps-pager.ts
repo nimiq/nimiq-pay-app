@@ -36,6 +36,13 @@ export const MY_APPS_TOAST = { position: 'bottom', positionAnchor: MY_APPS_TOAST
 /** The id of the Widgets sheet's top edge, which toasts sit above while the sheet is open. */
 export const WIDGETS_SHEET_TOAST_ANCHOR = 'my-apps-widgets-sheet-top'
 
+/** For a My Apps sheet's `interact-outside`: a tap on a toast, which shows above the sheet, does not close it. */
+export function keepOpenForToasts(event: CustomEvent<{ originalEvent: Event }>) {
+  const target = event.detail.originalEvent.target
+  if (target instanceof Element && target.closest('ion-toast'))
+    event.preventDefault()
+}
+
 export function panDecision(dx: number, dy: number): PanDecision {
   if (Math.hypot(dx, dy) < 8)
     return 'pending'
