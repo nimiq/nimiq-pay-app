@@ -85,14 +85,13 @@ msgstr "Captura de ecrã {number} de {name}"
 msgid "0x..."
 msgstr "0x..."
 
-#: src/stores/polygon-usdt.ts:2181
+#: src/stores/polygon-usdt.ts:1405
 msgid "A previous transaction was confirmed. No new payment was sent."
 msgstr ""
 "Uma transação anterior foi confirmada. Não foi enviado nenhum pagamento novo."
 
-#: src/stores/polygon-usdt.ts:2146 src/stores/polygon-usdt.ts:2399
-#: src/stores/polygon-usdt.ts:2430 src/stores/polygon-usdt.ts:2443
-#: src/stores/transactions.ts:348
+#: src/stores/polygon-usdt.ts:1370 src/stores/polygon-usdt.ts:1602
+#: src/stores/polygon-usdt.ts:1615 src/stores/transactions.ts:348
 msgid "A transaction is already in progress"
 msgstr "Uma transação já está em curso"
 
@@ -107,7 +106,7 @@ msgstr ""
 msgid "About"
 msgstr "Sobre"
 
-#: src/components/settings/SettingsRoot.vue:32 src/lib/flows/steps.ts:543
+#: src/components/settings/SettingsRoot.vue:32 src/lib/flows/steps.ts:544
 msgid "Account"
 msgstr "Conta"
 
@@ -118,7 +117,7 @@ msgstr "Conta"
 msgid "Action"
 msgstr "Ação"
 
-#: src/modals/MenuModal.vue:26 src/views/HomeView.vue:187
+#: src/modals/MenuModal.vue:26 src/views/HomeView.vue:190
 msgid "Activate Cashback & Rewards"
 msgstr "Ativar Cashback e Recompensas"
 
@@ -138,7 +137,7 @@ msgstr "Adicionar rede"
 msgid "Add Stake"
 msgstr "Adicionar stake"
 
-#: src/lib/flows/steps.ts:554
+#: src/lib/flows/steps.ts:555
 msgid "Add to address book"
 msgstr "Adicionar aos endereços guardados"
 
@@ -146,16 +145,16 @@ msgstr "Adicionar aos endereços guardados"
 msgid "Address copied to clipboard"
 msgstr "Endereço copiado para a área de transferência"
 
-#: src/stores/nimiq-network.ts:248 src/stores/nimiq-network.ts:270
-#: src/stores/nimiq-network.ts:303
+#: src/stores/nimiq-network.ts:257 src/stores/nimiq-network.ts:279
+#: src/stores/nimiq-network.ts:312
 msgid "Address missing"
 msgstr "Endereço em falta"
 
-#: src/lib/flows/index.ts:525
+#: src/lib/flows/index.ts:532
 msgid "Address saved"
 msgstr "Endereço guardado"
 
-#: src/stores/nimiq-network.ts:287
+#: src/stores/nimiq-network.ts:296
 msgid "Addresses missing"
 msgstr "Endereços em falta"
 
@@ -185,11 +184,15 @@ msgstr "Nome (opcional)"
 msgid "All"
 msgstr "Tudo"
 
+#: src/components/settings/SettingsSecurity.vue:16
+msgid "Allow face unlock and screen lock"
+msgstr ""
+
 #: src/composables/useGoCryptoMonitoring.ts:103
 msgid "Already paid"
 msgstr "Já está pago"
 
-#: src/components/PaymentPreview.vue:216
+#: src/components/PaymentPreview.vue:224
 msgid ""
 "Always check if you are paying to a Polygon address, or your funds might be "
 "permanently lost!"
@@ -218,15 +221,15 @@ msgstr "Valor demasiado pequeno"
 msgid "An unknown error occurred while importing words"
 msgstr "Ocorreu um erro desconhecido ao importar as palavras"
 
-#: src/composables/useBiometric.ts:98
+#: src/composables/useBiometric.ts:107
 msgid "An unknown error occurred, biometric cannot be used"
 msgstr "Ocorreu um erro desconhecido, não é possível usar a biometria"
 
-#: src/modals/EnableBiometricModal.vue:43
+#: src/modals/EnableBiometricModal.vue:46
 msgid "An unknown error ocurred, biometric cannot be used"
 msgstr "Um erro desconhecido ocorreu, biometria não pode ser usada"
 
-#: src/composables/useBiometric.ts:131
+#: src/composables/useBiometric.ts:141
 msgid "An unknown error ocurred, please manually input your PIN"
 msgstr "Um erro desconhecido ocorreu, por favor insere o teu PIN manualmente"
 
@@ -264,12 +267,12 @@ msgstr "Anexar registos"
 msgid "Auto-deposit threshold"
 msgstr "Limite para depósito automático"
 
-#: src/components/settings/SettingsSecurity.vue:15
+#: src/components/settings/SettingsSecurity.vue:25
 #: src/modals/LogOutModal/Warning.vue:21 src/modals/MenuModal.vue:57
 msgid "Backup Account"
 msgstr "Fazer cópia de segurançada conta"
 
-#: src/lib/flows/index.ts:577
+#: src/lib/flows/index.ts:584
 msgid "Backup successful"
 msgstr "Backup bem-sucedido"
 
@@ -289,20 +292,20 @@ msgstr ""
 "minutos."
 
 #: src/components/settings/SettingsSecurity.vue:6
-#: src/composables/useBiometric.ts:41 src/lib/flows/steps.ts:206
+#: src/composables/useBiometric.ts:49 src/lib/flows/steps.ts:207
 #: src/modals/EnableBiometricModal.vue:4
 msgid "Biometric Authentication"
 msgstr "Autenticação Biométrica"
 
-#: src/modals/EnableBiometricModal.vue:33
+#: src/modals/EnableBiometricModal.vue:36
 msgid "Biometric authentication enabled"
 msgstr "Autenticação biométrica ativada"
 
-#: src/composables/useBiometric.ts:106 src/composables/useBiometric.ts:81
+#: src/composables/useBiometric.ts:115 src/composables/useBiometric.ts:90
 msgid "Biometric is not supported on this device"
 msgstr "Biometria não suportada neste dispositivo"
 
-#: src/composables/useStringParser.ts:223
+#: src/composables/useStringParser.ts:239
 msgid "Bitcoin Lightning invoice expired."
 msgstr "Fatura Bitcoin Lightning expirada."
 
@@ -314,7 +317,7 @@ msgstr "Comerciante Bitcoin"
 msgid "Blocked"
 msgstr "Bloqueado"
 
-#: src/lib/flows/steps.ts:305
+#: src/lib/flows/steps.ts:306
 msgid "Bluecode is a European payment service that now supports NIM."
 msgstr "Bluecode é um serviço de pagamento europeu que agora suporta NIM."
 
@@ -326,7 +329,7 @@ msgstr "Tanto o PIN esperado quanto o fornecido estão vazios"
 msgid "Builder"
 msgstr "Criador"
 
-#: src/components/PaymentPreview.vue:222
+#: src/components/PaymentPreview.vue:230
 msgid "By tapping “pay”, you agree to Fastspot's {terms}"
 msgstr "Ao clicares em \"pagar\", concordas com os {terms} do Fastspot."
 
@@ -336,7 +339,7 @@ msgstr ""
 "Ao clicares em \"verificar\", concordas com as nossas práticas de gestão de "
 "dados."
 
-#: src/composables/useUsdtQuoteRefresh.ts:187
+#: src/composables/useUsdtQuoteRefresh.ts:184
 msgid "Calculating fees..."
 msgstr "A calcular taxas..."
 
@@ -347,21 +350,21 @@ msgstr "A calcular taxa da Polygon..."
 #: src/components/ChatConfirmDialog.vue:12 src/components/PhoneInput.vue:63
 #: src/components/TheHomeTransactions.vue:68
 #: src/components/WithdrawalAddressList.vue:21
-#: src/composables/useBiometric.ts:40 src/composables/useMiniAppHost.ts:2052
+#: src/composables/useBiometric.ts:48 src/composables/useMiniAppHost.ts:2052
 #: src/lib/mini-app-confirmation.ts:160 src/lib/mini-app-confirmation.ts:348
 #: src/lib/mini-app-confirmation.ts:36 src/lib/mini-app-confirmation.ts:70
 msgid "Cancel"
 msgstr "Cancelar"
 
-#: src/composables/useStringParser.ts:269
+#: src/composables/useStringParser.ts:288
 msgid "Cannot create swap"
 msgstr "Não é possível criar a troca"
 
-#: src/lib/flows/steps.ts:217
+#: src/lib/flows/steps.ts:218
 msgid "Cannot enable biometric"
 msgstr "Não foi possível activar biometria"
 
-#: src/composables/useStringParser.ts:255
+#: src/composables/useStringParser.ts:274
 msgid "Cannot fetch existing swap"
 msgstr "Não é possível obter a troca existente"
 
@@ -373,7 +376,7 @@ msgstr "Cashlink reclamado com sucesso"
 msgid "Cashlink Claiming"
 msgstr "Resgate de Cashlink"
 
-#: src/stores/nimiq-network.ts:250
+#: src/stores/nimiq-network.ts:259
 msgid "Cashlink has no balance"
 msgstr "O Cashlink não tem saldo"
 
@@ -381,7 +384,7 @@ msgstr "O Cashlink não tem saldo"
 msgid "Chain ID"
 msgstr "Chain ID"
 
-#: src/components/settings/SettingsSecurity.vue:11
+#: src/components/settings/SettingsSecurity.vue:21
 msgid "Change PIN"
 msgstr "Muda o PIN"
 
@@ -410,7 +413,7 @@ msgstr "A verificar a tua conta"
 msgid "Choose a PIN"
 msgstr "Escolhe um PIN"
 
-#: src/lib/flows/steps.ts:511
+#: src/lib/flows/steps.ts:512
 msgid "Choose an address"
 msgstr "Escolhe um endereço"
 
@@ -447,11 +450,11 @@ msgstr "Confirmar e enviar"
 msgid "Confirm Transaction"
 msgstr "Confirmar transação"
 
-#: src/lib/flows/steps.ts:500
+#: src/lib/flows/steps.ts:501
 msgid "Confirm Withdrawal"
 msgstr "Confirmar levantamento"
 
-#: src/lib/flows/steps.ts:259
+#: src/lib/flows/steps.ts:260
 msgid "Confirm your phone number"
 msgstr "Confirma o teu número de telemóvel"
 
@@ -522,7 +525,7 @@ msgstr "Copiar endereço"
 msgid "Copy code"
 msgstr "Copiar código"
 
-#: src/lib/flows/steps.ts:558
+#: src/lib/flows/steps.ts:559
 msgid "Copy or scan the address"
 msgstr "Copiar ou digitalizar o endereço"
 
@@ -534,15 +537,11 @@ msgstr "O Cosigner devolveu uma transação diferente"
 msgid "Could not connect to support. Please try again later."
 msgstr "Não foi possível conectar ao suporte. Tenta novamente mais tarde."
 
-#: src/stores/polygon-usdt.ts:1155
-msgid "Could not determine Polygon transaction hash"
-msgstr "Não foi possível determinar o hash da transação Polygon"
-
-#: src/composables/useStringParser.ts:275
+#: src/composables/useStringParser.ts:294
 msgid "Could not fetch amount for Bitcoin Lightning swap."
 msgstr "Não foi possível obter o valor para a troca de Bitcoin Lightning."
 
-#: src/stores/polygon-usdt.ts:2595
+#: src/stores/polygon-usdt.ts:1765
 msgid "Could not persist Polygon swap transaction"
 msgstr "Não foi possível guardar a transação da troca na Polygon"
 
@@ -550,11 +549,15 @@ msgstr "Não foi possível guardar a transação da troca na Polygon"
 msgid "Could not verify pending transactions"
 msgstr "Não foi possível verificar as transações pendentes"
 
-#: src/lib/flows/steps.ts:659
+#: src/components/PaymentPreview.vue:218
+msgid "Couldn't verify this CPLink's recipient."
+msgstr ""
+
+#: src/lib/flows/steps.ts:660
 msgid "Create a backup. It's the only way to recover your account."
 msgstr "Criar um backup. É a única forma de recuperar a tua conta."
 
-#: src/lib/flows/steps.ts:312
+#: src/lib/flows/steps.ts:313
 msgid "Create a Bluecode Barcode and show it at the cashier to pay."
 msgstr "Cria um código de barras Bluecode e mostra-o no caixa para pagar."
 
@@ -570,11 +573,11 @@ msgstr "Cripto"
 msgid "Cryptocity Points"
 msgstr "Pontos Cryptocity"
 
-#: src/views/HomeView.vue:123
+#: src/views/HomeView.vue:126
 msgid "Cryptocity Points are coming soon. Stay tuned!"
 msgstr "Os Pontos Criptocidade estão quase a chegar. Fica atento!"
 
-#: src/stores/points.ts:188
+#: src/stores/points.ts:204
 msgid "Cryptocity Points have been credited"
 msgstr "Pontos Cryptocity foram creditados"
 
@@ -656,7 +659,7 @@ msgstr "Ativar impressão digital"
 msgid "Enable NFC to pay"
 msgstr "Ativa o NFC para pagar"
 
-#: src/components/EnableNotifications.vue:6 src/lib/flows/steps.ts:281
+#: src/components/EnableNotifications.vue:6 src/lib/flows/steps.ts:282
 msgid "Enable notifications"
 msgstr "Ativar notificações"
 
@@ -688,7 +691,7 @@ msgstr "Introduz a palavra-passe da funcionalidade"
 msgid "Enter manually"
 msgstr "Insere manualmente"
 
-#: src/lib/flows/steps.ts:392
+#: src/lib/flows/steps.ts:393
 msgid "Enter payment request"
 msgstr "Inserir pedido de pagamento"
 
@@ -700,7 +703,7 @@ msgstr "Inserir PIN"
 msgid "Enter recovery words"
 msgstr "Inserir palavras de recuperação"
 
-#: src/lib/flows/steps.ts:260
+#: src/lib/flows/steps.ts:261
 msgid "Enter the code from the SMS sent to you."
 msgstr "Introduz o código enviado por SMS."
 
@@ -716,23 +719,23 @@ msgstr "Inserir o teu código promocional"
 msgid "Enter your referral promo code."
 msgstr "Inserir o teu código promocional de referência."
 
-#: src/stores/nimiq-network.ts:281
+#: src/stores/nimiq-network.ts:290
 msgid "Error getting account"
 msgstr "Erro ao procurar conta"
 
-#: src/stores/nimiq-network.ts:312
+#: src/stores/nimiq-network.ts:321
 msgid "Error getting account transactions"
 msgstr "Erro ao procurar transações de conta"
 
-#: src/stores/nimiq-network.ts:296
+#: src/stores/nimiq-network.ts:305
 msgid "Error getting accounts"
 msgstr "Error ao procurar contas"
 
-#: src/composables/useBiometric.ts:90
+#: src/composables/useBiometric.ts:99
 msgid "Error using BiometricAuth"
 msgstr "Erro ao usar BiometricAuth"
 
-#: src/composables/useBiometric.ts:127 src/composables/useBiometric.ts:94
+#: src/composables/useBiometric.ts:103 src/composables/useBiometric.ts:137
 msgid "Error using SecureStorage"
 msgstr "Erro ao usar SecureStorage"
 
@@ -853,11 +856,11 @@ msgstr "Limite de gas"
 msgid "Gas Price"
 msgstr "Preço do gas"
 
-#: src/components/settings/SettingsRoot.vue:6 src/lib/flows/steps.ts:538
+#: src/components/settings/SettingsRoot.vue:6 src/lib/flows/steps.ts:539
 msgid "General"
 msgstr "Geral"
 
-#: src/components/OnBoardingScreen.vue:32 src/lib/flows/steps.ts:319
+#: src/components/OnBoardingScreen.vue:32 src/lib/flows/steps.ts:320
 msgid ""
 "Get Cryptocity Points as cashback rewards or complete challenges to earn "
 "them."
@@ -869,7 +872,7 @@ msgstr ""
 msgid "Get free NIM"
 msgstr "Obter NIM grátis"
 
-#: src/lib/flows/steps.ts:282
+#: src/lib/flows/steps.ts:283
 msgid "Get important info on transactions, top-ups, security and more."
 msgstr ""
 "Receber informação importante sobre transações, recarregamentos, segurança e "
@@ -883,7 +886,7 @@ msgstr "Receber Pontos"
 msgid "Get Started"
 msgstr "Começar"
 
-#: src/lib/flows/steps.ts:558
+#: src/lib/flows/steps.ts:559
 msgid "Give it a name so you recognise it later"
 msgstr "Dá-lhe um nome para o reconheceres mais tarde"
 
@@ -948,7 +951,7 @@ msgstr "Já o desativei"
 #: src/components/NimWithdrawConfirm.vue:11
 #: src/components/PaymentAmountInput.vue:35
 #: src/components/PaymentPreview.vue:125
-#: src/composables/useUsdtQuoteRefresh.ts:189
+#: src/composables/useUsdtQuoteRefresh.ts:186
 msgid "incl. {fee} fees"
 msgstr "incl. {fee} em taxas"
 
@@ -972,7 +975,7 @@ msgstr ""
 msgid "Incoming Payments"
 msgstr "Pagamentos recebidos"
 
-#: src/lib/flows/steps.ts:185 src/lib/flows/steps.ts:88
+#: src/lib/flows/steps.ts:186 src/lib/flows/steps.ts:88
 msgid "Insert PIN to confirm"
 msgstr "Inserir o PIN para confirmar"
 
@@ -994,21 +997,21 @@ msgstr ""
 msgid "Invalid"
 msgstr "Inválido"
 
-#: src/composables/useStringParser.ts:337
-#: src/composables/useUsdtQuoteRefresh.ts:43 src/stores/polygon-usdt.ts:400
-#: src/stores/polygon-usdt.ts:414
+#: src/composables/useStringParser.ts:356
+#: src/composables/useUsdtQuoteRefresh.ts:43 src/stores/polygon-usdt.ts:234
+#: src/stores/polygon-usdt.ts:248
 msgid "Invalid amount"
 msgstr "Valor inválido"
 
-#: src/composables/useStringParser.ts:232
+#: src/composables/useStringParser.ts:248
 msgid "Invalid Bitcoin Lightning invoice: missing amount."
 msgstr "Fatura Bitcoin Lightning inválida: valor em falta."
 
-#: src/composables/useStringParser.ts:219
+#: src/composables/useStringParser.ts:235
 msgid "Invalid Bitcoin Lightning invoice: missing timestamp."
 msgstr "Fatura Bitcoin Lightning inválida: carimbo de data/hora em falta."
 
-#: src/composables/useStringParser.ts:214
+#: src/composables/useStringParser.ts:230
 msgid "Invalid Bitcoin Lightning invoice."
 msgstr "Fatura Bitcoin Lightning inválida."
 
@@ -1020,21 +1023,21 @@ msgstr "URL de retorno de chamada inválido"
 msgid "Invalid card signature. Please try again"
 msgstr "Assinatura do cartão inválida. Tenta novamente"
 
-#: src/composables/useStringParser.ts:186
+#: src/composables/useStringParser.ts:194 src/lib/flows/index.ts:291
 msgid "Invalid CPLink. Could not fetch payment details."
 msgstr "CPLink inválido. Impossível obter detalhes de pagamento."
 
-#: src/composables/useStringParser.ts:172
+#: src/composables/useStringParser.ts:177
 msgid "Invalid CPLink. Missing amount or recipient."
 msgstr "CPLink inválido. Montante ou destinatário em falta."
 
-#: src/composables/useStringParser.ts:163
-#: src/composables/useStringParser.ts:182
+#: src/composables/useStringParser.ts:168
+#: src/composables/useStringParser.ts:186
 msgid "Invalid CPLink. Missing id."
 msgstr "CPLink inválido. Identidade em falta."
 
 #: src/composables/useGoCryptoMonitoring.ts:128
-#: src/composables/useStringParser.ts:201
+#: src/composables/useStringParser.ts:217
 msgid "Invalid GoCrypto link."
 msgstr "GoCrypto link inválido."
 
@@ -1042,11 +1045,11 @@ msgstr "GoCrypto link inválido."
 msgid "Invalid GoCrypto response"
 msgstr "Resposta GoCrypto inválida"
 
-#: src/composables/useStringParser.ts:157
+#: src/composables/useStringParser.ts:162
 msgid "Invalid link format. CPLinks are only supported for NIM."
 msgstr "Formato do link inválido. CPLinks só são suportados para NIM."
 
-#: src/composables/useStringParser.ts:128
+#: src/composables/useStringParser.ts:132
 msgid ""
 "Invalid link format. Only CPLinks for NIM and Bitcoin Lightning requests are "
 "supported."
@@ -1054,7 +1057,7 @@ msgstr ""
 "Formato do link inválido. Apenas são suportados CPLinks para NIM e pedidos "
 "Bitcoin Lightning."
 
-#: src/composables/useStringParser.ts:129
+#: src/composables/useStringParser.ts:133
 msgid "Invalid link format. Only CPLinks for NIM are supported."
 msgstr "Formato do link inválido. Apenas são suportados CPLinks para NIM."
 
@@ -1066,33 +1069,33 @@ msgstr "LNURL inválido"
 msgid "Invalid NIM HTLC data in swap"
 msgstr "Dados do HTLC de NIM inválidos na troca"
 
-#: src/composables/useStringParser.ts:166
-#: src/composables/useStringParser.ts:330 src/composables/useStringParser.ts:46
-#: src/lib/flows/steps.ts:577
+#: src/composables/useStringParser.ts:171
+#: src/composables/useStringParser.ts:349 src/composables/useStringParser.ts:50
+#: src/lib/flows/steps.ts:578
 msgid "Invalid Nimiq address"
 msgstr "Endereço Nimiq inválido"
 
-#: src/composables/useStringParser.ts:58
+#: src/composables/useStringParser.ts:62
 msgid "Invalid Nimiq Cashlink"
 msgstr "Nimiq Cashlink inválido"
 
-#: src/composables/useStringParser.ts:327
+#: src/composables/useStringParser.ts:346
 msgid "Invalid Nimiq Wallet request. Only Nimiq Wallet requests are supported."
 msgstr ""
 "Solicitação inválida da Nimiq Wallet. Só solicitações da Nimiq Wallet são "
 "suportadas."
 
-#: src/lib/flows/steps.ts:242
+#: src/lib/flows/steps.ts:243
 msgid "Invalid phone number"
 msgstr "Número de telemóvel inválido"
 
 #: src/composables/useDecrypt.ts:36 src/composables/useDecrypt.ts:53
-#: src/composables/useDecrypt.ts:83 src/modals/EnableBiometricModal.vue:23
+#: src/composables/useDecrypt.ts:83 src/modals/EnableBiometricModal.vue:25
 msgid "Invalid PIN"
 msgstr "PIN inválido"
 
 #: src/lib/flows/steps.ts:111 src/lib/flows/steps.ts:115
-#: src/lib/flows/steps.ts:196 src/lib/flows/steps.ts:198
+#: src/lib/flows/steps.ts:197 src/lib/flows/steps.ts:199
 msgid "Invalid PIN code"
 msgstr "Código PIN inválido"
 
@@ -1112,7 +1115,7 @@ msgstr "Palavras de recuperação inválidas"
 msgid "Invalid signature. Please try again"
 msgstr "Assinatura inválida. Tenta novamente"
 
-#: src/lib/tx.ts:99 src/stores/polygon-usdt.ts:2490
+#: src/lib/tx.ts:99 src/stores/polygon-usdt.ts:1662
 msgid "Invalid swap hash"
 msgstr "Hash de troca inválido"
 
@@ -1120,29 +1123,29 @@ msgstr "Hash de troca inválido"
 msgid "Invalid transfer type"
 msgstr "Tipo de transferência inválido"
 
-#: src/composables/useStringParser.ts:105
+#: src/composables/useStringParser.ts:109
 msgid "Invalid URL"
 msgstr "URL inválido"
 
-#: src/composables/useQRScanner.ts:94 src/composables/useStringParser.ts:39
-#: src/lib/flows/steps.ts:570
+#: src/composables/useQRScanner.ts:94 src/composables/useStringParser.ts:43
+#: src/lib/flows/steps.ts:571
 msgid "Invalid USDT address"
 msgstr "Endereço USDT inválido"
 
-#: src/composables/useStringParser.ts:416
+#: src/composables/useStringParser.ts:439
 msgid "Invalid USDT Wallet request. Missing amount or recipient."
 msgstr "Pedido da USDT Wallet inválido. Valor ou destinatário em falta."
 
-#: src/composables/useStringParser.ts:396
+#: src/composables/useStringParser.ts:419
 msgid ""
 "Invalid USDT Wallet request. Only Polygon network requests are supported."
 msgstr ""
 "Pedido da USDT Wallet inválido. Apenas são suportados pedidos da rede "
 "Polygon."
 
-#: src/composables/useStringParser.ts:393
-#: src/composables/useStringParser.ts:404
-#: src/composables/useStringParser.ts:408
+#: src/composables/useStringParser.ts:416
+#: src/composables/useStringParser.ts:427
+#: src/composables/useStringParser.ts:431
 msgid "Invalid USDT Wallet request. Only USDT Wallet requests are supported."
 msgstr ""
 "Pedido da USDT Wallet inválido. Apenas são suportados pedidos da USDT Wallet."
@@ -1188,9 +1191,20 @@ msgstr "Sabe mais"
 msgid "Learn what is new in this update"
 msgstr "Fica a saber as novidades desta atualização"
 
+#: src/components/settings/SettingsSecurity.vue:13
+msgid ""
+"Less secure: anyone who knows your screen lock, or can fool your face "
+"unlock, can open Nimiq Pay and access your funds."
+msgstr ""
+
 #: src/lib/mini-app-confirmation.ts:171
 msgid "Lightning payment"
 msgstr "Pagamento Lightning"
+
+#: src/composables/useStringParser.ts:255 src/lib/polygon/htlc-relay.ts:26
+#: src/lib/polygon/htlc-relay.ts:34
+msgid "Lightning payments with USDT are temporarily unavailable."
+msgstr ""
 
 #: src/composables/useBitcoinLightning.ts:107
 msgid ""
@@ -1284,7 +1298,7 @@ msgstr "O comerciante recebe"
 msgid "Message"
 msgstr "Mensagem"
 
-#: src/components/settings/SettingsRoot.vue:25 src/lib/flows/steps.ts:542
+#: src/components/settings/SettingsRoot.vue:25 src/lib/flows/steps.ts:543
 #: src/modals/MenuModal.vue:40
 msgid "Mini Apps"
 msgstr "Mini Apps"
@@ -1309,7 +1323,7 @@ msgstr "Decimais mínimos de NIM"
 msgid "Network"
 msgstr "Rede"
 
-#: src/stores/nimiq-network.ts:133
+#: src/stores/nimiq-network.ts:142
 msgid "Network consensus lost."
 msgstr "Consenso da rede perdido."
 
@@ -1375,12 +1389,12 @@ msgstr ""
 "Ainda não foi encontrada uma conta ou está atualmente a processar fundos"
 
 #: src/stores/local-wallet.ts:28 src/stores/local-wallet.ts:77
-#: src/stores/local-wallet.ts:86 src/stores/polygon-usdt.ts:2132
-#: src/stores/polygon-usdt.ts:2434
+#: src/stores/local-wallet.ts:86 src/stores/polygon-usdt.ts:1357
+#: src/stores/polygon-usdt.ts:1606
 msgid "No account has been found"
 msgstr "Nenhuma conta foi encontrada"
 
-#: src/stores/nimiq-network.ts:291
+#: src/stores/nimiq-network.ts:300
 msgid "No accounts found"
 msgstr "Nenhumas contas encontradas"
 
@@ -1392,7 +1406,7 @@ msgstr "Nenhum cartão ativo"
 msgid "No card found"
 msgstr "Nenhum cartão encontrado"
 
-#: src/stores/nimiq-network.ts:240
+#: src/stores/nimiq-network.ts:249
 msgid "No Cashlink found"
 msgstr "Nenhum Cashlink encontrado"
 
@@ -1424,7 +1438,7 @@ msgstr "Nenhum HTLC de NIM encontrado na troca"
 msgid "No one can see me"
 msgstr "Ninguém me pode ver"
 
-#: src/composables/useApi.ts:438
+#: src/composables/useApi.ts:463
 msgid "No payment details found"
 msgstr "Nenhum detalhe de pagamento encontrado"
 
@@ -1456,11 +1470,11 @@ msgstr ""
 "Sem tarefas disponíveis.\n"
 "Fica atento."
 
-#: src/stores/nimiq-network.ts:307
+#: src/stores/nimiq-network.ts:316
 msgid "No transactions found"
 msgstr "Nenhuma transação encontrada"
 
-#: src/stores/polygon-usdt.ts:2496
+#: src/stores/polygon-usdt.ts:1668
 msgid "No USDT HTLC found in swap"
 msgstr "Nenhum HTLC de USDT encontrado na troca"
 
@@ -1484,7 +1498,7 @@ msgstr "Notificação quando chega um pagamento"
 msgid "Notifications about new campaigns and other important events"
 msgstr "Notificações sobre novas campanhas e outros eventos importantes"
 
-#: src/lib/flows/steps.ts:290
+#: src/lib/flows/steps.ts:291
 msgid "Notifications cannot be enabled, skipping this step."
 msgstr "As notificações não podes ser ativadas, saltando esta etapa."
 
@@ -1516,7 +1530,7 @@ msgstr "A abrir…"
 msgid "Paste or type the invoice here"
 msgstr "Cola ou escreve aqui a fatura"
 
-#: src/components/PaymentPreview.vue:244 src/components/TheHomeFooter.vue:19
+#: src/components/PaymentPreview.vue:252 src/components/TheHomeFooter.vue:19
 msgid "Pay"
 msgstr "Pagar"
 
@@ -1532,7 +1546,7 @@ msgstr "Pagar com Bitcoin Lightning"
 msgid "Pay with {asset}"
 msgstr "Pagar com {asset}"
 
-#: src/lib/flows/steps.ts:311
+#: src/lib/flows/steps.ts:312
 msgid "Pay with Bluecode"
 msgstr "Pagar com Bluecode"
 
@@ -1564,7 +1578,7 @@ msgstr "Pagamento expirado"
 msgid "Payment expiring soon"
 msgstr "Pagamento a expirar brevemente"
 
-#: src/composables/useApi.ts:124 src/composables/useGoCryptoMonitoring.ts:106
+#: src/composables/useApi.ts:132 src/composables/useGoCryptoMonitoring.ts:106
 msgid "Payment invalid"
 msgstr "Pagamento inválido"
 
@@ -1572,7 +1586,7 @@ msgstr "Pagamento inválido"
 msgid "Payment is being processed"
 msgstr "O pagamento está a ser processado"
 
-#: src/lib/flows/steps.ts:441 src/lib/flows/steps.ts:454
+#: src/lib/flows/steps.ts:442 src/lib/flows/steps.ts:455
 msgid "Payment preview"
 msgstr "Pré-visualização do pagamento"
 
@@ -1581,8 +1595,8 @@ msgid "Payment rejected due to unknown reason"
 msgstr "Pagamento rejeitado por motivo desconhecido"
 
 #: src/components/PaymentRequestDetectedNotification.vue:12
-#: src/components/PaymentRequestManualInput.vue:17 src/lib/flows/steps.ts:411
-#: src/lib/flows/steps.ts:422
+#: src/components/PaymentRequestManualInput.vue:17 src/lib/flows/steps.ts:412
+#: src/lib/flows/steps.ts:423
 msgid "Payment Request"
 msgstr "Pedido de Pagamento"
 
@@ -1590,7 +1604,7 @@ msgstr "Pedido de Pagamento"
 msgid "Payment Secret"
 msgstr "Pagamento Secreto"
 
-#: src/lib/flows/index.ts:287
+#: src/lib/flows/index.ts:282
 msgid ""
 "Payment sent. Waiting for Lightning confirmation; it will be refunded "
 "automatically if it fails."
@@ -1598,7 +1612,7 @@ msgstr ""
 "Pagamento enviado. À espera da confirmação Lightning; se falhar, será "
 "devolvido automaticamente."
 
-#: src/lib/flows/index.ts:411
+#: src/lib/flows/index.ts:416
 msgid "Payment successful"
 msgstr "Pagamento bem-sucedido"
 
@@ -1610,7 +1624,7 @@ msgstr "Pagamento não sucedido"
 msgid "Payment was refunded"
 msgstr "O pagamento foi reembolsado"
 
-#: src/components/settings/SettingsRoot.vue:18 src/lib/flows/steps.ts:540
+#: src/components/settings/SettingsRoot.vue:18 src/lib/flows/steps.ts:541
 #: src/modals/MenuModal.vue:14
 msgid "Payments"
 msgstr "Pagamentos"
@@ -1624,17 +1638,17 @@ msgstr "pendente"
 msgid "Pending"
 msgstr "Pendente"
 
-#: src/stores/points.ts:178 src/stores/points.ts:194 src/stores/points.ts:46
+#: src/stores/points.ts:194 src/stores/points.ts:210 src/stores/points.ts:50
 msgid "Phone number missing"
 msgstr "Número de telemóvel em falta"
 
-#: src/stores/points.ts:100 src/stores/points.ts:111 src/stores/points.ts:142
-#: src/stores/points.ts:155 src/stores/points.ts:180 src/stores/points.ts:196
-#: src/stores/points.ts:207 src/stores/points.ts:79
+#: src/stores/points.ts:110 src/stores/points.ts:121 src/stores/points.ts:152
+#: src/stores/points.ts:168 src/stores/points.ts:196 src/stores/points.ts:212
+#: src/stores/points.ts:223 src/stores/points.ts:86
 msgid "Phone number not verified"
 msgstr "Número de telemóvel não verificado"
 
-#: src/lib/flows/index.ts:606
+#: src/lib/flows/index.ts:613
 msgid "PIN change successful"
 msgstr "Mudança de PIN bem-sucedida"
 
@@ -1653,11 +1667,11 @@ msgstr ""
 msgid "Please confirm your PIN code"
 msgstr "Por favor confirma o teu código PIN"
 
-#: src/lib/flows/steps.ts:239
+#: src/lib/flows/steps.ts:240
 msgid "Please enter a phone number"
 msgstr "Por favor insere um número de telemóvel"
 
-#: src/lib/flows/steps.ts:108 src/lib/flows/steps.ts:194
+#: src/lib/flows/steps.ts:108 src/lib/flows/steps.ts:195
 msgid "Please enter a PIN code"
 msgstr "Por favor insere um código PIN"
 
@@ -1665,7 +1679,7 @@ msgstr "Por favor insere um código PIN"
 msgid "Please enter a promo code"
 msgstr "Por favor insere um código promocional"
 
-#: src/lib/flows/steps.ts:264
+#: src/lib/flows/steps.ts:265
 msgid "Please enter a verification code"
 msgstr "Por favor insere um código de verificação"
 
@@ -1673,7 +1687,7 @@ msgstr "Por favor insere um código de verificação"
 msgid "Please enter at least ten characters"
 msgstr "Por favor insere pelo menos dez caracteres"
 
-#: src/lib/flows/steps.ts:246
+#: src/lib/flows/steps.ts:247
 msgid ""
 "Please wait {time} minute before requesting a new code | Please wait {time} "
 "minutes before requesting a new code"
@@ -1701,13 +1715,13 @@ msgstr "Pagamento com Pontos"
 msgid "Polygon fee"
 msgstr "Taxa da Polygon"
 
-#: src/stores/polygon-usdt.ts:2512 src/stores/polygon-usdt.ts:613
+#: src/stores/polygon-usdt.ts:1683 src/stores/polygon-usdt.ts:290
 msgid "Polygon fee changed; review the payment again"
 msgstr "A taxa da Polygon mudou; volta a rever o pagamento"
 
-#: src/composables/useUsdtQuoteRefresh.ts:44 src/stores/polygon-usdt.ts:2016
-#: src/stores/polygon-usdt.ts:2136 src/stores/polygon-usdt.ts:2372
-#: src/stores/polygon-usdt.ts:2440
+#: src/composables/useUsdtQuoteRefresh.ts:44 src/stores/polygon-usdt.ts:1240
+#: src/stores/polygon-usdt.ts:1361 src/stores/polygon-usdt.ts:1573
+#: src/stores/polygon-usdt.ts:1612
 msgid "Polygon is not ready yet"
 msgstr "A Polygon ainda não está pronta"
 
@@ -1715,30 +1729,25 @@ msgstr "A Polygon ainda não está pronta"
 msgid "Polygon is still connecting. Please wait a moment."
 msgstr "A Polygon ainda está a ligar. Aguarda um momento."
 
-#: src/stores/polygon-usdt.ts:2357
+#: src/stores/polygon-usdt.ts:1558
 msgid "Polygon payment failed"
 msgstr "O pagamento na Polygon falhou"
 
-#: src/stores/polygon-usdt.ts:2690
+#: src/stores/polygon-usdt.ts:1860
 msgid "Polygon swap payment failed"
 msgstr "O pagamento da troca na Polygon falhou"
 
-#: src/stores/polygon-usdt.ts:2616 src/stores/polygon-usdt.ts:2640
+#: src/stores/polygon-usdt.ts:1786 src/stores/polygon-usdt.ts:1810
 msgid "Polygon swap transaction failed"
 msgstr "A transação da troca na Polygon falhou"
 
-#: src/stores/polygon-usdt.ts:2537
+#: src/stores/polygon-usdt.ts:1708
 msgid "Polygon swap transaction is already pending"
 msgstr "A transação da troca na Polygon já está pendente"
 
-#: src/stores/polygon-usdt.ts:2206 src/stores/polygon-usdt.ts:2331
-#: src/stores/polygon-usdt.ts:2337
+#: src/stores/polygon-usdt.ts:1430
 msgid "Polygon transaction failed"
 msgstr "A transação na Polygon falhou"
-
-#: src/stores/polygon-usdt.ts:515
-msgid "Polygon transaction not found after relay"
-msgstr "Transação Polygon não encontrada após o relay"
 
 #: src/modals/MiniAppWarningModal.vue:70
 msgid "Position {position}: {glyph} ({code}). {reason}."
@@ -1769,11 +1778,11 @@ msgstr ""
 "segundos para pagar. | A processar fundos. Aguarde cerca de ~{blocks} "
 "segundos para pagar."
 
-#: src/stores/points.ts:182
+#: src/stores/points.ts:198
 msgid "Promo code missing"
 msgstr "Código promocional em falta"
 
-#: src/stores/points.ts:168
+#: src/stores/points.ts:181
 msgid "Promo code not found"
 msgstr "Código promocional não encontrado"
 
@@ -1781,7 +1790,7 @@ msgstr "Código promocional não encontrado"
 msgid "Protect your Nimiq Pay app with a pin."
 msgstr "Protege a tua aplicacão Nimiq Pay com um pin."
 
-#: src/stores/points.ts:229
+#: src/stores/points.ts:245
 msgid "Purchase"
 msgstr "Comprar"
 
@@ -1801,7 +1810,7 @@ msgstr "Motivo"
 msgid "Receive Push Notifications"
 msgstr "Recebe notificações Push"
 
-#: src/lib/flows/steps.ts:588
+#: src/lib/flows/steps.ts:589
 msgid "Receive USDT on Polygon"
 msgstr "Receber USDT na Polygon"
 
@@ -1852,7 +1861,7 @@ msgstr "O pedido falhou"
 msgid "Requesting…"
 msgstr "A pedir…"
 
-#: src/views/HomeView.vue:188
+#: src/views/HomeView.vue:191
 msgid "Requires Phone Number"
 msgstr "Necessita número de telemóvel"
 
@@ -1860,7 +1869,7 @@ msgstr "Necessita número de telemóvel"
 msgid "Rescan pending NIM"
 msgstr "Reanalisar NIM pendentes"
 
-#: src/lib/flows/steps.ts:261
+#: src/lib/flows/steps.ts:262
 msgid "Resend"
 msgstr "Reenviar"
 
@@ -1890,7 +1899,7 @@ msgstr "Servidor RPC"
 msgid "Save"
 msgstr "Guardar"
 
-#: src/components/settings/SettingsPayments.vue:26 src/lib/flows/steps.ts:541
+#: src/components/settings/SettingsPayments.vue:26 src/lib/flows/steps.ts:542
 msgid "Saved addresses"
 msgstr "Endereços guardados"
 
@@ -1926,11 +1935,11 @@ msgstr "Digitalizar Cashlink"
 msgid "Scan incomplete. Try again later."
 msgstr "Análise incompleta. Tenta novamente mais tarde."
 
-#: src/lib/flows/steps.ts:326 src/lib/flows/steps.ts:617
+#: src/lib/flows/steps.ts:327 src/lib/flows/steps.ts:618
 msgid "Scan QR code"
 msgstr "Digitalizar código QR"
 
-#: src/lib/flows/steps.ts:618
+#: src/lib/flows/steps.ts:619
 msgid "Scan the QR code to send NIM to this address"
 msgstr "Digitalize o código QR para enviar NIM para este endereço"
 
@@ -1943,7 +1952,7 @@ msgstr "Procura um país"
 msgid "Search submissions"
 msgstr "Procurar submissões"
 
-#: src/components/settings/SettingsRoot.vue:12 src/lib/flows/steps.ts:539
+#: src/components/settings/SettingsRoot.vue:12 src/lib/flows/steps.ts:540
 msgid "Security"
 msgstr "Segurança"
 
@@ -1967,7 +1976,7 @@ msgstr "Selecionar um endereço…"
 msgid "Send"
 msgstr "Enviar"
 
-#: src/lib/flows/steps.ts:590
+#: src/lib/flows/steps.ts:591
 msgid "Send a transaction to the address below. Top up as much as you like."
 msgstr ""
 "Enviar uma transação para o endereço em baixo. Recarregar saldo o quanto "
@@ -1981,19 +1990,19 @@ msgstr "Enviar os registos da app ao suporte?"
 msgid "Send logs"
 msgstr "Enviar registos"
 
-#: src/lib/flows/steps.ts:555
+#: src/lib/flows/steps.ts:556
 msgid "Send NIM to this address"
 msgstr "Enviar NIM para este endereço"
 
-#: src/lib/flows/steps.ts:588
+#: src/lib/flows/steps.ts:589
 msgid "Send NIM to top up"
 msgstr "Envia NIM para recarregar"
 
-#: src/lib/flows/steps.ts:590
+#: src/lib/flows/steps.ts:591
 msgid "Send USDT on Polygon to the address below."
 msgstr "Envia USDT na Polygon para o endereço abaixo."
 
-#: src/lib/flows/steps.ts:555
+#: src/lib/flows/steps.ts:556
 msgid "Send USDT to this address"
 msgstr "Enviar USDT para este endereço"
 
@@ -2029,7 +2038,7 @@ msgstr "Definir stake ativo"
 msgid "Set an amount"
 msgstr "Define um valor"
 
-#: src/lib/flows/steps.ts:537 src/modals/MenuModal.vue:51
+#: src/lib/flows/steps.ts:538 src/modals/MenuModal.vue:51
 msgid "Settings"
 msgstr "Definições"
 
@@ -2058,13 +2067,13 @@ msgstr "Assinar mensagem"
 msgid "Skip for now"
 msgstr "Ignorar por agora"
 
-#: src/components/Flow.vue:404 src/components/Flow.vue:85
-#: src/composables/useApi.ts:224 src/composables/useApi.ts:70
-#: src/lib/flows/index.ts:464 src/lib/flows/index.ts:473
+#: src/components/Flow.vue:413 src/components/Flow.vue:90
+#: src/composables/useApi.ts:232 src/composables/useApi.ts:78
+#: src/lib/flows/index.ts:471 src/lib/flows/index.ts:480
 msgid "Something went wrong"
 msgstr "Alguma coisa deu errado"
 
-#: src/stores/points.ts:34
+#: src/stores/points.ts:38
 msgid "Something went wrong authorizing the phone number"
 msgstr "Alguma coisa deu errado ao autorizar o número de telemóvel"
 
@@ -2072,26 +2081,26 @@ msgstr "Alguma coisa deu errado ao autorizar o número de telemóvel"
 msgid "Something went wrong changing the PIN"
 msgstr "Alguma coisa deu errado ao mudar o PIN"
 
-#: src/components/GenericInput.vue:27 src/stores/points.ts:159
-#: src/stores/points.ts:171
+#: src/components/GenericInput.vue:27 src/stores/points.ts:172
+#: src/stores/points.ts:184
 msgid "Something went wrong checking the promo code"
 msgstr "Alguma coisa deu errado ao verificar o código promocional"
 
-#: src/stores/points.ts:200
+#: src/stores/points.ts:216
 msgid "Something went wrong claiming the cashback"
 msgstr "Alguma coisa deu errado ao reclamar o cashback"
 
-#: src/lib/flows/index.ts:52 src/lib/flows/index.ts:87
+#: src/lib/flows/index.ts:53 src/lib/flows/index.ts:88
 #: src/lib/flows/steps.ts:163
 msgid "Something went wrong decrypting the database"
 msgstr "Alguma coisa deu errado ao decifrar o banco de dados"
 
 #: src/composables/useDecrypt.ts:54 src/composables/useDecrypt.ts:57
-#: src/composables/useDecrypt.ts:73 src/views/PinView.vue:104
+#: src/composables/useDecrypt.ts:73 src/views/PinView.vue:101
 msgid "Something went wrong decrypting the database. Try reloading the app."
 msgstr "Algo correu mal ao decifrar a base de dados. Tenta recarregar a app."
 
-#: src/stores/points.ts:69
+#: src/stores/points.ts:73
 msgid "Something went wrong deleting the account"
 msgstr "Alguma coisa deu errado ao apagar a conta"
 
@@ -2099,7 +2108,7 @@ msgstr "Alguma coisa deu errado ao apagar a conta"
 msgid "Something went wrong getting the Points cashback data."
 msgstr "Alguma coisa deu errado ao reclamar os dados dos pontos de cashback."
 
-#: src/stores/points.ts:212
+#: src/stores/points.ts:228
 msgid "Something went wrong paying with Points"
 msgstr "Alguma coisa deu errado ao pagar com pontos"
 
@@ -2107,21 +2116,21 @@ msgstr "Alguma coisa deu errado ao pagar com pontos"
 msgid "Something went wrong signing the transaction"
 msgstr "Alguma coisa deu errado ao assinar a transação"
 
-#: src/composables/useApi.ts:329 src/composables/useApi.ts:337
+#: src/composables/useApi.ts:337 src/composables/useApi.ts:345
 #: src/composables/useMiniAppHost.ts:2257 src/lib/tx.ts:205 src/lib/tx.ts:275
 #: src/lib/tx.ts:378 src/lib/tx.ts:38 src/lib/tx.ts:57
 msgid "Something went wrong syncing your account"
 msgstr "Alguma coisa deu errado ao sincronizar com a tua conta"
 
-#: src/stores/points.ts:104 src/stores/points.ts:115 src/stores/points.ts:146
+#: src/stores/points.ts:114 src/stores/points.ts:125 src/stores/points.ts:156
 msgid "Something went wrong updating the tasks"
 msgstr "Alguma coisa deu errado ao atualizar as tarefas"
 
-#: src/stores/points.ts:83
+#: src/stores/points.ts:90
 msgid "Something went wrong updating your Points"
 msgstr "Alguma coisa deu errado ao atualizar os teus pontos"
 
-#: src/stores/points.ts:50
+#: src/stores/points.ts:54
 msgid "Something went wrong verifying the phone number"
 msgstr "Alguma coisa deu errado ao verificar o teu número de telemóvel"
 
@@ -2133,7 +2142,7 @@ msgstr "Algo correu mal ao carregar a app."
 msgid "Something went wrong while starting the camera"
 msgstr "Alguma coisa deu errado ao começar a camara"
 
-#: src/composables/useBiometric.ts:115
+#: src/composables/useBiometric.ts:125
 msgid "Something went wrong, please re-enable biometric login"
 msgstr "Alguma coisa deu errado, volta a ativar a autenticação biométrica"
 
@@ -2214,11 +2223,11 @@ msgstr "A sincronizar com a rede."
 msgid "Tap your pending NIM to add it to your available balance."
 msgstr "Clica nos teus NIM pendentes para os adicionares ao saldo disponível."
 
-#: src/components/PaymentPreview.vue:227
+#: src/components/PaymentPreview.vue:235
 msgid "Terms of service"
 msgstr "Termos de serviço"
 
-#: src/lib/flows/steps.ts:672
+#: src/lib/flows/steps.ts:673
 msgid "Test your backup"
 msgstr "Testa o teu backup"
 
@@ -2247,6 +2256,10 @@ msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
 "Não foi possível preparar o pagamento Lightning a tempo. Tenta novamente."
 
+#: src/components/PaymentPreview.vue:214
+msgid "The NIM amount may not match the order price. Check it before you pay."
+msgstr ""
+
 #: src/components/NimAddressDisplay.vue:11 src/components/QRCodeDisplay.vue:8
 msgid ""
 "The Pay app uses USDT on the Polygon network. Sending funds from a non-"
@@ -2256,7 +2269,7 @@ msgstr ""
 "que não seja Polygon pode resultar em perda permanente."
 
 #: src/components/PaymentAmountInput.vue:53
-#: src/components/PaymentPreview.vue:217
+#: src/components/PaymentPreview.vue:225
 msgid ""
 "The Pay app uses USDT on the Polygon network. Sending funds to a non-Polygon "
 "address could result in permanent loss."
@@ -2268,7 +2281,13 @@ msgstr ""
 msgid "The payment amount exceeds the allowed limit"
 msgstr "O valor do pagamento excede o limite permitido"
 
-#: src/lib/flows/index.ts:593
+#: src/composables/useStringParser.ts:360
+#, fuzzy
+#| msgid "The payment request is about to expire"
+msgid "The payment message is too long."
+msgstr "O pedido de pagamento está prestes a expirar"
+
+#: src/lib/flows/index.ts:600
 msgid "The PINs do not match"
 msgstr "Os PINs não coincidem"
 
@@ -2276,11 +2295,11 @@ msgstr "Os PINs não coincidem"
 msgid "The QR scanner is not ready yet. Please wait."
 msgstr "O scanner do QR ainda não está pronto. Espera por favor."
 
-#: src/lib/flows/index.ts:313 src/lib/flows/index.ts:466
-#: src/stores/polygon-usdt.ts:2162 src/stores/polygon-usdt.ts:2174
-#: src/stores/polygon-usdt.ts:2198 src/stores/polygon-usdt.ts:2275
-#: src/stores/polygon-usdt.ts:2286 src/stores/polygon-usdt.ts:2296
-#: src/stores/polygon-usdt.ts:2311 src/stores/polygon-usdt.ts:2328
+#: src/lib/flows/index.ts:318 src/lib/flows/index.ts:473
+#: src/stores/polygon-usdt.ts:1386 src/stores/polygon-usdt.ts:1398
+#: src/stores/polygon-usdt.ts:1422 src/stores/polygon-usdt.ts:1501
+#: src/stores/polygon-usdt.ts:1511 src/stores/polygon-usdt.ts:1526
+#: src/stores/polygon-usdt.ts:1537
 msgid "The transaction may have been sent and is still pending. Do not retry."
 msgstr ""
 "A transação pode ter sido enviada e ainda está pendente. Não tentes "
@@ -2301,7 +2320,7 @@ msgstr ""
 msgid "There are currently no free NIM available."
 msgstr "De momento não há NIM grátis disponível."
 
-#: src/lib/flows/steps.ts:658
+#: src/lib/flows/steps.ts:659
 msgid "There is no \"Forgot password\""
 msgstr "Não há \"Esqueci-me da palavra-passe\""
 
@@ -2334,6 +2353,11 @@ msgid ""
 "This conversion and the operation of a BTC Lightning channel require fees."
 msgstr "Esta conversão e a operação de um canal BTC Lightning requer uma taxa."
 
+#: src/composables/useStringParser.ts:200
+#: src/composables/useStringParser.ts:202
+msgid "This CPLink doesn't match its order."
+msgstr ""
+
 #: src/composables/usePointsPayment.ts:64
 msgid "This merchant is not registered to receive Points payments."
 msgstr "Este comerciante não está registado para receber pagamentos de pontos."
@@ -2341,6 +2365,10 @@ msgstr "Este comerciante não está registado para receber pagamentos de pontos.
 #: src/composables/useMiniAppHost.ts:433
 msgid "This network is not supported by Nimiq Pay"
 msgstr "Esta rede não é suportada pela Nimiq Pay"
+
+#: src/composables/useStringParser.ts:198 src/lib/flows/index.ts:293
+msgid "This order is already paid."
+msgstr ""
 
 #: src/composables/usePointsPayment.ts:42
 msgid "This payment is not eligible for receiving or paying with Points."
@@ -2422,7 +2450,7 @@ msgstr "Débito total"
 msgid "Total fees"
 msgstr "Total de taxas"
 
-#: src/lib/flows/steps.ts:633
+#: src/lib/flows/steps.ts:634
 msgid "Transaction"
 msgstr "Transação"
 
@@ -2442,10 +2470,6 @@ msgstr "Transação inválida para a rede PoS"
 msgid "Transaction submission could not be confirmed"
 msgstr "Não foi possível confirmar o envio da transação"
 
-#: src/stores/polygon-usdt.ts:519
-msgid "Transaction was not mined on Polygon"
-msgstr "A transação não foi minerada na Polygon"
-
 #: src/components/competition/MiniAppsCompetitionView.vue:19
 #: src/components/ValidateWords.vue:28 src/modals/MiniAppsModal.vue:120
 #: src/views/LockdownScreen.vue:30
@@ -2464,7 +2488,7 @@ msgstr "Desativa-o e depois reabre a Nimiq Pay."
 msgid "Type your message"
 msgstr "Escreve a tua mensagem"
 
-#: src/stores/points.ts:92
+#: src/stores/points.ts:102
 msgid "Unable to connect to the Points server"
 msgstr "Impossível conectar ao servidor dos Pontos"
 
@@ -2496,15 +2520,15 @@ msgstr "Desconhecido"
 msgid "Unknown error processing payment request"
 msgstr "Erro desconhecido ao processar o pedido de pagamento"
 
-#: src/composables/useBiometric.ts:39
+#: src/composables/useBiometric.ts:47
 msgid "Unlock Nimiq Pay with your biometric data"
 msgstr "Desbloqueia a Nimiq Pay com os teus dados biométricos"
 
-#: src/lib/flows/steps.ts:207
+#: src/lib/flows/steps.ts:208
 msgid "Unlock the app using Fingerprint instead of PIN"
 msgstr "Desbloqueia a aplicação com a tua impressão digital em vez do PIN"
 
-#: src/lib/flows/steps.ts:207
+#: src/lib/flows/steps.ts:208
 msgid "Unlock the app using Touch ID/Face ID instead of PIN"
 msgstr "Desbloqueia a aplicação ao usar o Touch ID/Face ID em vez do PIN"
 
@@ -2537,7 +2561,7 @@ msgstr ""
 "Os pagamentos em USDT estão temporariamente indisponíveis devido a "
 "manutenção. Tenta novamente mais tarde."
 
-#: src/lib/flows/index.ts:336
+#: src/lib/flows/index.ts:341
 msgid "USDT staking requests are not supported"
 msgstr "Os pedidos de staking em USDT não são suportados"
 
@@ -2557,11 +2581,11 @@ msgstr "Valor"
 msgid "Verify"
 msgstr "Verificar"
 
-#: src/lib/flows/steps.ts:318
+#: src/lib/flows/steps.ts:319
 msgid "Verify your ID"
 msgstr "Verificar a tua identidade"
 
-#: src/lib/flows/steps.ts:231
+#: src/lib/flows/steps.ts:232
 msgid "Verify your phone number"
 msgstr "Verificar o teu número de telemóvel"
 
@@ -2585,7 +2609,7 @@ msgstr "Ver o teu saldo e atividade"
 msgid "Wait for consensus before withdrawing"
 msgstr "Esperar por consenso antes de retirar"
 
-#: src/stores/polygon-usdt.ts:2436 src/stores/polygon-usdt.ts:2454
+#: src/stores/polygon-usdt.ts:1608 src/stores/polygon-usdt.ts:1626
 msgid "Wallet changed before sending"
 msgstr "A carteira mudou antes do envio"
 
@@ -2620,7 +2644,7 @@ msgstr ""
 msgid "We value your opinion. Please enter at least ten characters."
 msgstr "Valorizamos a tua opinião. Por favor insere pelo menos dez caracteres."
 
-#: src/lib/flows/steps.ts:679
+#: src/lib/flows/steps.ts:680
 msgid "We're working on something special"
 msgstr "Estamos a preparar algo especial"
 
@@ -2636,7 +2660,7 @@ msgstr "Bem-vindo aos Pontos Cryptocity"
 msgid "What do you want to do?"
 msgstr "O que queres fazer?"
 
-#: src/lib/flows/steps.ts:304
+#: src/lib/flows/steps.ts:305
 msgid "What is Bluecode?"
 msgstr "O que é o Bluecode?"
 
@@ -2735,7 +2759,7 @@ msgstr ""
 msgid "Why this address is flagged"
 msgstr "Porque é que este endereço foi sinalizado"
 
-#: src/components/NimWithdraw.vue:74 src/lib/flows/steps.ts:475
+#: src/components/NimWithdraw.vue:74 src/lib/flows/steps.ts:476
 #: src/views/HomeView.vue:40
 msgid "Withdraw"
 msgstr "Levantar"
@@ -2748,7 +2772,7 @@ msgstr "Levanta apenas para endereços USDT da Polygon!"
 msgid "Withdrawal"
 msgstr "Levantamento"
 
-#: src/lib/flows/index.ts:480
+#: src/lib/flows/index.ts:487
 msgid "Withdrawal successful"
 msgstr "Levantamento bem-sucedido"
 
@@ -2756,11 +2780,11 @@ msgstr "Levantamento bem-sucedido"
 msgid "Withdrawal unit"
 msgstr "Unidade de levantamento"
 
-#: src/lib/flows/steps.ts:665
+#: src/lib/flows/steps.ts:666
 msgid "Write down these words"
 msgstr "Aponta estas palavras"
 
-#: src/lib/flows/steps.ts:666
+#: src/lib/flows/steps.ts:667
 msgid ""
 "Write the words below on a piece of paper in the exact order.\n"
 "Keep your recovery words safe and never share them with anyone!"
@@ -2772,7 +2796,7 @@ msgstr ""
 msgid "Wrong answer"
 msgstr "Resposta errada"
 
-#: src/composables/useStringParser.ts:228
+#: src/composables/useStringParser.ts:244
 msgid "Wrong network in Bitcoin Lightning invoice."
 msgstr "Rede errada na fatura Bitcoin Lightning."
 
@@ -2830,7 +2854,7 @@ msgstr ""
 msgid "You earn {amount}"
 msgstr "Ganhas {amount}"
 
-#: src/views/HomeView.vue:193
+#: src/views/HomeView.vue:196
 msgid "You have a reward to claim!"
 msgstr "Tens uma recompensa para reclamar!"
 
@@ -2866,7 +2890,7 @@ msgstr "Tu pagas"
 msgid "You will receive {amount} Point | You will receive {amount} Points"
 msgstr "Vais receber {amount} ponto | Vais receber {amount} pontos"
 
-#: src/lib/flows/steps.ts:232
+#: src/lib/flows/steps.ts:233
 msgid "You will receive an SMS with a verification code"
 msgstr "Vais receber uma mensagem com um código de verificação"
 
@@ -2892,6 +2916,15 @@ msgstr "A tua conta na testnet está vazia."
 #: src/modals/MiniAppWarningModal.vue:79
 msgid "zero-width character (invisible)"
 msgstr "carácter de largura zero (invisível)"
+
+#~ msgid "Could not determine Polygon transaction hash"
+#~ msgstr "Não foi possível determinar o hash da transação Polygon"
+
+#~ msgid "Polygon transaction not found after relay"
+#~ msgstr "Transação Polygon não encontrada após o relay"
+
+#~ msgid "Transaction was not mined on Polygon"
+#~ msgstr "A transação não foi minerada na Polygon"
 
 #~ msgid "Invalid Nimiq Wallet request. Missing recipient."
 #~ msgstr "Pedido da Nimiq Wallet inválido. Destinatário em falta."
@@ -3216,9 +3249,6 @@ msgstr "carácter de largura zero (invisível)"
 
 #~ msgid "The payment request has already been paid"
 #~ msgstr "O pedido de pagamento já foi pago"
-
-#~ msgid "The payment request is about to expire"
-#~ msgstr "O pedido de pagamento está prestes a expirar"
 
 #~ msgid "The payment request might have been paid, expired, or cancelled."
 #~ msgstr ""
