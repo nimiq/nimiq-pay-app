@@ -11,9 +11,10 @@ vi.mock('@/stores/app', () => ({
 }))
 
 const allowAnyPhoneUnlock = ref(false)
+const isBiometricEnabled = ref(false)
 
 vi.mock('@/composables/useBiometric', () => ({
-  useBiometric: () => ({ allowAnyPhoneUnlock, isBiometricSupported: computed(() => allowAnyPhoneUnlock.value) }),
+  useBiometric: () => ({ allowAnyPhoneUnlock, isBiometricEnabled, isBiometricSupported: computed(() => allowAnyPhoneUnlock.value) }),
 }))
 
 vi.mock('@/composables/useDecrypt', () => ({
@@ -123,5 +124,24 @@ describe('pinCodeConfirmStep', () => {
     expect(allowAnyPhoneUnlock.value).toBe(false)
     expect(callbacks.next).not.toHaveBeenCalled()
     expect(callbacks.navigateTo).toHaveBeenCalledExactlyOnceWith({ skipAheadBy: 2 })
+  })
+
+  it.each([
+    [FlowName.Login, false],
+    [FlowName.Setup, false],
+    [FlowName.ChangePin, true],
+  ])('in %s leaves biometric unlock enabled: %s', async (flowName, stillEnabled) => {
+    isBiometricEnabled.value = true
+    const step = await pinCodeConfirmStep({ flowName })
+
+    await step.beforeNext?.({ pinCode: '1234', pinCodeConfirm: '1234' } as State, {
+      navigateTo: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+      err: vi.fn(),
+      finalizeFlow: vi.fn(async () => {}),
+    })
+
+    expect(isBiometricEnabled.value).toBe(stillEnabled)
   })
 })
