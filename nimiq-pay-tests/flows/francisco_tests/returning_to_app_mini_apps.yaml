@@ -11,9 +11,7 @@ tags:
 
 # Mini Apps screen
 - assertVisible: ${output.navigation.miniAppsBtn}
-- tapOn: ${output.navigation.miniAppsBtn}
-- waitForAnimationToEnd
-- assertVisible: ${output.miniApps.discoverTitle}
+- runFlow: ../../subflows/open_mini_apps.yaml
 - runFlow:
     when:
       platform: Android
@@ -26,15 +24,11 @@ tags:
     commands:
       - assertVisible: ${output.miniApps.searchInputIos}
 - assertVisible: ${output.miniApps.closeBtn}
-- tapOn: ${output.miniApps.closeBtn}
-- waitForAnimationToEnd
-- assertNotVisible: ${output.miniApps.discoverTitle}
+- runFlow: ../../subflows/close_mini_apps.yaml
 - assertVisible: ${output.home.payTitle}
 
 # Mini Apps filters
-- tapOn: ${output.navigation.miniAppsBtn}
-- waitForAnimationToEnd
-- assertVisible: ${output.miniApps.discoverTitle}
+- runFlow: ../../subflows/open_mini_apps.yaml
 # Nimtris is listed under All Apps, below the fold since the Mini Apps competition banner
 # (Nov 2026): scroll to it. Scrolling also waits for the list. EVM Mini Wallet is in Featured
 # Apps, above the fold. The filters scroll away with the list, so scroll back up before each tap:
@@ -88,15 +82,11 @@ tags:
 - scrollUntilVisible:
     element: ${output.miniApps.nimtrisEntry}
     timeout: 30000
-- tapOn: ${output.miniApps.closeBtn}
-- waitForAnimationToEnd
-- assertNotVisible: ${output.miniApps.discoverTitle}
+- runFlow: ../../subflows/close_mini_apps.yaml
 - assertVisible: ${output.home.payTitle}
 
 # Mini Apps search
-- tapOn: ${output.navigation.miniAppsBtn}
-- waitForAnimationToEnd
-- assertVisible: ${output.miniApps.discoverTitle}
+- runFlow: ../../subflows/open_mini_apps.yaml
 - runFlow: ../../subflows/tap_mini_apps_search.yaml
 - inputText: Nimtris
 - waitForAnimationToEnd
@@ -104,15 +94,11 @@ tags:
     visible: ${output.miniApps.matchingAppsTitle}
     timeout: 20000
 - assertVisible: ${output.miniApps.nimtrisEntry}
-- tapOn: ${output.miniApps.closeBtn}
-- waitForAnimationToEnd
-- assertNotVisible: ${output.miniApps.discoverTitle}
+- runFlow: ../../subflows/close_mini_apps.yaml
 - assertVisible: ${output.home.payTitle}
 
 # Cinima Mini App
-- tapOn: ${output.navigation.miniAppsBtn}
-- waitForAnimationToEnd
-- assertVisible: ${output.miniApps.discoverTitle}
+- runFlow: ../../subflows/open_mini_apps.yaml
 - runFlow: ../../subflows/tap_mini_apps_search.yaml
 - inputText: Cinima
 - waitForAnimationToEnd

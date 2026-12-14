@@ -1,0 +1,17 @@
+appId: ${APP_ID}
+---
+# Closes the Mini Apps sheet and leaves home at rest.
+# On iOS a tap right after a scroll can do nothing (see open_mini_apps.yaml), so retry it. The
+# check is the sheet's own close button going away: Discover also leaves the hierarchy when the list
+# is scrolled, so its absence doesn't prove the sheet closed. The tap is optional because a sheet
+# that closed late takes the button with it.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.miniApps.closeBtn}
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${output.miniApps.closeBtn}
+          timeout: 5000
+- waitForAnimationToEnd
