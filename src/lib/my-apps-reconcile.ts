@@ -134,7 +134,7 @@ export function reconcile({ layout, widgets, held, rows, nameFor, compact }: Rec
     reshape(tile.id, ICON)
   }
   const placeAfterLast = (id: string, shape: Shape) => {
-    const item = placeNew(items, id, shape, rows)
+    const item = placeNew(items, id, shape, rows, compact)
     items = [...items, item]
     const { p, r, c, w, h } = item
     return { p, r, c, w, h }

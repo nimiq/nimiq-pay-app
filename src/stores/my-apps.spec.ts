@@ -275,6 +275,26 @@ describe('keeping apps', () => {
     expect(myApps.pages).toBe(2)
   })
 
+  it('puts a kept app beside a tall widget while widgets are on, and after it while they are off', async () => {
+    const on = await setup()
+    on.widgets.add(X, definition('main', ['2x2']), [], 'mini_app', { appUrl: X, isDefault: true })
+    await flushPromises()
+    on.myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'keep_toast')
+    expect(drawn(on.myApps.tiles).at(-1)).toBe('app https://plain.example/ p0 r2 c3 1x1')
+
+    running.splice(0).forEach(store => store.$dispose())
+    memory.clear()
+    memory.set('myAppsLayout', JSON.stringify({ mainnet: { rows: 6, hidden: {}, tiles: [
+      { kind: 'app', id: tileIdForApp(SWAP_SPACE), appUrl: SWAP_SPACE, name: 'SwapSpace', p: 0, r: 0, c: 0, w: 1, h: 1 },
+      { kind: 'catalog', id: 'catalog', p: 0, r: 0, c: 2, w: 2, h: 2 },
+    ] } }))
+    memory.set('myAppsLayoutRestored', String(NOW))
+    app.widgetsEnabled = false
+    const off = await setup()
+    off.myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'keep_toast')
+    expect(drawn(off.myApps.tiles)).toEqual([`app ${SWAP_SPACE} p0 r0 c0 1x1`, 'catalog p0 r0 c2 2x2', 'app https://plain.example/ p0 r2 c0 1x1'])
+  })
+
   it('says where a kept app is, and View shows its tile', async () => {
     const { myApps } = await setup()
     const id = tileIdForApp('https://plain.example/')
@@ -598,7 +618,7 @@ describe('accounts', () => {
     running.splice(0).forEach(store => store.$dispose())
     keychain.errors.clear()
     const again = await setup()
-    expect(drawn(again.myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, 'app https://alpha.example/ [price] p0 r2 c1 2x2', 'app https://beta.example/ p0 r3 c3 1x1'])
+    expect(drawn(again.myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, 'app https://alpha.example/ [price] p0 r2 c1 2x2', 'app https://beta.example/ p0 r2 c3 1x1'])
     expect(again.widgets.widgets.map(w => [w.widgetId, w.legacySize])).toEqual([['price', undefined]])
   })
 

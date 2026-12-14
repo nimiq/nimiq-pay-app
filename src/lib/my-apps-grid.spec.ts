@@ -108,6 +108,29 @@ const DEFAULT_LAYOUT_PAGE_1 = [
   'STK STK DARK STMP',
 ]
 
+describe('the spot after the last app', () => {
+  const ICON = { w: 1, h: 1 }
+  it('uses the cells beside a tall widget', () => {
+    const items = build([['W W . .', 'W W . .']])
+    expect(spotAfterLast(items, 0, ICON, 4, true)).toEqual({ r: 0, c: 2 })
+    expect(spotAfterLast(items, 0, ICON, 4)).toEqual({ r: 1, c: 2 })
+  })
+  it('goes after the last app, not after the widget before it', () => {
+    const items = build([['W W a .', 'W W . .']])
+    expect(spotAfterLast(items, 0, ICON, 4, true)).toEqual({ r: 0, c: 3 })
+  })
+  it('skips the cells a widget covers', () => {
+    const items = build([['a b W W', '. . W W']])
+    expect(spotAfterLast(items, 0, ICON, 4, true)).toEqual({ r: 1, c: 0 })
+    expect(spotAfterLast(items, 0, ICON, 4)).toEqual({ r: 2, c: 0 })
+  })
+  it('placeNew follows the same rule', () => {
+    const items = build([['W W . .', 'W W . .']])
+    expect(placeNew(items, 'n', ICON, 4, true)).toMatchObject({ p: 0, r: 0, c: 2 })
+    expect(placeNew(items, 'n', ICON, 4)).toMatchObject({ p: 0, r: 1, c: 2 })
+  })
+})
+
 describe('rowsForHeight', () => {
   it('follows the grid height, between 4 and 8 rows', () => {
     expect(rowsForHeight(618)).toBe(6)
@@ -609,7 +632,7 @@ function runSequences(onStep: (step: Step) => void, compact = false) {
       const target = state[int(state.length)]
       let step: Step
       if (roll < 3) {
-        const placed = placeNew(state, `n${n}`, { w: 1, h: 1 }, rows)
+        const placed = placeNew(state, `n${n}`, { w: 1, h: 1 }, rows, compact)
         step = { kind: 'place', rows, state, input: state, inputBefore: stateBefore, after: [...state, placed], placed }
       }
       else if (roll < 5) {

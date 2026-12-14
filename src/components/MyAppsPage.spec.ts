@@ -543,6 +543,18 @@ describe('myAppsPage', () => {
     expect(cells(first).add).toBeUndefined()
   })
 
+  it('draws Add app beside a tall widget while widgets are on, and after it while they are off', async () => {
+    tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')]
+    widgets.views = [view(X, 'main')]
+    const { wrapper } = render()
+    await nextTick()
+    expect(cells(wrapper).add).toBe('left: 257px; top: 215px; width: 74px; height: 95px;')
+
+    widgets.active = false
+    await nextTick()
+    expect(cells(wrapper).add).toBe('left: 257px; top: 320px; width: 74px; height: 95px;')
+  })
+
   it('launches a tapped app from My Apps', async () => {
     tiles.value = [catalog, swapSpace, app(X, 'Alice', { p: 0, r: 2, c: 1, w: 1, h: 1 }), app('https://listed.example/', 'Listed', { p: 0, r: 2, c: 2, w: 1, h: 1 })]
     const { wrapper } = render()

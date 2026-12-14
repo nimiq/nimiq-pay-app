@@ -80,11 +80,11 @@ export function overlaps(a: GridItem, b: GridItem): boolean {
   return a.p === b.p && a.r < b.r + b.h && b.r < a.r + a.h && a.c < b.c + b.w && b.c < a.c + a.w
 }
 
-/** The first spot for the shape after the last occupied cell of the page, in reading order. */
-export function spotAfterLast(items: GridItem[], page: number, shape: Shape, rows: number): Cell | null {
+/** The first spot for the shape after the last occupied cell of the page, in reading order; compact: after the last item's top-left cell instead. */
+export function spotAfterLast(items: GridItem[], page: number, shape: Shape, rows: number, compact = false): Cell | null {
   const pageItems = items.filter(item => item.p === page)
   const occ = occupancyOf(pageItems)
-  const last = Math.max(-1, ...pageItems.map(item => indexOf(item.r + item.h - 1, item.c + item.w - 1)))
+  const last = Math.max(-1, ...pageItems.map(item => compact ? indexOf(item.r, item.c) : indexOf(item.r + item.h - 1, item.c + item.w - 1)))
   for (let i = last + 1; i < rows * GRID_COLS; i++) {
     const r = Math.floor(i / GRID_COLS)
     const c = i % GRID_COLS
@@ -95,10 +95,10 @@ export function spotAfterLast(items: GridItem[], page: number, shape: Shape, row
 }
 
 /** Places a new item after the last one on the last page, in the first gap there, or on a new page. */
-export function placeNew(items: GridItem[], id: string, shape: Shape, rows: number): GridItem {
+export function placeNew(items: GridItem[], id: string, shape: Shape, rows: number, compact = false): GridItem {
   const others = items.filter(item => item.id !== id)
   const last = Math.max(0, ...others.map(item => item.p))
-  const spot = spotAfterLast(others, last, shape, rows)
+  const spot = spotAfterLast(others, last, shape, rows, compact)
     ?? freeSpot(occupancyOf(others), rows, last, shape, null)
   return spot
     ? { id, p: last, r: spot.r, c: spot.c, ...shape }

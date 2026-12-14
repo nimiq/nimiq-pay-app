@@ -344,7 +344,7 @@ const drawnTiles = computed<DrawnTile[]>(() => {
     return at?.p === index ? [{ ...tile, box: { ...tile.box, r: at.r, c: at.c } }] : [tile]
   })
 })
-const addSpot = computed(() => index === myApps.pages - 1 && !grab.drag && !resize.value ? spotAfterLast(myApps.tiles, index, ICON, myApps.rows) : null)
+const addSpot = computed(() => index === myApps.pages - 1 && !grab.drag && !resize.value ? spotAfterLast(myApps.tiles, index, ICON, myApps.rows, widgets.active) : null)
 
 function onTap(id: string) {
   if (id === 'add')

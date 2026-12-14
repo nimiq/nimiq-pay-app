@@ -442,7 +442,7 @@ export const useMyApps = defineStore('my-apps', () => {
     if (!layout)
       return { page: 0 }
     const id = tileIdForApp(appUrl)
-    const { p, r, c, w, h } = placeNew(toGridItems(layout), id, ICON, layout.rows)
+    const { p, r, c, w, h } = placeNew(toGridItems(layout), id, ICON, layout.rows, widgets.active)
     store({ ...layout, tiles: [...layout.tiles, { kind: 'app', id, appUrl, name: app.name, p, r, c, w, h }] })
     trackMyAppKept(appUrl, source)
     settle()

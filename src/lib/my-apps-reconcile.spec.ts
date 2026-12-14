@@ -309,6 +309,29 @@ describe('reconcile', () => {
     })
   })
 
+  it('places a new widget tile beside a tall widget when compact, and after it when not', () => {
+    const defs = { CAT, A: showing('a', 'price') }
+    const before = draw([[
+      'CAT CAT CAT CAT',
+      'A   A   .   .',
+      'A   A   .   .',
+    ]], defs)
+    const widgets = [record('a', 'price', '2x2', { isDefault: true }), record('a', 'chart', '2x1')]
+    const placedBeside = draw([[
+      'CAT CAT CAT CAT',
+      'A   A   a2  a2',
+      'A   A   .   .',
+    ]], { ...defs, a2: extra('a', 'chart') })
+    const placedBelow = draw([[
+      'CAT CAT CAT CAT',
+      'A   A   .   .',
+      'A   A   a2  a2',
+    ]], { ...defs, a2: extra('a', 'chart') })
+
+    expectReconciled(before, widgets, { layout: placedBeside, ...nothing }, { compact: true })
+    expectReconciled(before, widgets, { layout: placedBelow, ...nothing })
+  })
+
   it('closes up the icons after an icon grown into a new default widget in their order, only when compact', () => {
     const defs = { CAT, A: icon('a'), B: icon('b'), C: icon('c'), D: icon('d'), E: icon('e') }
     const grown = { ...defs, A: showing('a', 'price') }
