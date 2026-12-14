@@ -199,7 +199,7 @@ msgstr ""
 msgid "An unknown error occurred while importing words"
 msgstr ""
 
-#: src/composables/useBiometric.ts:107
+#: src/composables/useBiometric.ts:109
 msgid "An unknown error occurred, biometric cannot be used"
 msgstr ""
 
@@ -207,7 +207,7 @@ msgstr ""
 msgid "An unknown error ocurred, biometric cannot be used"
 msgstr ""
 
-#: src/composables/useBiometric.ts:141
+#: src/composables/useBiometric.ts:143
 msgid "An unknown error ocurred, please manually input your PIN"
 msgstr ""
 
@@ -274,8 +274,8 @@ msgstr ""
 msgid "Biometric authentication enabled"
 msgstr ""
 
-#: src/composables/useBiometric.ts:115
-#: src/composables/useBiometric.ts:90
+#: src/composables/useBiometric.ts:117
+#: src/composables/useBiometric.ts:91
 msgid "Biometric is not supported on this device"
 msgstr ""
 
@@ -718,12 +718,12 @@ msgstr ""
 msgid "Error getting accounts"
 msgstr ""
 
-#: src/composables/useBiometric.ts:99
+#: src/composables/useBiometric.ts:101
 msgid "Error using BiometricAuth"
 msgstr ""
 
-#: src/composables/useBiometric.ts:103
-#: src/composables/useBiometric.ts:137
+#: src/composables/useBiometric.ts:105
+#: src/composables/useBiometric.ts:139
 msgid "Error using SecureStorage"
 msgstr ""
 
@@ -1611,8 +1611,12 @@ msgstr ""
 msgid "Phone number not verified"
 msgstr ""
 
-#: src/lib/flows/index.ts:613
+#: src/lib/flows/index.ts:620
 msgid "PIN change successful"
+msgstr ""
+
+#: src/lib/flows/index.ts:615
+msgid "PIN changed, but biometric unlock was turned off. Turn it on again in Settings."
 msgstr ""
 
 #: src/lib/flows/steps.ts:141
@@ -2122,7 +2126,7 @@ msgstr ""
 msgid "Something went wrong while starting the camera"
 msgstr ""
 
-#: src/composables/useBiometric.ts:125
+#: src/composables/useBiometric.ts:127
 msgid "Something went wrong, please re-enable biometric login"
 msgstr ""
 

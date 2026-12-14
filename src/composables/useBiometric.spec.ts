@@ -157,6 +157,17 @@ describe('useBiometric', () => {
     expect(state.secureStorage.set).toHaveBeenCalledWith('pin', '1234')
   })
 
+  it('stores the PIN without a biometric prompt when auth is skipped', async () => {
+    state.biometricAuth.checkBiometry.mockResolvedValueOnce(faceOnlyPhone)
+    const biometric = await freshBiometric()
+
+    const result = await biometric.setPinToSecureStorage('5678', false, { skipAuth: true })
+
+    expect(result).toEqual({ success: true })
+    expect(state.biometricAuth.authenticate).not.toHaveBeenCalled()
+    expect(state.secureStorage.set).toHaveBeenCalledWith('pin', '5678')
+  })
+
   it('does not offer any phone unlock on iOS', async () => {
     state.isAndroid = false
     const biometric = await freshBiometric()

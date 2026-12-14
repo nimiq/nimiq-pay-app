@@ -6,6 +6,7 @@ import { storeToRefs } from 'pinia'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import PinInput from '@/components/PinInput.vue'
+import { useBiometric } from '@/composables/useBiometric'
 import { useDecrypt } from '@/composables/useDecrypt'
 import { useDevice } from '@/composables/useDevice'
 import { useLogger } from '@/composables/useLogger'
@@ -21,6 +22,7 @@ import { useConn } from '@/stores/conn'
 const logger = useLogger('PinView')
 const { dbExists } = storeToRefs(useConn())
 const { decrypt, decrypted } = useDecrypt()
+const { isBiometricEnabled, allowAnyPhoneUnlock, setPinToSecureStorage } = useBiometric()
 const router = useRouter()
 const errorMsg = ref('')
 
@@ -49,6 +51,9 @@ async function handleSubmit(pin: string) {
       }, 2000)
       return
     }
+
+    if (isBiometricEnabled.value)
+      void setPinToSecureStorage(pin, allowAnyPhoneUnlock.value, { skipAuth: true })
 
     // A Mini App hidden before the reload is relaunched, not reattached: its page may
     // have navigated off origin while no host was listening, and the plugin can't

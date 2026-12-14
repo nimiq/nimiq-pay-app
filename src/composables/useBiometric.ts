@@ -84,12 +84,14 @@ function _useBiometric() {
     }
   }
 
-  async function setPinToSecureStorage(pinCode: string, anyPhoneUnlock = allowAnyPhoneUnlock.value) {
+  async function setPinToSecureStorage(pinCode: string, anyPhoneUnlock = allowAnyPhoneUnlock.value, { skipAuth = false } = {}) {
     try {
-      if (!supportsBiometric(anyPhoneUnlock))
-        return { success: false, error: i18n.t('Biometric is not supported on this device') }
+      if (!skipAuth) {
+        if (!supportsBiometric(anyPhoneUnlock))
+          return { success: false, error: i18n.t('Biometric is not supported on this device') }
 
-      await authenticate(anyPhoneUnlock)
+        await authenticate(anyPhoneUnlock)
+      }
       await SecureStorage.set(pinKey, pinCode)
       return { success: true }
     }

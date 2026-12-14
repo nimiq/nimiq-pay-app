@@ -12,6 +12,8 @@ const state = vi.hoisted(() => ({
   handleDeepLink: vi.fn(async () => {}),
   trackDeepLinkReplayedAfterUnlock: vi.fn(),
   decrypt: vi.fn(),
+  isBiometricEnabled: { value: false },
+  setPinToSecureStorage: vi.fn(async () => ({ success: true })),
   launchMiniApp: vi.fn(async () => {}),
   replace: vi.fn(async () => {}),
   session: undefined as { url: string, title: string } | undefined,
@@ -59,7 +61,9 @@ vi.mock('@/composables/useBiometric', () => ({
     addBiometricResumeListener: vi.fn(async () => {}),
     removeBiometricResumeListener: vi.fn(),
     getPinFromSecureStorage: vi.fn(async () => ({ success: false, error: null })),
-    isBiometricEnabled: ref(false),
+    isBiometricEnabled: state.isBiometricEnabled,
+    allowAnyPhoneUnlock: ref(true),
+    setPinToSecureStorage: state.setPinToSecureStorage,
     isBiometricSupported: ref(false),
     BiometryErrorType: { userCancel: 'userCancel' },
   }),
@@ -88,6 +92,8 @@ describe('pinView', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     state.decrypt.mockReset()
+    state.isBiometricEnabled.value = false
+    state.setPinToSecureStorage.mockClear()
     state.replace.mockClear()
     state.closeActiveMiniApp.mockClear()
     state.launchMiniApp.mockReset()
@@ -139,6 +145,19 @@ describe('pinView', () => {
     wrong.resolve('Invalid PIN')
     await flushPromises()
     expect(state.replace).toHaveBeenCalledTimes(1)
+  })
+
+  it('stores the unlocking PIN for biometric unlock', async () => {
+    state.isBiometricEnabled.value = true
+    state.decrypt.mockResolvedValueOnce('Invalid PIN').mockResolvedValueOnce(undefined)
+    await mountPinView()
+
+    await typePin('1111')
+    expect(state.setPinToSecureStorage).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(2000)
+    await typePin('2222')
+    expect(state.setPinToSecureStorage).toHaveBeenCalledExactlyOnceWith('2222', true, { skipAuth: true })
   })
 
   it('shows an error instead of a stuck spinner when navigation fails', async () => {
