@@ -36,6 +36,7 @@ const isLoading = ref(false)
 const LOADING_DELAY = 500
 let loadingTimer: number | undefined
 const customError = ref('')
+let isBiometricPin = false
 
 const isFlowStep = !!props.stepName
 const isInputFocused = computed(() => (isFlowStep ? !!props.isActive : localFocused.value))
@@ -66,7 +67,8 @@ watch(pinCodeInput, async (pin) => {
 
   if (pin.length === props.inputLength) {
     logger.log('🔢 PIN complete, emitting done')
-    emit('done', pin)
+    emit('done', pin, isBiometricPin)
+    isBiometricPin = false
     if (props.showLoading) {
       loadingTimer = window.setTimeout(() => {
         isLoading.value = true
@@ -143,10 +145,13 @@ onMounted(async () => {
     logger.log('👆 biometric: getPinFromSecureStorage start')
     const { pinCode, success, error, errorType } = await getPinFromSecureStorage()
     logger.log('👆 biometric: done', { success, errorType, hasPin: !!pinCode })
-    if (success && pinCode)
+    if (success && pinCode) {
+      isBiometricPin = true
       pinCodeInput.value = pinCode.toString()
-    else if (error && errorType !== BiometryErrorType.userCancel)
+    }
+    else if (error && errorType !== BiometryErrorType.userCancel) {
       customError.value = error
+    }
   }
 })
 

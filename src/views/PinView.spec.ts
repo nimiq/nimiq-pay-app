@@ -13,6 +13,8 @@ const state = vi.hoisted(() => ({
   trackDeepLinkReplayedAfterUnlock: vi.fn(),
   decrypt: vi.fn(),
   isBiometricEnabled: { value: false },
+  allowAnyPhoneUnlock: { value: false },
+  getPinFromSecureStorage: vi.fn(async (): Promise<{ success: boolean, pinCode?: string, error: string | null }> => ({ success: false, error: null })),
   setPinToSecureStorage: vi.fn(async () => ({ success: true })),
   launchMiniApp: vi.fn(async () => {}),
   replace: vi.fn(async () => {}),
@@ -60,11 +62,11 @@ vi.mock('@/composables/useBiometric', () => ({
     updateBiometryInfo: vi.fn(async () => {}),
     addBiometricResumeListener: vi.fn(async () => {}),
     removeBiometricResumeListener: vi.fn(),
-    getPinFromSecureStorage: vi.fn(async () => ({ success: false, error: null })),
+    getPinFromSecureStorage: state.getPinFromSecureStorage,
     isBiometricEnabled: state.isBiometricEnabled,
-    allowAnyPhoneUnlock: ref(true),
+    allowAnyPhoneUnlock: state.allowAnyPhoneUnlock,
     setPinToSecureStorage: state.setPinToSecureStorage,
-    isBiometricSupported: ref(false),
+    isBiometricSupported: ref(true),
     BiometryErrorType: { userCancel: 'userCancel' },
   }),
 }))
@@ -93,6 +95,8 @@ describe('pinView', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     state.decrypt.mockReset()
     state.isBiometricEnabled.value = false
+    state.allowAnyPhoneUnlock.value = false
+    state.getPinFromSecureStorage.mockReset().mockResolvedValue({ success: false, error: null })
     state.setPinToSecureStorage.mockClear()
     state.replace.mockClear()
     state.closeActiveMiniApp.mockClear()
@@ -147,17 +151,52 @@ describe('pinView', () => {
     expect(state.replace).toHaveBeenCalledTimes(1)
   })
 
-  it('stores the unlocking PIN for biometric unlock', async () => {
+  it('turns biometric unlock off when the biometric PIN is rejected', async () => {
     state.isBiometricEnabled.value = true
-    state.decrypt.mockResolvedValueOnce('Invalid PIN').mockResolvedValueOnce(undefined)
+    state.allowAnyPhoneUnlock.value = true
+    state.getPinFromSecureStorage.mockResolvedValueOnce({ success: true, pinCode: '1111', error: null })
+    state.decrypt.mockResolvedValue('Invalid PIN')
     await mountPinView()
 
-    await typePin('1111')
-    expect(state.setPinToSecureStorage).not.toHaveBeenCalled()
+    expect(state.decrypt).toHaveBeenCalledExactlyOnceWith('1111')
+    expect(state.isBiometricEnabled.value).toBe(false)
+    expect(state.allowAnyPhoneUnlock.value).toBe(false)
+    expect(wrapper.text()).toContain('Biometric unlock was turned off. Enter your PIN, then turn it on again in Settings.')
+  })
 
-    await vi.advanceTimersByTimeAsync(2000)
+  it('keeps biometric unlock on when the biometric PIN fails for another reason', async () => {
+    state.isBiometricEnabled.value = true
+    state.getPinFromSecureStorage.mockResolvedValueOnce({ success: true, pinCode: '1111', error: null })
+    state.decrypt.mockResolvedValue('Something went wrong decrypting the database. Try reloading the app.')
+    await mountPinView()
+
+    expect(state.decrypt).toHaveBeenCalledExactlyOnceWith('1111')
+    expect(state.isBiometricEnabled.value).toBe(true)
+  })
+
+  it('keeps biometric unlock on when a typed PIN is rejected', async () => {
+    state.isBiometricEnabled.value = true
+    state.allowAnyPhoneUnlock.value = true
+    state.decrypt.mockResolvedValue('Invalid PIN')
+    await mountPinView()
+
     await typePin('2222')
-    expect(state.setPinToSecureStorage).toHaveBeenCalledExactlyOnceWith('2222', true, { skipAuth: true })
+
+    expect(state.decrypt).toHaveBeenCalledExactlyOnceWith('2222')
+    expect(state.isBiometricEnabled.value).toBe(true)
+    expect(state.allowAnyPhoneUnlock.value).toBe(true)
+    expect(wrapper.text()).toContain('Invalid PIN')
+  })
+
+  it('does not store a typed PIN for biometric unlock', async () => {
+    state.isBiometricEnabled.value = true
+    state.decrypt.mockResolvedValue(undefined)
+    await mountPinView()
+
+    await typePin('2222')
+
+    expect(state.replace).toHaveBeenCalledWith('/app')
+    expect(state.setPinToSecureStorage).not.toHaveBeenCalled()
   })
 
   it('shows an error instead of a stuck spinner when navigation fails', async () => {

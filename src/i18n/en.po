@@ -279,6 +279,10 @@ msgstr ""
 msgid "Biometric is not supported on this device"
 msgstr ""
 
+#: src/views/PinView.vue:51
+msgid "Biometric unlock was turned off. Enter your PIN, then turn it on again in Settings."
+msgstr ""
+
 #: src/composables/useStringParser.ts:239
 msgid "Bitcoin Lightning invoice expired."
 msgstr ""
@@ -1064,6 +1068,7 @@ msgstr ""
 #: src/composables/useDecrypt.ts:53
 #: src/composables/useDecrypt.ts:83
 #: src/modals/EnableBiometricModal.vue:25
+#: src/views/PinView.vue:48
 msgid "Invalid PIN"
 msgstr ""
 
@@ -2073,7 +2078,7 @@ msgstr ""
 #: src/composables/useDecrypt.ts:54
 #: src/composables/useDecrypt.ts:57
 #: src/composables/useDecrypt.ts:73
-#: src/views/PinView.vue:101
+#: src/views/PinView.vue:110
 msgid "Something went wrong decrypting the database. Try reloading the app."
 msgstr ""
 

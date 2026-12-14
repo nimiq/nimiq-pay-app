@@ -22,7 +22,7 @@ import { useConn } from '@/stores/conn'
 const logger = useLogger('PinView')
 const { dbExists } = storeToRefs(useConn())
 const { decrypt, decrypted } = useDecrypt()
-const { isBiometricEnabled, allowAnyPhoneUnlock, setPinToSecureStorage } = useBiometric()
+const { isBiometricEnabled, allowAnyPhoneUnlock } = useBiometric()
 const router = useRouter()
 const errorMsg = ref('')
 
@@ -33,7 +33,7 @@ let isSubmitting = false
 const titleRef = ref<HTMLElement | null>(null)
 onLongPress(titleRef, () => logger.sendReport(), { delay: 1000, distanceThreshold: false, modifiers: { prevent: true } })
 
-async function handleSubmit(pin: string) {
+async function handleSubmit(pin: string, isBiometricPin = false) {
   if (pin.length < 4 || isSubmitting)
     return false
   isSubmitting = true
@@ -45,15 +45,19 @@ async function handleSubmit(pin: string) {
     const error = await promiseWithTimeout(decrypt(pin), UNLOCK_PHASE_TIMEOUT)
     logger.log('🔓 handleSubmit: decrypt done', { error })
     if (error) {
-      errorMsg.value = error
+      if (isBiometricPin && error === i18n.t('Invalid PIN')) {
+        isBiometricEnabled.value = false
+        allowAnyPhoneUnlock.value = false
+        errorMsg.value = i18n.t('Biometric unlock was turned off. Enter your PIN, then turn it on again in Settings.')
+      }
+      else {
+        errorMsg.value = error
+      }
       window.setTimeout(() => {
         errorMsg.value = ''
       }, 2000)
       return
     }
-
-    if (isBiometricEnabled.value)
-      void setPinToSecureStorage(pin, allowAnyPhoneUnlock.value, { skipAuth: true })
 
     // A Mini App hidden before the reload is relaunched, not reattached: its page may
     // have navigated off origin while no host was listening, and the plugin can't
