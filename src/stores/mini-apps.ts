@@ -1,14 +1,12 @@
-import { CapacitorHttp } from '@capacitor/core'
 import { computedAsync, useStorageAsync } from '@vueuse/core'
 import { defineStore } from 'pinia'
-import { computed, reactive, ref, shallowRef } from 'vue'
+import { computed, reactive } from 'vue'
 import { isDev } from '@/lib'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { fetchBestIcon, fetchPageDescription, getFaviconUrl } from '@/lib/site-metadata'
 import { safeHostname, safeOrigin } from '@/lib/url-safety'
 import { kv, kvPreferences } from '@/stores/app'
-
-const REMOTE_JSON_URL = 'https://raw.githubusercontent.com/nimiq/awesome/main/src/data/dist/nimiq-mini-apps.json'
+import { useMiniAppCatalog } from '@/stores/mini-app-catalog'
 
 const REPORT_BASE = 'https://nimpay.app/miniapps'
 
@@ -39,43 +37,6 @@ export interface MiniAppMenuContext {
   removable: boolean
 }
 
-interface BaseDApp {
-  name: string
-  url: string
-  featured: boolean
-  type?: MiniAppType
-}
-
-interface RemoteMiniApp {
-  name: string
-  url: string
-  type: MiniAppType
-  description: string
-  logo: string
-  source: string | null
-  developer: string | null
-  featured: boolean
-  slug: string
-}
-
-interface RemoteMiniAppsResponse {
-  nimiq: RemoteMiniApp[]
-  evm: RemoteMiniApp[]
-}
-
-function toBaseDApp(remote: RemoteMiniApp): BaseDApp {
-  return {
-    name: remote.name,
-    url: remote.url,
-    featured: remote.featured,
-    type: remote.type,
-  }
-}
-
-function tagType(items: RemoteMiniApp[] | undefined, type: MiniAppType): RemoteMiniApp[] {
-  return (items ?? []).map(item => ({ ...item, type }))
-}
-
 type SearchedDescriptionState = 'loading' | 'done'
 
 interface RecentDApp {
@@ -104,12 +65,8 @@ function safePathname(url: string): string {
 }
 
 export const useMiniApps = defineStore('mini-apps', () => {
-  const cachedRemoteApps = useStorageAsync<RemoteMiniApp[]>(
-    'miniAppsRemoteList',
-    [],
-    kvPreferences(),
-    { writeDefaults: false },
-  )
+  const catalog = useMiniAppCatalog()
+  void catalog.load()
 
   const bestIcons = useStorageAsync<Record<string, { url: string, checkedAt: number }>>(
     'miniAppsBestIconsV2',
@@ -119,51 +76,31 @@ export const useMiniApps = defineStore('mini-apps', () => {
   )
   const bestIconInFlight = new Set<string>()
 
-  const fetchedRemoteApps = shallowRef<RemoteMiniApp[]>()
-  const isFetchingRemoteApps = ref(false)
-
-  async function loadRemoteApps() {
-    if (isFetchingRemoteApps.value || fetchedRemoteApps.value)
-      return
-    isFetchingRemoteApps.value = true
-    try {
-      const response = await CapacitorHttp.get({
-        url: REMOTE_JSON_URL,
-        headers: { Accept: 'application/json' },
-        readTimeout: 10000,
-        connectTimeout: 5000,
-        responseType: 'json',
+  const curatedApps = computed(() => catalog.listings.filter(app => app.availability === 'listed'))
+  const baseDApps = computed(() => {
+    const apps = catalog.listings.map(({ name, url, featured, type, logo, description }) => ({
+      name,
+      url,
+      featured,
+      type: type ?? undefined,
+      logo,
+      description,
+    }))
+    if (isDev && !isMockEnabled) {
+      apps.unshift({
+        name: 'Demo App',
+        url: `http://${__VITE_SERVER_IP__}:5174/`,
+        featured: false,
+        type: 'nimiq',
+        logo: '',
+        description: '',
       })
-      if (response.status >= 200 && response.status < 300) {
-        const data = response.data as RemoteMiniAppsResponse
-        const apps = [...tagType(data.nimiq, 'nimiq'), ...tagType(data.evm, 'evm')]
-        fetchedRemoteApps.value = apps
-        cachedRemoteApps.value = apps
-      }
     }
-    catch { }
-    finally {
-      isFetchingRemoteApps.value = false
-    }
-  }
-  void loadRemoteApps()
-
-  const remoteApps = computed<RemoteMiniApp[]>(() => fetchedRemoteApps.value ?? cachedRemoteApps.value ?? [])
-
-  const baseDApps = computed<BaseDApp[]>(() => {
-    const devApp: BaseDApp[] = isDev && !isMockEnabled
-      ? [{
-          name: 'Demo App',
-          url: `http://${__VITE_SERVER_IP__}:5174/`,
-          featured: false,
-          type: 'nimiq',
-        }]
-      : []
-    return [...devApp, ...remoteApps.value.map(toBaseDApp)]
+    return apps
   })
 
-  const isLoading = computed(() => baseDApps.value.length === 0 && isFetchingRemoteApps.value)
-  const hasLoadError = computed(() => baseDApps.value.length === 0 && !isFetchingRemoteApps.value && !fetchedRemoteApps.value)
+  const isLoading = computed(() => baseDApps.value.length === 0 && catalog.isLoading)
+  const hasLoadError = computed(() => baseDApps.value.length === 0 && !catalog.isLoading && catalog.hasRefreshError)
 
   const recentlyViewedDApps = useStorageAsync<RecentDApp[]>(
     'recentlyViewedDApps',
@@ -227,7 +164,7 @@ export const useMiniApps = defineStore('mini-apps', () => {
 
   const trustedUrls = computed(() => {
     const set = new Set<string>()
-    for (const r of remoteApps.value)
+    for (const r of curatedApps.value)
       set.add(stripTrailingSlash(r.url))
     for (const r of recentlyViewedDApps.value)
       set.add(stripTrailingSlash(r.url))
@@ -240,18 +177,21 @@ export const useMiniApps = defineStore('mini-apps', () => {
     return trustedUrls.value.has(stripTrailingSlash(url))
   }
 
+  const catalogLogos = computed(() => catalog.listings
+    .filter(app => app.logo)
+    .map(app => ({ origin: safeOrigin(app.url), path: stripTrailingSlash(safePathname(app.url)), logo: app.logo })))
+
   function iconForUrl(url: string): string {
     const origin = safeOrigin(url)
     const path = stripTrailingSlash(safePathname(url))
     let logo: string | undefined
     let longestPrefix = -1
-    for (const r of remoteApps.value) {
-      if (!r.logo || safeOrigin(r.url) !== origin)
+    for (const entry of catalogLogos.value) {
+      if (entry.origin !== origin || entry.path.length <= longestPrefix)
         continue
-      const base = stripTrailingSlash(safePathname(r.url))
-      if ((path === base || path.startsWith(`${base}/`)) && base.length > longestPrefix) {
-        longestPrefix = base.length
-        logo = r.logo
+      if (path === entry.path || path.startsWith(`${entry.path}/`)) {
+        longestPrefix = entry.path.length
+        logo = entry.logo
       }
     }
     return logo || bestIcons.value[origin]?.url || getFaviconUrl(url)
@@ -262,7 +202,7 @@ export const useMiniApps = defineStore('mini-apps', () => {
     const checkedAt = bestIcons.value[origin]?.checkedAt ?? 0
     if (!origin.startsWith('http') || Date.now() - checkedAt < BEST_ICON_MAX_AGE_MS || bestIconInFlight.has(origin))
       return
-    if (remoteApps.value.some(r => r.logo && safeOrigin(r.url) === origin))
+    if (catalogLogos.value.some(entry => entry.origin === origin))
       return
 
     bestIconInFlight.add(origin)
@@ -278,24 +218,21 @@ export const useMiniApps = defineStore('mini-apps', () => {
 
   function getMiniAppReportUrl(url: string): string | undefined {
     const target = stripTrailingSlash(url)
-    const remote = remoteApps.value.find(r => stripTrailingSlash(r.url) === target)
+    const remote = curatedApps.value.find(r => stripTrailingSlash(r.url) === target)
     return remote ? `${REPORT_BASE}/${remote.type}/${remote.slug}/report` : undefined
   }
 
   const recentDAppsForDisplay = computed(() => recentlyViewedDApps.value.slice(0, MAX_RECENT_DISPLAY))
 
-  const descriptions = computed(() => baseDApps.value.map((dapp) => {
-    const remote = remoteApps.value.find(r => r.url === dapp.url)
-    if (remote?.description)
-      return computed(() => remote.description)
-    return computedAsync(() => fetchPageDescription(dapp.url), undefined)
-  }))
+  const descriptions = computed(() => baseDApps.value.map(dapp =>
+    dapp.description ? undefined : computedAsync(() => fetchPageDescription(dapp.url), undefined),
+  ))
 
   const allDApps = computed<DApp[]>(() =>
-    baseDApps.value.map((dapp, i) => ({
+    baseDApps.value.map(({ logo, ...dapp }, i) => ({
       ...dapp,
-      icon: iconForUrl(dapp.url),
-      description: descriptions.value[i]?.value || undefined,
+      icon: logo || iconForUrl(dapp.url),
+      description: dapp.description || descriptions.value[i]?.value || undefined,
     })),
   )
 
@@ -356,7 +293,7 @@ export const useMiniApps = defineStore('mini-apps', () => {
     popularDApps,
     isLoading,
     hasLoadError,
-    loadRemoteApps,
+    loadRemoteApps: catalog.load,
     searchedDescriptions,
     descriptionTexts,
     ensureDescription,

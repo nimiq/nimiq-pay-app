@@ -54,30 +54,46 @@ function translate(value: string, params: Record<string, unknown> = {}) {
 function remoteApp(overrides: Record<string, unknown> = {}) {
   return {
     cycle: 'cycle1',
-    app_name: 'Roundtrip',
+    name: 'Roundtrip',
     category: 'Productivity',
     tagline: 'Split the trip. Settle in a tap.',
     description: 'Track shared expenses and settle in NIM.',
     pricing: 'Free',
     url: 'https://roundtrip.example/',
-    repo_url: 'https://github.com/example/roundtrip',
-    video_url: 'https://youtu.be/example',
+    source: 'https://github.com/example/roundtrip',
+    video: 'https://youtu.be/example',
     icon: 'https://assets.example/icon.png',
     thumbnail: 'https://assets.example/thumbnail.png',
     screenshots: ['https://assets.example/one.png', 'https://assets.example/two.png'],
-    github_login: 'builder',
-    x_account: 'builder',
-    team_name: 'Roundtrip Team',
-    team_members: ['Ada'],
-    submitted_at: '2026-07-10T12:36:19.329Z',
+    login: 'builder',
+    teamName: 'Roundtrip Team',
+    teamMembers: ['Ada'],
+    submittedAt: '2026-07-10T12:36:19.329Z',
     ...overrides,
   }
 }
 
-function response(apps: unknown[]) {
+function response(submissions: ReturnType<typeof remoteApp>[]) {
   return {
     status: 200,
-    data: { generated_at: '2026-07-22T11:22:14.251Z', commit: '457ce53', apps },
+    data: {
+      version: 1,
+      apps: submissions.map((app, index) => ({
+        id: `competition/${app.cycle}/builder-${index}`,
+        slug: `builder-${index}`,
+        name: app.name,
+        type: null,
+        availability: 'reachable',
+        category: app.category,
+        description: app.tagline,
+        url: app.url,
+        logo: app.icon,
+        source: app.source,
+        developer: `@${app.login}`,
+        featured: false,
+        submissions: [app],
+      })),
+    },
   }
 }
 
@@ -103,9 +119,9 @@ describe('competition view', () => {
 
   it('defaults to newest cycle and switches cycles without reordering entries', async () => {
     state.httpGet.mockResolvedValue(response([
-      remoteApp({ cycle: 'cycle1', app_name: 'Older', url: 'https://older.example/' }),
-      remoteApp({ cycle: 'cycle2', app_name: 'First New', url: 'https://first.example/' }),
-      remoteApp({ cycle: 'cycle2', app_name: 'Second New', url: 'https://second.example/' }),
+      remoteApp({ cycle: 'cycle1', name: 'Older', url: 'https://older.example/' }),
+      remoteApp({ cycle: 'cycle2', name: 'First New', url: 'https://first.example/' }),
+      remoteApp({ cycle: 'cycle2', name: 'Second New', url: 'https://second.example/' }),
     ]))
     const wrapper = mountView()
     await flushPromises()
@@ -159,14 +175,14 @@ describe('competition view', () => {
     ['team member', 'grace'],
   ])('searches submissions by %s in the selected cycle', async (_field, query) => {
     state.httpGet.mockResolvedValue(response([
-      remoteApp({ app_name: 'Roundtrip', url: 'https://roundtrip.example/' }),
+      remoteApp({ name: 'Roundtrip', url: 'https://roundtrip.example/' }),
       remoteApp({
-        app_name: 'Nimiq Runner',
+        name: 'Nimiq Runner',
         tagline: 'Race across Nimiq City.',
         description: 'A fast arcade challenge.',
         category: 'Games',
-        team_name: 'Speed Team',
-        team_members: ['Grace'],
+        teamName: 'Speed Team',
+        teamMembers: ['Grace'],
         url: 'https://runner.example/',
       }),
     ]))
@@ -183,8 +199,8 @@ describe('competition view', () => {
 
   it('filters submissions by category in the selected cycle', async () => {
     state.httpGet.mockResolvedValue(response([
-      remoteApp({ app_name: 'Roundtrip', category: 'Productivity', url: 'https://roundtrip.example/' }),
-      remoteApp({ app_name: 'Nimiq Runner', category: 'Games', url: 'https://runner.example/' }),
+      remoteApp({ name: 'Roundtrip', category: 'Productivity', url: 'https://roundtrip.example/' }),
+      remoteApp({ name: 'Nimiq Runner', category: 'Games', url: 'https://runner.example/' }),
     ]))
     const wrapper = mountView()
     await flushPromises()
@@ -204,9 +220,9 @@ describe('competition view', () => {
 
   it('combines search with the selected category', async () => {
     state.httpGet.mockResolvedValue(response([
-      remoteApp({ app_name: 'Nimiq Ledger', category: 'Productivity', url: 'https://ledger.example/' }),
-      remoteApp({ app_name: 'Nimiq Runner', category: 'Games', url: 'https://runner.example/' }),
-      remoteApp({ app_name: 'Roundtrip', category: 'Productivity', url: 'https://roundtrip.example/' }),
+      remoteApp({ name: 'Nimiq Ledger', category: 'Productivity', url: 'https://ledger.example/' }),
+      remoteApp({ name: 'Nimiq Runner', category: 'Games', url: 'https://runner.example/' }),
+      remoteApp({ name: 'Roundtrip', category: 'Productivity', url: 'https://roundtrip.example/' }),
     ]))
     const wrapper = mountView()
     await flushPromises()
@@ -224,9 +240,9 @@ describe('competition view', () => {
 
   it('clears search and category when switching cycles', async () => {
     state.httpGet.mockResolvedValue(response([
-      remoteApp({ cycle: 'cycle1', app_name: 'Older Utility', category: 'Productivity', url: 'https://utility.example/' }),
-      remoteApp({ cycle: 'cycle1', app_name: 'Older Game', category: 'Games', url: 'https://game.example/' }),
-      remoteApp({ cycle: 'cycle2', app_name: 'Nimiq Runner', category: 'Games', url: 'https://runner.example/' }),
+      remoteApp({ cycle: 'cycle1', name: 'Older Utility', category: 'Productivity', url: 'https://utility.example/' }),
+      remoteApp({ cycle: 'cycle1', name: 'Older Game', category: 'Games', url: 'https://game.example/' }),
+      remoteApp({ cycle: 'cycle2', name: 'Nimiq Runner', category: 'Games', url: 'https://runner.example/' }),
     ]))
     const wrapper = mountView()
     await flushPromises()
@@ -257,8 +273,8 @@ describe('competition view', () => {
 
   it('excludes matching submissions from other cycles', async () => {
     state.httpGet.mockResolvedValue(response([
-      remoteApp({ cycle: 'cycle1', app_name: 'Race Archive', url: 'https://archive.example/' }),
-      remoteApp({ cycle: 'cycle2', app_name: 'Current App', url: 'https://current.example/' }),
+      remoteApp({ cycle: 'cycle1', name: 'Race Archive', url: 'https://archive.example/' }),
+      remoteApp({ cycle: 'cycle2', name: 'Current App', url: 'https://current.example/' }),
     ]))
     const wrapper = mountView()
     await flushPromises()

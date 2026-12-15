@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { CompetitionMiniApp } from '@/stores/competition-mini-apps'
+import type { CompetitionMiniApp } from '@/stores/mini-app-catalog'
 import { IonSkeletonText } from '@ionic/vue'
 import { motion } from 'motion-v'
 import { computed } from 'vue'
 import ChevronRightIcon from '@/components/icons/chevron-right.vue'
 import { applyIconFallback } from '@/lib/mini-app-icons'
-import { competitionCycleNumber } from '@/stores/competition-mini-apps'
+import { competitionCycleNumber } from '@/stores/mini-app-catalog'
 
 const props = defineProps<{
   cycle?: string
