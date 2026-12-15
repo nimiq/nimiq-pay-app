@@ -21,7 +21,7 @@ appId: ${APP_ID}
     label: The shared testnet wallet has no pending NIM
 - copyTextFrom: ${output.home.nimBalanceNoDecimals}
 # Home groups thousands with U+202F, only from 10 000 up: 1049 stays 1049.
-- evalScript: ${output.balanceDigits = maestro.copiedText.replace(/[^0-9]/g, ''); output.expectedBalance = parseInt(output.balanceDigits) - 1; output.expectedBalance = (output.expectedBalance < 10000 ? String(output.expectedBalance) : String(output.expectedBalance).replace(/\B(?=(\d{3})+(?!\d))/g, String.fromCharCode(0x202f))) + ' ?'}
+- evalScript: ${output.balanceDigits = maestro.copiedText.replace(/[^0-9]/g, ''); output.expectedBalance = String(parseInt(output.balanceDigits) - 1); if (output.expectedBalance.length > 4) { output.expectedBalance = output.expectedBalance.replace(/\B(?=(\d{3})+(?!\d))/g, String.fromCharCode(0x202f)) } output.expectedBalance += ' ?'}
 # Home rounds to whole NIM from 10 NIM up, so "11" can be 10.5. Below 10 NIM it shows one decimal,
 # which the whole-number expectedBalance would never match after the send. "12" is at least 11.5.
 - assertTrue:
