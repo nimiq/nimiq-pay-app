@@ -57,7 +57,7 @@ const foundScope = shallowRef<string>()
 const failed = shallowRef(false)
 const added = reactive(new Set<string>())
 const scope = computed(() => tile.kind === 'catalog' ? undefined : tile.widget?.scope ?? knownScope ?? foundScope.value)
-const file = computed(() => scope.value === undefined ? undefined : widgets.widgetFiles.get(scope.value))
+const file = computed(() => scope.value === undefined || widgets.isBlocked(scope.value) ? undefined : widgets.widgetFiles.get(scope.value))
 const loading = computed(() => tile.kind !== 'catalog' && !file.value && !failed.value)
 const name = computed(() => tile.kind === 'catalog' ? '' : tile.kind === 'app' ? tile.name : myApps.nameFor(tile.appUrl))
 
@@ -92,7 +92,7 @@ watch(() => open, (isOpen) => {
   })
 }, { immediate: true })
 
-watch(() => open && tile.kind !== 'catalog' && !widgets.active, off => off && emit('close'))
+watch(() => open && tile.kind !== 'catalog' && (!widgets.active || (scope.value !== undefined && widgets.isBlocked(scope.value))), off => off && emit('close'))
 
 // Reka's sheet only knows Escape; Android's back button goes to Ionic.
 const { unregister: unregisterBack } = useBackButton(110, next => open ? emit('close') : next())

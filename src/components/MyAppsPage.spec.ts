@@ -28,6 +28,7 @@ const { clearToast, confirm, flags, impact, interpolate, launchMiniApp, observed
 }))
 const { currentToast, documentVisibility, isMyAppsVisible, miniApps, myApps, reducedMotion, showAnimations, widgets } = await vi.hoisted(async () => {
   const { reactive, ref } = await import('vue')
+  const blockedScopes = reactive(new Set<string>())
   return {
     miniApps: reactive({
       popularDApps: [{ name: 'Listed', url: 'https://listed.example' }],
@@ -75,6 +76,8 @@ const { currentToast, documentVisibility, isMyAppsVisible, miniApps, myApps, red
       askablePermissions: vi.fn(() => ['addresses']),
       widgetName: vi.fn(() => 'Swap status'),
       addRefusal: vi.fn<(scope: string) => string | undefined>(),
+      blockedScopes,
+      isBlocked: (scope: string) => blockedScopes.has(scope),
       previewView: vi.fn<(scope: string, definition: WidgetFile['widgets'][number]) => WidgetView>(),
       isOnHome: vi.fn<(scope: string, widgetId: string) => boolean>(),
       observe: vi.fn(),
@@ -228,6 +231,7 @@ beforeEach(() => {
   Object.assign(miniApps, { featuredDApps: [], nonFeaturedDApps: [] })
   Object.assign(widgets, { active: true, views: [] })
   widgets.widgetFiles.clear()
+  widgets.blockedScopes.clear()
   widgets.discover.mockImplementation(() => Promise.resolve({ ok: false }))
   widgets.addRefusal.mockReturnValue(undefined)
   widgets.isOnHome.mockReturnValue(false)
@@ -969,6 +973,26 @@ describe('myAppsPage', () => {
     await flushPromises()
     expect(widgets.discover).toHaveBeenCalledExactlyOnceWith(shop)
     expect(holdCard(wrapper).props('widgetFile')).toEqual(file)
+  })
+
+  it('offers neither widgets nor handles for a held app whose site is blocked, though its file was read', async () => {
+    const B = 'https://b.example/'
+    const scoped: WidgetFile = { widgets: [{ id: 'price', sizes: ['2x2'] } as WidgetFile['widgets'][number]] }
+    tiles.value = [catalog, swapSpace, app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })]
+    widgets.discover.mockImplementation(() => {
+      widgets.widgetFiles.set(B, scoped)
+      return Promise.resolve({ ok: true, value: { scope: B, file: scoped } })
+    })
+    const { wrapper } = render()
+    await nextTick()
+    await more(wrapper, `app ${B}`).trigger('click')
+    await flushPromises()
+    expect(holdCard(wrapper).props('widgetFile')).toEqual(scoped)
+    expect(wrapper.findComponent({ name: 'MyAppsHoldFrame' }).props('handles')).toBe(true)
+    widgets.blockedScopes.add(B)
+    await nextTick()
+    expect(holdCard(wrapper).props('widgetFile')).toBeUndefined()
+    expect(wrapper.findComponent({ name: 'MyAppsHoldFrame' }).props('handles')).toBe(false)
   })
 
   it('ignores an answer about widgets that comes after its app was let go', async () => {
@@ -3557,6 +3581,35 @@ describe('the Widgets sheet', () => {
     holdCard(wrapper).vm.$emit('widgets')
     await flushPromises()
     expect(sheet(wrapper).exists()).toBe(true)
+  })
+
+  it('closes when its site is blocked', async () => {
+    const b = app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
+    tiles.value = [catalog, swapSpace, b]
+    offer(B, { widgets: [definition('price', ['2x2'])] })
+    const wrapper = await openSheet(b.id)
+    expect(entries(wrapper)).toEqual(['price widget, 2 by 2', 'Icon, 1 by 1, on your page'])
+    widgets.blockedScopes.add(B)
+    await flushPromises()
+    expect(sheet(wrapper).exists()).toBe(false)
+  })
+
+  it('shows nothing of the file of a blocked site when asked to open for it', async () => {
+    const b = app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
+    tiles.value = [catalog, swapSpace, b]
+    offer(B, { widgets: [definition('price', ['2x2'])] })
+    const { wrapper } = render()
+    await nextTick()
+    await more(wrapper, b.id).trigger('click')
+    await flushPromises()
+    widgets.blockedScopes.add(B)
+    widgets.discover.mockResolvedValue({ ok: false, error: 'Widgets of this Mini App are not available', kind: 'blocked' })
+    holdCard(wrapper).vm.$emit('widgets')
+    await flushPromises()
+    expect(widgets.loadPreviewImages).not.toHaveBeenCalled()
+    expect(widgets.previewView).not.toHaveBeenCalled()
+    expect(entries(wrapper)).toEqual([])
+    expect(wrapper.get('[data-testid="widgets-sheet-list"]').text()).toBe('Widgets of this Mini App are not available')
   })
 
   it('finds the widgets of an app it does not know yet, and says when there are none', async () => {

@@ -339,7 +339,7 @@ const heldScope = computed(() => {
   const tile = heldTile.value
   return !tile || tile.kind === 'catalog' ? undefined : tile.widget?.scope ?? discoveredScopes.get(tile.appUrl)
 })
-const heldFile = computed(() => heldScope.value === undefined ? undefined : widgets.widgetFiles.get(heldScope.value))
+const heldFile = computed(() => heldScope.value === undefined || widgets.isBlocked(heldScope.value) ? undefined : widgets.widgetFiles.get(heldScope.value))
 const growsInto = computed(() => {
   const tile = heldTile.value
   const scope = heldScope.value
