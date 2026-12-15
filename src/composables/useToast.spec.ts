@@ -145,6 +145,7 @@ describe('useToast', () => {
     await flush()
 
     expect(options).toMatchObject({ header: 'Price widget was removed', message: 'Swap no longer offers a size that fits here', position: 'bottom', positionAnchor: 'my-apps-dots' })
+    expect(options.cssClass).toEqual(['notification-alert-toast', 'two-line-alert-toast'])
     expect(options.buttons).toEqual([{ text: 'Undo', handler: run }])
     expect(onDidDismiss).not.toHaveBeenCalled()
     await toast.dismiss()
@@ -198,7 +199,7 @@ describe('useToast', () => {
     setToast({ message: 'Copied' })
     await flush()
 
-    expect(state.creates[0].options).toMatchObject({ message: 'Copied', position: 'top' })
+    expect(state.creates[0].options).toMatchObject({ message: 'Copied', position: 'top', cssClass: 'notification-alert-toast' })
     expect(state.creates[0].options.header).toBeUndefined()
     expect(state.creates[0].options.buttons).toBeUndefined()
   })

@@ -859,6 +859,10 @@ msgstr ""
 msgid "Drag a corner to fine-tune it"
 msgstr ""
 
+#: src/components/MyAppsPage.vue:711
+msgid "Drag a corner to resize it"
+msgstr ""
+
 #: src/modals/PointsModal.vue:60
 msgid "Earn Points"
 msgstr ""
@@ -2492,10 +2496,6 @@ msgstr ""
 
 #: src/components/settings/SettingsGeneral.vue:45
 msgid "Show hidden transactions"
-msgstr ""
-
-#: src/components/MyAppsPage.vue:711
-msgid "Shown as {w} × {h}. Drag a corner to resize it."
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:450

@@ -708,7 +708,7 @@ async function pickInSheet({ widget, shape, name }: { widget?: WidgetRef, shape:
     }
     else if (tile.kind === 'app' && !tile.widget) {
       message = i18n.t('{name} is now a widget', { name: tile.name })
-      subtitle = i18n.t('Shown as {w} × {h}. Drag a corner to resize it.', size)
+      subtitle = i18n.t('Drag a corner to resize it')
     }
     if (!grows) {
       offerUndo(undoToken, message, subtitle)

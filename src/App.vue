@@ -298,7 +298,20 @@ ion-toast.notification-alert-toast::part(message) {
 }
 
 ion-toast.notification-alert-toast::part(header) {
-    @apply text-black text-lg font-bold;
+    @apply text-black text-[15px] font-bold leading-snug;
+}
+
+ion-toast.notification-alert-toast.two-line-alert-toast {
+  --border-radius: 18px;
+}
+
+ion-toast.notification-alert-toast.two-line-alert-toast::part(content) {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+ion-toast.notification-alert-toast.two-line-alert-toast::part(message) {
+    @apply text-black/60 text-[13px] font-normal leading-snug;
 }
 
 body.scanner-active ion-app>:not(ion-modal) {

@@ -38,7 +38,7 @@ function _useToast() {
         error: toastError,
         spinner: toastSpinner,
       }[type],
-      cssClass: 'notification-alert-toast',
+      cssClass: subtitle === undefined ? 'notification-alert-toast' : ['notification-alert-toast', 'two-line-alert-toast'],
       position,
       // Ionic measures a hidden anchor at the top of the screen and puts the toast off screen above it
       positionAnchor: positionAnchor && document.getElementById(positionAnchor)?.offsetParent ? positionAnchor : undefined,

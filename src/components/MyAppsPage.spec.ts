@@ -3226,7 +3226,7 @@ describe('the Widgets sheet', () => {
     expect(wrapper.findAllComponents({ name: 'MyAppsHoldFrame' }).map(frame => frame.element.closest('[data-tile]'))).toEqual([cell(wrapper, b.id).element])
     expect(setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       message: 'B is now a widget',
-      subtitle: 'Shown as 2 × 2. Drag a corner to resize it.',
+      subtitle: 'Drag a corner to resize it',
       duration: 4000,
       position: 'bottom',
       positionAnchor: 'my-apps-dots',
