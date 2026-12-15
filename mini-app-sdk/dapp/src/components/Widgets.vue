@@ -17,11 +17,12 @@ async function run(label: string, action: () => Promise<unknown>) {
   try {
     const result = await action()
     status.value = `${label}: ${JSON.stringify(result ?? 'ok')}`
-    await refreshList()
   }
   catch (error) {
     status.value = `${label} failed: ${(error as Error).message}`
+    return
   }
+  await refreshList().catch(() => {})
 }
 
 async function address(): Promise<string> {
