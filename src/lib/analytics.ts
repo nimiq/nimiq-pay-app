@@ -1,3 +1,4 @@
+import type { TypedDataFundsAccessKind } from '@/composables/useMiniAppHost'
 import type { CplRecipientCheck, StepName } from '@/lib/flows/steps.types'
 import type { TargetedRemoteSignerRecoveryResult } from '@/stores/sync/remote-signers'
 import type { PaymentMethod, Rail, TransactionSendResult, UserReceiptTransaction } from '@/types/transactions'
@@ -373,6 +374,7 @@ export function trackWeb3Request(opts: {
   exceededProviderTimeout?: boolean
   broadcastMs?: number
   broadcastResult?: 'hash' | 'rpc_error' | 'timeout' | 'network_error'
+  typedDataFundsAccess?: TypedDataFundsAccessKind
 }): void {
   capture('miniapp_web3_request', {
     request_type: opts.requestType,
@@ -392,6 +394,7 @@ export function trackWeb3Request(opts: {
     ...(opts.exceededProviderTimeout === undefined ? {} : { exceeded_provider_timeout: opts.exceededProviderTimeout }),
     ...(opts.broadcastMs === undefined ? {} : { broadcast_ms: opts.broadcastMs }),
     ...(opts.broadcastResult === undefined ? {} : { broadcast_result: opts.broadcastResult }),
+    ...(opts.typedDataFundsAccess === undefined ? {} : { typed_data_funds_access: opts.typedDataFundsAccess }),
   })
 }
 

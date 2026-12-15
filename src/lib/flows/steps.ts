@@ -145,6 +145,10 @@ export const pinCodeConfirmStep: StepInit = async ({ flowName }) => {
       if (flowName === Flow.ChangePin)
         return next()
 
+      const { isBiometricSupported, isBiometricEnabled, allowAnyPhoneUnlock } = (await import('@/composables/useBiometric')).useBiometric()
+      allowAnyPhoneUnlock.value = false
+      isBiometricEnabled.value = false
+
       const { isWeb } = (await import('@/composables/useDevice')).useDevice()
       const { decrypt, decrypted } = (await import('@/composables/useDecrypt')).useDecrypt()
 
@@ -163,9 +167,6 @@ export const pinCodeConfirmStep: StepInit = async ({ flowName }) => {
         err(i18n.t('Something went wrong decrypting the database'))
         return
       }
-
-      const { isBiometricSupported, allowAnyPhoneUnlock } = (await import('@/composables/useBiometric')).useBiometric()
-      allowAnyPhoneUnlock.value = false
 
       if (isBiometricSupported.value) {
         next()
@@ -329,13 +330,15 @@ export const qrCodeScannerStep: StepInit<{ expect: QRDataFormat, overrideHeight?
     allowGoBack,
     overrideHeight: defaultProps?.overrideHeight,
     main: markRaw(props => h(QRScanner, { ...props, ...defaultProps })),
-    async beforeRender(state, { navigateTo }) {
+    async beforeRender(state, { navigateTo, err }) {
       const { qrCodeScanner } = state
-      if (qrCodeScanner && typeof qrCodeScanner === 'string') {
+      if (defaultProps?.expect === QRDataFormat.PaymentRequest && qrCodeScanner && typeof qrCodeScanner === 'string') {
         const { getPaymentRequestData } = (await import('@/composables/useStringParser')).useStringParser()
         const { data, error } = await getPaymentRequestData(qrCodeScanner)
-        if (error || !data)
-          return console.error('Error parsing QR code/invoice when opening from appUrlOpen/detected invoice:', error)
+        if (state[StepName.QRCodeScanner] !== qrCodeScanner)
+          return
+        if (!data)
+          return err(error)
         state[StepName.QRCodeScanner] = data
         // iOS needs to have the modal half open before scrolling works
         if (useDevice().isIOS)

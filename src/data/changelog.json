@@ -1,5 +1,27 @@
 [
   {
+    "version": "2.26.1",
+    "date": "2026-12-14",
+    "highlights": [
+      {
+        "title": "Safer Mini App signing",
+        "description": "Before you approve a Mini App request that could move tokens from your wallet, Nimiq Pay now shows a red warning. It lists who can receive the funds, the amount, any fee and when the permission expires."
+      },
+      {
+        "title": "Payment links open reliably",
+        "description": "Scanning or opening a Nimiq payment link now goes straight to the payment preview instead of getting stuck on the scanner."
+      },
+      {
+        "title": "Clearer payment link errors",
+        "description": "If a payment link can't be used, for example because its message is too long, you now see an error explaining why."
+      },
+      {
+        "title": "Your chosen payment stays put",
+        "description": "If you scan or type a different code while a payment link is still loading, the slower result no longer replaces the payment you picked or shows an error at the PIN step."
+      }
+    ]
+  },
+  {
     "version": "2.26.0",
     "date": "2026-12-14",
     "highlights": [
