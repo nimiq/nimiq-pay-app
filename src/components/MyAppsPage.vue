@@ -39,7 +39,7 @@ import { refusalText, shapeLabel, shapeOf, shapeSize, widgetKey } from '@/lib/mi
 import { isWindowFullHeight } from '@/lib/my-apps-full-height'
 import { dragCell, GRID_COLS, resizeFit, resizeWant, rowsForHeight, sizeOut, spotAfterLast, TILE_INSET_PX } from '@/lib/my-apps-grid'
 import { edgeFlipPage, MY_APPS_TOAST, MY_APPS_TOAST_ANCHOR, MY_APPS_TOAST_MS, myAppsGrabKey, myAppsPagerPageKey, WIDGETS_SHEET_TOAST_ANCHOR } from '@/lib/my-apps-pager'
-import { CATALOG_SHAPES, ICON, tileIdForWidget, tileWithWidget, widgetOf } from '@/lib/my-apps-reconcile'
+import { CATALOG_SHAPES, ICON, tileWithWidget } from '@/lib/my-apps-reconcile'
 import { safeHostname, safeOrigin } from '@/lib/url-safety'
 import { kvPreferences, useApp } from '@/stores/app'
 import { useLocks } from '@/stores/locks'
@@ -689,7 +689,7 @@ async function pickInSheet({ widget, shape, name }: { widget?: WidgetRef, shape:
     warn(i18n.t('No room for {w} × {h} on this page', { w: shape.w, h: shape.h }), i18n.t('Move or remove an app, or pick a smaller size'))
     return
   }
-  const refusal = widget && !widgets.isOnHome(widget.scope, widget.widgetId) ? widgets.addRefusal(widget.scope, widgetOf(tile)) : undefined
+  const refusal = widget && !widgets.isOnHome(widget.scope, widget.widgetId) ? widgets.addRefusal(widget.scope) : undefined
   if (refusal) {
     warn(refusalText(refusal))
     return
@@ -704,10 +704,8 @@ async function pickInSheet({ widget, shape, name }: { widget?: WidgetRef, shape:
     const { done, undoToken } = await myApps.setTileShape(tile.id, { widget, shape })
     if (!done || undoToken === undefined)
       return
-    const id = tile.kind === 'widget' && widget ? tileIdForWidget(widgetKey(widget.scope, widget.widgetId)) : tile.id
-    sheetId.value = id
     sheetOpen.value = false
-    hold(id)
+    hold(tile.id)
     cardHidden.value = true
     const size = { w: shape.w, h: shape.h }
     let message = i18n.t('{name} is now {w} × {h}', { name: tile.kind === 'app' ? tile.name : name, ...size })
@@ -729,7 +727,7 @@ async function pickInSheet({ widget, shape, name }: { widget?: WidgetRef, shape:
       return
     }
     grew = true
-    grownId.value = id
+    grownId.value = tile.id
     grownToken = undoToken
     growTimer = setTimeout(() => {
       endGrow()
@@ -746,14 +744,13 @@ async function pickInSheet({ widget, shape, name }: { widget?: WidgetRef, shape:
   }
 }
 
-async function addInSheet(definition: WidgetDefinition) {
+async function addInSheet({ scope, definition, shape }: { scope: string, definition: WidgetDefinition, shape?: Shape }) {
   const tile = sheetTile.value
-  const scope = heldScope.value
-  if (busy || !tile || tile.kind === 'catalog' || scope === undefined)
+  if (busy || !tile || tile.kind === 'catalog' || tile.id !== heldId.value)
     return
   busy = true
   try {
-    const { added, refusal } = await myApps.addWidgetTile(tile.appUrl, scope, definition)
+    const { added, refusal } = await myApps.addWidgetTile(tile.appUrl, scope, definition, shape)
     if (refusal) {
       warn(refusalText(refusal))
     }

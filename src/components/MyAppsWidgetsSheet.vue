@@ -39,11 +39,11 @@ const { tile, open, scope: knownScope, rowPitch, column } = defineProps<{
 const emit = defineEmits<{
   (e: 'close' | 'closed'): void
   (e: 'pick', choice: { widget?: WidgetRef, shape: Shape, name: string }): void
-  (e: 'add', definition: WidgetDefinition): void
+  (e: 'add', choice: { scope: string, definition: WidgetDefinition, shape?: Shape }): void
 }>()
 
 type Preview = { kind: 'widget', view: WidgetView, shape: WidgetShape } | { kind: 'catalog' } | { kind: 'icon' }
-interface Entry { key: string, name: string, shape: Shape, description?: string, preview: Preview, widget?: WidgetRef, current: boolean, elsewhere: boolean }
+interface Entry { key: string, name: string, shape: Shape, description?: string, preview: Preview, widget?: WidgetRef, current: boolean, elsewhere: boolean, adds?: WidgetDefinition }
 interface Group { key: string, header?: { definition: WidgetDefinition, name: string, description?: string, elsewhere: boolean, addable: boolean }, entries: Entry[] }
 
 const CELL_GAP_PX = 2 * TILE_INSET_PX
@@ -131,7 +131,8 @@ const groups = computed<Group[]>(() => {
     const onTile = tileWithWidget(myApps.tiles, widget)
     const view = widgets.previewView(at, definition)
     const elsewhere = !!onTile && onTile.id !== tile.id
-    const addable = !!tile.widget && !onTile && !widgets.isOnHome(at, definition.id)
+    const addable = !onTile
+    const adds = tile.widget && addable ? definition : undefined
     return {
       key: `widget ${definition.id}`,
       header: { definition, name, description, elsewhere, addable },
@@ -143,6 +144,7 @@ const groups = computed<Group[]>(() => {
         widget,
         current: onTile?.id === tile.id && isShape(tile, shape),
         elsewhere,
+        adds,
       })),
     }
   })
@@ -151,6 +153,7 @@ const groups = computed<Group[]>(() => {
   return [...own, { key: 'icon', entries: [{ key: 'icon', name: i18n.t('Icon'), description: i18n.t('Just the app'), shape: ICON, preview: { kind: 'icon' as const }, current: !tile.widget, elsewhere: false }] }]
 })
 
+const addsAnother = computed(() => groups.value.some(group => group.entries.some(entry => entry.adds)))
 const refusal = computed(() => scope.value === undefined ? undefined : widgets.addRefusal(scope.value))
 const refusalLine = computed(() => refusal.value && groups.value.some(group => group.header?.addable) ? refusalText(refusal.value) : undefined)
 
@@ -160,12 +163,15 @@ const widgetScale = computed(() => Math.min(0.9, (listWidth.value || Number.POSI
 
 const shown = computed(() => groups.value.map(group => ({ ...group, entries: group.entries.map((entry) => {
   const { w, h } = entry.shape
-  const room = entry.current || entry.elsewhere || entry.preview.kind === 'icon' || !!sizeOut(myApps.tiles, tile.id, { w, h }, myApps.rows, widgets.active)
+  const room = entry.current || entry.elsewhere || !!entry.adds || entry.preview.kind === 'icon' || !!sizeOut(myApps.tiles, tile.id, { w, h }, myApps.rows, widgets.active)
   const shape = i18n.t('{w} × {h}', { w, h })
   let label = i18n.t('{name}, {w} by {h}', { name: entry.name, w, h }) /* A Widgets sheet entry for screen readers, e.g. "Price, 2 by 1" */
   let meta = entry.description ? i18n.t('{shape} · {description}', { shape, description: entry.description }) /* Under a Widgets sheet entry with no heading above it: its shape and what it is, e.g. "1 × 1 · Just the app" */ : shape
   if (entry.current || entry.elsewhere) {
     label = i18n.t('{name}, {w} by {h}, on your page', { name: entry.name, w, h }) /* A Widgets sheet entry for screen readers, e.g. "Price, 2 by 1, on your page" */
+  }
+  else if (entry.adds) {
+    label = i18n.t('Add {name}, {w} by {h}', { name: entry.name, w, h }) /* A Widgets sheet entry that adds the widget as its own card, for screen readers, e.g. "Add Price, 2 by 1" */
   }
   else if (!room) {
     label = i18n.t('{name}, {w} by {h}, no room on this page', { name: entry.name, w, h }) /* A Widgets sheet entry for screen readers, e.g. "Price, 4 by 2, no room on this page" */
@@ -176,11 +182,18 @@ const shown = computed(() => groups.value.map(group => ({ ...group, entries: gro
   return { ...entry, room, label, meta, width: w * column - CELL_GAP_PX, height: h * rowPitch - CELL_GAP_PX, scale, radius: isIcon ? ICON_ENTRY_RADIUS_PX : CARD_RADIUS_PX * scale }
 }) })))
 
+function add(definition: WidgetDefinition, shape?: Shape) {
+  if (scope.value !== undefined)
+    emit('add', { scope: scope.value, definition, shape })
+}
+
 function choose(entry: Entry) {
   if (entry.elsewhere)
     return
   if (entry.current)
     emit('close')
+  else if (entry.adds)
+    add(entry.adds, entry.shape)
   else
     emit('pick', { widget: entry.widget, shape: entry.shape, name: entry.name })
 }
@@ -250,6 +263,9 @@ function choose(entry: Entry) {
                   <template v-if="tile.kind === 'catalog'">
                     {{ $t('Pick how the catalog shows on your page') }}
                   </template>
+                  <template v-else-if="addsAnother">
+                    {{ $t('Live now · tap to resize or add another') }}
+                  </template>
                   <template v-else-if="tile.widget">
                     {{ $t('Live now · tap one to change the size') }}
                   </template>
@@ -303,7 +319,7 @@ function choose(entry: Entry) {
                         type="button"
                         :aria-label="$t('Add {name} to My Apps', { name: group.header.name })"
                         class="min-h-11 shrink-0 rounded-full bg-sky/10 px-4 text-sm font-bold text-sky transition-colors active:bg-sky/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky"
-                        @click="emit('add', group.header.definition)"
+                        @click="add(group.header.definition)"
                       >
                         {{ $t('Add') }}
                       </button>

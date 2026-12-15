@@ -554,7 +554,7 @@ export const useMyApps = defineStore('my-apps', () => {
   }
 
   /**
-   * A choice in the Widgets sheet: a shape for the tile's widget or the catalog, an icon (no `widget`), or another widget of the app at a shape.
+   * A choice in the Widgets sheet: a shape for the tile's widget or the catalog, an icon (no `widget`), or a widget at a shape for an app tile that shows none; other widgets go through `addWidgetTile`.
    * Async, as a widget that asks for addresses asks the user first. Not `done` when nothing changed; `undoToken` is the change's Undo.
    */
   async function setTileShape(id: string, { widget, shape }: { widget?: WidgetRef, shape: Shape }): Promise<{ done: boolean, undoToken?: number }> {
@@ -568,12 +568,11 @@ export const useMyApps = defineStore('my-apps', () => {
       return outcome(tile.kind === 'app' && tile.widget ? toIcon(id) : undefined)
     const shown = widgetOf(tile)
     const key = keyOf(widget)
-    if (shown && keyOf(shown) === key)
-      return outcome(reshape(id, shape))
+    if (shown)
+      return keyOf(shown) === key ? outcome(reshape(id, shape)) : { done: false }
     const size = shapeOf(shape)
     const record = widgets.widgets.find(it => it.scope === widget.scope && it.widgetId === widget.widgetId)
     let now: StoredLayout | undefined
-    let target: Tile | undefined
     let items: GridItem[] | null | undefined
     let token: number | undefined
     if (record && held.has(key)) {
@@ -582,9 +581,9 @@ export const useMyApps = defineStore('my-apps', () => {
       held.delete(key)
       endHold()
       now = editable()
-      target = now?.tiles.find(it => it.id === id)
+      const target = now?.tiles.find(it => it.id === id)
       items = now && sizeOut(toGridItems(now), id, shape, now.rows, widgets.active)
-      if (!now || !target || !items)
+      if (!now || target?.kind !== 'app' || target.widget || !items)
         return { done: false }
       token = takeSnapshot({ added: widget })
       widgets.setSize(widget.scope, widget.widgetId, size)
@@ -592,30 +591,23 @@ export const useMyApps = defineStore('my-apps', () => {
     else {
       const file = widgets.widgetFiles.get(widget.scope)
       const definition = file?.widgets.find(it => it.id === widget.widgetId)
-      if (!file || !definition || !size || !definition.sizes.includes(size) || record || !sizeOut(toGridItems(layout), id, shape, layout.rows, widgets.active) || widgets.addRefusal(widget.scope, shown))
+      if (!file || !definition || !size || !definition.sizes.includes(size) || record || !sizeOut(toGridItems(layout), id, shape, layout.rows, widgets.active) || widgets.addRefusal(widget.scope))
         return { done: false }
       if (definition.permissions?.length && !await requestUserConfirmation({ url: widget.scope, type: 'widget', ...widgets.consentFor(widget.scope, definition) }))
         return { done: false }
       endHold()
       now = editable()
-      target = now?.tiles.find(it => it.id === id)
+      const target = now?.tiles.find(it => it.id === id)
       items = now && sizeOut(toGridItems(now), id, shape, now.rows, widgets.active)
-      if (!now || !target || target.kind === 'catalog' || target.appUrl !== tile.appUrl || !items || factOf(key))
+      if (!now || target?.kind !== 'app' || target.widget || !items || factOf(key))
         return { done: false }
       token = takeSnapshot({ added: widget })
-      if (widgets.add(widget.scope, definition, definition.permissions ?? [], 'widgets_sheet', { appUrl: target.appUrl, isDefault: file.widgets[0]?.id === widget.widgetId, shape: size, replacing: widgetOf(target) })) {
+      if (widgets.add(widget.scope, definition, definition.permissions ?? [], 'widgets_sheet', { appUrl: tile.appUrl, isDefault: file.widgets[0]?.id === widget.widgetId, shape: size })) {
         snapshot.value = undefined
         return { done: false }
       }
     }
-    const replaced = widgetOf(target)
-    if (replaced)
-      held.add(keyOf(replaced))
-    store(arranged(now, items, (it) => {
-      if (it.id !== id || it.kind === 'catalog')
-        return it
-      return it.kind === 'widget' ? { ...it, id: tileIdForWidget(key), widget } : { ...it, widget }
-    }))
+    store(arranged(now, items, it => it.id === id && it.kind === 'app' ? { ...it, widget } : it))
     settle()
     return outcome(token)
   }
@@ -639,14 +631,20 @@ export const useMyApps = defineStore('my-apps', () => {
     return token
   }
 
-  /** Adds a widget of a kept app from the Widgets sheet; reconcile puts it after the last tile. A widget that asks for addresses asks the user first. */
-  async function addWidgetTile(appUrl: string, scope: string, definition: WidgetDefinition): Promise<{ added: boolean, refusal?: WidgetRefusal }> {
+  /** Adds a widget of a kept app from the Widgets sheet as its own card; reconcile puts it after the last tile. A widget that asks for addresses asks the user first. One removed a moment ago is added fresh, which ends that removal's Undo. */
+  async function addWidgetTile(appUrl: string, scope: string, definition: WidgetDefinition, shape?: Shape): Promise<{ added: boolean, refusal?: WidgetRefusal }> {
+    if (widgets.isOnHome(scope, definition.id) && !held.has(widgetKey(scope, definition.id)))
+      return { added: false }
     const refusal = widgets.addRefusal(scope)
     if (refusal)
       return { added: false, refusal }
     if (definition.permissions?.length && !await requestUserConfirmation({ url: scope, type: 'widget', ...widgets.consentFor(scope, definition) }))
       return { added: false }
-    const lateRefusal = widgets.add(scope, definition, definition.permissions ?? [], 'widgets_sheet', { appUrl, isDefault: false })
+    if (held.has(widgetKey(scope, definition.id)))
+      endHold()
+    if (widgets.isOnHome(scope, definition.id))
+      return { added: false }
+    const lateRefusal = widgets.add(scope, definition, definition.permissions ?? [], 'widgets_sheet', { appUrl, isDefault: false, shape: shape && shapeOf(shape) })
     if (lateRefusal)
       return { added: false, refusal: lateRefusal }
     showWidget({ scope, widgetId: definition.id })

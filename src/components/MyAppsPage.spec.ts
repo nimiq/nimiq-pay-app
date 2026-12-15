@@ -60,7 +60,7 @@ const { currentToast, documentVisibility, isMyAppsVisible, miniApps, myApps, red
       moveTile: vi.fn<(id: string, to: { p: number, r: number, c: number }) => boolean>(),
       resizeTile: vi.fn<(id: string, result: ResizeResult) => number | undefined>(),
       setTileShape: vi.fn<(id: string, choice: { widget?: WidgetRef, shape: Shape }) => Promise<{ done: boolean, undoToken?: number }>>(),
-      addWidgetTile: vi.fn<(appUrl: string, scope: string, definition: WidgetDefinition) => Promise<{ added: boolean, refusal?: string }>>(),
+      addWidgetTile: vi.fn<(appUrl: string, scope: string, definition: WidgetDefinition, shape?: Shape) => Promise<{ added: boolean, refusal?: string }>>(),
       undo: vi.fn(),
       flushHeld: vi.fn(),
       nameFor: (appUrl: string) => `name of ${appUrl}`,
@@ -76,7 +76,7 @@ const { currentToast, documentVisibility, isMyAppsVisible, miniApps, myApps, red
       grantPermissions: vi.fn(),
       askablePermissions: vi.fn(() => ['addresses']),
       widgetName: vi.fn(() => 'Swap status'),
-      addRefusal: vi.fn<(scope: string, replacing?: WidgetRef) => string | undefined>(),
+      addRefusal: vi.fn<(scope: string) => string | undefined>(),
       blockedScopes,
       isBlocked: (scope: string) => blockedScopes.has(scope),
       previewView: vi.fn<(scope: string, definition: WidgetFile['widgets'][number]) => WidgetView>(),
@@ -3175,7 +3175,7 @@ describe('the Widgets sheet', () => {
     expect(metas(wrapper)).toEqual(['2 × 2', '4 × 1', '2 × 1', '1 × 1 · Just the app'])
     expect(card(wrapper, 'price widget, 2 by 2').textContent!.trim()).toBe('2 × 2')
     expect(card(wrapper, 'Icon, 1 by 1, on your page').textContent).toContain('Icon')
-    expect(refusalLines(wrapper)).toEqual([])
+    expect(refusalLines(wrapper)).toEqual(['My Apps holds at most 10 widgets'])
     expect(widgets.previewView).toHaveBeenCalledWith(B, price)
     expect(widgets.previewView).toHaveBeenCalledWith(B, chart)
     const previews = inSheet(wrapper, 'MiniAppWidget')
@@ -3191,6 +3191,96 @@ describe('the Widgets sheet', () => {
     expect(widgets.observe).toHaveBeenCalledOnce()
     expect(flags.refreshBlockedWidgetOrigins).toHaveBeenCalledOnce()
     expect(widgets.loadPreviewImages).toHaveBeenCalledExactlyOnceWith([B])
+  })
+
+  it('offers Add on an icon for each widget not in My Apps, and adds it as its own card with the scope only the sheet found', async () => {
+    const b = app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
+    tiles.value = [catalog, swapSpace, b, extra(B, 'chart', { p: 0, r: 4, c: 0, w: 2, h: 1 })]
+    widgets.views = [view(B, 'chart', { size: '2x1', sizes: ['2x1'] })]
+    const price = definition('price', ['2x2', '4x1'])
+    const rates = definition('rates', ['4x1'])
+    offer(B, { widgets: [price, definition('chart', ['2x1']), rates] })
+    widgets.discover.mockImplementationOnce(() => Promise.resolve({ ok: false }))
+    myApps.addWidgetTile.mockResolvedValue({ added: false })
+    const wrapper = await openSheet(b.id)
+
+    expect(widgets.discover).toHaveBeenCalledTimes(2)
+    expect(headers(wrapper)).toEqual([['price widget', 'Add'], ['chart widget', 'On your page'], ['rates widget', 'Add'], undefined])
+    await sheet(wrapper).get('header button[aria-label="Add rates widget to My Apps"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'MyAppsWidgetsSheet' }).emitted('add')).toEqual([[{ scope: B, definition: rates }]])
+    expect(myApps.addWidgetTile).toHaveBeenCalledExactlyOnceWith(B, B, rates, undefined)
+    expect(myApps.setTileShape).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['an app card', 'app'],
+    ['an extra card', 'extra'],
+  ])('adds another widget as its own card in the tapped shape from %s, with room whatever this page has', async (_card, held) => {
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 0, w: 2, h: 2 }, 'main')
+    const orders = extra(X, 'orders', { p: 0, r: 2, c: 2, w: 2, h: 1 })
+    const icons = [[3, 2], [3, 3]].map(([r, c], i) => app(`https://${i}.example/`, `${i}`, { p: 0, r: r!, c: c!, w: 1, h: 1 }))
+    tiles.value = [catalog, alice, orders, ...icons, extra('https://w.example/', 'wide', { p: 0, r: 4, c: 0, w: 4, h: 2 })]
+    widgets.views = [view(X, 'main', { sizes: ['2x2'] }), view(X, 'orders', { size: '2x1', sizes: ['2x1'] })]
+    const more = definition('more', ['2x1', '4x2'])
+    offer(X, { widgets: [definition('main', ['2x2']), definition('orders', ['2x1']), more] })
+    myApps.addWidgetTile.mockResolvedValue({ added: false })
+    const wrapper = await openSheet(held === 'app' ? alice.id : orders.id)
+
+    expect(wrapper.get('[data-testid="widgets-sheet-subtitle"]').text()).toBe('Live now · tap to resize or add another')
+    expect(entries(wrapper)).toEqual(expect.arrayContaining(['Add more widget, 2 by 1', 'Add more widget, 4 by 2']))
+    expect(card(wrapper, 'Add more widget, 4 by 2').textContent!.trim()).toBe('4 × 2')
+    expect(card(wrapper, 'Add more widget, 4 by 2').querySelector('.opacity-40')).toBeNull()
+    await entry(wrapper, 'Add more widget, 4 by 2').trigger('click')
+    await flushPromises()
+    const shown = wrapper.findComponent({ name: 'MyAppsWidgetsSheet' })
+    expect(shown.emitted('add')).toEqual([[{ scope: X, definition: more, shape: { w: 4, h: 2 } }]])
+    expect(shown.emitted('pick')).toBeUndefined()
+    expect(myApps.addWidgetTile).toHaveBeenCalledExactlyOnceWith(X, X, more, { w: 4, h: 2 })
+    expect(myApps.setTileShape).not.toHaveBeenCalled()
+    expect(setToast).not.toHaveBeenCalled()
+  })
+
+  it('offers Add for a widget that is stored but on no tile, and Add and the tap send the same add', async () => {
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')
+    tiles.value = [catalog, swapSpace, alice]
+    widgets.views = [view(X, 'main', { sizes: ['2x2'] })]
+    const more = definition('more', ['4x1'])
+    offer(X, { widgets: [definition('main', ['2x2']), more] })
+    widgets.isOnHome.mockImplementation((scope, widgetId) => scope === X && widgetId === 'more')
+    myApps.addWidgetTile.mockResolvedValue({ added: false })
+    const wrapper = await openSheet(alice.id)
+
+    expect(headers(wrapper)).toEqual([['main widget'], ['more widget', 'Add'], undefined])
+    await sheet(wrapper).get('header button[aria-label="Add more widget to My Apps"]').trigger('click')
+    await flushPromises()
+    await entry(wrapper, 'Add more widget, 4 by 1').trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'MyAppsWidgetsSheet' }).emitted('add')).toEqual([
+      [{ scope: X, definition: more }],
+      [{ scope: X, definition: more, shape: { w: 4, h: 1 } }],
+    ])
+  })
+
+  it('does not add from the sheet while it closes after an add', async () => {
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')
+    tiles.value = [catalog, swapSpace, alice]
+    widgets.views = [view(X, 'main', { sizes: ['2x2'] })]
+    const more = definition('more', ['2x1', '4x1'])
+    offer(X, { widgets: [definition('main', ['2x2']), more] })
+    myApps.addWidgetTile.mockImplementation(async () => {
+      tiles.value = [...tiles.value, extra(X, 'more', { p: 0, r: 4, c: 0, w: 4, h: 1 })]
+      widgets.views = [...widgets.views, view(X, 'more', { size: '4x1', sizes: ['2x1', '4x1'] })]
+      return { added: true }
+    })
+    const wrapper = await openSheet(alice.id)
+
+    await entry(wrapper, 'Add more widget, 4 by 1').trigger('click')
+    await flushPromises()
+    expect(wrapper.findComponent({ name: 'MyAppsHoldFrame' }).exists()).toBe(false)
+    wrapper.findComponent({ name: 'MyAppsWidgetsSheet' }).vm.$emit('add', { scope: X, definition: more, shape: { w: 2, h: 1 } })
+    await flushPromises()
+    expect(myApps.addWidgetTile).toHaveBeenCalledExactlyOnceWith(X, X, more, { w: 4, h: 1 })
   })
 
   it('marks the current shape On your page', async () => {
@@ -3289,6 +3379,8 @@ describe('the Widgets sheet', () => {
 
     await entry(wrapper, 'price widget, 2 by 2').trigger('click')
     await flushPromises()
+    expect(wrapper.findComponent({ name: 'MyAppsWidgetsSheet' }).emitted('pick')).toEqual([[{ widget: { scope: B, widgetId: 'price' }, shape: { w: 2, h: 2 }, name: 'price widget' }]])
+    expect(wrapper.findComponent({ name: 'MyAppsWidgetsSheet' }).emitted('add')).toBeUndefined()
     expect(myApps.setTileShape).toHaveBeenCalledExactlyOnceWith(b.id, { widget: { scope: B, widgetId: 'price' }, shape: { w: 2, h: 2 } })
     expect(sheet(wrapper).exists()).toBe(false)
     expect(cells(wrapper)[b.id]).toBe('left: 89px; top: 215px; width: 158px; height: 200px;')
@@ -3330,7 +3422,7 @@ describe('the Widgets sheet', () => {
     const add = sheet(wrapper).get('header button[aria-label="Add more widget to My Apps"]')
     await add.trigger('click')
     await add.trigger('click')
-    expect(myApps.addWidgetTile).toHaveBeenCalledExactlyOnceWith(X, X, second)
+    expect(myApps.addWidgetTile).toHaveBeenCalledExactlyOnceWith(X, X, second, undefined)
     added()
     await flushPromises()
     await new Promise(resolve => setTimeout(resolve))
@@ -3401,7 +3493,10 @@ describe('the Widgets sheet', () => {
     expect(document.activeElement).toBe(more(next.wrapper, orders.id).element)
   })
 
-  it('stays open when the user declines the widget, and warns when My Apps refuses it', async () => {
+  it.each([
+    ['the Add in its header', (wrapper: Wrapper) => sheet(wrapper).get('header button[aria-label="Add more widget to My Apps"]'), undefined],
+    ['a tap on its preview', (wrapper: Wrapper) => entry(wrapper, 'Add more widget, 4 by 1'), { w: 4, h: 1 }],
+  ])('stays open when the user declines a widget added from %s, and warns when My Apps refuses it', async (_trigger, trigger, shape) => {
     const alice = app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')
     tiles.value = [catalog, swapSpace, alice]
     widgets.views = [view(X, 'main', { sizes: ['2x2'] })]
@@ -3409,36 +3504,22 @@ describe('the Widgets sheet', () => {
     offer(X, { widgets: [definition('main', ['2x2']), more] })
     myApps.addWidgetTile.mockResolvedValueOnce({ added: false })
     const wrapper = await openSheet(alice.id)
-    const add = () => sheet(wrapper).get('header button[aria-label="Add more widget to My Apps"]')
 
-    await add().trigger('click')
+    await trigger(wrapper).trigger('click')
     await flushPromises()
+    expect(myApps.addWidgetTile).toHaveBeenCalledExactlyOnceWith(X, X, more, shape)
     expect(sheet(wrapper).exists()).toBe(true)
     expect(wrapper.findComponent({ name: 'MyAppsHoldFrame' }).exists()).toBe(true)
     expect(headers(wrapper)).toEqual([['main widget'], ['more widget', 'Add'], undefined])
     expect(setToast).not.toHaveBeenCalled()
 
     myApps.addWidgetTile.mockResolvedValueOnce({ added: false, refusal: 'my_apps_full' })
-    await add().trigger('click')
+    await trigger(wrapper).trigger('click')
     await flushPromises()
     expect(myApps.addWidgetTile).toHaveBeenCalledTimes(2)
     expect(sheet(wrapper).exists()).toBe(true)
     expect(setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'My Apps holds at most 10 widgets', type: 'warning', positionAnchor: 'my-apps-widgets-sheet-top' }))
-  })
-
-  it('swaps the tile\'s widget for another of its app at the limit, as the count stays the same', async () => {
-    const alice = app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')
-    tiles.value = [catalog, swapSpace, alice]
-    widgets.views = [view(X, 'main', { sizes: ['2x2'] })]
-    offer(X, { widgets: [definition('main', ['2x2']), definition('more', ['4x1'])] })
-    widgets.addRefusal.mockImplementation((_scope, replacing) => replacing ? undefined : 'my_apps_full')
-    myApps.setTileShape.mockResolvedValue({ done: false })
-    const wrapper = await openSheet(alice.id)
-    await entry(wrapper, 'more widget, 4 by 1').trigger('click')
-    await flushPromises()
-    expect(widgets.addRefusal).toHaveBeenCalledWith(X, { scope: X, widgetId: 'main' })
-    expect(myApps.setTileShape).toHaveBeenCalledExactlyOnceWith(alice.id, { widget: { scope: X, widgetId: 'more' }, shape: { w: 4, h: 1 } })
-    expect(setToast).not.toHaveBeenCalled()
+    expect(myApps.setTileShape).not.toHaveBeenCalled()
   })
 
   it('shows the limit once under the widgets instead of Add at 10 widgets', async () => {
@@ -3447,12 +3528,14 @@ describe('the Widgets sheet', () => {
     widgets.views = [view(X, 'main', { sizes: ['2x2'] })]
     offer(X, { widgets: [definition('main', ['2x2']), definition('more', ['4x1']), definition('rates', ['4x1'])] })
     widgets.addRefusal.mockReturnValue('my_apps_full')
+    myApps.addWidgetTile.mockResolvedValue({ added: false, refusal: 'my_apps_full' })
     const wrapper = await openSheet(alice.id)
 
     expect(headers(wrapper)).toEqual([['main widget'], ['more widget'], ['rates widget'], undefined])
     expect(refusalLines(wrapper)).toEqual(['My Apps holds at most 10 widgets'])
-    await entry(wrapper, 'more widget, 4 by 1').trigger('click')
+    await entry(wrapper, 'Add more widget, 4 by 1').trigger('click')
     await flushPromises()
+    expect(myApps.addWidgetTile).toHaveBeenCalledExactlyOnceWith(X, X, expect.objectContaining({ id: 'more' }), { w: 4, h: 1 })
     expect(myApps.setTileShape).not.toHaveBeenCalled()
     expect(setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'My Apps holds at most 10 widgets', type: 'warning', positionAnchor: 'my-apps-widgets-sheet-top' }))
     expect(sheet(wrapper).exists()).toBe(true)
@@ -3680,34 +3763,6 @@ describe('the Widgets sheet', () => {
     expect(sheet(wrapper).exists()).toBe(false)
   })
 
-  it('closes cleanly when an extra widget switches to another one, and holds the new tile', async () => {
-    const alice = app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')
-    const orders = extra(X, 'orders', { p: 0, r: 4, c: 0, w: 4, h: 1 })
-    const rates = extra(X, 'rates', { p: 0, r: 4, c: 0, w: 4, h: 1 })
-    tiles.value = [catalog, swapSpace, alice, orders]
-    widgets.views = [view(X, 'main', { sizes: ['2x2'] }), view(X, 'orders', { size: '4x1', sizes: ['4x1'] })]
-    offer(X, { widgets: [definition('main', ['2x2']), definition('orders', ['4x1']), definition('rates', ['4x1'])] })
-    myApps.setTileShape.mockImplementation(async (id) => {
-      tiles.value = tiles.value.map(tile => tile.id === id ? rates : tile)
-      widgets.views = [view(X, 'main', { sizes: ['2x2'] }), view(X, 'rates', { size: '4x1', sizes: ['4x1'] })]
-      return { done: true, undoToken: 3 }
-    })
-    const wrapper = await openSheet(orders.id)
-    const shown = wrapper.findComponent({ name: 'MyAppsWidgetsSheet' }).vm.$.uid
-
-    await entry(wrapper, 'rates widget, 4 by 1').trigger('click')
-    await flushPromises()
-    await new Promise(resolve => setTimeout(resolve))
-    expect(myApps.setTileShape).toHaveBeenCalledExactlyOnceWith(orders.id, { widget: { scope: X, widgetId: 'rates' }, shape: { w: 4, h: 1 } })
-    expect(sheet(wrapper).exists()).toBe(false)
-    expect(wrapper.findComponent({ name: 'MyAppsWidgetsSheet' }).vm.$.uid).toBe(shown)
-    expect(widgets.clearPreviewImages).toHaveBeenCalledOnce()
-    expect(holdCard(wrapper).exists()).toBe(false)
-    expect(wrapper.findAllComponents({ name: 'MyAppsHoldFrame' }).map(frame => frame.element.closest('[data-tile]'))).toEqual([cell(wrapper, rates.id).element])
-    expect(document.activeElement).toBe(more(wrapper, rates.id).element)
-    expect(setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'rates widget is now 4 × 1', subtitle: 'Drag a corner to fine-tune it' }))
-  })
-
   it('closes cleanly when its tile goes away while it is open', async () => {
     const b = app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
     tiles.value = [catalog, swapSpace, b]
@@ -3789,7 +3844,7 @@ describe('the Widgets sheet', () => {
     expect(keys).toHaveLength(2)
     expect(new Set(keys).size).toBe(2)
     expect(sections(wrapper)).toEqual([
-      { header: ['icon widget'], entries: ['icon widget, 2 by 2'] },
+      { header: ['icon widget', 'Add'], entries: ['icon widget, 2 by 2'] },
       { header: undefined, entries: ['Icon, 1 by 1, on your page'] },
     ])
   })

@@ -486,7 +486,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   const active = computed(() => useApp().widgetsEnabled && !useFeatureFlags().widgetsSwitchedOff)
 
   // Off first, then a block: a blocked site is told so whatever room My Apps has.
-  function addRefusal(scope: string, replacing?: Pick<HomeWidget, 'scope' | 'widgetId'>): WidgetRefusal | undefined {
+  function addRefusal(scope: string): WidgetRefusal | undefined {
     if (!active.value)
       return 'disabled'
     if (!servesWidgets(scope))
@@ -496,10 +496,9 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
     // The list with it would be written over the one that could not be read.
     if (widgetsUnreadable.value)
       return 'unreadable'
-    const counted = replacing ? widgets.value.filter(w => !isWidget(w, replacing.scope, replacing.widgetId)) : widgets.value
-    if (counted.length >= WIDGET_LIMITS.widgetsInMyApps)
+    if (widgets.value.length >= WIDGET_LIMITS.widgetsInMyApps)
       return 'my_apps_full'
-    if (counted.filter(w => originOf(w.scope) === originOf(scope)).length >= WIDGET_LIMITS.widgetsPerMiniApp)
+    if (widgets.value.filter(w => originOf(w.scope) === originOf(scope)).length >= WIDGET_LIMITS.widgetsPerMiniApp)
       return 'mini_app_limit'
   }
   const now = ref(Date.now())
@@ -587,10 +586,10 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   /** Counted in analytics only with a `source`. `shape` is one the user picked while adding it. */
-  function add(scope: string, definition: WidgetDefinition, grants: WidgetPermission[], source: 'mini_app' | 'widgets_sheet' | undefined, placement: { appUrl: string, isDefault: boolean, shape?: WidgetShape, replacing?: Pick<HomeWidget, 'scope' | 'widgetId'> }): WidgetRefusal | undefined {
+  function add(scope: string, definition: WidgetDefinition, grants: WidgetPermission[], source: 'mini_app' | 'widgets_sheet' | undefined, placement: { appUrl: string, isDefault: boolean, shape?: WidgetShape }): WidgetRefusal | undefined {
     if (isOnHome(scope, definition.id))
       return undefined
-    const refusal = addRefusal(scope, placement.replacing)
+    const refusal = addRefusal(scope)
     if (refusal)
       return refusal
     const at = Date.now()

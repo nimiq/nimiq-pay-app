@@ -988,6 +988,56 @@ describe('adding from the Widgets sheet', () => {
     expect(myApps.tiles.filter(tile => tile.kind !== 'catalog' && tile.widget)).toHaveLength(6)
   })
 
+  it('adds a widget from an icon as its own card in the picked shape after the last tile, on the next page when it does not fit, and keeps the icon', async () => {
+    const { myApps, widgets } = await setup()
+    widgets.add('https://big.example/', definition('big', ['4x3']), [], 'mini_app', { appUrl: 'https://big.example/', isDefault: true })
+    myApps.keep({ url: X, name: 'Alice' }, 'catalog_tile')
+    await flushPromises()
+    const before = drawn(myApps.tiles)
+    const main = definition('main', ['2x2', '4x2'])
+    widgets.widgetFiles.set(X, { widgets: [main] })
+    expect(await myApps.addWidgetTile(X, X, main, { w: 4, h: 2 })).toEqual({ added: true })
+    await flushPromises()
+    expect(widgets.widgets.find(w => w.widgetId === 'main')).toMatchObject({ size: '4x2', appUrl: X })
+    expect(widgets.widgets.find(w => w.widgetId === 'main')).not.toHaveProperty('isDefault')
+    expect(drawn(myApps.tiles)).toEqual([...before, 'extra main p1 r0 c0 4x2'])
+    expect(myApps.shown).toEqual({ page: 1, tileId: tileIdForWidget(widgetKey(X, 'main')) })
+  })
+
+  it('adds a widget removed a moment ago again as its own card, which ends that removal\'s Undo', async () => {
+    const { myApps, widgets } = await withMainAndMore()
+    const token = myApps.removeTile(tileIdForWidget(widgetKey(X, 'more')))!
+    await flushPromises()
+    expect(myApps.canUndo).toBe(true)
+    expect(await myApps.addWidgetTile(X, X, definition('more', ['2x1', '4x1']), { w: 2, h: 1 })).toEqual({ added: true })
+    myApps.flushHeld(token)
+    await flushPromises()
+    expect(myApps.canUndo).toBe(false)
+    expect(widgets.widgets.map(w => [w.widgetId, w.size])).toEqual([['main', '2x2'], ['more', '2x1']])
+    expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, `app ${X} [main] p0 r2 c1 2x2`, 'extra more p0 r4 c0 2x1'])
+  })
+
+  it('keeps a removed widget\'s Undo when the user declines adding it again', async () => {
+    const { myApps, widgets } = await withMainAndMore()
+    const token = myApps.removeTile(tileIdForWidget(widgetKey(X, 'more')))!
+    await flushPromises()
+    confirm.mockResolvedValueOnce(false)
+    expect(await myApps.addWidgetTile(X, X, definition('more', ['4x1'], { permissions: ['addresses'] }))).toEqual({ added: false })
+    expect(myApps.canUndo).toBe(true)
+    myApps.undo(token)
+    await flushPromises()
+    expect(widgets.widgets.map(w => w.widgetId)).toEqual(['main', 'more'])
+    expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, `app ${X} [main] p0 r2 c1 2x2`, 'extra more p0 r4 c0 4x1'])
+  })
+
+  it('says nothing was added, and asks nothing, for a widget that is already stored', async () => {
+    const { myApps, widgets } = await withMainAndMore()
+    expect(await myApps.addWidgetTile(X, X, definition('more', ['4x1'], { permissions: ['addresses'] }))).toEqual({ added: false })
+    expect(confirm).not.toHaveBeenCalled()
+    expect(myApps.shown).toBeUndefined()
+    expect(widgets.widgets).toHaveLength(2)
+  })
+
   it('shows the tile a Mini App\'s new widget lands on: the app\'s icon turned into it, or its own card', async () => {
     const { myApps, widgets } = await setup()
     widgets.add(X, definition('main', ['2x2']), [], 'mini_app', { appUrl: X, isDefault: true })
@@ -1332,32 +1382,17 @@ describe('undo after later changes', () => {
     expect(myApps.isKept(SWAP_SPACE)).toBe(false)
   })
 
-  it.each([
-    ['My Apps holds 10 widgets', 10, (add: (scope: string, id: string) => void) => {
-      for (let i = 0; i < 9; i++)
-        add(`https://site${i}.example/`, 'w')
-    }],
-    ['its Mini App has 6', 6, (add: (scope: string, id: string) => void) => {
-      for (const id of ['a', 'b', 'c', 'd', 'e'])
-        add(X, id)
-    }],
-  ])('swaps a tile\'s widget for another of its app from the Widgets sheet while %s', async (_limit, count, fill) => {
-    const { myApps, widgets } = await setup()
-    const main = definition('main', ['2x2'])
-    widgets.add(X, main, [], 'mini_app', { appUrl: X, isDefault: true })
-    fill((scope, id) => widgets.add(scope, definition(id, ['4x1']), [], 'mini_app', { appUrl: scope, isDefault: scope !== X }))
+  it('leaves a tile that shows a widget as it is when asked for another widget of its app', async () => {
+    const { myApps, widgets } = await withMainAndMore()
+    widgets.widgetFiles.set(X, { widgets: [definition('main', ['2x2']), definition('more', ['4x1']), definition('other', ['2x2', '4x1'], { permissions: ['addresses'] })] })
+    const before = drawn(myApps.tiles)
+    expect(await myApps.setTileShape(tileIdForApp(X), { widget: { scope: X, widgetId: 'other' }, shape: { w: 2, h: 2 } })).toEqual({ done: false })
+    expect(await myApps.setTileShape(tileIdForWidget(widgetKey(X, 'more')), { widget: { scope: X, widgetId: 'other' }, shape: { w: 4, h: 1 } })).toEqual({ done: false })
     await flushPromises()
-    expect(widgets.widgets).toHaveLength(count)
-    expect(widgets.addRefusal(X)).toBeDefined()
-    widgets.widgetFiles.set(X, { widgets: [main, definition('other', ['2x2'])] })
-    const swapped = await myApps.setTileShape(tileIdForApp(X), { widget: { scope: X, widgetId: 'other' }, shape: { w: 2, h: 2 } })
-    expect(swapped).toEqual({ done: true, undoToken: expect.any(Number) })
-    await flushPromises()
-    expect(myApps.tiles.find(tile => tile.id === tileIdForApp(X))).toMatchObject({ widget: { scope: X, widgetId: 'other' } })
-    myApps.flushHeld(swapped.undoToken!)
-    await flushPromises()
-    expect(widgets.widgets).toHaveLength(count)
-    expect(widgets.widgets.some(w => w.widgetId === 'main')).toBe(false)
+    expect(drawn(myApps.tiles)).toEqual(before)
+    expect(widgets.widgets.map(w => w.widgetId)).toEqual(['main', 'more'])
+    expect(myApps.canUndo).toBe(false)
+    expect(confirm).not.toHaveBeenCalled()
   })
 
   it('brings back the same widget, token and all, when a widget shrunk to an icon is picked again; undo makes it an icon again for good', async () => {
