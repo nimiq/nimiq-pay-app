@@ -10,7 +10,7 @@ import { close } from 'ionicons/icons'
 import { AnimatePresence, motion, useReducedMotion } from 'motion-v'
 import { storeToRefs } from 'pinia'
 import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
-import { computed, onBeforeUnmount, reactive, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onBeforeUnmount, shallowRef, useTemplateRef, watch } from 'vue'
 import AppsAddIcon from '@/components/icons/apps-add.vue'
 import MiniAppWidget from '@/components/MiniAppWidget.vue'
 import MyAppsAppTile from '@/components/MyAppsAppTile.vue'
@@ -44,6 +44,7 @@ const emit = defineEmits<{
 
 type Preview = { kind: 'widget', view: WidgetView, shape: WidgetShape } | { kind: 'catalog' } | { kind: 'icon' }
 interface Entry { key: string, name: string, shape: Shape, description?: string, preview: Preview, widget?: WidgetRef, current: boolean, elsewhere: boolean }
+interface Group { key: string, header?: { definition: WidgetDefinition, name: string, description?: string, elsewhere: boolean, addable: boolean }, entries: Entry[] }
 
 const CELL_GAP_PX = 2 * TILE_INSET_PX
 const ICON_ENTRY_RADIUS_PX = 16
@@ -56,7 +57,6 @@ const reducedMotion = useReducedMotion()
 
 const foundScope = shallowRef<string>()
 const failed = shallowRef(false)
-const added = reactive(new Set<string>())
 const scope = computed(() => tile.kind === 'catalog' ? undefined : tile.widget?.scope ?? knownScope ?? foundScope.value)
 const file = computed(() => scope.value === undefined || widgets.isBlocked(scope.value) ? undefined : widgets.widgetFiles.get(scope.value))
 const loading = computed(() => tile.kind !== 'catalog' && !file.value && !failed.value)
@@ -71,7 +71,6 @@ watch(() => open, (isOpen) => {
   Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
   foundScope.value = undefined
   failed.value = false
-  added.clear()
   if (tile.kind === 'catalog' || !widgets.active)
     return
   widgets.observe(Date.now())
@@ -106,7 +105,7 @@ onBeforeUnmount(() => {
 const bySize = (a: Shape, b: Shape) => a.w - b.w || a.h - b.h
 const isShape = (box: Shape, shape: Shape) => box.w === shape.w && box.h === shape.h
 
-const entries = computed<Entry[]>(() => {
+const groups = computed<Group[]>(() => {
   if (tile.kind === 'catalog') {
     const copy: Record<string, [string, string]> = {
       '1x1': [i18n.t('Icon'), i18n.t('Just the catalog')],
@@ -114,56 +113,57 @@ const entries = computed<Entry[]>(() => {
       '4x1': [i18n.t('Banner'), i18n.t('Opens the catalog')],
       '4x2': [i18n.t('Featured, wide'), i18n.t('Featured Mini App with ♡ Add')],
     }
-    return [...CATALOG_SHAPES].sort(bySize).map((shape) => {
-      const [name = i18n.t('Catalog'), description] = copy[`${shape.w}x${shape.h}`] ?? []
-      return { key: `${shape.w}x${shape.h}`, name, description, shape, preview: { kind: 'catalog' as const }, current: isShape(tile, shape), elsewhere: false }
-    })
+    return [{
+      key: 'catalog',
+      entries: [...CATALOG_SHAPES].sort(bySize).map((shape) => {
+        const [name = i18n.t('Catalog'), description] = copy[`${shape.w}x${shape.h}`] ?? []
+        return { key: `${shape.w}x${shape.h}`, name, description, shape, preview: { kind: 'catalog' as const }, current: isShape(tile, shape), elsewhere: false }
+      }),
+    }]
   }
   const at = scope.value
   const listed = file.value
   if (at === undefined || !listed?.widgets.length)
     return []
-  const own = listed.widgets.flatMap((definition) => {
+  const own = listed.widgets.map((definition) => {
     const widget = { scope: at, widgetId: definition.id }
     const { name, description } = localizeDefinition(definition, app.language)
     const onTile = tileWithWidget(myApps.tiles, widget)
     const view = widgets.previewView(at, definition)
-    return definition.sizes.map(shapeSize).sort(bySize).map(shape => ({
-      key: `${definition.id} ${shape.w}x${shape.h}`,
-      name,
-      description,
-      shape,
-      preview: { kind: 'widget' as const, view, shape: shapeOf(shape)! },
-      widget,
-      current: onTile?.id === tile.id && isShape(tile, shape),
-      elsewhere: !!onTile && onTile.id !== tile.id,
-    }))
+    const elsewhere = !!onTile && onTile.id !== tile.id
+    const addable = !!tile.widget && !onTile && !widgets.isOnHome(at, definition.id)
+    return {
+      key: `widget ${definition.id}`,
+      header: { definition, name, description, elsewhere, addable },
+      entries: definition.sizes.map(shapeSize).sort(bySize).map(shape => ({
+        key: `${definition.id} ${shape.w}x${shape.h}`,
+        name,
+        shape,
+        preview: { kind: 'widget' as const, view, shape: shapeOf(shape)! },
+        widget,
+        current: onTile?.id === tile.id && isShape(tile, shape),
+        elsewhere,
+      })),
+    }
   })
   if (tile.kind !== 'app')
     return own
-  return [...own, { key: 'icon', name: i18n.t('Icon'), description: i18n.t('Just the app'), shape: ICON, preview: { kind: 'icon' as const }, current: !tile.widget, elsewhere: false }]
+  return [...own, { key: 'icon', entries: [{ key: 'icon', name: i18n.t('Icon'), description: i18n.t('Just the app'), shape: ICON, preview: { kind: 'icon' as const }, current: !tile.widget, elsewhere: false }] }]
 })
 
-const extras = computed(() => {
-  const at = scope.value
-  if (tile.kind === 'catalog' || !tile.widget || at === undefined || !file.value)
-    return []
-  return file.value.widgets
-    .filter(definition => added.has(definition.id) || (!widgets.isOnHome(at, definition.id) && !tileWithWidget(myApps.tiles, { scope: at, widgetId: definition.id })))
-    .map(definition => ({ definition, ...localizeDefinition(definition, app.language), onPage: !!tileWithWidget(myApps.tiles, { scope: at, widgetId: definition.id }) }))
-})
 const refusal = computed(() => scope.value === undefined ? undefined : widgets.addRefusal(scope.value))
+const refusalLine = computed(() => refusal.value && groups.value.some(group => group.header?.addable) ? refusalText(refusal.value) : undefined)
 
 const list = useTemplateRef<HTMLElement>('list')
 const { width: listWidth } = useElementSize(list)
 const widgetScale = computed(() => Math.min(0.9, (listWidth.value || Number.POSITIVE_INFINITY) / (4 * column - CELL_GAP_PX)))
 
-const shown = computed(() => entries.value.map((entry) => {
+const shown = computed(() => groups.value.map(group => ({ ...group, entries: group.entries.map((entry) => {
   const { w, h } = entry.shape
   const room = entry.current || entry.elsewhere || entry.preview.kind === 'icon' || !!sizeOut(myApps.tiles, tile.id, { w, h }, myApps.rows, widgets.active)
   const shape = i18n.t('{w} × {h}', { w, h })
   let label = i18n.t('{name}, {w} by {h}', { name: entry.name, w, h }) /* A Widgets sheet entry for screen readers, e.g. "Price, 2 by 1" */
-  let meta = entry.description ? i18n.t('{shape} · {description}', { shape, description: entry.description }) /* Under a Widgets sheet entry: its shape and what it shows, e.g. "2 × 1 · The NIM rate" */ : shape
+  let meta = entry.description ? i18n.t('{shape} · {description}', { shape, description: entry.description }) /* Under a Widgets sheet entry with no heading above it: its shape and what it is, e.g. "1 × 1 · Just the app" */ : shape
   if (entry.current || entry.elsewhere) {
     label = i18n.t('{name}, {w} by {h}, on your page', { name: entry.name, w, h }) /* A Widgets sheet entry for screen readers, e.g. "Price, 2 by 1, on your page" */
   }
@@ -174,7 +174,7 @@ const shown = computed(() => entries.value.map((entry) => {
   const isIcon = isShape(entry.shape, ICON)
   const scale = isIcon ? 1 : widgetScale.value
   return { ...entry, room, label, meta, width: w * column - CELL_GAP_PX, height: h * rowPitch - CELL_GAP_PX, scale, radius: isIcon ? ICON_ENTRY_RADIUS_PX : CARD_RADIUS_PX * scale }
-}))
+}) })))
 
 function choose(entry: Entry) {
   if (entry.elsewhere)
@@ -281,79 +281,76 @@ function choose(entry: Entry) {
                 <p v-else-if="!shown.length" class="py-6 text-center text-sm text-space/60">
                   {{ $t('Widgets of this Mini App are not available') }}
                 </p>
-                <ul
+                <div
                   v-else
-                  class="flex select-none flex-wrap items-center justify-center gap-x-3 gap-y-[22px] [-webkit-touch-callout:none]"
+                  class="select-none divide-y divide-ash [-webkit-touch-callout:none]"
                   @contextmenu.prevent
                   @dragstart.prevent
                 >
-                  <li
-                    v-for="entry in shown"
-                    :key="entry.key"
-                    class="relative flex flex-col items-center"
-                    :style="{ width: `max(${entry.width * entry.scale}px, 8rem)` }"
-                  >
-                    <div
-                      inert
-                      aria-hidden="true"
-                      class="pointer-events-none"
-                      :class="[{ 'opacity-40': !entry.room }, entry.current && 'ring-2 ring-sky ring-offset-4 ring-offset-snow']"
-                      :style="{ width: `${entry.width * entry.scale}px`, height: `${entry.height * entry.scale}px`, borderRadius: `${entry.radius}px` }"
-                    >
-                      <div class="origin-top-left" :style="{ width: `${entry.width}px`, height: `${entry.height}px`, transform: `scale(${entry.scale})` }">
-                        <MiniAppWidget v-if="entry.preview.kind === 'widget'" :view="entry.preview.view" :shape="entry.preview.shape" :row-height="rowPitch" preview />
-                        <MyAppsCatalogTile v-else-if="entry.preview.kind === 'catalog'" :w="entry.shape.w" :h="entry.shape.h" />
-                        <MyAppsAppTile v-else-if="tile.kind === 'app'" :name="tile.name" :icon="myApps.iconFor(tile.appUrl)" :app-url="tile.appUrl" />
+                  <section v-for="group in shown" :key="group.key" class="py-5 first:pt-0 last:pb-0">
+                    <header v-if="group.header" class="mb-4 flex items-center gap-3">
+                      <div class="min-w-0 flex-1">
+                        <h3 dir="auto" class="truncate text-[15px] font-bold text-space">
+                          {{ group.header.name }}
+                        </h3>
+                        <p v-if="group.header.description" dir="auto" class="line-clamp-2 text-xs leading-snug text-space/50">
+                          {{ group.header.description }}
+                        </p>
                       </div>
-                    </div>
-                    <button
-                      type="button"
-                      data-testid="widgets-sheet-entry"
-                      :aria-label="entry.label"
-                      :aria-disabled="entry.elsewhere || undefined"
-                      class="mt-2.5 flex max-w-full flex-col items-center text-center after:absolute after:-inset-1.5 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-sky"
-                      @click="choose(entry)"
-                    >
-                      <span class="flex max-w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
-                        <span dir="auto" class="truncate text-[15px] font-bold leading-tight text-space">{{ entry.name }}</span>
-                        <span v-if="entry.current || entry.elsewhere" class="shrink-0 rounded-full bg-sky/10 px-2 py-0.5 text-[11px] font-bold text-sky">{{ $t('On your page') }}</span>
-                      </span>
-                      <span data-testid="widgets-sheet-meta" dir="auto" class="mt-0.5 text-xs leading-snug text-space/50">{{ entry.meta }}</span>
-                    </button>
-                  </li>
-                </ul>
-              </div>
-
-              <section v-if="extras.length" data-testid="widgets-sheet-more" class="px-2 pt-5" aria-labelledby="widgets-sheet-more-title">
-                <h3 id="widgets-sheet-more-title" class="text-[15px] font-bold text-space">
-                  {{ $t('More widgets') }}
-                </h3>
-                <p v-if="refusal" class="mt-1 text-[13px] leading-snug text-space/60">
-                  {{ refusalText(refusal) }}
+                      <span v-if="group.header.elsewhere" class="shrink-0 rounded-full bg-sky/10 px-2 py-0.5 text-[11px] font-bold text-sky">{{ $t('On your page') }}</span>
+                      <button
+                        v-else-if="group.header.addable && !refusal"
+                        type="button"
+                        :aria-label="$t('Add {name} to My Apps', { name: group.header.name })"
+                        class="min-h-11 shrink-0 rounded-full bg-sky/10 px-4 text-sm font-bold text-sky transition-colors active:bg-sky/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky"
+                        @click="emit('add', group.header.definition)"
+                      >
+                        {{ $t('Add') }}
+                      </button>
+                    </header>
+                    <ul class="flex flex-wrap items-center justify-center gap-x-3 gap-y-[22px]">
+                      <li
+                        v-for="entry in group.entries"
+                        :key="entry.key"
+                        class="relative flex flex-col items-center"
+                        :style="{ width: `max(${entry.width * entry.scale}px, 8rem)` }"
+                      >
+                        <div
+                          inert
+                          aria-hidden="true"
+                          class="pointer-events-none"
+                          :class="[{ 'opacity-40': !entry.room }, entry.current && 'ring-2 ring-sky ring-offset-4 ring-offset-snow']"
+                          :style="{ width: `${entry.width * entry.scale}px`, height: `${entry.height * entry.scale}px`, borderRadius: `${entry.radius}px` }"
+                        >
+                          <div class="origin-top-left" :style="{ width: `${entry.width}px`, height: `${entry.height}px`, transform: `scale(${entry.scale})` }">
+                            <MiniAppWidget v-if="entry.preview.kind === 'widget'" :view="entry.preview.view" :shape="entry.preview.shape" :row-height="rowPitch" preview />
+                            <MyAppsCatalogTile v-else-if="entry.preview.kind === 'catalog'" :w="entry.shape.w" :h="entry.shape.h" />
+                            <MyAppsAppTile v-else-if="tile.kind === 'app'" :name="tile.name" :icon="myApps.iconFor(tile.appUrl)" :app-url="tile.appUrl" />
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          data-testid="widgets-sheet-entry"
+                          :aria-label="entry.label"
+                          :aria-disabled="entry.elsewhere || undefined"
+                          class="mt-2.5 flex max-w-full flex-col items-center text-center after:absolute after:-inset-1.5 after:rounded-2xl focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-sky"
+                          @click="choose(entry)"
+                        >
+                          <span class="flex max-w-full flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
+                            <span v-if="!group.header" dir="auto" class="truncate text-[15px] font-bold leading-tight text-space">{{ entry.name }}</span>
+                            <span v-else data-testid="widgets-sheet-meta" dir="auto" class="text-xs leading-snug text-space/50">{{ entry.meta }}</span>
+                            <span v-if="entry.current" class="shrink-0 rounded-full bg-sky/10 px-2 py-0.5 text-[11px] font-bold text-sky">{{ $t('On your page') }}</span>
+                          </span>
+                          <span v-if="!group.header" data-testid="widgets-sheet-meta" dir="auto" class="mt-0.5 text-xs leading-snug text-space/50">{{ entry.meta }}</span>
+                        </button>
+                      </li>
+                    </ul>
+                  </section>
+                </div>
+                <p v-if="refusalLine" data-testid="widgets-sheet-refusal" class="mt-5 text-[13px] leading-snug text-space/60">
+                  {{ refusalLine }}
                 </p>
-                <ul class="mt-1 flex flex-col divide-y divide-ash">
-                  <li v-for="extra in extras" :key="extra.definition.id" class="flex min-h-14 items-center gap-3 py-2">
-                    <div class="min-w-0 flex-1">
-                      <p dir="auto" class="truncate text-[15px] font-bold text-space">
-                        {{ extra.name }}
-                      </p>
-                      <p v-if="extra.description" dir="auto" class="line-clamp-2 text-xs leading-snug text-space/50">
-                        {{ extra.description }}
-                      </p>
-                    </div>
-                    <span v-if="extra.onPage" class="shrink-0 rounded-full bg-sky/10 px-2 py-0.5 text-[11px] font-bold text-sky">{{ $t('On your page') }}</span>
-                    <button
-                      v-else-if="!refusal"
-                      type="button"
-                      :aria-label="$t('Add {name} to My Apps', { name: extra.name })"
-                      class="min-h-11 shrink-0 rounded-full bg-sky/10 px-4 text-sm font-bold text-sky transition-colors active:bg-sky/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky"
-                      @click="added.add(extra.definition.id); emit('add', extra.definition)"
-                    >
-                      {{ $t('Add') }}
-                    </button>
-                  </li>
-                </ul>
-              </section>
+              </div>
             </div>
           </motion.div>
         </DialogContent>

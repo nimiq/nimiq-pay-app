@@ -139,7 +139,7 @@ msgstr ""
 msgid "{percent} done"
 msgstr ""
 
-#. Under a Widgets sheet entry: its shape and what it shows, e.g. "2 × 1 · The NIM rate"
+#. Under a Widgets sheet entry with no heading above it: its shape and what it is, e.g. "1 × 1 · Just the app"
 #: src/components/MyAppsWidgetsSheet.vue:166
 msgid "{shape} · {description}"
 msgstr ""
@@ -172,7 +172,7 @@ msgstr ""
 msgid "A Mini App can have at most {count} widgets in My Apps"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:113
+#: src/components/MyAppsWidgetsSheet.vue:112
 msgid "A Mini App to add"
 msgstr ""
 
@@ -237,13 +237,13 @@ msgid "Activating scanner"
 msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:138
-#: src/components/MyAppsWidgetsSheet.vue:164
+#: src/components/MyAppsWidgetsSheet.vue:120
 #: src/stores/my-apps.ts:470
 msgid "Add"
 msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:124
-#: src/components/MyAppsWidgetsSheet.vue:160
+#: src/components/MyAppsWidgetsSheet.vue:116
 msgid "Add {name} to My Apps"
 msgstr ""
 
@@ -450,7 +450,7 @@ msgstr ""
 msgid "Backup your account before logging out"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:114
+#: src/components/MyAppsWidgetsSheet.vue:113
 msgid "Banner"
 msgstr ""
 
@@ -567,7 +567,7 @@ msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:2
 #: src/components/MyAppsCatalogTile.vue:45
-#: src/components/MyAppsWidgetsSheet.vue:118
+#: src/components/MyAppsWidgetsSheet.vue:119
 msgid "Catalog"
 msgstr ""
 
@@ -1037,16 +1037,16 @@ msgid "Faucet error - please try again."
 msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:102
-#: src/components/MyAppsWidgetsSheet.vue:113
+#: src/components/MyAppsWidgetsSheet.vue:112
 #: src/modals/PointsModal.vue:43
 msgid "Featured"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:115
+#: src/components/MyAppsWidgetsSheet.vue:114
 msgid "Featured Mini App with ♡ Add"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:115
+#: src/components/MyAppsWidgetsSheet.vue:114
 msgid "Featured, wide"
 msgstr ""
 
@@ -1192,8 +1192,8 @@ msgstr ""
 msgid "I have turned it off"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:112
-#: src/components/MyAppsWidgetsSheet.vue:144
+#: src/components/MyAppsWidgetsSheet.vue:111
+#: src/components/MyAppsWidgetsSheet.vue:151
 #: src/lib/mini-app-widgets.ts:284
 msgid "Icon"
 msgstr ""
@@ -1416,11 +1416,11 @@ msgstr ""
 msgid "Is this your phone number?"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:144
+#: src/components/MyAppsWidgetsSheet.vue:151
 msgid "Just the app"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:112
+#: src/components/MyAppsWidgetsSheet.vue:111
 msgid "Just the catalog"
 msgstr ""
 
@@ -1599,10 +1599,6 @@ msgstr ""
 
 #: src/components/MyAppsPage.vue:209
 msgid "More actions for {widget} ({app})"
-msgstr ""
-
-#: src/components/MyAppsWidgetsSheet.vue:141
-msgid "More widgets"
 msgstr ""
 
 #: src/components/MyAppsPage.vue:675
@@ -1850,8 +1846,8 @@ msgstr ""
 msgid "Notifications cannot be enabled, skipping this step."
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:131
-#: src/components/MyAppsWidgetsSheet.vue:156
+#: src/components/MyAppsWidgetsSheet.vue:112
+#: src/components/MyAppsWidgetsSheet.vue:154
 msgid "On your page"
 msgstr ""
 
@@ -1887,7 +1883,7 @@ msgstr ""
 msgid "Opening…"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:114
+#: src/components/MyAppsWidgetsSheet.vue:113
 msgid "Opens the catalog"
 msgstr ""
 

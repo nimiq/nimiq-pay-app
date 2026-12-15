@@ -3089,25 +3089,39 @@ describe('the Widgets sheet', () => {
   const card = (wrapper: Wrapper, label: string) => entry(wrapper, label).element.closest('li')!
   const inSheet = (wrapper: Wrapper, name: string) => wrapper.findAllComponents({ name }).filter(found => sheet(wrapper).element.contains(found.element))
   const metas = (wrapper: Wrapper) => wrapper.findAll('[data-testid="widgets-sheet-meta"]').map(meta => meta.text())
+  const sections = (wrapper: Wrapper) => sheet(wrapper).findAll('section').map(section => ({
+    header: section.find('header').exists() ? section.get('header').findAll('h3, p, span, button').map(part => part.text()) : undefined,
+    entries: section.findAll('[data-testid="widgets-sheet-entry"]').map(entry => entry.attributes('aria-label')),
+  }))
+  const headers = (wrapper: Wrapper) => sections(wrapper).map(section => section.header)
+  const refusalLines = (wrapper: Wrapper) => wrapper.findAll('[data-testid="widgets-sheet-refusal"]').map(line => line.text())
 
   beforeEach(() => {
     myApps.setTileShape.mockReset()
     myApps.addWidgetTile.mockReset()
   })
 
-  it('lists every widget at every shape it offers, with Icon for the app tile', async () => {
+  it('lists each widget once with its description, then its shapes, with Icon last for the app tile', async () => {
     const b = app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
     tiles.value = [catalog, swapSpace, b]
     const price = definition('price', ['4x1', '2x2'], { description: 'The NIM rate' })
     const chart = definition('chart', ['2x1'])
     offer(B, { widgets: [price, chart] })
+    widgets.addRefusal.mockReturnValue('my_apps_full')
     const wrapper = await openSheet(b.id)
 
     expect(holdCard(wrapper).exists()).toBe(false)
     expect(wrapper.get('[data-testid="widgets-sheet-title"]').text()).toBe('B widgets')
     expect(wrapper.get('[data-testid="widgets-sheet-subtitle"]').text()).toBe('Live now · tap one to add it to your page')
-    expect(entries(wrapper)).toEqual(['price widget, 2 by 2', 'price widget, 4 by 1', 'chart widget, 2 by 1', 'Icon, 1 by 1, on your page'])
-    expect(metas(wrapper)).toEqual(['2 × 2 · The NIM rate', '4 × 1 · The NIM rate', '2 × 1', '1 × 1 · Just the app'])
+    expect(sections(wrapper)).toEqual([
+      { header: ['price widget', 'The NIM rate'], entries: ['price widget, 2 by 2', 'price widget, 4 by 1'] },
+      { header: ['chart widget'], entries: ['chart widget, 2 by 1'] },
+      { header: undefined, entries: ['Icon, 1 by 1, on your page'] },
+    ])
+    expect(metas(wrapper)).toEqual(['2 × 2', '4 × 1', '2 × 1', '1 × 1 · Just the app'])
+    expect(card(wrapper, 'price widget, 2 by 2').textContent!.trim()).toBe('2 × 2')
+    expect(card(wrapper, 'Icon, 1 by 1, on your page').textContent).toContain('Icon')
+    expect(refusalLines(wrapper)).toEqual([])
     expect(widgets.previewView).toHaveBeenCalledWith(B, price)
     expect(widgets.previewView).toHaveBeenCalledWith(B, chart)
     const previews = inSheet(wrapper, 'MiniAppWidget')
@@ -3136,10 +3150,12 @@ describe('the Widgets sheet', () => {
     expect(holdCard(wrapper).exists()).toBe(false)
     expect(wrapper.get('[data-testid="widgets-sheet-subtitle"]').text()).toBe('Live now · tap one to change the size')
     expect(entries(wrapper)).toEqual(['main widget, 2 by 2, on your page', 'main widget, 4 by 2', 'more widget, 4 by 1, on your page', 'Icon, 1 by 1'])
+    expect(headers(wrapper)).toEqual([['main widget'], ['more widget', 'On your page'], undefined])
     expect(card(wrapper, 'main widget, 2 by 2, on your page').textContent).toContain('On your page')
     expect(card(wrapper, 'main widget, 2 by 2, on your page').querySelector('.ring-sky')).not.toBeNull()
     expect(card(wrapper, 'main widget, 4 by 2').textContent).not.toContain('On your page')
     expect(card(wrapper, 'main widget, 4 by 2').querySelector('.ring-sky')).toBeNull()
+    expect(card(wrapper, 'more widget, 4 by 1, on your page').textContent).not.toContain('On your page')
 
     const elsewhere = entry(wrapper, 'more widget, 4 by 1, on your page')
     expect(elsewhere.attributes('aria-disabled')).toBe('true')
@@ -3163,7 +3179,8 @@ describe('the Widgets sheet', () => {
     const wrapper = await openSheet(alice.id)
 
     expect(entries(wrapper)).toEqual(['main widget, 2 by 2, on your page', 'main widget, 4 by 2, no room on this page', 'Icon, 1 by 1'])
-    expect(metas(wrapper)).toEqual(['2 × 2 · Your orders', '4 × 2 · No room on this page', '1 × 1 · Just the app'])
+    expect(metas(wrapper)).toEqual(['2 × 2', '4 × 2 · No room on this page', '1 × 1 · Just the app'])
+    expect(headers(wrapper)).toEqual([['main widget', 'Your orders'], undefined])
     expect(card(wrapper, 'main widget, 4 by 2, no room on this page').querySelector('.opacity-40')).not.toBeNull()
     const dimmed = entry(wrapper, 'main widget, 4 by 2, no room on this page')
     expect(dimmed.attributes('aria-disabled')).toBeUndefined()
@@ -3238,7 +3255,7 @@ describe('the Widgets sheet', () => {
     expect(myApps.flushHeld).toHaveBeenCalledExactlyOnceWith(9)
   })
 
-  it('adds a second widget of the app after the last app', async () => {
+  it('adds a second widget of the app from the Add in its header', async () => {
     const alice = app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')
     tiles.value = [catalog, swapSpace, alice]
     widgets.views = [view(X, 'main', { sizes: ['2x2'] })]
@@ -3253,19 +3270,14 @@ describe('the Widgets sheet', () => {
     }))
     const wrapper = await openSheet(alice.id)
 
-    const section = wrapper.get('[data-testid="widgets-sheet-more"]')
-    expect(section.text()).toContain('More widgets')
-    expect(section.text()).toContain('more widget')
-    expect(section.text()).toContain('Orders and more')
-    const add = section.get('button[aria-label="Add more widget to My Apps"]')
+    expect(headers(wrapper)).toEqual([['main widget'], ['more widget', 'Orders and more', 'Add'], undefined])
+    const add = sheet(wrapper).get('header button[aria-label="Add more widget to My Apps"]')
     await add.trigger('click')
     await add.trigger('click')
     expect(myApps.addWidgetTile).toHaveBeenCalledExactlyOnceWith(X, X, second)
     added()
     await flushPromises()
-    expect(section.text()).toContain('more widget')
-    expect(section.text()).toContain('On your page')
-    expect(section.findAll('button')).toHaveLength(0)
+    expect(headers(wrapper)).toEqual([['main widget'], ['more widget', 'Orders and more', 'On your page'], undefined])
     expect(sheet(wrapper).exists()).toBe(true)
     expect(entries(wrapper)).toContain('more widget, 4 by 1, on your page')
     expect(setToast).not.toHaveBeenCalled()
@@ -3283,17 +3295,15 @@ describe('the Widgets sheet', () => {
       return undefined
     })
     const wrapper = await openSheet(alice.id)
-    const rows = () => wrapper.findAll('[data-testid="widgets-sheet-more"] li')
-    expect(rows().map(row => row.text())).toEqual([expect.stringContaining('first widget'), expect.stringContaining('second widget')])
+    expect(headers(wrapper)).toEqual([['main widget'], ['first widget', 'Add'], ['second widget', 'Add'], undefined])
 
-    await rows()[0]!.get('button').trigger('click')
+    const firstHeader = () => sheet(wrapper).findAll('section')[1]!.get('header')
+    await firstHeader().get('button').trigger('click')
     await flushPromises()
-    await Promise.all(rows()[0]!.findAll('button').map(button => button.trigger('click')))
+    await Promise.all(firstHeader().findAll('button').map(button => button.trigger('click')))
     await flushPromises()
     expect(myApps.addWidgetTile).toHaveBeenCalledExactlyOnceWith(X, X, first)
-    expect(rows()[0]!.text()).toContain('first widget')
-    expect(rows()[0]!.text()).toContain('On your page')
-    expect(rows()[1]!.find('button[aria-label="Add second widget to My Apps"]').exists()).toBe(true)
+    expect(headers(wrapper)).toEqual([['main widget'], ['first widget', 'On your page'], ['second widget', 'Add'], undefined])
   })
 
   it('swaps the tile\'s widget for another of its app at the limit, as the count stays the same', async () => {
@@ -3311,22 +3321,27 @@ describe('the Widgets sheet', () => {
     expect(setToast).not.toHaveBeenCalled()
   })
 
-  it('shows the limit instead of Add at 10 widgets', async () => {
+  it('shows the limit once under the widgets instead of Add at 10 widgets', async () => {
     const alice = app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')
     tiles.value = [catalog, swapSpace, alice]
     widgets.views = [view(X, 'main', { sizes: ['2x2'] })]
-    offer(X, { widgets: [definition('main', ['2x2']), definition('more', ['4x1'])] })
+    offer(X, { widgets: [definition('main', ['2x2']), definition('more', ['4x1']), definition('rates', ['4x1'])] })
     widgets.addRefusal.mockReturnValue('my_apps_full')
     const wrapper = await openSheet(alice.id)
 
-    const section = wrapper.get('[data-testid="widgets-sheet-more"]')
-    expect(section.text()).toContain('My Apps holds at most 10 widgets')
-    expect(section.findAll('button')).toHaveLength(0)
+    expect(headers(wrapper)).toEqual([['main widget'], ['more widget'], ['rates widget'], undefined])
+    expect(refusalLines(wrapper)).toEqual(['My Apps holds at most 10 widgets'])
     await entry(wrapper, 'more widget, 4 by 1').trigger('click')
     await flushPromises()
     expect(myApps.setTileShape).not.toHaveBeenCalled()
     expect(setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'My Apps holds at most 10 widgets', type: 'warning', positionAnchor: 'my-apps-widgets-sheet-top' }))
     expect(sheet(wrapper).exists()).toBe(true)
+
+    wrapper.unmount()
+    tiles.value = [catalog, swapSpace, alice, extra(X, 'more', { p: 0, r: 4, c: 0, w: 4, h: 1 }), extra(X, 'rates', { p: 0, r: 5, c: 0, w: 4, h: 1 })]
+    const allOnPage = await openSheet(alice.id)
+    expect(headers(allOnPage)).toEqual([['main widget'], ['more widget', 'On your page'], ['rates widget', 'On your page'], undefined])
+    expect(refusalLines(allOnPage)).toEqual([])
   })
 
   it('lists the catalog shapes for the catalog', async () => {
@@ -3642,6 +3657,21 @@ describe('the Widgets sheet', () => {
     expect(widgets.previewView).not.toHaveBeenCalled()
     expect(entries(wrapper)).toEqual([])
     expect(wrapper.get('[data-testid="widgets-sheet-list"]').text()).toBe('Widgets of this Mini App are not available')
+  })
+
+  it('keeps the sections of a widget called icon and of the app\'s Icon apart', async () => {
+    const b = app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
+    tiles.value = [catalog, swapSpace, b]
+    offer(B, { widgets: [definition('icon', ['2x2'])] })
+    const wrapper = await openSheet(b.id)
+
+    const keys = sheet(wrapper).findAll('section').map(section => (section.element as unknown as { __vnode: { key: unknown } }).__vnode.key)
+    expect(keys).toHaveLength(2)
+    expect(new Set(keys).size).toBe(2)
+    expect(sections(wrapper)).toEqual([
+      { header: ['icon widget'], entries: ['icon widget, 2 by 2'] },
+      { header: undefined, entries: ['Icon, 1 by 1, on your page'] },
+    ])
   })
 
   it('finds the widgets of an app it does not know yet, and says when there are none', async () => {
