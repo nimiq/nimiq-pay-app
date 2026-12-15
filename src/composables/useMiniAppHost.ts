@@ -1774,6 +1774,8 @@ export class MiniAppHost {
     // Refused again by the add itself: a block or another add can land while the sheet is open.
     const lateRefusal = applies ? widgets.add(scope, definition, definition.permissions ?? [], 'mini_app', { appUrl: appUrlFor(this.config.url, useMyApps().appTiles.map(tile => tile.appUrl)), isDefault: file.widgets[0]?.id === id }) : undefined
     const added = applies && !lateRefusal
+    if (added)
+      useMyApps().showWidget({ scope, widgetId: id })
     trackWeb3Request({ requestType: 'widget_add', blockchain: 'host', ...this.analytics, approved: confirmed, success: added, timedOut: !confirmed && timedOutBy(deadline) })
     if (!confirmed)
       this.noteDecline(`add:${id}`, deadline)

@@ -7,6 +7,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import swapSpaceIcon from '@/assets/mini-apps/swapspace.svg'
+import { widgetKey } from '@/lib/mini-app-widgets'
 import { appUrlFor } from '@/lib/my-apps-apps'
 import { overlaps } from '@/lib/my-apps-grid'
 import { tileIdForApp, tileIdForWidget, toGridItems } from '@/lib/my-apps-reconcile'
@@ -295,23 +296,28 @@ describe('keeping apps', () => {
     expect(drawn(off.myApps.tiles)).toEqual([`app ${SWAP_SPACE} p0 r0 c0 1x1`, 'catalog p0 r0 c2 2x2', 'app https://plain.example/ p0 r2 c0 1x1'])
   })
 
-  it('says where a kept app is, and View shows its tile', async () => {
+  it('shows a kept app\'s tile at once, and offers View only when no page on screen has taken it after the turn', async () => {
     const { myApps } = await setup()
     const id = tileIdForApp('https://plain.example/')
-    const toast = { duration: 4000, position: 'bottom', positionAnchor: 'my-apps-dots', htmlAttributes: { 'data-hold-ui': '' }, action: { label: 'View', run: expect.any(Function) } }
+    const toast = { duration: 4000, position: 'bottom', positionAnchor: 'my-apps-dots', htmlAttributes: { 'data-hold-ui': '' } }
     myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'catalog_tile')
-    expect(setToast).toHaveBeenCalledExactlyOnceWith({ message: 'Added to My Apps', subtitle: 'Plain is on page 1 of My Apps', ...toast })
+    expect(myApps.shown).toEqual({ page: 0, tileId: id })
+    await nextTick()
+    expect(setToast).toHaveBeenCalledExactlyOnceWith({ message: 'Added to My Apps', ...toast, action: { label: 'View', run: expect.any(Function) } })
     const view = setToast.mock.calls[0]![0].action.run as () => void
-    expect(myApps.shown).toBeUndefined()
+    myApps.shownTileId = undefined
     expect(myApps.moveTile(id, { p: 1, r: 0, c: 0 })).toBe(true)
     view()
     expect(myApps.shown).toEqual({ page: 1, tileId: id })
     expect(closeAllModals).toHaveBeenCalledOnce()
 
-    myApps.shown = undefined
+    myApps.shownTileId = undefined
     setToast.mockClear()
     expect(myApps.keep({ url: 'https://plain.example/game?level=2', name: 'Game' }, 'keep_toast')).toEqual({ page: 1 })
-    expect(setToast).toHaveBeenCalledExactlyOnceWith({ message: 'Plain is on page 2 of My Apps', subtitle: undefined, ...toast })
+    expect(myApps.shown).toEqual({ page: 1, tileId: id })
+    myApps.shownTileId = undefined
+    await nextTick()
+    expect(setToast).toHaveBeenCalledExactlyOnceWith({ message: 'Plain is on page 2 of My Apps', ...toast })
     expect(trackMyAppKept).toHaveBeenCalledOnce()
 
     myApps.removeTile(id)
@@ -319,6 +325,33 @@ describe('keeping apps', () => {
     view()
     expect(myApps.shown).toBeUndefined()
     expect(closeAllModals).not.toHaveBeenCalled()
+  })
+
+  it('offers View for each of two apps kept in a row, and the second View shows the second app', async () => {
+    const { myApps } = await setup()
+    myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'catalog_tile')
+    await nextTick()
+    myApps.keep({ url: 'https://other.example/', name: 'Other' }, 'catalog_tile')
+    await nextTick()
+    expect(setToast.mock.calls.map(([toast]) => [toast.message, toast.action?.label])).toEqual([['Added to My Apps', 'View'], ['Added to My Apps', 'View']])
+    myApps.shownTileId = undefined
+    setToast.mock.calls[1]![0].action.run()
+    expect(myApps.shown).toEqual({ page: 0, tileId: tileIdForApp('https://other.example/') })
+  })
+
+  it('follows the tile it was asked to show to another page at once, and forgets it for good once the tile is gone', async () => {
+    const { myApps } = await setup()
+    const id = tileIdForApp('https://plain.example/')
+    myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'catalog_tile')
+    expect(myApps.moveTile(id, { p: 1, r: 0, c: 0 })).toBe(true)
+    expect(myApps.shown).toEqual({ page: 1, tileId: id })
+    const token = myApps.removeTile(id)
+    await nextTick()
+    expect(myApps.shown).toBeUndefined()
+    myApps.undo(token!)
+    await flushPromises()
+    expect(myApps.tiles.some(tile => tile.id === id)).toBe(true)
+    expect(myApps.shown).toBeUndefined()
   })
 
   it('keeps nothing and says nothing before My Apps is read', async () => {
@@ -457,7 +490,9 @@ describe('offering to keep a closed Mini App', () => {
     setToast.mockClear()
     add()
     expect(trackMyAppKept).toHaveBeenCalledExactlyOnceWith('https://plain.example/', 'keep_toast')
-    expect(setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'Added to My Apps', subtitle: 'Plain is on page 1 of My Apps' }))
+    expect(myApps.shown).toEqual({ page: 0, tileId: tileIdForApp('https://plain.example/') })
+    await nextTick()
+    expect(setToast).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ message: 'Added to My Apps' }))
     expect(myApps.isKept(PLAIN.url)).toBe(true)
   })
 
@@ -562,11 +597,9 @@ describe('accounts', () => {
     expect(keychain.writes.filter(key => key.startsWith('layout:'))).toEqual(['layout:a'])
   })
 
-  it('forgets the tile View asked to see when the account changes', async () => {
+  it('forgets the tile it was asked to show when the account changes', async () => {
     const { myApps } = await setup()
     myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'catalog_tile')
-    const view = setToast.mock.calls[0]![0].action.run as () => void
-    view()
     expect(myApps.shown).toEqual({ page: 0, tileId: tileIdForApp('https://plain.example/') })
     account.name = 'b'
     await flushPromises()
@@ -921,15 +954,26 @@ describe('closing up around a new size', () => {
 })
 
 describe('adding from the Widgets sheet', () => {
-  it('adds a further widget after the last app', async () => {
+  it('adds a further widget after the last app, and shows its card', async () => {
     const { myApps, widgets } = await setup()
     widgets.add(X, definition('main', ['2x2']), [], 'mini_app', { appUrl: X, isDefault: true })
     await flushPromises()
-    expect(await myApps.addWidgetTile(X, X, definition('more', ['4x1']))).toBeUndefined()
+    expect(await myApps.addWidgetTile(X, X, definition('more', ['4x1']))).toEqual({ added: true })
+    expect(myApps.shown).toEqual({ page: 0, tileId: tileIdForWidget(widgetKey(X, 'more')) })
     await flushPromises()
     expect(confirm).not.toHaveBeenCalled()
     expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, `app ${X} [main] p0 r2 c1 2x2`, 'extra more p0 r4 c0 4x1'])
     expect(trackWidgetAdded).toHaveBeenLastCalledWith(X, 'more', 'widgets_sheet')
+  })
+
+  it('adds and shows nothing when the user declines', async () => {
+    const { myApps, widgets } = await setup()
+    widgets.add(X, definition('main', ['2x2']), [], 'mini_app', { appUrl: X, isDefault: true })
+    await flushPromises()
+    confirm.mockResolvedValueOnce(false)
+    expect(await myApps.addWidgetTile(X, X, definition('more', ['4x1'], { permissions: ['addresses'] }))).toEqual({ added: false })
+    expect(myApps.shown).toBeUndefined()
+    expect(widgets.widgets).toHaveLength(1)
   })
 
   it('refuses a second widget past the Mini App limit', async () => {
@@ -937,10 +981,24 @@ describe('adding from the Widgets sheet', () => {
     for (let i = 0; i < 6; i++)
       widgets.add(X, definition(`w${i}`, ['2x1']), [], 'mini_app', { appUrl: X, isDefault: i === 0 })
     await flushPromises()
-    expect(await myApps.addWidgetTile(X, X, definition('seventh', ['2x1'], { permissions: ['addresses'] }))).toBe('mini_app_limit')
+    expect(await myApps.addWidgetTile(X, X, definition('seventh', ['2x1'], { permissions: ['addresses'] }))).toEqual({ added: false, refusal: 'mini_app_limit' })
+    expect(myApps.shown).toBeUndefined()
     expect(confirm).not.toHaveBeenCalled()
     expect(widgets.widgets).toHaveLength(6)
     expect(myApps.tiles.filter(tile => tile.kind !== 'catalog' && tile.widget)).toHaveLength(6)
+  })
+
+  it('shows the tile a Mini App\'s new widget lands on: the app\'s icon turned into it, or its own card', async () => {
+    const { myApps, widgets } = await setup()
+    widgets.add(X, definition('main', ['2x2']), [], 'mini_app', { appUrl: X, isDefault: true })
+    myApps.showWidget({ scope: X, widgetId: 'main' })
+    expect(myApps.shown).toEqual({ page: 0, tileId: tileIdForApp(X) })
+    widgets.add(X, definition('more', ['4x1']), [], 'mini_app', { appUrl: X, isDefault: false })
+    myApps.showWidget({ scope: X, widgetId: 'more' })
+    expect(myApps.shown).toEqual({ page: 0, tileId: tileIdForWidget(widgetKey(X, 'more')) })
+    myApps.shownTileId = undefined
+    myApps.showWidget({ scope: X, widgetId: 'gone' })
+    expect(myApps.shown).toBeUndefined()
   })
 })
 

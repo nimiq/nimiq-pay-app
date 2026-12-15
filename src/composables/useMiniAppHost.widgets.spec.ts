@@ -7,7 +7,7 @@ import { getActiveMiniAppSession, MiniAppHost } from './useMiniAppHost'
 
 const { logged, createBirpc, myApps, posthog, toastShow, trackWeb3Request, trackWidgetAdded, widgets } = vi.hoisted(() => ({
   logged: vi.fn(),
-  myApps: { appTiles: [] as { appUrl: string }[] },
+  myApps: { appTiles: [] as { appUrl: string }[], showWidget: vi.fn() },
   posthog: { getFeatureFlag: vi.fn(async () => ({ value: null })), getFeatureFlagPayload: vi.fn(async (_flag: { key: string }): Promise<{ value: unknown }> => ({ value: null })), reloadFeatureFlags: vi.fn(async () => undefined) },
   createBirpc: vi.fn(() => ({
     $close: vi.fn(),
@@ -147,6 +147,7 @@ describe('widgets.add', () => {
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ type: 'widget', widgetName: 'Swap status', url: SCOPE }), expect.any(Number))
     expect(widgets.add).toHaveBeenCalledWith(SCOPE, DEFINITION, [], 'mini_app', { appUrl: 'https://swap.example', isDefault: true })
     expect(trackWeb3Request).toHaveBeenCalledWith(expect.objectContaining({ requestType: 'widget_add', approved: true }))
+    expect(myApps.showWidget).toHaveBeenCalledExactlyOnceWith({ scope: SCOPE, widgetId: 'swap' })
   })
 
   it('adds the widget to the kept app whose page the Mini App is on', async () => {
@@ -170,6 +171,7 @@ describe('widgets.add', () => {
     await expect(request('widgets.add', { id: 'swap' })).resolves.toBe(false)
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(widgets.add).not.toHaveBeenCalled()
+    expect(myApps.showWidget).not.toHaveBeenCalled()
   })
 
   const pendingRename = () => {
@@ -317,6 +319,7 @@ describe('widgets.add', () => {
     first.answer(true)
     await call.catch(() => {})
     expect(widgets.add).not.toHaveBeenCalled()
+    expect(myApps.showWidget).not.toHaveBeenCalled()
     expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', approved: true, success: false }))
   })
 
@@ -362,6 +365,7 @@ describe('widgets.add', () => {
     sheet.answer(true)
     await expect(call).rejects.toEqual({ code: -32602, message: expect.any(String), type })
     expect(trackWeb3Request).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ requestType: 'widget_add', approved: true, success: false }))
+    expect(myApps.showWidget).not.toHaveBeenCalled()
   })
 
   it('asks nothing about images, and leaves the Mini App in front, when it calls add for a widget in My Apps', async () => {

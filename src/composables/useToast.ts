@@ -11,16 +11,18 @@ function _useToast() {
   const toast = ref<HTMLIonToastElement | null>(null)
   const toastMessage = ref('')
   let toastSubtitle: string | undefined
+  let toastHasAction = false
   let presentPromise: Promise<void> | null = null
   let toastId = 0
 
   async function setToast({ message, subtitle, type = 'success', keepOpen, duration = 3 * 1e3, action, position = 'top', positionAnchor, htmlAttributes, onDidDismiss }: Toast) {
-    if (message === toastMessage.value && subtitle === toastSubtitle)
+    if (message === toastMessage.value && subtitle === toastSubtitle && !action && !toastHasAction)
       return
     const previousCleared = clearToast()
     const id = ++toastId
     toastMessage.value = message
     toastSubtitle = subtitle
+    toastHasAction = !!action
 
     if (type === 'error')
       logger.error(message)
@@ -72,6 +74,7 @@ function _useToast() {
     if (id === toastId) {
       toastMessage.value = ''
       toastSubtitle = undefined
+      toastHasAction = false
     }
   }
 
@@ -81,6 +84,7 @@ function _useToast() {
     toastId++
     toastMessage.value = ''
     toastSubtitle = undefined
+    toastHasAction = false
     const t = toast.value
     if (!t)
       return

@@ -8,7 +8,7 @@ import type { WidgetRefusal } from '@/stores/mini-app-widgets'
 import { App } from '@capacitor/app'
 import { useIntervalFn, useStorageAsync } from '@vueuse/core'
 import { defineStore } from 'pinia'
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import swapSpaceIcon from '@/assets/mini-apps/swapspace.svg'
 import { useLogger } from '@/composables/useLogger'
 import { useModal } from '@/composables/useModal'
@@ -22,7 +22,7 @@ import { shapeOf, shapeSize, widgetKey } from '@/lib/mini-app-widgets'
 import { appUrlFor } from '@/lib/my-apps-apps'
 import { GRID_COLS, MAX_ROWS, MIN_ROWS, pageCount, placeNew, reflowPage, sizeOut } from '@/lib/my-apps-grid'
 import { MY_APPS_TOAST, MY_APPS_TOAST_ANCHOR, MY_APPS_TOAST_MS } from '@/lib/my-apps-pager'
-import { arrangedTiles, defaultLayout, ICON, iconView, keyOf, reconcile, tileIdForApp, tileIdForWidget, toGridItems, widgetOf, withoutWidget } from '@/lib/my-apps-reconcile'
+import { arrangedTiles, defaultLayout, ICON, iconView, keyOf, reconcile, tileIdForApp, tileIdForWidget, tileWithWidget, toGridItems, widgetOf, withoutWidget } from '@/lib/my-apps-reconcile'
 import { safeHostname, safeOrigin } from '@/lib/url-safety'
 import { kv } from '@/stores/app'
 import { useLocks } from '@/stores/locks'
@@ -134,8 +134,8 @@ export const useMyApps = defineStore('my-apps', () => {
   const locks = useLocks()
 
   const ready = ref(false)
-  /** The tile a toast's View asked to see, and its page counted from 0: the pager turns to it, and its page pulses it once shown. */
-  const shown = ref<{ page: number, tileId: string }>()
+  /** The tile just added, kept or asked for by a toast's View: the pager turns to its page, and that page pulses it once shown and clears this. */
+  const shownTileId = ref<string>()
   const layoutRead = ref(false)
   const layoutUnreadable = ref(false)
   const restoreFailed = ref(false)
@@ -411,24 +411,40 @@ export const useMyApps = defineStore('my-apps', () => {
     const tile = tiles.value.find(it => it.id === tileId)
     if (tile?.kind !== 'app')
       return
-    const where = i18n.t('{name} is on page {n} of My Apps', { name: tile.name, n: tile.p + 1 })
-    void setToast({
-      message: added ? i18n.t('Added to My Apps') : where,
-      subtitle: added ? where : undefined,
+    shownTileId.value = tileId
+    const message = added ? i18n.t('Added to My Apps') : i18n.t('{name} is on page {n} of My Apps', { name: tile.name, n: tile.p + 1 })
+    void nextTick(() => setToast({
+      message,
       duration: MY_APPS_TOAST_MS,
       ...MY_APPS_TOAST,
-      action: {
-        label: i18n.t('View'),
-        run: () => {
-          const latest = tiles.value.find(it => it.id === tileId)
-          if (!latest)
-            return
-          void closeAllModals()
-          shown.value = { page: latest.p, tileId }
-        },
-      },
-    })
+      action: shownTileId.value === tileId
+        ? {
+            label: i18n.t('View'),
+            run: () => {
+              if (!tiles.value.some(it => it.id === tileId))
+                return
+              void closeAllModals()
+              shownTileId.value = tileId
+            },
+          }
+        : undefined,
+    }))
   }
+
+  /** Asks My Apps to show the tile a widget just added landed on. */
+  function showWidget(widget: WidgetRef) {
+    settle()
+    const tile = tileWithWidget(tiles.value, widget)
+    if (tile)
+      shownTileId.value = tile.id
+  }
+
+  /** The tile My Apps is asked to show and its page counted from 0, while that tile exists. */
+  const shown = computed(() => {
+    const tile = tiles.value.find(it => it.id === shownTileId.value)
+    return tile && { page: tile.p, tileId: tile.id }
+  })
+  watch(() => shownTileId.value !== undefined && !shown.value, gone => gone && (shownTileId.value = undefined))
 
   /** Puts the app after the last tile, unless it is kept already, and says where its tile is. `page` is where it is, counted from 0. */
   function keep(app: { url: string, name: string }, source: 'keep_toast' | 'catalog_tile'): { page: number } {
@@ -624,15 +640,17 @@ export const useMyApps = defineStore('my-apps', () => {
   }
 
   /** Adds a widget of a kept app from the Widgets sheet; reconcile puts it after the last tile. A widget that asks for addresses asks the user first. */
-  async function addWidgetTile(appUrl: string, scope: string, definition: WidgetDefinition): Promise<WidgetRefusal | undefined> {
+  async function addWidgetTile(appUrl: string, scope: string, definition: WidgetDefinition): Promise<{ added: boolean, refusal?: WidgetRefusal }> {
     const refusal = widgets.addRefusal(scope)
     if (refusal)
-      return refusal
+      return { added: false, refusal }
     if (definition.permissions?.length && !await requestUserConfirmation({ url: scope, type: 'widget', ...widgets.consentFor(scope, definition) }))
-      return undefined
+      return { added: false }
     const lateRefusal = widgets.add(scope, definition, definition.permissions ?? [], 'widgets_sheet', { appUrl, isDefault: false })
-    settle()
-    return lateRefusal
+    if (lateRefusal)
+      return { added: false, refusal: lateRefusal }
+    showWidget({ scope, widgetId: definition.id })
+    return { added: true }
   }
 
   /**
@@ -708,7 +726,7 @@ export const useMyApps = defineStore('my-apps', () => {
     // The setup flow can unlock another wallet without a reload: it starts from its own layout.
     if (before !== undefined && key !== before) {
       savedAs.value = undefined
-      shown.value = undefined
+      shownTileId.value = undefined
       held.clear()
       offered.clear()
       removed.clear()
@@ -755,7 +773,9 @@ export const useMyApps = defineStore('my-apps', () => {
     isKept,
     keep,
     offerKeep,
+    shownTileId,
     shown,
+    showWidget,
     moveTile,
     previewMove,
     resizeTile,

@@ -131,6 +131,39 @@ describe('useToast', () => {
     expect(state.creates).toHaveLength(1)
   })
 
+  it('shows a toast with an action again with the same text, with the new action', async () => {
+    const { useToast } = await import('./useToast')
+    const { setToast } = useToast()
+    const first = vi.fn()
+    const second = vi.fn()
+
+    setToast({ message: 'Added to My Apps', action: { label: 'View', run: first } })
+    await flush()
+    state.creates[0]!.resolve()
+    await flush()
+    setToast({ message: 'Added to My Apps', action: { label: 'View', run: second } })
+    await flush()
+
+    expect(state.creates.map(({ options }) => options.buttons)).toEqual([[{ text: 'View', handler: first }], [{ text: 'View', handler: second }]])
+  })
+
+  it('replaces a toast with an action by the same text without one, and dedupes a repeat of that', async () => {
+    const { useToast } = await import('./useToast')
+    const { setToast } = useToast()
+
+    setToast({ message: 'Added to My Apps', action: { label: 'View', run: vi.fn() } })
+    await flush()
+    state.creates[0]!.resolve()
+    await flush()
+    setToast({ message: 'Added to My Apps' })
+    await flush()
+    setToast({ message: 'Added to My Apps' })
+    await flush()
+
+    expect(state.creates).toHaveLength(2)
+    expect(state.creates[1]!.options.buttons).toBeUndefined()
+  })
+
   it('passes an action button and a subtitle to the toast', async () => {
     const { useToast } = await import('./useToast')
     const { setToast } = useToast()

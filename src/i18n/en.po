@@ -80,20 +80,20 @@ msgstr ""
 msgid "{minutes} min left at most"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:627
-#: src/components/MyAppsPage.vue:706
+#: src/components/MyAppsPage.vue:641
+#: src/components/MyAppsPage.vue:720
 msgid "{name} is an icon again"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:699
+#: src/components/MyAppsPage.vue:713
 msgid "{name} is now {w} × {h}"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:710
+#: src/components/MyAppsPage.vue:724
 msgid "{name} is now a widget"
 msgstr ""
 
-#: src/stores/my-apps.ts:414
+#: src/stores/my-apps.ts:415
 msgid "{name} is on page {n} of My Apps"
 msgstr ""
 
@@ -102,7 +102,7 @@ msgstr ""
 msgid "{name} preview"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:818
+#: src/components/MyAppsPage.vue:838
 msgid "{name} removed"
 msgstr ""
 
@@ -150,7 +150,7 @@ msgid "{shape} · No room on this page"
 msgstr ""
 
 #. A tile's shape while it is resized in My Apps, when the page has no room for a bigger one, e.g. "2 × 2 · Page full"
-#: src/components/MyAppsPage.vue:397
+#: src/components/MyAppsPage.vue:410
 msgid "{shape} · Page full"
 msgstr ""
 
@@ -238,7 +238,7 @@ msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:138
 #: src/components/MyAppsWidgetsSheet.vue:120
-#: src/stores/my-apps.ts:470
+#: src/stores/my-apps.ts:486
 msgid "Add"
 msgstr ""
 
@@ -289,7 +289,7 @@ msgstr ""
 msgid "Added"
 msgstr ""
 
-#: src/stores/my-apps.ts:416
+#: src/stores/my-apps.ts:415
 msgid "Added to My Apps"
 msgstr ""
 
@@ -390,7 +390,7 @@ msgstr ""
 msgid "An unknown error ocurred, please manually input your PIN"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:295
+#: src/components/MyAppsPage.vue:308
 msgid "Any time: press and hold an app"
 msgstr ""
 
@@ -524,7 +524,7 @@ msgstr ""
 #: src/components/TheHomeTransactions.vue:68
 #: src/components/WithdrawalAddressList.vue:21
 #: src/composables/useBiometric.ts:48
-#: src/composables/useMiniAppHost.ts:2444
+#: src/composables/useMiniAppHost.ts:2446
 #: src/lib/mini-app-confirmation.ts:177
 #: src/lib/mini-app-confirmation.ts:38
 #: src/lib/mini-app-confirmation.ts:405
@@ -855,11 +855,11 @@ msgstr ""
 msgid "Don't open"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:700
+#: src/components/MyAppsPage.vue:714
 msgid "Drag a corner to fine-tune it"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:711
+#: src/components/MyAppsPage.vue:725
 msgid "Drag a corner to resize it"
 msgstr ""
 
@@ -1136,7 +1136,7 @@ msgstr ""
 msgid "Good"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:289
+#: src/components/MyAppsPage.vue:302
 #: src/components/OnBoardingScreen.vue:22
 #: src/components/TheHomeAmounts.vue:58
 msgid "Got it"
@@ -1162,13 +1162,13 @@ msgstr ""
 msgid "Hide transaction?"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:627
-#: src/components/MyAppsPage.vue:703
-#: src/components/MyAppsPage.vue:707
+#: src/components/MyAppsPage.vue:641
+#: src/components/MyAppsPage.vue:717
+#: src/components/MyAppsPage.vue:721
 msgid "Hold it to pick a widget any time"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:703
+#: src/components/MyAppsPage.vue:717
 msgid "Hold it to pick another size"
 msgstr ""
 
@@ -1232,7 +1232,7 @@ msgstr ""
 
 #: src/components/NimWithdraw.vue:170
 #: src/components/PaymentAmountInput.vue:155
-#: src/composables/useMiniAppHost.ts:2648
+#: src/composables/useMiniAppHost.ts:2650
 msgid "Insufficient funds"
 msgstr ""
 
@@ -1424,7 +1424,7 @@ msgstr ""
 msgid "Just the catalog"
 msgstr ""
 
-#: src/stores/my-apps.ts:467
+#: src/stores/my-apps.ts:483
 msgid "Keep {name} close?"
 msgstr ""
 
@@ -1570,7 +1570,7 @@ msgstr ""
 #: src/components/MyAppsCatalogTile.vue:29
 #: src/components/MyAppsCatalogTile.vue:45
 #: src/components/MyAppsHoldCard.vue:54
-#: src/components/MyAppsPage.vue:210
+#: src/components/MyAppsPage.vue:222
 msgid "Mini App Catalog"
 msgstr ""
 
@@ -1593,15 +1593,15 @@ msgstr ""
 msgid "Minimum NIM Decimals"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:211
+#: src/components/MyAppsPage.vue:223
 msgid "More actions for {name}"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:209
+#: src/components/MyAppsPage.vue:221
 msgid "More actions for {widget} ({app})"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:675
+#: src/components/MyAppsPage.vue:689
 msgid "Move or remove an app, or pick a smaller size"
 msgstr ""
 
@@ -1784,7 +1784,7 @@ msgstr ""
 msgid "No room"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:675
+#: src/components/MyAppsPage.vue:689
 msgid "No room for {w} × {h} on this page"
 msgstr ""
 
@@ -1806,7 +1806,7 @@ msgstr ""
 msgid "No USDT HTLC found in swap"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:330
+#: src/components/MyAppsPage.vue:343
 msgid "No widgets found yet"
 msgstr ""
 
@@ -2131,15 +2131,15 @@ msgstr ""
 msgid "Position {position}: {glyph} ({code}). {reason}."
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2444
+#: src/composables/useMiniAppHost.ts:2446
 msgid "Preparing your Lightning payment"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:276
+#: src/components/MyAppsPage.vue:289
 msgid "Press and hold an app"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:330
+#: src/components/MyAppsPage.vue:343
 msgid "Press and hold an app any time to check"
 msgstr ""
 
@@ -2578,7 +2578,7 @@ msgstr ""
 
 #: src/composables/useApi.ts:337
 #: src/composables/useApi.ts:345
-#: src/composables/useMiniAppHost.ts:2649
+#: src/composables/useMiniAppHost.ts:2651
 #: src/lib/tx.ts:205
 #: src/lib/tx.ts:275
 #: src/lib/tx.ts:378
@@ -2700,7 +2700,7 @@ msgstr ""
 msgid "Syncing with network."
 msgstr ""
 
-#: src/components/MyAppsPage.vue:276
+#: src/components/MyAppsPage.vue:289
 msgid "Tap Widgets for a live widget, or drag a corner"
 msgstr ""
 
@@ -2728,11 +2728,11 @@ msgstr ""
 msgid "The backup is a list of 12 English words. Please make sure no one can see your screen before continuing."
 msgstr ""
 
-#: src/components/MyAppsPage.vue:702
+#: src/components/MyAppsPage.vue:716
 msgid "The catalog is an icon again"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:702
+#: src/components/MyAppsPage.vue:716
 msgid "The catalog is now {w} × {h}"
 msgstr ""
 
@@ -2748,7 +2748,7 @@ msgstr ""
 msgid "The exchange rate is unfavorable. Please try again later"
 msgstr ""
 
-#: src/composables/useMiniAppHost.ts:2440
+#: src/composables/useMiniAppHost.ts:2442
 msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
 
@@ -2799,7 +2799,7 @@ msgstr ""
 msgid "The USDT stablecoin was originally launched on Ethereum. To avoid high fees and enable fast transactions, the Pay app uses the Polygon version. Funds sent to non-Polygon USDT addresses could be permanently lost."
 msgstr ""
 
-#: src/components/MyAppsPage.vue:295
+#: src/components/MyAppsPage.vue:308
 msgid "Then tap Widgets, or drag a corner"
 msgstr ""
 
@@ -2962,7 +2962,7 @@ msgstr ""
 msgid "Unable to connect to the Points server"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:800
+#: src/components/MyAppsPage.vue:820
 msgid "Undo"
 msgstr ""
 
@@ -3081,7 +3081,7 @@ msgstr ""
 msgid "Version"
 msgstr ""
 
-#: src/stores/my-apps.ts:421
+#: src/stores/my-apps.ts:422
 msgid "View"
 msgstr ""
 
@@ -3311,7 +3311,7 @@ msgstr ""
 msgid "You"
 msgstr ""
 
-#: src/components/MyAppsPage.vue:818
+#: src/components/MyAppsPage.vue:838
 msgid "You can add it again from the catalog"
 msgstr ""
 

@@ -63,7 +63,7 @@ const LIFT = { icon: 1.06, card: 1.015 }
 const DRAG_SCALE = 1.06
 const LANDING_S = { cell: 0.3, remove: 0.16 }
 const RESIZE_FRAME_MIN_PX = 76
-const PULSE = { animate: { scale: [1, 1.09, 1] }, transition: { duration: 0.8, repeat: 1, ease: 'easeInOut' as const }, ms: 1700 }
+const PULSE = { animate: { scale: [1, 1.09, 1] }, transition: { duration: 0.8, repeat: 1, ease: 'easeInOut' as const }, delayMs: 800, ms: 1700 }
 const GROW_TOAST_MS = 340 + 720
 const TIP_DELAY_MS = 700
 const TIP_MS = 7000
@@ -136,17 +136,29 @@ watch(isShown, shown => shown && myApps.measuredRows === undefined && window.inn
 myApps.startTicking(isShown, computed(() => tileViews.value.some(tile => tile.p === index && tile.kind === 'widget')))
 
 const pulsedId = ref<string>()
+let pulseWaitingId: string | undefined
 const { start: endPulseLater } = useTimeoutFn(() => {
   pulsedId.value = undefined
 }, PULSE.ms, { immediate: false })
-watch([() => myApps.shown, isShown], ([tile, visible]) => {
-  if (tile?.page !== index || !visible)
-    return
-  myApps.shown = undefined
-  if (!showAnimations.value || reducedMotion.value)
-    return
-  pulsedId.value = tile.tileId
+const { start: pulseLater, stop: dropPulse } = useTimeoutFn(() => {
+  pulsedId.value = pulseWaitingId
+  pulseWaitingId = undefined
   endPulseLater()
+}, PULSE.delayMs, { immediate: false })
+watch([() => myApps.shown, isShown], ([tile, visible], [, wasVisible]) => {
+  if (!visible) {
+    dropPulse()
+  }
+  else if (tile?.page === index) {
+    myApps.shownTileId = undefined
+    if (showAnimations.value && !reducedMotion.value) {
+      pulseWaitingId = tile.tileId
+      pulseLater()
+    }
+  }
+  else if (!wasVisible && pulseWaitingId) {
+    pulseLater()
+  }
 }, { immediate: true })
 
 function launch(url: string, title: string, icon: string, site: string, analyticsName: string) {
@@ -218,6 +230,7 @@ const cardHidden = ref(false)
 const discoveredScopes = reactive(new Map<string, string>())
 const sheetId = ref<string>()
 const sheetOpen = ref(false)
+let addedTileId: string | undefined
 const sheetTile = shallowRef<Tile>()
 const growing = ref(false)
 const grownId = ref<string>()
@@ -479,6 +492,7 @@ watch([busyId, () => {
     release()
 })
 watch(heldId, id => id !== sheetId.value && (sheetOpen.value = false))
+watch(sheetOpen, open => open && (addedTileId = undefined))
 watch(() => myApps.tiles.find(tile => tile.id === sheetId.value), (tile) => {
   if (tile)
     sheetTile.value = tile
@@ -739,9 +753,14 @@ async function addInSheet(definition: WidgetDefinition) {
     return
   busy = true
   try {
-    const refusal = await myApps.addWidgetTile(tile.appUrl, scope, definition)
-    if (refusal)
+    const { added, refusal } = await myApps.addWidgetTile(tile.appUrl, scope, definition)
+    if (refusal) {
       warn(refusalText(refusal))
+    }
+    else if (added) {
+      addedTileId = tileWithWidget(myApps.tiles, { scope, widgetId: definition.id })?.id
+      release()
+    }
   }
   finally {
     busy = false
@@ -750,8 +769,9 @@ async function addInSheet(definition: WidgetDefinition) {
 
 function focusMore() {
   setTimeout(() => {
-    const id = heldId.value ?? sheetId.value
-    const cell = Array.from(grid.value?.querySelectorAll<HTMLElement>('[data-tile]') ?? []).find(el => el.dataset.tile === id)
+    const id = addedTileId ?? heldId.value ?? sheetId.value
+    const root = addedTileId ? document : grid.value
+    const cell = Array.from(root?.querySelectorAll<HTMLElement>('[data-tile]') ?? []).find(el => el.dataset.tile === id)
     cell?.querySelector<HTMLElement>('[data-testid="my-apps-more"]')?.focus({ preventScroll: true })
   })
 }
