@@ -265,6 +265,7 @@ export const useMyApps = defineStore('my-apps', () => {
       layouts.value = { ...before, ...saved }
       if (!await storeLayouts() || !await Promise.resolve(kv().setItem(RESTORED_KEY, String(Date.now()))).then(() => true, () => false)) {
         layouts.value = before
+        restoreFailed.value ||= Object.keys(saved).length > 0
         return undefined
       }
       return { key, install, quiet }

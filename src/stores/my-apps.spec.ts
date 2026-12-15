@@ -622,6 +622,35 @@ describe('accounts', () => {
     expect(again.widgets.widgets.map(w => [w.widgetId, w.legacySize])).toEqual([['price', undefined]])
   })
 
+  it('stores nothing and changes no widget for the rest of the session when the saved layout it read cannot be stored, and restores that layout at the next start', async () => {
+    const saved: StoredLayout = { rows: 6, hidden: {}, tiles: [
+      { kind: 'catalog', id: 'catalog', p: 0, r: 0, c: 0, w: 4, h: 2 },
+      { kind: 'app', id: tileIdForApp(X), appUrl: X, name: 'X', p: 0, r: 3, c: 3, w: 1, h: 1 },
+    ] }
+    keychain.saved.set('layout:a', { install: 'this-install', layout: { mainnet: saved } })
+    memory.set('miniAppWidgets', JSON.stringify([
+      storedWidget('https://alpha.example/', 'price', 'small', ['small', 'medium', 'large']),
+      storedWidget('https://beta.example/', 'beta', 'icon', ['icon', 'medium']),
+    ]))
+    kvState.failingRead = 'miniAppWidgets'
+    const { myApps, widgets } = await setup()
+    expect(memory.has('myAppsLayoutRestored')).toBe(false)
+    myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'keep_toast')
+    kvState.failingRead = ''
+    await widgets.readAgain()
+    await flushPromises()
+    expect(widgets.widgets.map(w => [w.widgetId, w.size, w.legacySize])).toEqual([['price', '2x2', 'small'], ['beta', '4x1', 'icon']])
+    expect(trackWidgetRemoved).not.toHaveBeenCalled()
+    expect(kvState.layoutWrites).toBe(0)
+    expect(memory.has('myAppsLayout')).toBe(false)
+    expect(keychain.writes.filter(key => key.startsWith('layout:'))).toEqual([])
+    running.splice(0).forEach(store => store.$dispose())
+    const again = await setup()
+    expect(drawn(again.myApps.tiles)).toEqual([CATALOG, `app ${X} p0 r2 c0 1x1`, 'app https://alpha.example/ [price] p0 r4 c0 2x2', 'app https://beta.example/ p0 r4 c2 1x1'])
+    expect(again.widgets.widgets.map(w => [w.widgetId, w.legacySize])).toEqual([['price', undefined]])
+    expect(memory.has('myAppsLayoutRestored')).toBe(true)
+  })
+
   it('stores nothing while the widget list cannot be read, and stores the layout once it is read', async () => {
     memory.set('miniAppWidgets', JSON.stringify([storedWidget(X, 'main', '2x2', ['2x2'], { appUrl: X, isDefault: true })]))
     kvState.failingRead = 'miniAppWidgets'
