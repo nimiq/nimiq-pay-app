@@ -184,6 +184,24 @@ describe('blocked widget origins', () => {
     expect(flags.blockedWidgetOrigins).toEqual(expected)
   })
 
+  it.each([
+    ['in JSON', '["*"]', ['*']],
+    ['in JSON, or as the text Android hands over', '[]', []],
+    ['in JSON', '["https://A.Example/app/","*"]', ['https://a.example', '*']],
+    ['as the text Android hands over', '[*]', ['*']],
+    ['as the text Android hands over', '[https://A.Example/app/, *]', ['https://a.example', '*']],
+    ['as a list', ['https://A.Example/app/', '*'], ['https://a.example', '*']],
+  ])('takes a bare list %s, %j, as the list', async (_form, value, expected) => {
+    payload({ blockedOrigins: ['https://bad.example'] })
+    const flags = useFeatureFlags()
+    await flushPromises()
+    payload(value)
+    await flags.refreshBlockedWidgetOrigins()
+    expect(flags.blockedWidgetOrigins).toEqual(expected)
+    expect(logger.warn).not.toHaveBeenCalled()
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
   it('normalises them, keeping *', async () => {
     payload({ blockedOrigins: ['https://Bad.Example/app/', 'https://Other.Example.:443/x', '*.Evil.Example..', '*'] })
     const flags = useFeatureFlags()
@@ -240,6 +258,8 @@ describe('blocked widget origins', () => {
     ['{"blockedOrigins": "https://evil.example"}'],
     ['{"blockedOrigins": ["https://evil.example",]}'],
     ['{blockedOrigins=https://evil.example}'],
+    [['evil.example']],
+    ['["https://evil.example",]'],
   ])('keeps the last list and logs once for %j, which names a list but holds none', async (value) => {
     payload({ blockedOrigins: ['https://bad.example'] })
     const flags = useFeatureFlags()

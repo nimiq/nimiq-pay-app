@@ -34,15 +34,15 @@ function parseBlockedOrigins(raw: unknown): string[] | null | undefined {
     payload = typeof raw === 'string' ? JSON.parse(raw) : raw
   }
   catch {
-    // Android hands an object payload over as Java's text for a map: {blockedOrigins=[https://a.example, *]}.
-    const listed = /(?:^\{|, )blockedOrigins=\[([^\]]*)\]/.exec(raw as string)
+    // Android hands a payload that is no string over as Java's text: {blockedOrigins=[https://a.example, *]} for a map, [https://a.example, *] for a list.
+    const listed = /(?:^\{|, )blockedOrigins=\[([^\]]*)\]/.exec(raw as string) ?? /^\[([^\]]*)\]$/.exec(raw as string)
     if (!listed) {
       logger.error('The blocked widget origins are not JSON')
       return (raw as string).includes('blockedOrigins') ? null : undefined
     }
     payload = { blockedOrigins: listed[1] ? listed[1].split(', ') : [] }
   }
-  const origins = (payload as { blockedOrigins?: unknown } | null | undefined)?.blockedOrigins
+  const origins = Array.isArray(payload) ? payload : (payload as { blockedOrigins?: unknown } | null | undefined)?.blockedOrigins
   if (!Array.isArray(origins))
     return origins === undefined ? undefined : null
   // Normalised, so that "https://Bad.Example/" and "*.Bad.Example" still block the site during an incident.
