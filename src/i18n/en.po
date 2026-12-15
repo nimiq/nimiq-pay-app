@@ -6,7 +6,7 @@ msgstr ""
 msgid "\"{word}\" is an invalid recovery word"
 msgstr ""
 
-#: src/stores/my-apps.ts:374
+#: src/stores/my-apps.ts:375
 msgid "{app} no longer offers a size that fits here"
 msgstr ""
 
@@ -67,12 +67,12 @@ msgid "{count} of {total} remaining."
 msgstr ""
 
 #. A label on a widget and its value, read out by screen readers, e.g. "Balance: 12 NIM"
-#: src/components/MiniAppWidget.vue:211
+#: src/components/MiniAppWidget.vue:215
 msgid "{label}: {value}"
 msgstr ""
 
 #. Joins what screen readers read for a widget, one part at a time: {list} is the parts so far, {item} the next one
-#: src/components/MiniAppWidget.vue:224
+#: src/components/MiniAppWidget.vue:228
 msgid "{list}, {item}"
 msgstr ""
 
@@ -93,7 +93,7 @@ msgstr ""
 msgid "{name} is now a widget"
 msgstr ""
 
-#: src/stores/my-apps.ts:413
+#: src/stores/my-apps.ts:414
 msgid "{name} is on page {n} of My Apps"
 msgstr ""
 
@@ -130,12 +130,12 @@ msgid "{name}, {w} by {h}, on your page"
 msgstr ""
 
 #. What screen readers read for a widget: the Mini App's name, then the widget's details
-#: src/components/MiniAppWidget.vue:224
+#: src/components/MiniAppWidget.vue:228
 msgid "{name}: {details}"
 msgstr ""
 
 #. How far a widget's progress bar has got, read out by screen readers, e.g. "40% done"
-#: src/components/MiniAppWidget.vue:220
+#: src/components/MiniAppWidget.vue:224
 msgid "{percent} done"
 msgstr ""
 
@@ -160,7 +160,7 @@ msgstr ""
 msgid "{w} × {h}"
 msgstr ""
 
-#: src/stores/my-apps.ts:374
+#: src/stores/my-apps.ts:375
 msgid "{widget} was removed"
 msgstr ""
 
@@ -238,7 +238,7 @@ msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:138
 #: src/components/MyAppsWidgetsSheet.vue:164
-#: src/stores/my-apps.ts:469
+#: src/stores/my-apps.ts:470
 msgid "Add"
 msgstr ""
 
@@ -289,7 +289,7 @@ msgstr ""
 msgid "Added"
 msgstr ""
 
-#: src/stores/my-apps.ts:415
+#: src/stores/my-apps.ts:416
 msgid "Added to My Apps"
 msgstr ""
 
@@ -1420,7 +1420,7 @@ msgstr ""
 msgid "Just the catalog"
 msgstr ""
 
-#: src/stores/my-apps.ts:466
+#: src/stores/my-apps.ts:467
 msgid "Keep {name} close?"
 msgstr ""
 
@@ -1740,7 +1740,7 @@ msgstr ""
 msgid "No expiry"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:845
+#: src/stores/mini-app-widgets.ts:857
 msgid "No longer available"
 msgstr ""
 
@@ -1822,7 +1822,7 @@ msgstr ""
 msgid "Not a pending payment request"
 msgstr ""
 
-#: src/stores/mini-app-widgets.ts:829
+#: src/stores/mini-app-widgets.ts:841
 msgid "Not available"
 msgstr ""
 
@@ -1830,7 +1830,7 @@ msgstr ""
 msgid "Not now"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:112
+#: src/components/MiniAppWidget.vue:116
 msgid "Not updated since {time}"
 msgstr ""
 
@@ -1875,7 +1875,7 @@ msgstr ""
 msgid "Open this mini app?"
 msgstr ""
 
-#: src/components/MiniAppWidget.vue:112
+#: src/components/MiniAppWidget.vue:116
 msgid "Open to reconnect"
 msgstr ""
 
@@ -3085,7 +3085,7 @@ msgstr ""
 msgid "Version"
 msgstr ""
 
-#: src/stores/my-apps.ts:420
+#: src/stores/my-apps.ts:421
 msgid "View"
 msgstr ""
 

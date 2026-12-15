@@ -802,7 +802,7 @@ describe('myAppsPage', () => {
     expect(wrapper.findComponent({ name: 'MyAppsHoldFrame' }).exists()).toBe(false)
     await more(wrapper, swapSpace.id).trigger('click')
     let frame = wrapper.findComponent({ name: 'MyAppsHoldFrame' })
-    expect(frame.props()).toMatchObject({ round: true, handles: false })
+    expect(frame.props()).toMatchObject({ icon: true, handles: false })
     expect(frame.element.closest('[data-tile]')).toBe(cell(wrapper, swapSpace.id).element)
     expect(frame.element.closest('[data-testid="my-apps-app"]')).not.toBeNull()
     expect(wrapper.findComponent({ name: 'MyAppsAppTile' }).props('lifted')).toBe(true)
@@ -810,7 +810,7 @@ describe('myAppsPage', () => {
 
     await more(wrapper, `app ${X}`).trigger('click')
     frame = wrapper.findComponent({ name: 'MyAppsHoldFrame' })
-    expect(frame.props()).toMatchObject({ round: false, handles: true })
+    expect(frame.props()).toMatchObject({ icon: false, handles: true })
     expect(frame.element.parentElement).toBe(cell(wrapper, `app ${X}`).element)
     expect(frame.classes()).toEqual(expect.arrayContaining(['absolute', '-inset-[5px]']))
     expect(wrapper.findComponent({ name: 'MiniAppWidget' }).props('lifted')).toBe(true)
@@ -818,7 +818,7 @@ describe('myAppsPage', () => {
     expect(cell(wrapper, swapSpace.id).classes()).not.toContain('z-10')
 
     await more(wrapper, 'catalog').trigger('click')
-    expect(wrapper.findComponent({ name: 'MyAppsHoldFrame' }).props()).toMatchObject({ round: false, handles: true })
+    expect(wrapper.findComponent({ name: 'MyAppsHoldFrame' }).props()).toMatchObject({ icon: false, handles: true })
     expect(wrapper.findComponent({ name: 'MyAppsCatalogTile' }).props('lifted')).toBe(true)
   })
 
@@ -2635,7 +2635,7 @@ describe('resizing tiles in My Apps', () => {
     expect(preview(wrapper).exists()).toBe(false)
     expect(cells(wrapper)[alice.id]).toBe('left: 5px; top: 215px; width: 326px; height: 200px;')
     expect(wrapper.findComponent({ name: 'MiniAppWidget' }).props()).toMatchObject({ shape: '4x2', lifted: false })
-    expect(frames(wrapper).map(frame => [frame.element.closest('[data-tile]'), frame.props('round'), frame.classes('invisible')])).toEqual([[cell(wrapper, alice.id).element, false, false]])
+    expect(frames(wrapper).map(frame => [frame.element.closest('[data-tile]'), frame.props('icon'), frame.classes('invisible')])).toEqual([[cell(wrapper, alice.id).element, false, false]])
     expect(holdCard(wrapper).exists()).toBe(false)
     expect(more(wrapper, alice.id).attributes('aria-expanded')).toBe('false')
     expect(wrapper.get('header').classes()).not.toContain('opacity-[0.12]')
@@ -2810,7 +2810,7 @@ describe('resizing tiles in My Apps', () => {
     expect(myApps.resizeTile).not.toHaveBeenCalled()
     expect(cells(wrapper)[b.id]).toBe('left: 89px; top: 215px; width: 158px; height: 200px;')
     expect(holdCard(wrapper).exists()).toBe(false)
-    expect(frames(wrapper).map(frame => [frame.element.closest('[data-tile]'), frame.props('round'), frame.props('handles')])).toEqual([[cell(wrapper, b.id).element, false, true]])
+    expect(frames(wrapper).map(frame => [frame.element.closest('[data-tile]'), frame.props('icon'), frame.props('handles')])).toEqual([[cell(wrapper, b.id).element, false, true]])
     expect(setToast).not.toHaveBeenCalled()
   })
 
@@ -2965,7 +2965,7 @@ describe('resizing tiles in My Apps', () => {
     expect(myApps.flushHeld).toHaveBeenCalledExactlyOnceWith(5)
     await nextTick()
     await nextTick()
-    expect(frames(wrapper).map(frame => [frame.element.closest('[data-tile]'), frame.props('round'), frame.props('handles')])).toEqual([[cell(wrapper, alice.id).element, true, true]])
+    expect(frames(wrapper).map(frame => [frame.element.closest('[data-tile]'), frame.props('icon'), frame.props('handles')])).toEqual([[cell(wrapper, alice.id).element, true, true]])
     expect(holdCard(wrapper).exists()).toBe(false)
     expect(widgets.discover).not.toHaveBeenCalled()
   })

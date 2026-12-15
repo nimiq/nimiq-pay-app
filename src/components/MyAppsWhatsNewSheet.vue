@@ -104,9 +104,9 @@ onBeforeUnmount(unregisterBack)
                   :style="{ width: `${ART_WIDTH_PX * artScale}px`, height: `${ART_HEIGHT_PX * artScale}px` }"
                 >
                   <div class="relative origin-top-left" :style="{ width: `${ART_WIDTH_PX}px`, height: `${ART_HEIGHT_PX}px`, transform: `scale(${artScale})` }">
-                    <span v-for="icon in MAKING_ROOM" :key="icon.color" class="art-mover absolute size-[46px] rounded-full shadow-card" :class="icon.color" :style="icon.style" />
-                    <span class="art-ring art-ring-first absolute left-[7px] top-px size-14 rounded-full border-2 border-sky" />
-                    <span class="art-ring art-ring-second absolute left-[77px] top-px size-14 rounded-full border-2 border-sky" />
+                    <span v-for="icon in MAKING_ROOM" :key="icon.color" class="art-mover absolute size-[46px] rounded-[24%] shadow-card" :class="icon.color" :style="icon.style" />
+                    <span class="art-ring art-ring-first absolute left-[7px] top-px size-14 rounded-[16px] border-2 border-sky" />
+                    <span class="art-ring art-ring-second absolute left-[77px] top-px size-14 rounded-[16px] border-2 border-sky" />
 
                     <span class="art-card art-card-square absolute left-[5px] top-[5px] size-[130px] origin-top-left rounded-md bg-white shadow-card">
                       <span class="art-face art-face-square absolute inset-x-2.5 bottom-2 top-[9px] flex flex-col">
@@ -120,7 +120,7 @@ onBeforeUnmount(unregisterBack)
                         <span class="mt-1.5 h-2.5 w-16 shrink-0 rounded-full bg-space/20" />
                       </span>
                     </span>
-                    <span class="art-icon art-icon-first absolute left-[12px] top-[6px] size-[46px] origin-top-left rounded-full bg-algae shadow-card" />
+                    <span class="art-icon art-icon-first absolute left-[12px] top-[6px] size-[46px] origin-top-left rounded-[24%] bg-algae shadow-card" />
 
                     <span class="art-card art-card-wide absolute left-[75px] top-[5px] h-[60px] w-[130px] origin-top-left rounded-md bg-white shadow-card">
                       <span class="art-face art-face-wide absolute inset-x-2.5 bottom-[9px] top-2 flex flex-col">
@@ -133,7 +133,7 @@ onBeforeUnmount(unregisterBack)
                         </span>
                       </span>
                     </span>
-                    <span class="art-icon art-icon-second absolute left-[82px] top-[6px] size-[46px] origin-top-left rounded-full bg-gold shadow-card" />
+                    <span class="art-icon art-icon-second absolute left-[82px] top-[6px] size-[46px] origin-top-left rounded-[24%] bg-gold shadow-card" />
                   </div>
                 </div>
               </div>

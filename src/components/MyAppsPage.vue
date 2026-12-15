@@ -845,7 +845,7 @@ function onUsePermissions(view: WidgetView) {
         @open="openCatalog('my_apps_catalog')"
       >
         <template #frame>
-          <MyAppsHoldFrame v-if="!bare && heldId === tile.id" class="absolute -inset-[5px]" round handles :screen-gap="heldGap" />
+          <MyAppsHoldFrame v-if="!bare && heldId === tile.id" class="absolute -inset-[5px]" icon handles :screen-gap="heldGap" />
         </template>
       </MyAppsCatalogTile>
       <MiniAppWidget
@@ -865,7 +865,7 @@ function onUsePermissions(view: WidgetView) {
         data-testid="my-apps-app"
       >
         <template #frame>
-          <MyAppsHoldFrame v-if="!bare && heldId === tile.id" class="absolute -inset-[5px]" round :handles="iconHasHandles" :screen-gap="heldGap" />
+          <MyAppsHoldFrame v-if="!bare && heldId === tile.id" class="absolute -inset-[5px]" icon :handles="iconHasHandles" :screen-gap="heldGap" />
         </template>
       </MyAppsAppTile>
     </DefineTile>
@@ -915,7 +915,7 @@ function onUsePermissions(view: WidgetView) {
               v-if="heldId === tile.id && !isIcon(tile)"
               class="absolute -inset-[5px]"
               :class="{ invisible: resizePreview?.id === tile.id }"
-              :round="false"
+              :icon="false"
               handles
               :screen-gap="heldGap"
             />
@@ -962,7 +962,7 @@ function onUsePermissions(view: WidgetView) {
             v-if="resizeFrame"
             class="absolute z-20"
             :style="resizeFrame.style"
-            :round="false"
+            :icon="false"
             :handles="false"
             :label="resizeFrame.label"
           />

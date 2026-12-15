@@ -123,7 +123,7 @@ watch(() => live && rotates && showsApp.value, (onScreen) => {
       <slot name="frame" />
     </template>
     <template #logo>
-      <span class="grid size-full place-items-center text-white" style="background: var(--radial-gradient-light-blue)">
+      <span class="grid size-full place-items-center rounded-[24%] text-white" style="background: var(--radial-gradient-light-blue)">
         <AppsAddIcon class="size-7" aria-hidden="true" />
       </span>
     </template>
@@ -154,7 +154,7 @@ watch(() => live && rotates && showsApp.value, (onScreen) => {
       :class="showsApp ? ['flex shrink-0 items-center', isNarrow ? 'gap-2' : 'gap-3'] : 'contents'"
     >
       <span
-        class="grid shrink-0 place-items-center rounded-full text-white"
+        class="grid shrink-0 place-items-center rounded-[24%] text-white"
         :class="isCompact ? 'size-8' : isNarrow ? 'size-10' : 'size-[52px]'"
         style="background: var(--radial-gradient-light-blue)"
       >

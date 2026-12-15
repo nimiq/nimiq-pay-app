@@ -263,9 +263,9 @@ const ariaLabel = computed(() => {
     />
     <span v-else-if="!preview" class="sr-only">{{ ariaLabel }}</span>
 
-    <img v-if="kind === 'strip'" :src="view.appIcon" alt="" aria-hidden="true" class="pointer-events-none relative size-10 shrink-0 rounded-full object-contain" v-bind="WIDGET_ICON_ATTRS">
+    <img v-if="kind === 'strip'" :src="view.appIcon" alt="" aria-hidden="true" class="pointer-events-none relative size-10 shrink-0 rounded-[24%] object-contain" v-bind="WIDGET_ICON_ATTRS">
     <span v-else aria-hidden="true" class="pointer-events-none relative flex min-w-0 items-center gap-2 text-sm font-bold" :class="[secondary, kind === 'wide' ? 'mb-1.5' : 'mb-1']">
-      <img :src="view.appIcon" alt="" class="size-5 shrink-0 rounded-full object-contain" v-bind="WIDGET_ICON_ATTRS">
+      <img :src="view.appIcon" alt="" class="size-5 shrink-0 rounded-[24%] object-contain" v-bind="WIDGET_ICON_ATTRS">
       <span dir="auto" class="min-w-0 flex-1 truncate">{{ view.appName }}</span>
       <span v-if="drawn.noteAt === 'header'" dir="auto" class="max-w-[60%] shrink-0 truncate text-xs font-normal" :class="caption">{{ note }}</span>
       <span v-else-if="drawn.infoAt === 'header'" data-testid="widget-info" dir="auto" class="max-w-[60%] shrink-0 truncate font-normal">{{ view.info }}</span>

@@ -4,9 +4,11 @@ export const MINI_APP_FALLBACK_ICON = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0
 
 export function applyIconFallback(event: Event, url: string) {
   const img = event.target as HTMLImageElement
+  if (img.dataset.iconFallback === 'world')
+    return
   const google = getGoogleFaviconUrl(url)
   if (img.dataset.iconFallback === 'google' || !google) {
-    img.src = MINI_APP_FALLBACK_ICON
+    showFallbackIcon(event)
     return
   }
   img.dataset.iconFallback = 'google'
@@ -15,7 +17,9 @@ export function applyIconFallback(event: Event, url: string) {
 
 /** For icons loaded without cookies, which Google's favicon service refuses: straight to the world icon. */
 export function showFallbackIcon(event: Event) {
-  (event.target as HTMLImageElement).src = MINI_APP_FALLBACK_ICON
+  const img = event.target as HTMLImageElement
+  img.dataset.iconFallback = 'world'
+  img.src = MINI_APP_FALLBACK_ICON
 }
 
 /** Every image of a widget's icon: its site gets no cookies and no referrer. */

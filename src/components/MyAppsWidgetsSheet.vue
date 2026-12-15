@@ -224,7 +224,7 @@ function choose(entry: Entry) {
             <div class="flex shrink-0 items-center gap-3 pt-3 pb-4 pl-5 pr-3">
               <span
                 v-if="tile.kind === 'catalog'"
-                class="grid size-9 shrink-0 place-items-center rounded-full text-white"
+                class="grid size-9 shrink-0 place-items-center rounded-[24%] text-white"
                 style="background: var(--radial-gradient-light-blue)"
                 aria-hidden="true"
               >
@@ -234,7 +234,7 @@ function choose(entry: Entry) {
                 v-else
                 :src="myApps.iconFor(tile.appUrl)"
                 alt=""
-                class="size-9 shrink-0 rounded-full bg-white object-cover shadow-card"
+                class="size-9 shrink-0 rounded-[24%] object-contain [filter:drop-shadow(0_1px_3px_rgba(31,35,72,0.16))]"
                 decoding="async"
                 referrerpolicy="no-referrer"
                 @error="applyIconFallback($event, tile.appUrl)"
