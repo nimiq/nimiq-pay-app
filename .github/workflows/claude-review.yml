@@ -9,11 +9,11 @@ jobs:
   codex:
     if: >-
       github.event.pull_request.state == 'open' &&
-      github.event.pull_request.user.login != 'Albermonte' &&
       github.event.pull_request.user.type != 'Bot' &&
       (
         (github.event.action == 'labeled' && github.event.label.name == 'claude-review') ||
         (github.event.action != 'labeled' &&
+         github.event.pull_request.user.login != 'Albermonte' &&
          github.event.pull_request.draft == false &&
          contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association) &&
          github.event.pull_request.additions <= 3000 &&
