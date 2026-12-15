@@ -706,7 +706,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   function removeForOrigin(origin: string, widgetId?: string): WidgetRefusal | undefined {
     if (widgetsUnreadable.value)
       return 'unreadable'
-    removeWhere(w => w.network === network && originOf(w.scope) === origin && (widgetId === undefined || w.widgetId === widgetId))
+    removeWhere(w => w.network === network && originOf(w.scope) === origin && (widgetId === undefined || w.widgetId === widgetId), 'mini_app')
   }
 
   function setSize(scope: string, widgetId: string, size: WidgetShape) {
@@ -1253,11 +1253,11 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   // Added again, its images are tried at once; a state that only switches away from one keeps the back-off.
-  function removeWhere(matches: (w: HomeWidget) => boolean, by: 'user' | 'file' = 'user') {
+  function removeWhere(matches: (w: HomeWidget) => boolean, by: 'user' | 'mini_app' | 'file' = 'user') {
     const removed = stored.value.filter(matches)
     stored.value = stored.value.filter(w => !matches(w))
-    if (by === 'user')
-      removed.forEach(w => trackWidgetRemoved(w.scope, w.widgetId))
+    if (by !== 'file')
+      removed.forEach(w => trackWidgetRemoved(w.scope, w.widgetId, by))
     const stillNamed = new Set(stored.value.flatMap(imagesOf).map(imageId))
     for (const id of removed.flatMap(imagesOf).map(imageId)) {
       if (!stillNamed.has(id))

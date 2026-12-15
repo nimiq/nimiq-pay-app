@@ -610,12 +610,14 @@ describe('identifyUser', () => {
 describe('widget events', () => {
   it('captures adds, removals and refresh failures by origin and widget id only', () => {
     trackWidgetAdded('https://swap.example/app/', 'swap', 'mini_app')
-    trackWidgetRemoved('https://swap.example/app/', 'swap')
+    trackWidgetRemoved('https://swap.example/app/', 'swap', 'mini_app')
+    trackWidgetRemoved('https://swap.example/app/', 'swap', 'user')
     trackWidgetRefreshFailures('https://swap.example', '503', 3)
 
     expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
       { event: 'miniapp_widget_added', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap', source: 'mini_app' } },
-      { event: 'miniapp_widget_removed', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap' } },
+      { event: 'miniapp_widget_removed', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap', source: 'mini_app' } },
+      { event: 'miniapp_widget_removed', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap', source: 'user' } },
       { event: 'miniapp_widget_refresh_failures', properties: { dapp_origin: 'https://swap.example', status: '503', count: 3 } },
     ])
   })
@@ -646,7 +648,7 @@ describe('widget events', () => {
     state.isDev = true
 
     trackWidgetAdded('https://swap.example', 'swap', 'mini_app')
-    trackWidgetRemoved('https://swap.example', 'swap')
+    trackWidgetRemoved('https://swap.example', 'swap', 'user')
     trackWidgetRefreshFailures('https://swap.example', 'network', 1)
 
     expect(state.capture).not.toHaveBeenCalled()

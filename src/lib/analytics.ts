@@ -377,8 +377,8 @@ export function trackWidgetAdded(scope: string, widgetId: string, source: 'mini_
   capture('miniapp_widget_added', { dapp_origin: safeOrigin(scope, ''), widget_id: widgetId, source })
 }
 
-export function trackWidgetRemoved(scope: string, widgetId: string): void {
-  capture('miniapp_widget_removed', { dapp_origin: safeOrigin(scope, ''), widget_id: widgetId })
+export function trackWidgetRemoved(scope: string, widgetId: string, source: 'mini_app' | 'user'): void {
+  capture('miniapp_widget_removed', { dapp_origin: safeOrigin(scope, ''), widget_id: widgetId, source })
 }
 
 export function trackWidgetsSetting(enabled: boolean): void {

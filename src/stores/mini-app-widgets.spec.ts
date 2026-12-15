@@ -823,16 +823,16 @@ describe('analytics', () => {
     expect(trackWidgetAdded.mock.calls).toEqual([[SUBFOLDER, 'swap', 'mini_app'], [SCOPE, 'other', 'mini_app']])
   })
 
-  it('counts each removal from My Apps by the user or the Mini App once, by widget id', async () => {
+  it('counts each removal from My Apps by the user or the Mini App once, by widget id, and says which of them removed it', async () => {
     const store = await setup()
     add(store, SCOPE, definition())
     add(store, SUBFOLDER, definition())
     add(store, 'https://name.github.io/other/', definition({ id: 'other' }))
     store.remove(SCOPE, 'swap')
     store.remove(SCOPE, 'not-on-home')
-    expect(trackWidgetRemoved.mock.calls).toEqual([[SCOPE, 'swap']])
+    expect(trackWidgetRemoved.mock.calls).toEqual([[SCOPE, 'swap', 'user']])
     store.removeForOrigin('https://name.github.io')
-    expect(trackWidgetRemoved.mock.calls.slice(1)).toEqual([[SUBFOLDER, 'swap'], ['https://name.github.io/other/', 'other']])
+    expect(trackWidgetRemoved.mock.calls.slice(1)).toEqual([[SUBFOLDER, 'swap', 'mini_app'], ['https://name.github.io/other/', 'other', 'mini_app']])
   })
 
   it('counts no removal made by a widget file or a server', async () => {
