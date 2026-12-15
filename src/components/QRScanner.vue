@@ -61,7 +61,8 @@ watchDebounced(() => props.isVisible, async (isVisible) => {
     document.body.classList.toggle('native-qr-scanner-modal-open', !isWeb)
     measureCameraFeedContainerTop()
     const activatingMessage = i18n.t('Activating scanner')
-    useToast().setToast({ message: activatingMessage, type: 'spinner', keepOpen: true })
+    if (!props.errorMsg)
+      useToast().setToast({ message: activatingMessage, type: 'spinner', keepOpen: true })
     await start()
     useToast().clearToast(activatingMessage)
   }

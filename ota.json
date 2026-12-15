@@ -1,5 +1,6 @@
 {
   "compatibleNativeVersions": [
-    "2.26.0"
+    "2.26.0",
+    "2.26.1"
   ]
 }
