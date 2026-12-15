@@ -575,7 +575,7 @@ export const useMyApps = defineStore('my-apps', () => {
     else {
       const file = widgets.widgetFiles.get(widget.scope)
       const definition = file?.widgets.find(it => it.id === widget.widgetId)
-      if (!file || !definition || !size || !definition.sizes.includes(size) || record || !sizeOut(toGridItems(layout), id, shape, layout.rows, widgets.active) || widgets.addRefusal(widget.scope))
+      if (!file || !definition || !size || !definition.sizes.includes(size) || record || !sizeOut(toGridItems(layout), id, shape, layout.rows, widgets.active) || widgets.addRefusal(widget.scope, shown))
         return { done: false }
       if (definition.permissions?.length && !await requestUserConfirmation({ url: widget.scope, type: 'widget', ...widgets.consentFor(widget.scope, definition) }))
         return { done: false }
@@ -586,7 +586,7 @@ export const useMyApps = defineStore('my-apps', () => {
       if (!now || !target || target.kind === 'catalog' || target.appUrl !== tile.appUrl || !items || factOf(key))
         return { done: false }
       token = takeSnapshot({ added: widget })
-      if (widgets.add(widget.scope, definition, definition.permissions ?? [], 'widgets_sheet', { appUrl: target.appUrl, isDefault: file.widgets[0]?.id === widget.widgetId, shape: size })) {
+      if (widgets.add(widget.scope, definition, definition.permissions ?? [], 'widgets_sheet', { appUrl: target.appUrl, isDefault: file.widgets[0]?.id === widget.widgetId, shape: size, replacing: widgetOf(target) })) {
         snapshot.value = undefined
         return { done: false }
       }

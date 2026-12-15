@@ -1245,6 +1245,34 @@ describe('undo after later changes', () => {
     expect(myApps.isKept(SWAP_SPACE)).toBe(false)
   })
 
+  it.each([
+    ['My Apps holds 10 widgets', 10, (add: (scope: string, id: string) => void) => {
+      for (let i = 0; i < 9; i++)
+        add(`https://site${i}.example/`, 'w')
+    }],
+    ['its Mini App has 6', 6, (add: (scope: string, id: string) => void) => {
+      for (const id of ['a', 'b', 'c', 'd', 'e'])
+        add(X, id)
+    }],
+  ])('swaps a tile\'s widget for another of its app from the Widgets sheet while %s', async (_limit, count, fill) => {
+    const { myApps, widgets } = await setup()
+    const main = definition('main', ['2x2'])
+    widgets.add(X, main, [], 'mini_app', { appUrl: X, isDefault: true })
+    fill((scope, id) => widgets.add(scope, definition(id, ['4x1']), [], 'mini_app', { appUrl: scope, isDefault: scope !== X }))
+    await flushPromises()
+    expect(widgets.widgets).toHaveLength(count)
+    expect(widgets.addRefusal(X)).toBeDefined()
+    widgets.widgetFiles.set(X, { widgets: [main, definition('other', ['2x2'])] })
+    const swapped = await myApps.setTileShape(tileIdForApp(X), { widget: { scope: X, widgetId: 'other' }, shape: { w: 2, h: 2 } })
+    expect(swapped).toEqual({ done: true, undoToken: expect.any(Number) })
+    await flushPromises()
+    expect(myApps.tiles.find(tile => tile.id === tileIdForApp(X))).toMatchObject({ widget: { scope: X, widgetId: 'other' } })
+    myApps.flushHeld(swapped.undoToken!)
+    await flushPromises()
+    expect(widgets.widgets).toHaveLength(count)
+    expect(widgets.widgets.some(w => w.widgetId === 'main')).toBe(false)
+  })
+
   it('brings back the same widget, token and all, when a widget shrunk to an icon is picked again; undo makes it an icon again for good', async () => {
     const { myApps, widgets } = await setup()
     const main = definition('main', ['2x2', '4x1'], { permissions: ['addresses'] })

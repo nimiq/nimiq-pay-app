@@ -39,7 +39,7 @@ import { refusalText, shapeLabel, shapeOf, shapeSize, widgetKey } from '@/lib/mi
 import { isWindowFullHeight } from '@/lib/my-apps-full-height'
 import { dragCell, GRID_COLS, resizeFit, resizeWant, rowsForHeight, sizeOut, spotAfterLast, TILE_INSET_PX } from '@/lib/my-apps-grid'
 import { edgeFlipPage, MY_APPS_TOAST, MY_APPS_TOAST_ANCHOR, MY_APPS_TOAST_MS, myAppsGrabKey, myAppsPagerPageKey, WIDGETS_SHEET_TOAST_ANCHOR } from '@/lib/my-apps-pager'
-import { CATALOG_SHAPES, ICON, tileIdForWidget, tileWithWidget } from '@/lib/my-apps-reconcile'
+import { CATALOG_SHAPES, ICON, tileIdForWidget, tileWithWidget, widgetOf } from '@/lib/my-apps-reconcile'
 import { safeHostname, safeOrigin } from '@/lib/url-safety'
 import { kvPreferences, useApp } from '@/stores/app'
 import { useLocks } from '@/stores/locks'
@@ -630,7 +630,7 @@ async function onResize(at: TileResize) {
     const grow = growsInto.value
     if (!grow || fit.item.w < 2)
       return
-    const refusal = widgets.addRefusal(grow.scope)
+    const refusal = widgets.isOnHome(grow.scope, grow.definition.id) ? undefined : widgets.addRefusal(grow.scope)
     if (refusal) {
       warn(refusalText(refusal))
       return
@@ -675,7 +675,7 @@ async function pickInSheet({ widget, shape, name }: { widget?: WidgetRef, shape:
     warn(i18n.t('No room for {w} × {h} on this page', { w: shape.w, h: shape.h }), i18n.t('Move or remove an app, or pick a smaller size'))
     return
   }
-  const refusal = widget && !widgets.isOnHome(widget.scope, widget.widgetId) ? widgets.addRefusal(widget.scope) : undefined
+  const refusal = widget && !widgets.isOnHome(widget.scope, widget.widgetId) ? widgets.addRefusal(widget.scope, widgetOf(tile)) : undefined
   if (refusal) {
     warn(refusalText(refusal))
     return

@@ -3726,6 +3726,23 @@ describe('limits per Mini App', () => {
     expect(add(store, 'https://site0.example/', definition({ id: 'other' }))).toBe('blocked')
   })
 
+  it('counts a widget being replaced as gone, for both limits', async () => {
+    const store = await setup()
+    for (let i = 0; i < WIDGET_LIMITS.widgetsPerMiniApp; i++)
+      add(store, SCOPE, definition({ id: `w${i}` }))
+    const replacing = { scope: SCOPE, widgetId: 'w0' }
+    expect(store.addRefusal(SCOPE)).toBe('mini_app_limit')
+    expect(store.addRefusal(SCOPE, replacing)).toBeUndefined()
+    expect(store.addRefusal(SCOPE, { scope: SCOPE, widgetId: 'not-there' })).toBe('mini_app_limit')
+    expect(store.add(SCOPE, definition({ id: 'new' }), [], undefined, { appUrl: SCOPE, isDefault: false, replacing })).toBeUndefined()
+    for (let i = 0; i < WIDGET_LIMITS.widgetsInMyApps - WIDGET_LIMITS.widgetsPerMiniApp - 1; i++)
+      add(store, `https://site${i}.example/`, definition())
+    expect(store.widgets).toHaveLength(WIDGET_LIMITS.widgetsInMyApps)
+    expect(store.addRefusal('https://other.example/')).toBe('my_apps_full')
+    expect(store.addRefusal('https://other.example/', { scope: SCOPE, widgetId: 'w1' })).toBeUndefined()
+    expect(store.add('https://other.example/', definition(), [], undefined, { appUrl: 'https://other.example/', isDefault: true, replacing: { scope: SCOPE, widgetId: 'w1' } })).toBeUndefined()
+  })
+
   it('keeps some chain lookups for other Mini Apps, while any valid state still fits', async () => {
     expect(WIDGET_LIMITS.chainLookupsPerMiniApp).toBeGreaterThanOrEqual(WIDGET_LIMITS.triggersPerState)
     expect(WIDGET_LIMITS.chainLookupsPerMiniApp).toBeLessThan(WIDGET_LIMITS.chainLookups)

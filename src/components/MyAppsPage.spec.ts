@@ -75,7 +75,7 @@ const { currentToast, documentVisibility, isMyAppsVisible, miniApps, myApps, red
       grantPermissions: vi.fn(),
       askablePermissions: vi.fn(() => ['addresses']),
       widgetName: vi.fn(() => 'Swap status'),
-      addRefusal: vi.fn<(scope: string) => string | undefined>(),
+      addRefusal: vi.fn<(scope: string, replacing?: WidgetRef) => string | undefined>(),
       blockedScopes,
       isBlocked: (scope: string) => blockedScopes.has(scope),
       previewView: vi.fn<(scope: string, definition: WidgetFile['widgets'][number]) => WidgetView>(),
@@ -2878,6 +2878,21 @@ describe('resizing tiles in My Apps', () => {
     expect(frames(wrapper).map(frame => frame.props('screenGap'))).toEqual([{ left: 17, right: 299 }])
   })
 
+  it('grows an icon back into its own widget at the limit while that widget waits behind Undo', async () => {
+    const b = app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
+    tiles.value = [catalog, swapSpace, b]
+    offerDefaultWidget({ widgets: [price] })
+    widgets.addRefusal.mockReturnValue('my_apps_full')
+    widgets.isOnHome.mockImplementation((scope, widgetId) => scope === B && widgetId === 'price')
+    const wrapper = await holdOnScreen(b.id)
+
+    const element = stretch(wrapper, b.id, 'br', { x: 170, y: 380 }, { x: 264, y: 500 })
+    pointer(element, 'pointerup', 264, 500)
+    await flushPromises()
+    expect(setToast).not.toHaveBeenCalled()
+    expect(myApps.setTileShape).toHaveBeenCalledExactlyOnceWith(b.id, { widget: { scope: B, widgetId: 'price' }, shape: { w: 2, h: 2 } })
+  })
+
   it('keeps the icon and says why when My Apps takes no more widgets, and keeps it quietly when the user declines', async () => {
     const b = app(B, 'B', { p: 0, r: 2, c: 1, w: 1, h: 1 })
     tiles.value = [catalog, swapSpace, b]
@@ -3277,6 +3292,21 @@ describe('the Widgets sheet', () => {
     expect(rows()[0]!.text()).toContain('first widget')
     expect(rows()[0]!.text()).toContain('On your page')
     expect(rows()[1]!.find('button[aria-label="Add second widget to My Apps"]').exists()).toBe(true)
+  })
+
+  it('swaps the tile\'s widget for another of its app at the limit, as the count stays the same', async () => {
+    const alice = app(X, 'Alice', { p: 0, r: 2, c: 1, w: 2, h: 2 }, 'main')
+    tiles.value = [catalog, swapSpace, alice]
+    widgets.views = [view(X, 'main', { sizes: ['2x2'] })]
+    offer(X, { widgets: [definition('main', ['2x2']), definition('more', ['4x1'])] })
+    widgets.addRefusal.mockImplementation((_scope, replacing) => replacing ? undefined : 'my_apps_full')
+    myApps.setTileShape.mockResolvedValue({ done: false })
+    const wrapper = await openSheet(alice.id)
+    await entry(wrapper, 'more widget, 4 by 1').trigger('click')
+    await flushPromises()
+    expect(widgets.addRefusal).toHaveBeenCalledWith(X, { scope: X, widgetId: 'main' })
+    expect(myApps.setTileShape).toHaveBeenCalledExactlyOnceWith(alice.id, { widget: { scope: X, widgetId: 'more' }, shape: { w: 4, h: 1 } })
+    expect(setToast).not.toHaveBeenCalled()
   })
 
   it('shows the limit instead of Add at 10 widgets', async () => {
