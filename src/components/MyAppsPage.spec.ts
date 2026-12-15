@@ -629,6 +629,30 @@ describe('myAppsPage', () => {
     expect(showModal).not.toHaveBeenCalled()
   })
 
+  it('turns the catalog tile\'s featured apps on a mouse swipe without opening the sheet or keeping an app, also from ♡ Add', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300)
+    miniApps.featuredDApps = ['Shop', 'Books', 'Cinema'].map(name => ({ name, url: `https://${name.toLowerCase()}.example`, icon: '', featured: true }))
+    const { wrapper } = render()
+    await nextTick()
+    const featured = () => wrapper.findComponent({ name: 'MyAppsCatalogTile' }).props('featured')
+    function swipeLeft(target: Element) {
+      pointer(target, 'pointerdown', 300, 100)
+      pointer(target, 'pointermove', 290, 100)
+      pointer(target, 'pointermove', 200, 100)
+      pointer(target, 'pointerup', 200, 100)
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }))
+    }
+
+    swipeLeft(wrapper.get('[data-testid="catalog-slides"]').element)
+    await nextTick()
+    expect(featured()).toBe('https://books.example')
+    swipeLeft(wrapper.get('[data-testid="catalog-add"]').element)
+    await nextTick()
+    expect(featured()).toBe('https://cinema.example')
+    expect(showModal).not.toHaveBeenCalled()
+    expect(myApps.keep).not.toHaveBeenCalled()
+  })
+
   it('lets the catalog tile turn only while its page is shown and no tile is held', async () => {
     const { wrapper, pagerPage } = render()
     await nextTick()

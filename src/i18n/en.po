@@ -236,13 +236,13 @@ msgstr ""
 msgid "Activating scanner"
 msgstr ""
 
-#: src/components/MyAppsCatalogTile.vue:138
+#: src/components/MyAppsCatalogTile.vue:149
 #: src/components/MyAppsWidgetsSheet.vue:123
 #: src/stores/my-apps.ts:489
 msgid "Add"
 msgstr ""
 
-#: src/components/MyAppsCatalogTile.vue:124
+#: src/components/MyAppsCatalogTile.vue:135
 #: src/components/MyAppsWidgetsSheet.vue:119
 msgid "Add {name} to My Apps"
 msgstr ""
@@ -290,7 +290,7 @@ msgstr ""
 msgid "Add to My Apps"
 msgstr ""
 
-#: src/components/MyAppsCatalogTile.vue:138
+#: src/components/MyAppsCatalogTile.vue:149
 msgid "Added"
 msgstr ""
 
@@ -1041,7 +1041,7 @@ msgstr ""
 msgid "Faucet error - please try again."
 msgstr ""
 
-#: src/components/MyAppsCatalogTile.vue:102
+#: src/components/MyAppsCatalogTile.vue:113
 #: src/components/MyAppsWidgetsSheet.vue:112
 #: src/modals/PointsModal.vue:43
 msgid "Featured"

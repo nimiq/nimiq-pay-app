@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import type { MyAppsGrab, PanDecision } from '@/lib/my-apps-pager'
+import type { MyAppsGrab, PanGesture } from '@/lib/my-apps-pager'
 import { useEventListener } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, provide, ref, shallowReactive, watch } from 'vue'
 import HomeIcon from '@/components/icons/home.vue'
-import { MY_APPS_TOAST_ANCHOR, myAppsGrabKey, myAppsPagerPageKey, pageAfterRelease, panDecision, rubberBand } from '@/lib/my-apps-pager'
+import { MY_APPS_TOAST_ANCHOR, myAppsGrabKey, myAppsPagerPageKey, pageAfterRelease, panDecision, rubberBand, sampleVelocity, stepAfterRelease } from '@/lib/my-apps-pager'
 import { useApp } from '@/stores/app'
 import { useMyApps } from '@/stores/my-apps'
 
@@ -38,17 +38,7 @@ const pagerPageCount = computed(() => pageCount.value + 1)
 const trackTransform = computed(() => `translate3d(calc(${-page.value * 100}% + ${offset.value}px), 0, 0)`)
 const slides = computed(() => showAnimations.value && !isPanning.value)
 
-interface Gesture {
-  pointerId: number
-  x: number
-  y: number
-  decision: PanDecision
-  sampleX: number
-  sampleTime: number
-  velocity: number
-}
-
-let gesture: Gesture | undefined
+let gesture: PanGesture | undefined
 let swallowsClick = false
 
 function goTo(target: number) {
@@ -95,12 +85,7 @@ useEventListener(window, 'pointermove', (event: PointerEvent) => {
     isPanning.value = true
   }
   offset.value = rubberBand(dx, page.value, pagerPageCount.value)
-  const elapsed = event.timeStamp - gesture.sampleTime
-  if (elapsed > 0) {
-    gesture.velocity = (event.clientX - gesture.sampleX) / elapsed
-    gesture.sampleX = event.clientX
-    gesture.sampleTime = event.timeStamp
-  }
+  sampleVelocity(gesture, event)
 })
 
 useEventListener(window, ['pointerup', 'pointercancel'], (event: PointerEvent) => {
@@ -108,10 +93,7 @@ useEventListener(window, ['pointerup', 'pointercancel'], (event: PointerEvent) =
     return
   if (gesture.decision === 'pan') {
     if (event.type === 'pointerup') {
-      const dx = event.clientX - gesture.x
-      const isFlicking = event.timeStamp - gesture.sampleTime < 100
-      const speed = isFlicking ? Math.max(0, gesture.velocity * Math.sign(dx)) : 0
-      page.value = pageAfterRelease(page.value, dx, root.value?.clientWidth ?? 0, speed, pagerPageCount.value)
+      page.value = pageAfterRelease(page.value, stepAfterRelease(gesture, event, root.value?.clientWidth ?? 0), pagerPageCount.value)
       swallowsClick = true
     }
     isPanning.value = false

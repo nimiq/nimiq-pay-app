@@ -1,15 +1,17 @@
 <script setup lang="ts">
+import type { PanGesture, ReleaseStep } from '@/lib/my-apps-pager'
 import type { DApp } from '@/stores/mini-apps'
 import { IonIcon } from '@ionic/vue'
-import { useIntervalFn, useTimeoutFn } from '@vueuse/core'
+import { useEventListener, useIntervalFn, useTimeoutFn } from '@vueuse/core'
 import { heart, heartOutline } from 'ionicons/icons'
 import { motion, useReducedMotion } from 'motion-v'
 import { storeToRefs } from 'pinia'
-import { computed, reactive, ref, useTemplateRef, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import AppsAddIcon from '@/components/icons/apps-add.vue'
 import ArrowUpRightIcon from '@/components/icons/arrow-up-right.vue'
 import MyAppsAppTile from '@/components/MyAppsAppTile.vue'
 import { applyIconFallback } from '@/lib/mini-app-icons'
+import { panDecision, sampleVelocity, stepAfterRelease } from '@/lib/my-apps-pager'
 import { useApp } from '@/stores/app'
 import { useCompetitionMiniApps } from '@/stores/competition-mini-apps'
 import { stripTrailingSlash, useMiniApps } from '@/stores/mini-apps'
@@ -42,6 +44,17 @@ const PARKED = { x: '0%', opacity: 0 }
 const SLIDING = { x: { duration: 0.55, ease: [0.25, 0.1, 0.25, 1] }, opacity: { duration: 0 } }
 const STILL = { duration: 0 }
 
+type Step = 1 | -1
+
+interface Press extends PanGesture {
+  width: number
+  slideWidth: number
+  startedOnButton: boolean
+  restX: number
+}
+
+interface Drag { percent: number, step: Step, beside: string }
+
 const miniApps = useMiniApps()
 const myApps = useMyApps()
 const competition = useCompetitionMiniApps()
@@ -70,21 +83,33 @@ const slides = computed(() => {
 const isAdded = computed(() => current.value !== undefined && myApps.isKept(current.value.url))
 
 const leavingUrl = ref<string>()
-watch(() => current.value?.url, (_, before) => {
+const press = shallowRef<Press>()
+const drag = ref<Drag>()
+const letGo = shallowRef<{ shown: string, targets: Record<string, { x: string[], opacity: number }> }>()
+watch(() => current.value?.url, (url, before) => {
   leavingUrl.value = before
+  if (letGo.value?.shown !== url)
+    letGo.value = undefined
 })
 
 const card = useTemplateRef('card')
+const slidesEl = useTemplateRef('slidesEl')
 const keyboardInside = ref(false)
-const canTurn = computed(() => live && rotates && showsApp.value && apps.value.length > 1 && !keyboardInside.value)
+const showsPress = computed(() => press.value?.decision === 'pending' && !press.value.startedOnButton)
+const canTurn = computed(() => live && rotates && showsApp.value && apps.value.length > 1 && !keyboardInside.value && !press.value)
+const canSwipe = computed(() => live && rotates && showsApp.value && slides.value.length > 1)
+
+function slideAt(step: ReleaseStep): DApp {
+  const at = slides.value.indexOf(current.value!)
+  return slides.value[(at + step + slides.value.length) % slides.value.length]!
+}
 
 function turn() {
-  const at = apps.value.findIndex(app => app.url === current.value?.url)
-  featured.value = apps.value[(at + 1) % apps.value.length]!.url
+  featured.value = slideAt(1).url
 }
 
 const { pause, resume } = useIntervalFn(turn, TURN_MS, { immediate: false })
-const { isPending: justAdded, start: holdAdded } = useTimeoutFn(() => {
+const { isPending: justAdded, start: holdAdded, stop: dropAddedTurn } = useTimeoutFn(() => {
   if (canTurn.value)
     turn()
 }, ADDED_MS, { immediate: false })
@@ -93,6 +118,102 @@ watch(() => rotates, (on) => {
   if (!on)
     addedWhileTurning.clear()
 })
+
+function slideMotion(app: DApp) {
+  const dragged = moves.value ? drag.value : undefined
+  if (dragged) {
+    const percent = app === current.value ? dragged.percent : app.url === dragged.beside ? dragged.percent + dragged.step * 100 : undefined
+    return { animate: percent === undefined ? PARKED : { x: `${percent}%`, opacity: 1 }, transition: STILL }
+  }
+  const animate = letGo.value ? letGo.value.targets[app.url] ?? PARKED : app === current.value ? SLIDE_IN : app.url === leavingUrl.value ? SLIDE_OUT : PARKED
+  return { animate, transition: moves.value && animate !== PARKED ? SLIDING : STILL }
+}
+
+function pressBanner(event: PointerEvent) {
+  const width = slidesEl.value?.clientWidth ?? 0
+  const slideWidth = slidesEl.value?.firstElementChild?.clientWidth ?? 0
+  if (!canSwipe.value || event.isPrimary === false || event.button > 0 || !width || !slideWidth)
+    return
+  endPress()
+  press.value = {
+    pointerId: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    decision: 'pending',
+    sampleX: event.clientX,
+    sampleTime: event.timeStamp,
+    velocity: 0,
+    width,
+    slideWidth,
+    startedOnButton: !!(event.target as Element).closest('button'),
+    restX: event.clientX,
+  }
+}
+
+function endPress(release?: PointerEvent) {
+  const ended = press.value
+  const dragged = drag.value
+  press.value = undefined
+  drag.value = undefined
+  if (!ended || !dragged || !current.value)
+    return
+  const { percent, step, beside } = dragged
+  const shown = current.value.url
+  const turn = release ? stepAfterRelease(ended, release, ended.width) : 0
+  const next = slideAt(turn).url
+  const end = -turn * 100
+  letGo.value = {
+    shown: next,
+    targets: {
+      [shown]: { x: [`${percent}%`, `${end}%`], opacity: 1 },
+      [beside]: { x: [`${percent + step * 100}%`, `${end + step * 100}%`], opacity: 1 },
+      [next]: { x: [`${percent + turn * 100}%`, '0%'], opacity: 1 },
+    },
+  }
+  if (turn) {
+    dropAddedTurn()
+    featured.value = next
+  }
+}
+
+watch(canSwipe, (can) => {
+  if (!can)
+    endPress()
+})
+
+const swipeWindow = () => canSwipe.value ? window : undefined
+
+useEventListener(swipeWindow, 'pointermove', (event: PointerEvent) => {
+  if (!press.value || event.pointerId !== press.value.pointerId || press.value.decision === 'none')
+    return
+  if (press.value.decision === 'pending') {
+    const decision = panDecision(event.clientX - press.value.x, event.clientY - press.value.y)
+    if (decision === 'pending')
+      return
+    const banner = slidesEl.value
+    const shown = banner?.children[slides.value.indexOf(current.value!)]
+    const offset = banner && shown ? shown.getBoundingClientRect().left - banner.getBoundingClientRect().left : 0
+    press.value = { ...press.value, decision, restX: event.clientX - offset }
+    if (decision === 'none')
+      return
+  }
+  const percent = Math.min(Math.max((event.clientX - press.value.restX) / press.value.slideWidth * 100, -100), 100)
+  const step: Step = percent < 0 ? 1 : -1
+  drag.value = { percent, step, beside: slideAt(step).url }
+  sampleVelocity(press.value, event)
+})
+
+useEventListener(swipeWindow, ['pointerup', 'pointercancel'], (event: PointerEvent) => {
+  if (event.pointerId === press.value?.pointerId)
+    endPress(event.type === 'pointerup' ? event : undefined)
+})
+
+useEventListener(() => canSwipe.value ? document.documentElement : undefined, 'pointerleave', (event: PointerEvent) => {
+  if (event.pointerId === press.value?.pointerId)
+    endPress()
+})
+
+useEventListener(swipeWindow, 'blur', () => endPress())
 
 function add(event: MouseEvent) {
   event.stopPropagation()
@@ -135,7 +256,7 @@ watch(() => live && rotates && showsApp.value, (onScreen) => {
       showsApp ? 'flex-col' : h === 1 ? 'items-center' : 'flex-col justify-between',
       isCompact ? 'p-3' : 'p-3.5',
       isNarrow ? 'gap-2.5' : 'gap-3',
-      lifted ? 'shadow-[0_20px_44px_rgba(31,35,72,0.24),0_4px_10px_rgba(31,35,72,0.1)]' : 'shadow-card has-[>button:active]:scale-[0.98]',
+      lifted ? 'shadow-[0_20px_44px_rgba(31,35,72,0.24),0_4px_10px_rgba(31,35,72,0.1)]' : ['shadow-card has-[>button:active]:scale-[0.98]', { 'scale-[0.98]': showsPress }],
     ]"
     @click="emit('open')"
     @focusin="keyboardInside = ($event.target as Element).matches(':focus-visible')"
@@ -172,8 +293,20 @@ watch(() => live && rotates && showsApp.value, (onScreen) => {
         <ArrowUpRightIcon :class="isNarrow ? 'size-[13px]' : 'size-[15px]'" />
       </span>
     </span>
-    <span v-if="showsApp && current" data-testid="catalog-featured" class="pointer-events-none relative min-h-0 flex-1">
-      <span data-testid="catalog-slides" aria-hidden="true" class="absolute inset-0 overflow-hidden rounded bg-space">
+    <span
+      v-if="showsApp && current"
+      data-testid="catalog-featured"
+      :data-pager-ignore="canSwipe || undefined"
+      class="pointer-events-none relative min-h-0 flex-1"
+      @pointerdown="pressBanner"
+    >
+      <span
+        ref="slidesEl"
+        data-testid="catalog-slides"
+        aria-hidden="true"
+        class="absolute inset-0 overflow-hidden rounded bg-space"
+        :class="{ 'pointer-events-auto': canSwipe }"
+      >
         <motion.span
           v-for="app in slides"
           :key="app.url"
@@ -181,8 +314,7 @@ watch(() => live && rotates && showsApp.value, (onScreen) => {
           :data-current="app === current || undefined"
           class="absolute inset-y-0 left-0 block w-[calc(100%+12px)] pr-3"
           :initial="false"
-          :animate="app === current ? SLIDE_IN : app.url === leavingUrl ? SLIDE_OUT : PARKED"
-          :transition="moves && (app === current || app.url === leavingUrl) ? SLIDING : STILL"
+          v-bind="slideMotion(app)"
         >
           <span class="relative block size-full overflow-hidden" style="background: var(--radial-gradient-blue)">
             <img

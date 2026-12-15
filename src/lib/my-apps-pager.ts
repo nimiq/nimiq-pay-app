@@ -43,16 +43,44 @@ export function keepOpenForToasts(event: CustomEvent<{ originalEvent: Event }>) 
     event.preventDefault()
 }
 
+export type ReleaseStep = -1 | 0 | 1
+
+export interface PanGesture {
+  pointerId: number
+  x: number
+  y: number
+  decision: PanDecision
+  sampleX: number
+  sampleTime: number
+  velocity: number
+}
+
 export function panDecision(dx: number, dy: number): PanDecision {
   if (Math.hypot(dx, dy) < 8)
     return 'pending'
   return Math.abs(dx) > Math.abs(dy) * 1.1 ? 'pan' : 'none'
 }
 
-export function pageAfterRelease(page: number, dx: number, width: number, velocityPxPerMs: number, pageCount: number): number {
-  const turns = dx !== 0 && (Math.abs(dx) > 0.2 * width || Math.abs(velocityPxPerMs) > 0.4)
-  const next = turns ? page + (dx < 0 ? 1 : -1) : page
-  return Math.min(Math.max(next, 0), pageCount - 1)
+export function sampleVelocity(gesture: PanGesture, { clientX, timeStamp }: Pick<PointerEvent, 'clientX' | 'timeStamp'>) {
+  const elapsed = timeStamp - gesture.sampleTime
+  if (elapsed <= 0)
+    return
+  gesture.velocity = (clientX - gesture.sampleX) / elapsed
+  gesture.sampleX = clientX
+  gesture.sampleTime = timeStamp
+}
+
+export function stepAfterRelease(gesture: PanGesture, { clientX, timeStamp }: Pick<PointerEvent, 'clientX' | 'timeStamp'>, width: number): ReleaseStep {
+  const dx = clientX - gesture.x
+  const isFlicking = timeStamp - gesture.sampleTime < 100
+  const speed = isFlicking ? Math.max(0, gesture.velocity * Math.sign(dx)) : 0
+  if (dx === 0 || (Math.abs(dx) <= 0.2 * width && speed <= 0.4))
+    return 0
+  return dx < 0 ? 1 : -1
+}
+
+export function pageAfterRelease(page: number, step: ReleaseStep, pageCount: number): number {
+  return Math.min(Math.max(page + step, 0), pageCount - 1)
 }
 
 /** The My Apps page an edge hold turns to: never Home, and past the last page only while the last page keeps other tiles. */
