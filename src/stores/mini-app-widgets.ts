@@ -371,8 +371,9 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
   }
 
   async function restoreForAccount() {
+    let key: string | undefined
     try {
-      const [key, install, restoredAt] = await Promise.all([
+      const [account, install, restoredAt] = await Promise.all([
         accountKey(),
         installId().catch((error) => {
           // Without it, a copy from before a reinstall cannot be told apart: none is restored, deleted or written over.
@@ -380,11 +381,14 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
         }),
         kv().getItem(RESTORED_KEY),
       ])
-      if (!install)
+      key = account
+      if (!install || key !== currentAccountKey())
         return
       if (restoredAt == null) {
         const at = Date.now()
         const saved = await readSavedWidgets(key, install)
+        if (key !== currentAccountKey())
+          return
         // iOS answers a failed read with nothing: an empty list must not overwrite the saved copy before it changes.
         if (!saved.length && !stored.value.length)
           savedJson = '[]'
@@ -402,7 +406,13 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
         if (restored.length)
           stored.value = [...restored, ...stored.value]
         // The list first: with only the marker, this run's list would replace the saved copy.
-        if (!await saveWidgets() || !await Promise.resolve(kv().setItem(RESTORED_KEY, String(at))).then(() => true, () => false)) {
+        const listSaved = await saveWidgets()
+        if (key !== currentAccountKey())
+          return
+        const marked = listSaved && await Promise.resolve(kv().setItem(RESTORED_KEY, String(at))).then(() => true, () => false)
+        if (key !== currentAccountKey())
+          return
+        if (!marked) {
           // Not restored after all, or a widget removed now would come back with the next restore.
           const back = new Set(restored.map(w => w.revision))
           stored.value = stored.value.filter(w => !back.has(w.revision))
@@ -413,7 +423,8 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       savedAs.value = { key, install }
     }
     catch (error) {
-      restoreFailed.value = true
+      if (key === undefined || key === currentAccountKey())
+        restoreFailed.value = true
       logger.warn('Could not restore the widgets of this account', error)
     }
   }

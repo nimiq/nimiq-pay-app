@@ -31,7 +31,7 @@ const nimiqNetwork = await vi.hoisted(async () => {
   return reactive({ height: 1000 })
 })
 const { fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile, memory, miniApps, storedRead } = vi.hoisted(() => ({
-  storedRead: { fetches: Promise.resolve() as Promise<unknown>, imageFetches: Promise.resolve() as Promise<unknown>, images: Promise.resolve() as Promise<unknown>, imageSaves: Promise.resolve() as Promise<unknown>, attemptSaves: Promise.resolve() as Promise<unknown>, reads: [] as string[], failingRead: '', failingWrite: '' },
+  storedRead: { fetches: Promise.resolve() as Promise<unknown>, imageFetches: Promise.resolve() as Promise<unknown>, images: Promise.resolve() as Promise<unknown>, imageSaves: Promise.resolve() as Promise<unknown>, attemptSaves: Promise.resolve() as Promise<unknown>, listSaves: Promise.resolve() as Promise<unknown>, reads: [] as string[], failingRead: '', failingWrite: '' },
   miniApps: { popularDApps: [{ name: 'Swap', url: 'https://swap.example' }], iconForUrl: (url: string) => `${url}icon.png` },
   fetchWidgetFile: vi.fn(),
   fetchWidgetRefresh: vi.fn(),
@@ -71,6 +71,8 @@ vi.mock('@/stores/app', () => ({
         await storedRead.imageSaves
       if (key === 'miniAppWidgetImageFailures')
         await storedRead.attemptSaves
+      if (key === 'miniAppWidgets')
+        await storedRead.listSaves
     },
     removeItem: async (key: string) => { memory.delete(key) },
   }),
@@ -227,7 +229,7 @@ beforeEach(() => {
   flags.widgetsSwitchedOff = false
   nimiqNetwork.height = 1000
   storedRead.imageFetches = storedRead.images = storedRead.imageSaves = Promise.resolve()
-  storedRead.attemptSaves = Promise.resolve()
+  storedRead.attemptSaves = storedRead.listSaves = Promise.resolve()
   storedRead.reads = []
   storedRead.failingRead = storedRead.failingWrite = ''
   app.language = 'en'
@@ -4421,6 +4423,51 @@ describe('per account', () => {
     await flushPromises()
     expect(accounts.saved.get('account-a')).toHaveLength(1)
     expect(accounts.saved.has('account-b')).toBe(false)
+  })
+
+  it('puts nothing of a wallet into another one unlocked while its saved copy was read, and leaves that one unrestored', async () => {
+    accounts.saved.set('account-a', [saved()])
+    const reading = deferred<void>()
+    accounts.reading = reading.promise
+    const store = await setup()
+    account.key = 'account-b'
+    await flushPromises()
+    reading.resolve()
+    await flushPromises()
+    expect(store.widgets).toEqual([])
+    expect(JSON.parse(memory.get('miniAppWidgets') ?? '[]')).toEqual([])
+    expect(memory.has(MARKER)).toBe(false)
+    expect(store.restoreFailed).toBe(false)
+    expect(accounts.writes).toEqual([])
+  })
+
+  it('marks nothing restored in another wallet unlocked while the restored list was stored', async () => {
+    accounts.saved.set('account-a', [saved()])
+    const saving = deferred<void>()
+    storedRead.listSaves = saving.promise
+    const store = await setup()
+    account.key = 'account-b'
+    await flushPromises()
+    saving.resolve()
+    await flushPromises()
+    expect(store.widgets).toEqual([])
+    expect(memory.get('miniAppWidgets')).toBe('[]')
+    expect(memory.has(MARKER)).toBe(false)
+    expect(store.restoreFailed).toBe(false)
+  })
+
+  it('does not count a failed read of a wallet\'s saved copy against another one unlocked meanwhile', async () => {
+    accounts.saved.set('account-a', [saved()])
+    const reading = deferred<void>()
+    accounts.reading = reading.promise
+    accounts.readError = new Error('keychain busy')
+    const store = await setup()
+    account.key = 'account-b'
+    await flushPromises()
+    reading.resolve()
+    await flushPromises()
+    expect(store.restoreFailed).toBe(false)
+    expect(memory.has(MARKER)).toBe(false)
   })
 
   it('saves a removal made while the save of its adding was still under way', async () => {
