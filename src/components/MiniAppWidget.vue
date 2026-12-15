@@ -90,13 +90,17 @@ const timeLeft = computed(() => {
 function chartDrawing(chart: WidgetView['chart']) {
   if (!chart || chart.points.length < 2)
     return undefined
-  const min = chart.kind === 'bars' ? Math.min(0, ...chart.points) : Math.min(...chart.points)
-  const span = Math.max(...chart.points) - min || 1
+  const range = chart.kind === 'bars' ? [0, ...chart.points] : chart.points
+  const min = Math.min(...range)
+  const span = Math.max(...range) - min || 1
   const y = (p: number) => 30 - ((p - min) / span) * 28
   if (chart.kind === 'line')
     return { kind: 'line' as const, points: chart.points.map((p, i) => `${(i / (chart.points.length - 1)) * 100},${y(p)}`).join(' ') }
   const width = 100 / chart.points.length
-  return { kind: 'bars' as const, bars: chart.points.map((p, i) => ({ x: i * width + width * 0.15, width: width * 0.7, y: y(p), height: 32 - y(p) })) }
+  return { kind: 'bars' as const, bars: chart.points.map((p, i) => {
+    const top = Math.min(y(p), y(0))
+    return { x: i * width + width * 0.15, width: width * 0.7, y: top, height: Math.max(y(p), y(0)) + 2 - top }
+  }) }
 }
 
 const chartShape = computed(() => chartDrawing(view.chart))

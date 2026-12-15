@@ -254,6 +254,19 @@ describe('miniAppWidget', () => {
     expect(render({ view: view({ size: '4x2', rows: [] }) }).find('polyline').attributes('points')).toMatch(/^0,30 /)
   })
 
+  it('draws bars without negative points from their foot, as before negative points were drawn', () => {
+    const bars = (points: number[]) => render({ view: view({ size: '4x2', rows: [], chart: { kind: 'bars', points } }) }).findAll('[data-testid="widget-chart"] rect').map(bar => [bar.attributes('y'), bar.attributes('height')])
+    expect(bars([0, 1, 3])).toEqual([['30', '2'], ['20.666666666666668', '11.333333333333332'], ['2', '30']])
+    expect(bars([2, 5, 7])).toEqual([['22', '10'], ['10', '22'], ['2', '30']])
+    expect(bars([0, 0])).toEqual([['30', '2'], ['30', '2']])
+  })
+
+  it('draws each bar between zero and its point, down for a negative one', () => {
+    const bars = (points: number[]) => render({ view: view({ size: '4x2', rows: [], chart: { kind: 'bars', points } }) }).findAll('[data-testid="widget-chart"] rect').map(bar => [Number(bar.attributes('y')), Number(bar.attributes('height'))])
+    expect(bars([-10, 0, 10])).toEqual([[16, 16], [16, 2], [2, 16]])
+    expect(bars([-4, -2])).toEqual([[2, 30], [2, 16]])
+  })
+
   it('truncates long texts', () => {
     const wrapper = render({ view: view({ label: 'W'.repeat(24) }) })
     expect(wrapper.find('[data-testid="widget-label"]').classes()).toEqual(expect.arrayContaining(['truncate', 'min-w-0']))
