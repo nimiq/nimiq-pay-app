@@ -11,13 +11,21 @@ vi.mock('@/stores/app', () => ({
 }))
 
 const allowAnyPhoneUnlock = ref(false)
+const isBiometricEnabled = ref(false)
 
 vi.mock('@/composables/useBiometric', () => ({
-  useBiometric: () => ({ allowAnyPhoneUnlock, isBiometricSupported: computed(() => allowAnyPhoneUnlock.value) }),
+  useBiometric: () => ({ allowAnyPhoneUnlock, isBiometricEnabled, isBiometricSupported: computed(() => allowAnyPhoneUnlock.value) }),
 }))
 
+const biometricEnabledAtDecrypt: boolean[] = []
+
 vi.mock('@/composables/useDecrypt', () => ({
-  useDecrypt: () => ({ decrypt: async () => undefined, decrypted: ref(true) }),
+  useDecrypt: () => ({
+    decrypt: async () => {
+      biometricEnabledAtDecrypt.push(isBiometricEnabled.value)
+    },
+    decrypted: ref(true),
+  }),
 }))
 
 vi.mock('@/composables/useDevice', () => ({
@@ -31,6 +39,9 @@ vi.mock('@/composables/useStringParser', () => ({
     PaymentRequest: 'paymentRequest',
     NimCashlink: 'nimCashlink',
   },
+  useStringParser: () => ({
+    getPaymentRequestData: async () => ({ data: undefined, error: 'The payment message is too long.' }),
+  }),
 }))
 
 describe('qrCodeScannerStep', () => {
@@ -53,6 +64,68 @@ describe('qrCodeScannerStep', () => {
     expect(callbacks.navigateTo).not.toHaveBeenCalled()
     expect(callbacks.next).not.toHaveBeenCalled()
     expect(callbacks.prev).not.toHaveBeenCalled()
+  })
+
+  it('shows the parse error of a payment link it cannot open', async () => {
+    const callbacks = {
+      navigateTo: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+      err: vi.fn(),
+      finalizeFlow: vi.fn(async () => {}),
+    } satisfies StepCallbacks
+    const step = await qrCodeScannerStep({
+      flowName: FlowName.Payment,
+      props: { expect: QRDataFormat.PaymentRequest },
+    })
+
+    await step.beforeRender?.({ qrCodeScanner: 'nimiq:NQ377C3VVMN8FRPNFXS9PLAGJMRE8SC6KUSQ?message=too-long' } as State, callbacks)
+
+    expect(callbacks.err).toHaveBeenCalledWith('The payment message is too long.')
+    expect(callbacks.navigateTo).not.toHaveBeenCalled()
+  })
+
+  it('leaves an address scanned earlier in the address flow alone', async () => {
+    const callbacks = {
+      navigateTo: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+      err: vi.fn(),
+      finalizeFlow: vi.fn(async () => {}),
+    } satisfies StepCallbacks
+    const step = await qrCodeScannerStep({
+      flowName: FlowName.AddressSelection,
+      props: { expect: QRDataFormat.AssetAddress },
+    })
+
+    await step.beforeRender?.({ qrCodeScanner: 'NQ377C3VVMN8FRPNFXS9PLAGJMRE8SC6KUSQ' } as State, callbacks)
+
+    expect(callbacks.err).not.toHaveBeenCalled()
+    expect(callbacks.navigateTo).not.toHaveBeenCalled()
+  })
+
+  it('leaves a payment picked while the link was loading alone', async () => {
+    const callbacks = {
+      navigateTo: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+      err: vi.fn(),
+      finalizeFlow: vi.fn(async () => {}),
+    } satisfies StepCallbacks
+    const step = await qrCodeScannerStep({
+      flowName: FlowName.Payment,
+      props: { expect: QRDataFormat.PaymentRequest },
+    })
+    const state = { qrCodeScanner: 'https://pay.example/slow-link' } as State
+    const scannedPayment = { recipient: 'NQ377C3VVMN8FRPNFXS9PLAGJMRE8SC6KUSQ', amount: 5 } as PaymentRequestData
+
+    const linkLoaded = step.beforeRender?.(state, callbacks)
+    state[StepName.QRCodeScanner] = scannedPayment
+    await linkLoaded
+
+    expect(callbacks.err).not.toHaveBeenCalled()
+    expect(callbacks.navigateTo).not.toHaveBeenCalled()
+    expect(state[StepName.QRCodeScanner]).toBe(scannedPayment)
   })
 })
 
@@ -123,5 +196,40 @@ describe('pinCodeConfirmStep', () => {
     expect(allowAnyPhoneUnlock.value).toBe(false)
     expect(callbacks.next).not.toHaveBeenCalled()
     expect(callbacks.navigateTo).toHaveBeenCalledExactlyOnceWith({ skipAheadBy: 2 })
+  })
+
+  it.each([
+    [FlowName.Login, false],
+    [FlowName.Setup, false],
+    [FlowName.ChangePin, true],
+  ])('in %s leaves biometric unlock enabled: %s', async (flowName, stillEnabled) => {
+    isBiometricEnabled.value = true
+    const step = await pinCodeConfirmStep({ flowName })
+
+    await step.beforeNext?.({ pinCode: '1234', pinCodeConfirm: '1234' } as State, {
+      navigateTo: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+      err: vi.fn(),
+      finalizeFlow: vi.fn(async () => {}),
+    })
+
+    expect(isBiometricEnabled.value).toBe(stillEnabled)
+  })
+
+  it('turns biometric unlock off before the new wallet is stored', async () => {
+    isBiometricEnabled.value = true
+    biometricEnabledAtDecrypt.length = 0
+    const step = await pinCodeConfirmStep({ flowName: FlowName.Login })
+
+    await step.beforeNext?.({ pinCode: '1234', pinCodeConfirm: '1234' } as State, {
+      navigateTo: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+      err: vi.fn(),
+      finalizeFlow: vi.fn(async () => {}),
+    })
+
+    expect(biometricEnabledAtDecrypt).toEqual([false])
   })
 })

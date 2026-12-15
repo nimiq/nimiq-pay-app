@@ -83,7 +83,7 @@ describe('pinInput', () => {
     type(sharedEl, '1234')
     await flushPromises()
 
-    expect(wrapper.emitted('done')).toEqual([['1234']])
+    expect(wrapper.emitted('done')).toEqual([['1234', false]])
   })
 
   it('drops keystrokes while no flow step is active (mid-navigation)', async () => {
@@ -104,7 +104,7 @@ describe('pinInput', () => {
     type(sharedEl, '4321')
     await flushPromises()
 
-    expect(confirm.emitted('done')).toEqual([['4321']])
+    expect(confirm.emitted('done')).toEqual([['4321', false]])
     expect(enter.emitted('done')).toBeUndefined()
   })
 
@@ -126,6 +126,6 @@ describe('pinInput', () => {
     await input.setValue('1234')
     await flushPromises()
 
-    expect(wrapper.emitted('done')).toEqual([['1234']])
+    expect(wrapper.emitted('done')).toEqual([['1234', false]])
   })
 })

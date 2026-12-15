@@ -16,15 +16,29 @@ msgstr ""
 msgid "\"{word}\" is an invalid recovery word"
 msgstr "\"{word}\" es una palabra de recuperación inválida"
 
-#: src/lib/mini-app-confirmation.ts:140
+#: src/lib/mini-app-confirmation.ts:344
+msgid "{appName} asks for a signature that can move {amount} from your wallet."
+msgstr ""
+
+#: src/lib/mini-app-confirmation.ts:345
+msgid "{appName} asks for a signature that can move funds from your wallet."
+msgstr ""
+
+#: src/lib/mini-app-confirmation.ts:342
+msgid ""
+"{appName} asks for a signature that lets {spender} move {amount} from your "
+"wallet."
+msgstr ""
+
+#: src/lib/mini-app-confirmation.ts:141
 msgid "{appName} asks to send this transaction:"
 msgstr "{appName} solicita enviar esta transacción:"
 
-#: src/lib/mini-app-confirmation.ts:306
+#: src/lib/mini-app-confirmation.ts:307
 msgid "{appName} asks to sign this message:"
 msgstr "{appName} solicita firmar este mensaje:"
 
-#: src/lib/mini-app-confirmation.ts:29
+#: src/lib/mini-app-confirmation.ts:30
 msgid ""
 "{appName} requests a Lightning payment for {description}. Choose what to "
 "spend."
@@ -32,19 +46,19 @@ msgstr ""
 "{appName} solicita un pago de Lightning por {description}. Elige con qué "
 "pagar."
 
-#: src/lib/mini-app-confirmation.ts:30
+#: src/lib/mini-app-confirmation.ts:31
 msgid "{appName} requests a Lightning payment. Choose what to spend."
 msgstr "{appName} solicita un pago de Lightning. Elige con qué pagar."
 
-#: src/lib/mini-app-confirmation.ts:192
+#: src/lib/mini-app-confirmation.ts:193
 msgid "{appName} requests this payment:"
 msgstr "{appName} solicita este pago:"
 
-#: src/lib/mini-app-confirmation.ts:342
+#: src/lib/mini-app-confirmation.ts:383
 msgid "{appName} wants to add and switch to this network:"
 msgstr "{appName} quiere añadir esta red y cambiar a ella:"
 
-#: src/lib/mini-app-confirmation.ts:155
+#: src/lib/mini-app-confirmation.ts:156
 msgid ""
 "{appName} wants to prepare payments and check Lightning invoice history for "
 "this wallet during this session."
@@ -52,11 +66,11 @@ msgstr ""
 "{appName} quiere preparar pagos y consultar el historial de facturas de "
 "Lightning de esta billetera durante esta sesión."
 
-#: src/lib/mini-app-confirmation.ts:343
+#: src/lib/mini-app-confirmation.ts:384
 msgid "{appName} wants to switch to this network:"
 msgstr "{appName} quiere cambiar a esta red:"
 
-#: src/lib/mini-app-confirmation.ts:61
+#: src/lib/mini-app-confirmation.ts:62
 msgid "{appName} will be able to:"
 msgstr "{appName} podrá:"
 
@@ -108,14 +122,14 @@ msgstr ""
 msgid "About"
 msgstr "Acerca de"
 
-#: src/components/settings/SettingsRoot.vue:32 src/lib/flows/steps.ts:544
+#: src/components/settings/SettingsRoot.vue:32 src/lib/flows/steps.ts:546
 msgid "Account"
 msgstr "Cuenta"
 
-#: src/lib/mini-app-confirmation.ts:104 src/lib/mini-app-confirmation.ts:109
-#: src/lib/mini-app-confirmation.ts:113 src/lib/mini-app-confirmation.ts:118
-#: src/lib/mini-app-confirmation.ts:126 src/lib/mini-app-confirmation.ts:131
-#: src/lib/mini-app-confirmation.ts:331
+#: src/lib/mini-app-confirmation.ts:105 src/lib/mini-app-confirmation.ts:110
+#: src/lib/mini-app-confirmation.ts:114 src/lib/mini-app-confirmation.ts:119
+#: src/lib/mini-app-confirmation.ts:127 src/lib/mini-app-confirmation.ts:132
+#: src/lib/mini-app-confirmation.ts:372
 msgid "Action"
 msgstr "Acción"
 
@@ -131,15 +145,15 @@ msgstr "Activando escáner"
 msgid "Add another address"
 msgstr "Añadir otra dirección"
 
-#: src/lib/mini-app-confirmation.ts:331 src/lib/mini-app-confirmation.ts:340
+#: src/lib/mini-app-confirmation.ts:372 src/lib/mini-app-confirmation.ts:381
 msgid "Add Network"
 msgstr "Añadir red"
 
-#: src/lib/mini-app-confirmation.ts:109 src/types/transactions.ts:108
+#: src/lib/mini-app-confirmation.ts:110 src/types/transactions.ts:108
 msgid "Add Stake"
 msgstr "Añadir al staking"
 
-#: src/lib/flows/steps.ts:555
+#: src/lib/flows/steps.ts:557
 msgid "Add to address book"
 msgstr "Añadir a la libreta de direcciones"
 
@@ -186,6 +200,10 @@ msgstr "Alias (opcional)"
 msgid "All"
 msgstr "Todo"
 
+#: src/lib/mini-app-confirmation.ts:340
+msgid "Allow access to your funds?"
+msgstr ""
+
 #: src/components/settings/SettingsSecurity.vue:16
 msgid "Allow face unlock and screen lock"
 msgstr ""
@@ -210,8 +228,8 @@ msgstr ""
 "¡Comprueba siempre que estás pagando a una dirección de Polygon o podrías "
 "perder tus fondos de forma permanente!"
 
-#: src/lib/mini-app-confirmation.ts:127 src/lib/mini-app-confirmation.ts:247
-#: src/lib/mini-app-confirmation.ts:92
+#: src/lib/mini-app-confirmation.ts:128 src/lib/mini-app-confirmation.ts:248
+#: src/lib/mini-app-confirmation.ts:331 src/lib/mini-app-confirmation.ts:93
 msgid "Amount"
 msgstr "Importe"
 
@@ -247,7 +265,7 @@ msgstr "Capturas de pantalla de la app"
 msgid "App Settings"
 msgstr "Ajustes de la app"
 
-#: src/lib/mini-app-confirmation.ts:347
+#: src/lib/mini-app-confirmation.ts:388
 msgid "Approve Network"
 msgstr "Aprobar red"
 
@@ -256,7 +274,7 @@ msgid "Are you sure you want to log out?"
 msgstr "¿Estás seguro de que quieres cerrar sesión?"
 
 #: src/components/TransactionDetails.vue:41
-#: src/lib/mini-app-confirmation.ts:245
+#: src/lib/mini-app-confirmation.ts:246
 msgid "Asset"
 msgstr "Activo"
 
@@ -310,7 +328,7 @@ msgstr "Este dispositivo no admite biometría"
 msgid "Bitcoin Lightning invoice expired."
 msgstr "La factura de Bitcoin Lightning ha expirado."
 
-#: src/lib/mini-app-confirmation.ts:171
+#: src/lib/mini-app-confirmation.ts:172
 msgid "Bitcoin merchant"
 msgstr "Comerciante que acepta Bitcoin"
 
@@ -349,9 +367,9 @@ msgstr "Calculando tarifa de Polygon..."
 #: src/components/ChatConfirmDialog.vue:12 src/components/PhoneInput.vue:63
 #: src/components/TheHomeTransactions.vue:68
 #: src/components/WithdrawalAddressList.vue:21
-#: src/composables/useBiometric.ts:48 src/composables/useMiniAppHost.ts:2052
-#: src/lib/mini-app-confirmation.ts:160 src/lib/mini-app-confirmation.ts:348
-#: src/lib/mini-app-confirmation.ts:36 src/lib/mini-app-confirmation.ts:70
+#: src/composables/useBiometric.ts:48 src/composables/useMiniAppHost.ts:2163
+#: src/lib/mini-app-confirmation.ts:161 src/lib/mini-app-confirmation.ts:37
+#: src/lib/mini-app-confirmation.ts:389 src/lib/mini-app-confirmation.ts:71
 msgid "Cancel"
 msgstr "Cancelar"
 
@@ -379,7 +397,7 @@ msgstr "Cobro de Cashlink"
 msgid "Cashlink has no balance"
 msgstr "El Cashlink no tiene fondos"
 
-#: src/lib/mini-app-confirmation.ts:333
+#: src/lib/mini-app-confirmation.ts:374
 msgid "Chain ID"
 msgstr "Chain ID"
 
@@ -412,7 +430,7 @@ msgstr "Comprobando tu cuenta"
 msgid "Choose a PIN"
 msgstr "Elije un PIN"
 
-#: src/lib/flows/steps.ts:512
+#: src/lib/flows/steps.ts:514
 msgid "Choose an address"
 msgstr "Elige una dirección"
 
@@ -436,8 +454,8 @@ msgstr "No se han podido cargar las participaciones del concurso"
 msgid "Complete"
 msgstr "Completar"
 
-#: src/components/BricksInput.vue:18 src/lib/mini-app-confirmation.ts:144
-#: src/lib/mini-app-confirmation.ts:290 src/modals/LogOutModal/Confirm.vue:22
+#: src/components/BricksInput.vue:18 src/lib/mini-app-confirmation.ts:145
+#: src/lib/mini-app-confirmation.ts:291 src/modals/LogOutModal/Confirm.vue:22
 msgid "Confirm"
 msgstr "Confirmar"
 
@@ -445,11 +463,11 @@ msgstr "Confirmar"
 msgid "Confirm and send"
 msgstr "Confirmar y enviar"
 
-#: src/lib/mini-app-confirmation.ts:139 src/lib/mini-app-confirmation.ts:286
+#: src/lib/mini-app-confirmation.ts:140 src/lib/mini-app-confirmation.ts:287
 msgid "Confirm Transaction"
 msgstr "Confirmar transacción"
 
-#: src/lib/flows/steps.ts:501
+#: src/lib/flows/steps.ts:503
 msgid "Confirm Withdrawal"
 msgstr "Confirmar retirada"
 
@@ -469,11 +487,11 @@ msgstr "Confirmado"
 msgid "Confirming"
 msgstr "Confirmando"
 
-#: src/lib/mini-app-confirmation.ts:69
+#: src/lib/mini-app-confirmation.ts:70
 msgid "Connect"
 msgstr "Conectar"
 
-#: src/lib/mini-app-confirmation.ts:60
+#: src/lib/mini-app-confirmation.ts:61
 msgid "Connect to {appName}"
 msgstr "Conectar con {appName}"
 
@@ -491,7 +509,7 @@ msgid "Consensus established."
 msgstr "Consenso establecido."
 
 #: src/components/PhoneInput.vue:64 src/components/ShowWords.vue:8
-#: src/lib/mini-app-confirmation.ts:159 src/lib/mini-app-confirmation.ts:35
+#: src/lib/mini-app-confirmation.ts:160 src/lib/mini-app-confirmation.ts:36
 msgid "Continue"
 msgstr "Continuar"
 
@@ -500,11 +518,11 @@ msgstr "Continuar"
 msgid "Continue and Pay"
 msgstr "Continuar y pagar"
 
-#: src/lib/mini-app-confirmation.ts:248
+#: src/lib/mini-app-confirmation.ts:249 src/lib/mini-app-confirmation.ts:326
 msgid "Contract"
 msgstr "Contrato"
 
-#: src/lib/mini-app-confirmation.ts:283
+#: src/lib/mini-app-confirmation.ts:284
 msgid "Contract Interaction"
 msgstr "Interacción con contrato"
 
@@ -524,7 +542,7 @@ msgstr "Copiar dirección"
 msgid "Copy code"
 msgstr "Copiar código"
 
-#: src/lib/flows/steps.ts:559
+#: src/lib/flows/steps.ts:561
 msgid "Copy or scan the address"
 msgstr "Copia o escanea la dirección"
 
@@ -553,7 +571,7 @@ msgstr "No se han podido verificar las transacciones pendientes"
 msgid "Couldn't verify this CPLink's recipient."
 msgstr ""
 
-#: src/lib/flows/steps.ts:660
+#: src/lib/flows/steps.ts:662
 msgid "Create a backup. It's the only way to recover your account."
 msgstr ""
 "Crea una respaldo de seguridad. Es la única forma de recuperar tu cuenta."
@@ -562,7 +580,7 @@ msgstr ""
 msgid "Create a Bluecode Barcode and show it at the cashier to pay."
 msgstr "Crea un código de barras Bluecode y muéstralo en la caja para pagar."
 
-#: src/lib/mini-app-confirmation.ts:104 src/types/transactions.ts:107
+#: src/lib/mini-app-confirmation.ts:105 src/types/transactions.ts:107
 msgid "Create Staker"
 msgstr "Crear staker"
 
@@ -625,7 +643,7 @@ msgstr ""
 "Criptociudad resultará en la pérdida permanente de cualquier punto que "
 "tengas actualmente."
 
-#: src/lib/mini-app-confirmation.ts:365
+#: src/lib/mini-app-confirmation.ts:406
 msgid "Deny"
 msgstr "Denegar"
 
@@ -693,7 +711,7 @@ msgstr "Introduce la contraseña de la función"
 msgid "Enter manually"
 msgstr "Introducir manualmente"
 
-#: src/lib/flows/steps.ts:393
+#: src/lib/flows/steps.ts:395
 msgid "Enter payment request"
 msgstr "Introducir solicitud de pago"
 
@@ -822,7 +840,7 @@ msgstr "Destacado"
 msgid "Features"
 msgstr "Funciones"
 
-#: src/lib/mini-app-confirmation.ts:95
+#: src/lib/mini-app-confirmation.ts:333 src/lib/mini-app-confirmation.ts:96
 msgid "Fee"
 msgstr "Tarifa"
 
@@ -850,15 +868,15 @@ msgstr "Tu NIM gratis está en camino"
 msgid "Full link:"
 msgstr "Enlace completo:"
 
-#: src/lib/mini-app-confirmation.ts:249 src/lib/mini-app-confirmation.ts:259
+#: src/lib/mini-app-confirmation.ts:250 src/lib/mini-app-confirmation.ts:260
 msgid "Gas Limit"
 msgstr "Límite de gas"
 
-#: src/lib/mini-app-confirmation.ts:276
+#: src/lib/mini-app-confirmation.ts:277
 msgid "Gas Price"
 msgstr "Precio del gas"
 
-#: src/components/settings/SettingsRoot.vue:6 src/lib/flows/steps.ts:539
+#: src/components/settings/SettingsRoot.vue:6 src/lib/flows/steps.ts:541
 msgid "General"
 msgstr "General"
 
@@ -887,7 +905,7 @@ msgstr "Recibe Puntos"
 msgid "Get Started"
 msgstr "Comenzar"
 
-#: src/lib/flows/steps.ts:559
+#: src/lib/flows/steps.ts:561
 msgid "Give it a name so you recognise it later"
 msgstr "Ponle un nombre para reconocerla después"
 
@@ -911,7 +929,7 @@ msgstr ""
 "Ayuda a impulsar el movimiento de adopción de las criptomonedas. Invita a un "
 "amigo y los dos recibiréis {amount} Puntos Criptociudad."
 
-#: src/lib/mini-app-confirmation.ts:301
+#: src/lib/mini-app-confirmation.ts:302
 msgid "Hex data: {data}"
 msgstr "Datos hexadecimales: {data}"
 
@@ -985,7 +1003,7 @@ msgid "Insufficient balance for this payment"
 msgstr "Saldo insuficiente para este pago"
 
 #: src/components/NimWithdraw.vue:170 src/components/PaymentAmountInput.vue:155
-#: src/composables/useMiniAppHost.ts:2256
+#: src/composables/useMiniAppHost.ts:2367
 msgid "Insufficient funds"
 msgstr "Fondos insuficientes"
 
@@ -1073,7 +1091,7 @@ msgstr "Datos del HTLC de NIM inválidos en el intercambio"
 
 #: src/composables/useStringParser.ts:171
 #: src/composables/useStringParser.ts:349 src/composables/useStringParser.ts:50
-#: src/lib/flows/steps.ts:578
+#: src/lib/flows/steps.ts:580
 msgid "Invalid Nimiq address"
 msgstr "Dirección Nimiq inválida"
 
@@ -1130,7 +1148,7 @@ msgid "Invalid URL"
 msgstr "URL no válida"
 
 #: src/composables/useQRScanner.ts:94 src/composables/useStringParser.ts:43
-#: src/lib/flows/steps.ts:571
+#: src/lib/flows/steps.ts:573
 msgid "Invalid USDT address"
 msgstr "Dirección USDT no válida"
 
@@ -1167,7 +1185,7 @@ msgstr ""
 "¡Invita a un amigo! | ¡Invita a un amigo y reciban {amount} Punto cada uno! "
 "| ¡Invita a un amigo y reciban {amount} Puntos cada uno!"
 
-#: src/lib/mini-app-confirmation.ts:158
+#: src/lib/mini-app-confirmation.ts:159
 msgid "Invoice"
 msgstr "Factura"
 
@@ -1201,7 +1219,7 @@ msgid ""
 "unlock, can open Nimiq Pay and access your funds."
 msgstr ""
 
-#: src/lib/mini-app-confirmation.ts:171
+#: src/lib/mini-app-confirmation.ts:172
 msgid "Lightning payment"
 msgstr "Pago de Lightning"
 
@@ -1282,11 +1300,11 @@ msgstr ""
 msgid "Matching submissions: {count}"
 msgstr "Participaciones encontradas: {count}"
 
-#: src/lib/mini-app-confirmation.ts:266
+#: src/lib/mini-app-confirmation.ts:267
 msgid "Max Fee"
 msgstr "Tarifa máxima"
 
-#: src/lib/mini-app-confirmation.ts:279
+#: src/lib/mini-app-confirmation.ts:280
 msgid "Max Total Fee"
 msgstr "Tarifa total máxima"
 
@@ -1295,15 +1313,15 @@ msgid "Meet the builders creating new experiences for Nimiq Pay."
 msgstr ""
 "Conoce a los creadores que dan vida a nuevas experiencias en Nimiq Pay."
 
-#: src/lib/mini-app-confirmation.ts:172
+#: src/lib/mini-app-confirmation.ts:173
 msgid "Merchant receives"
 msgstr "El comerciante recibe"
 
-#: src/components/TransactionDetails.vue:81 src/lib/mini-app-confirmation.ts:97
+#: src/components/TransactionDetails.vue:81 src/lib/mini-app-confirmation.ts:98
 msgid "Message"
 msgstr "Mensaje"
 
-#: src/components/settings/SettingsRoot.vue:25 src/lib/flows/steps.ts:543
+#: src/components/settings/SettingsRoot.vue:25 src/lib/flows/steps.ts:545
 #: src/modals/MenuModal.vue:40
 msgid "Mini Apps"
 msgstr "Mini Apps"
@@ -1323,8 +1341,8 @@ msgstr "Decimales mínimos de NIM"
 
 #: src/components/PaymentPreview.vue:85
 #: src/components/TransactionDetails.vue:46
-#: src/lib/mini-app-confirmation.ts:244 src/lib/mini-app-confirmation.ts:254
-#: src/lib/mini-app-confirmation.ts:332
+#: src/lib/mini-app-confirmation.ts:245 src/lib/mini-app-confirmation.ts:255
+#: src/lib/mini-app-confirmation.ts:373
 msgid "Network"
 msgstr "Red"
 
@@ -1332,11 +1350,11 @@ msgstr "Red"
 msgid "Network consensus lost."
 msgstr "Se ha perdido el consenso de la red."
 
-#: src/lib/mini-app-confirmation.ts:186
+#: src/lib/mini-app-confirmation.ts:187
 msgid "Network fee"
 msgstr "Tarifa de red"
 
-#: src/lib/mini-app-confirmation.ts:186
+#: src/lib/mini-app-confirmation.ts:187
 msgid "Network fee (included)"
 msgstr "Tarifa de red (incluida)"
 
@@ -1352,11 +1370,11 @@ msgstr "El ID de red no coincide"
 msgid "New"
 msgstr "Nuevo"
 
-#: src/lib/mini-app-confirmation.ts:114
+#: src/lib/mini-app-confirmation.ts:115
 msgid "New Active Stake"
 msgstr "Nuevo staking activo"
 
-#: src/lib/mini-app-confirmation.ts:120
+#: src/lib/mini-app-confirmation.ts:121
 msgid "New Validator"
 msgstr "Nuevo validador"
 
@@ -1385,7 +1403,7 @@ msgstr ""
 "Nimiq Pay depende de WebAssembly, que el modo de aislamiento de iOS bloquea. "
 "La app no puede funcionar hasta que desactives el modo de aislamiento."
 
-#: src/lib/mini-app-confirmation.ts:121
+#: src/lib/mini-app-confirmation.ts:122
 msgid "No"
 msgstr "No"
 
@@ -1424,6 +1442,10 @@ msgstr "Aún no hay novedades. Vuelve después de la próxima actualización."
 #: src/components/competition/MiniAppsCompetitionView.vue:134
 msgid "No entries in this cycle yet"
 msgstr "Aún no hay participaciones en esta ronda"
+
+#: src/lib/mini-app-confirmation.ts:336
+msgid "No expiry"
+msgstr ""
 
 #: src/components/competition/MiniAppsCompetitionView.vue:125
 msgid "No matching submissions"
@@ -1489,7 +1511,7 @@ msgstr "No se ha encontrado ningún HTLC de USDT en el intercambio"
 msgid "non-ASCII character (may impersonate Latin letters)"
 msgstr "carácter no ASCII (puede suplantar letras latinas)"
 
-#: src/lib/mini-app-confirmation.ts:281
+#: src/lib/mini-app-confirmation.ts:282
 msgid "Nonce"
 msgstr "Nonce"
 
@@ -1545,11 +1567,11 @@ msgstr "Pagar"
 msgid "PAY"
 msgstr "PAGAR"
 
-#: src/lib/mini-app-confirmation.ts:191 src/lib/mini-app-confirmation.ts:27
+#: src/lib/mini-app-confirmation.ts:192 src/lib/mini-app-confirmation.ts:28
 msgid "Pay Bitcoin Lightning"
 msgstr "Pagar con Bitcoin Lightning"
 
-#: src/lib/mini-app-confirmation.ts:196
+#: src/lib/mini-app-confirmation.ts:197
 msgid "Pay with {asset}"
 msgstr "Pagar con {asset}"
 
@@ -1593,7 +1615,7 @@ msgstr "Pago inválido"
 msgid "Payment is being processed"
 msgstr "El pago está siendo procesado"
 
-#: src/lib/flows/steps.ts:442 src/lib/flows/steps.ts:455
+#: src/lib/flows/steps.ts:444 src/lib/flows/steps.ts:457
 msgid "Payment preview"
 msgstr "Prevista del pago"
 
@@ -1602,8 +1624,8 @@ msgid "Payment rejected due to unknown reason"
 msgstr "Pago rechazado por un motivo desconocido"
 
 #: src/components/PaymentRequestDetectedNotification.vue:12
-#: src/components/PaymentRequestManualInput.vue:17 src/lib/flows/steps.ts:412
-#: src/lib/flows/steps.ts:423
+#: src/components/PaymentRequestManualInput.vue:17 src/lib/flows/steps.ts:414
+#: src/lib/flows/steps.ts:425
 msgid "Payment Request"
 msgstr "Solicitud de pago"
 
@@ -1631,7 +1653,7 @@ msgstr "Pago sin éxito"
 msgid "Payment was refunded"
 msgstr "El pago fue reembolsado"
 
-#: src/components/settings/SettingsRoot.vue:18 src/lib/flows/steps.ts:541
+#: src/components/settings/SettingsRoot.vue:18 src/lib/flows/steps.ts:543
 #: src/modals/MenuModal.vue:14
 msgid "Payments"
 msgstr "Pagos"
@@ -1761,7 +1783,7 @@ msgstr "La transacción de Polygon ha fallado"
 msgid "Position {position}: {glyph} ({code}). {reason}."
 msgstr "Posición {position}: {glyph} ({code}). {reason}."
 
-#: src/composables/useMiniAppHost.ts:2052
+#: src/composables/useMiniAppHost.ts:2163
 msgid "Preparing your Lightning payment"
 msgstr "Preparando tu pago de Lightning"
 
@@ -1769,7 +1791,7 @@ msgstr "Preparando tu pago de Lightning"
 msgid "Previous versions"
 msgstr "Versiones anteriores"
 
-#: src/lib/mini-app-confirmation.ts:271
+#: src/lib/mini-app-confirmation.ts:272
 msgid "Priority Fee"
 msgstr "Tarifa de prioridad"
 
@@ -1801,7 +1823,7 @@ msgstr "Protege tu aplicación Nimiq Pay con un PIN."
 msgid "Purchase"
 msgstr "Compra"
 
-#: src/lib/mini-app-confirmation.ts:121
+#: src/lib/mini-app-confirmation.ts:122
 msgid "Reactivate?"
 msgstr "¿Reactivar?"
 
@@ -1809,7 +1831,7 @@ msgstr "¿Reactivar?"
 msgid "Really delete your Cryptocity Points account?"
 msgstr "¿Realmente deseas eliminar tu cuenta de Puntos Criptociudad?"
 
-#: src/lib/mini-app-confirmation.ts:362
+#: src/lib/mini-app-confirmation.ts:403
 msgid "Reason"
 msgstr "Motivo"
 
@@ -1817,13 +1839,14 @@ msgstr "Motivo"
 msgid "Receive Push Notifications"
 msgstr "Recibir Notificaciones Push"
 
-#: src/lib/flows/steps.ts:589
+#: src/lib/flows/steps.ts:591
 msgid "Receive USDT on Polygon"
 msgstr "Recibir USDT en Polygon"
 
 #: src/components/PaymentPreview.vue:89
 #: src/components/TransactionDetails.vue:73
-#: src/lib/mini-app-confirmation.ts:246 src/lib/mini-app-confirmation.ts:91
+#: src/lib/mini-app-confirmation.ts:247 src/lib/mini-app-confirmation.ts:331
+#: src/lib/mini-app-confirmation.ts:92
 msgid "Recipient"
 msgstr "Destinatario"
 
@@ -1843,12 +1866,17 @@ msgstr "Actualizando conexión"
 msgid "Refunded"
 msgstr "Reembolsado"
 
-#: src/lib/mini-app-confirmation.ts:145 src/lib/mini-app-confirmation.ts:197
-#: src/lib/mini-app-confirmation.ts:291 src/lib/mini-app-confirmation.ts:311
+#: src/lib/mini-app-confirmation.ts:146 src/lib/mini-app-confirmation.ts:198
+#: src/lib/mini-app-confirmation.ts:292 src/lib/mini-app-confirmation.ts:312
+#: src/lib/mini-app-confirmation.ts:350
 msgid "Reject"
 msgstr "Rechazar"
 
-#: src/lib/mini-app-confirmation.ts:131 src/types/transactions.ts:112
+#: src/lib/mini-app-confirmation.ts:333
+msgid "Relay"
+msgstr ""
+
+#: src/lib/mini-app-confirmation.ts:132 src/types/transactions.ts:112
 msgid "Remove Stake"
 msgstr "Retirar del staking"
 
@@ -1856,7 +1884,7 @@ msgstr "Retirar del staking"
 msgid "Reopen Mini App on unlock"
 msgstr "Reabrir Mini App al desbloquear"
 
-#: src/lib/mini-app-confirmation.ts:67
+#: src/lib/mini-app-confirmation.ts:68
 msgid "Request approval for transactions"
 msgstr "Pedirte que apruebes transacciones"
 
@@ -1880,11 +1908,11 @@ msgstr "Volver a escanear NIM pendientes"
 msgid "Resend"
 msgstr "Reenviar"
 
-#: src/lib/mini-app-confirmation.ts:126 src/types/transactions.ts:111
+#: src/lib/mini-app-confirmation.ts:127 src/types/transactions.ts:111
 msgid "Retire Stake"
 msgstr "Retirar stake"
 
-#: src/lib/mini-app-confirmation.ts:154
+#: src/lib/mini-app-confirmation.ts:155
 msgid "Review Lightning payment"
 msgstr "Revisar pago de Lightning"
 
@@ -1896,7 +1924,7 @@ msgstr "Revocar"
 msgid "Rewards Notifications"
 msgstr "Notificaciones de recompensas"
 
-#: src/lib/mini-app-confirmation.ts:337
+#: src/lib/mini-app-confirmation.ts:378
 msgid "RPC Host"
 msgstr "Servidor RPC"
 
@@ -1906,7 +1934,7 @@ msgstr "Servidor RPC"
 msgid "Save"
 msgstr "Guardar"
 
-#: src/components/settings/SettingsPayments.vue:26 src/lib/flows/steps.ts:542
+#: src/components/settings/SettingsPayments.vue:26 src/lib/flows/steps.ts:544
 msgid "Saved addresses"
 msgstr "Direcciones guardadas"
 
@@ -1942,11 +1970,11 @@ msgstr "Escanear Cashlink"
 msgid "Scan incomplete. Try again later."
 msgstr "Escaneo incompleto. Inténtalo de nuevo más tarde."
 
-#: src/lib/flows/steps.ts:327 src/lib/flows/steps.ts:618
+#: src/lib/flows/steps.ts:327 src/lib/flows/steps.ts:620
 msgid "Scan QR code"
 msgstr "Escanear código QR"
 
-#: src/lib/flows/steps.ts:619
+#: src/lib/flows/steps.ts:621
 msgid "Scan the QR code to send NIM to this address"
 msgstr "Escanea el código QR para enviar NIM a esta dirección"
 
@@ -1959,7 +1987,7 @@ msgstr "Buscar un país"
 msgid "Search submissions"
 msgstr "Buscar participaciones"
 
-#: src/components/settings/SettingsRoot.vue:12 src/lib/flows/steps.ts:540
+#: src/components/settings/SettingsRoot.vue:12 src/lib/flows/steps.ts:542
 msgid "Security"
 msgstr "Seguridad"
 
@@ -1967,7 +1995,7 @@ msgstr "Seguridad"
 msgid "See words"
 msgstr "Ver palabras"
 
-#: src/lib/mini-app-confirmation.ts:65
+#: src/lib/mini-app-confirmation.ts:66
 msgid "See your address {address}"
 msgstr "Ver tu dirección {address}"
 
@@ -1983,7 +2011,7 @@ msgstr "Seleccionar una dirección…"
 msgid "Send"
 msgstr "Enviar"
 
-#: src/lib/flows/steps.ts:591
+#: src/lib/flows/steps.ts:593
 msgid "Send a transaction to the address below. Top up as much as you like."
 msgstr ""
 "Envía una transacción a la siguiente dirección. Recarga tanto saldo como "
@@ -1997,19 +2025,19 @@ msgstr "¿Enviar los registros de la app al soporte?"
 msgid "Send logs"
 msgstr "Enviar registros"
 
-#: src/lib/flows/steps.ts:556
+#: src/lib/flows/steps.ts:558
 msgid "Send NIM to this address"
 msgstr "Envíar NIM a esta dirección"
 
-#: src/lib/flows/steps.ts:589
+#: src/lib/flows/steps.ts:591
 msgid "Send NIM to top up"
 msgstr "Envía NIM para recargar saldo"
 
-#: src/lib/flows/steps.ts:591
+#: src/lib/flows/steps.ts:593
 msgid "Send USDT on Polygon to the address below."
 msgstr "Envía USDT en Polygon a la siguiente dirección."
 
-#: src/lib/flows/steps.ts:556
+#: src/lib/flows/steps.ts:558
 msgid "Send USDT to this address"
 msgstr "Envía USDT a esta dirección"
 
@@ -2025,11 +2053,11 @@ msgstr "Enviando..."
 msgid "Server not available"
 msgstr "Servidor no disponible"
 
-#: src/lib/mini-app-confirmation.ts:185
+#: src/lib/mini-app-confirmation.ts:186
 msgid "Service fee"
 msgstr "Tarifa de servicio"
 
-#: src/lib/mini-app-confirmation.ts:185
+#: src/lib/mini-app-confirmation.ts:186
 msgid "Service fee (included)"
 msgstr "Tarifa de servicio (incluida)"
 
@@ -2037,7 +2065,7 @@ msgstr "Tarifa de servicio (incluida)"
 msgid "Session closed"
 msgstr "Sesión cerrada"
 
-#: src/lib/mini-app-confirmation.ts:113 src/types/transactions.ts:109
+#: src/lib/mini-app-confirmation.ts:114 src/types/transactions.ts:109
 msgid "Set Active Stake"
 msgstr "Definir staking activo"
 
@@ -2045,15 +2073,15 @@ msgstr "Definir staking activo"
 msgid "Set an amount"
 msgstr "Establece un importe"
 
-#: src/lib/flows/steps.ts:538 src/modals/MenuModal.vue:51
+#: src/lib/flows/steps.ts:540 src/modals/MenuModal.vue:51
 msgid "Settings"
 msgstr "Ajustes"
 
-#: src/lib/mini-app-confirmation.ts:364
+#: src/lib/mini-app-confirmation.ts:405
 msgid "Share"
 msgstr "Compartir"
 
-#: src/lib/mini-app-confirmation.ts:357
+#: src/lib/mini-app-confirmation.ts:398
 msgid "Share device ID with {appName}?"
 msgstr "¿Compartir el ID del dispositivo con {appName}?"
 
@@ -2061,11 +2089,17 @@ msgstr "¿Compartir el ID del dispositivo con {appName}?"
 msgid "Show hidden transactions"
 msgstr "Mostrar transacciones ocultas"
 
-#: src/lib/mini-app-confirmation.ts:310
+#: src/lib/mini-app-confirmation.ts:311
 msgid "Sign"
 msgstr "Firmar"
 
-#: src/lib/mini-app-confirmation.ts:305
+#: src/lib/mini-app-confirmation.ts:349
+#, fuzzy
+#| msgid "Open anyway"
+msgid "Sign anyway"
+msgstr "Abrir de todos modos"
+
+#: src/lib/mini-app-confirmation.ts:306
 msgid "Sign Message"
 msgstr "Firmar mensaje"
 
@@ -2125,7 +2159,7 @@ msgid "Something went wrong signing the transaction"
 msgstr "Algo salió mal al firmar la transacción"
 
 #: src/composables/useApi.ts:337 src/composables/useApi.ts:345
-#: src/composables/useMiniAppHost.ts:2257 src/lib/tx.ts:205 src/lib/tx.ts:275
+#: src/composables/useMiniAppHost.ts:2368 src/lib/tx.ts:205 src/lib/tx.ts:275
 #: src/lib/tx.ts:378 src/lib/tx.ts:38 src/lib/tx.ts:57
 msgid "Something went wrong syncing your account"
 msgstr "Algo salió mal sincronizando tu cuenta"
@@ -2158,11 +2192,11 @@ msgstr "Algo ha ido mal. Vuelve a activar el inicio de sesión biométrico"
 msgid "Source code"
 msgstr "Código fuente"
 
-#: src/lib/mini-app-confirmation.ts:101
+#: src/lib/mini-app-confirmation.ts:102
 msgid "STAKING"
 msgstr "STAKING"
 
-#: src/lib/mini-app-confirmation.ts:85 src/types/transactions.ts:114
+#: src/lib/mini-app-confirmation.ts:86 src/types/transactions.ts:114
 msgid "Staking Contract"
 msgstr "Contrato de staking"
 
@@ -2215,12 +2249,12 @@ msgid "Swap timed out waiting for Lightning payment confirmation"
 msgstr ""
 "El intercambio ha expirado esperando la confirmación del pago de Lightning"
 
-#: src/lib/mini-app-confirmation.ts:331 src/lib/mini-app-confirmation.ts:340
-#: src/lib/mini-app-confirmation.ts:347
+#: src/lib/mini-app-confirmation.ts:372 src/lib/mini-app-confirmation.ts:381
+#: src/lib/mini-app-confirmation.ts:388
 msgid "Switch Network"
 msgstr "Cambiar de red"
 
-#: src/composables/useMiniAppHost.ts:456
+#: src/composables/useMiniAppHost.ts:562
 msgid "Switched to {chain}"
 msgstr "Se ha cambiado a {chain}"
 
@@ -2236,7 +2270,7 @@ msgstr "Toca tus NIM pendientes para añadirlos a tu saldo disponible."
 msgid "Terms of service"
 msgstr "Términos de servicio"
 
-#: src/lib/flows/steps.ts:673
+#: src/lib/flows/steps.ts:675
 msgid "Test your backup"
 msgstr "Prueba tu respaldo"
 
@@ -2260,7 +2294,7 @@ msgstr "La respuesta correcta es \"{correct}\"."
 msgid "The exchange rate is unfavorable. Please try again later"
 msgstr "El tipo de cambio es desfavorable. Inténtalo de nuevo más tarde"
 
-#: src/composables/useMiniAppHost.ts:2048
+#: src/composables/useMiniAppHost.ts:2159
 msgid "The Lightning payment could not be prepared in time. Please try again."
 msgstr ""
 "No se ha podido preparar el pago de Lightning a tiempo. Inténtalo de nuevo."
@@ -2329,7 +2363,7 @@ msgstr ""
 msgid "There are currently no free NIM available."
 msgstr "Por ahora no hay NIM gratis disponibles."
 
-#: src/lib/flows/steps.ts:659
+#: src/lib/flows/steps.ts:661
 msgid "There is no \"Forgot password\""
 msgstr "No hay \"Olvidé mi contraseña\""
 
@@ -2373,7 +2407,7 @@ msgstr ""
 msgid "This merchant is not registered to receive Points payments."
 msgstr "Este comerciante no está registrado para recibir pagos con Puntos."
 
-#: src/composables/useMiniAppHost.ts:433
+#: src/composables/useMiniAppHost.ts:539
 msgid "This network is not supported by Nimiq Pay"
 msgstr "Nimiq Pay no admite esta red"
 
@@ -2439,7 +2473,7 @@ msgstr ""
 msgid "This transaction will reappear in your history."
 msgstr "Esta transacción volverá a aparecer en tu historial."
 
-#: src/lib/mini-app-confirmation.ts:257
+#: src/lib/mini-app-confirmation.ts:258
 msgid "To"
 msgstr "Para"
 
@@ -2459,7 +2493,7 @@ msgstr "Cargo total"
 msgid "Total fees"
 msgstr "Tarifas totales"
 
-#: src/lib/flows/steps.ts:634
+#: src/lib/flows/steps.ts:636
 msgid "Transaction"
 msgstr "Transacción"
 
@@ -2493,6 +2527,10 @@ msgstr "Prueba con otra búsqueda o categoría."
 msgid "Turn it off, then reopen Nimiq Pay."
 msgstr "Desactívalo y vuelve a abrir Nimiq Pay."
 
+#: src/lib/mini-app-confirmation.ts:327
+msgid "Type"
+msgstr ""
+
 #: src/components/LiveChat.vue:173
 msgid "Type your message"
 msgstr "Escribe tu mensaje"
@@ -2513,7 +2551,7 @@ msgstr "Mostrar"
 msgid "Unhide transaction?"
 msgstr "¿Mostrar transacción?"
 
-#: src/lib/mini-app-confirmation.ts:358
+#: src/lib/mini-app-confirmation.ts:399
 msgid ""
 "Unique to this Mini App on this device. Cannot be used to track you across "
 "other Mini Apps."
@@ -2529,6 +2567,12 @@ msgstr "Desconocido"
 msgid "Unknown error processing payment request"
 msgstr "Error desconocido al procesar la solicitud de pago"
 
+#: src/lib/mini-app-confirmation.ts:322 src/lib/mini-app-confirmation.ts:329
+#, fuzzy
+#| msgid "Submitted {date}"
+msgid "unlimited {token}"
+msgstr "Enviada el {date}"
+
 #: src/composables/useBiometric.ts:47
 msgid "Unlock Nimiq Pay with your biometric data"
 msgstr "Desbloquea Nimiq Pay con tus datos biométricos"
@@ -2541,7 +2585,11 @@ msgstr "Desbloquea la app con la huella dactilar en lugar del PIN"
 msgid "Unlock the app using Touch ID/Face ID instead of PIN"
 msgstr "Desbloquea la app con Touch ID/Face ID en lugar del PIN"
 
-#: src/lib/mini-app-confirmation.ts:118 src/types/transactions.ts:110
+#: src/lib/mini-app-confirmation.ts:322
+msgid "up to {amount} {token}"
+msgstr ""
+
+#: src/lib/mini-app-confirmation.ts:119 src/types/transactions.ts:110
 msgid "Update Staker"
 msgstr "Actualizar staker"
 
@@ -2549,7 +2597,7 @@ msgstr "Actualizar staker"
 msgid "Updating connection"
 msgstr "Actualizando conexión"
 
-#: src/lib/mini-app-confirmation.ts:176
+#: src/lib/mini-app-confirmation.ts:177
 msgid "USDT fee allowance"
 msgstr "Margen para tarifas en USDT"
 
@@ -2557,7 +2605,7 @@ msgstr "Margen para tarifas en USDT"
 msgid "USDT is only available on mainnet. Switch to mainnet to use USDT."
 msgstr "USDT solo está disponible en mainnet. Cambia a mainnet para usar USDT."
 
-#: src/lib/mini-app-confirmation.ts:33
+#: src/lib/mini-app-confirmation.ts:34
 msgid "USDT on Polygon"
 msgstr "USDT en Polygon"
 
@@ -2577,11 +2625,17 @@ msgstr "Las solicitudes de staking de USDT no son compatibles"
 msgid "Use {amount}"
 msgstr "Usa {amount}"
 
-#: src/lib/mini-app-confirmation.ts:105
+#: src/lib/mini-app-confirmation.ts:336
+#, fuzzy
+#| msgid "Invalid amount"
+msgid "Valid until"
+msgstr "Importe no válido"
+
+#: src/lib/mini-app-confirmation.ts:106
 msgid "Validator"
 msgstr "Validador"
 
-#: src/lib/mini-app-confirmation.ts:258
+#: src/lib/mini-app-confirmation.ts:259
 msgid "Value"
 msgstr "Valor"
 
@@ -2609,7 +2663,7 @@ msgstr "Ver {name}"
 msgid "View on X"
 msgstr "Ver en X"
 
-#: src/lib/mini-app-confirmation.ts:66
+#: src/lib/mini-app-confirmation.ts:67
 msgid "View your balance and activity"
 msgstr "Ver tu saldo y actividad"
 
@@ -2652,7 +2706,7 @@ msgstr ""
 msgid "We value your opinion. Please enter at least ten characters."
 msgstr "Valoramos tu opinión. Por favor, introduce al menos diez caracteres."
 
-#: src/lib/flows/steps.ts:680
+#: src/lib/flows/steps.ts:682
 msgid "We're working on something special"
 msgstr "Estamos preparando algo especial"
 
@@ -2768,7 +2822,7 @@ msgstr ""
 msgid "Why this address is flagged"
 msgstr "Por qué se ha marcado esta dirección"
 
-#: src/components/NimWithdraw.vue:74 src/lib/flows/steps.ts:476
+#: src/components/NimWithdraw.vue:74 src/lib/flows/steps.ts:478
 #: src/views/HomeView.vue:40
 msgid "Withdraw"
 msgstr "Retirar"
@@ -2789,11 +2843,11 @@ msgstr "Retiro exitoso"
 msgid "Withdrawal unit"
 msgstr "Unidad de retiro"
 
-#: src/lib/flows/steps.ts:666
+#: src/lib/flows/steps.ts:668
 msgid "Write down these words"
 msgstr "Escribe estas palabras"
 
-#: src/lib/flows/steps.ts:667
+#: src/lib/flows/steps.ts:669
 msgid ""
 "Write the words below on a piece of paper in the exact order.\n"
 "Keep your recovery words safe and never share them with anyone!"
@@ -2813,11 +2867,11 @@ msgstr "Red incorrecta en la factura de Bitcoin Lightning."
 msgid "Wrong number of recovery words"
 msgstr "Número incorrecto de palabras de recuperación"
 
-#: src/lib/mini-app-confirmation.ts:121 src/lib/mini-app-confirmation.ts:283
+#: src/lib/mini-app-confirmation.ts:122 src/lib/mini-app-confirmation.ts:284
 msgid "Yes"
 msgstr "Sí"
 
-#: src/lib/mini-app-confirmation.ts:87
+#: src/lib/mini-app-confirmation.ts:88
 msgid "You"
 msgstr "Tú"
 
@@ -2892,7 +2946,7 @@ msgstr "Has recibido {amount}"
 msgid "You received Cryptocity Points"
 msgstr "Has recibido Puntos Criptociudad"
 
-#: src/lib/mini-app-confirmation.ts:173
+#: src/lib/mini-app-confirmation.ts:174
 msgid "You spend"
 msgstr "Pagas"
 
