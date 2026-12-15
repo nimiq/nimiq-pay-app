@@ -293,7 +293,10 @@ export const useMyApps = defineStore('my-apps', () => {
 
   function nameFor(appUrl: string): string {
     const origin = safeOrigin(appUrl, '')
-    return catalogName(appUrl) ?? useMiniApps().recentlyViewedDApps.find(app => stripTrailingSlash(app.url) === origin)?.name ?? safeHostname(appUrl)
+    return catalogName(appUrl)
+      ?? layouts.value[network]?.tiles.find((tile): tile is AppTile => tile.kind === 'app' && tile.appUrl === appUrl)?.name
+      ?? useMiniApps().recentlyViewedDApps.find(app => stripTrailingSlash(app.url) === origin)?.name
+      ?? safeHostname(appUrl)
   }
 
   function iconFor(appUrl: string): string {

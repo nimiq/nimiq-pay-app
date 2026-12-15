@@ -6,7 +6,7 @@ msgstr ""
 msgid "\"{word}\" is an invalid recovery word"
 msgstr ""
 
-#: src/stores/my-apps.ts:375
+#: src/stores/my-apps.ts:378
 msgid "{app} no longer offers a size that fits here"
 msgstr ""
 
@@ -93,7 +93,7 @@ msgstr ""
 msgid "{name} is now a widget"
 msgstr ""
 
-#: src/stores/my-apps.ts:415
+#: src/stores/my-apps.ts:418
 msgid "{name} is on page {n} of My Apps"
 msgstr ""
 
@@ -160,7 +160,7 @@ msgstr ""
 msgid "{w} × {h}"
 msgstr ""
 
-#: src/stores/my-apps.ts:375
+#: src/stores/my-apps.ts:378
 msgid "{widget} was removed"
 msgstr ""
 
@@ -238,7 +238,7 @@ msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:138
 #: src/components/MyAppsWidgetsSheet.vue:123
-#: src/stores/my-apps.ts:486
+#: src/stores/my-apps.ts:489
 msgid "Add"
 msgstr ""
 
@@ -294,7 +294,7 @@ msgstr ""
 msgid "Added"
 msgstr ""
 
-#: src/stores/my-apps.ts:415
+#: src/stores/my-apps.ts:418
 msgid "Added to My Apps"
 msgstr ""
 
@@ -1429,7 +1429,7 @@ msgstr ""
 msgid "Just the catalog"
 msgstr ""
 
-#: src/stores/my-apps.ts:483
+#: src/stores/my-apps.ts:486
 msgid "Keep {name} close?"
 msgstr ""
 
@@ -3090,7 +3090,7 @@ msgstr ""
 msgid "Version"
 msgstr ""
 
-#: src/stores/my-apps.ts:422
+#: src/stores/my-apps.ts:425
 msgid "View"
 msgstr ""
 

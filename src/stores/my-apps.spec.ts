@@ -413,6 +413,31 @@ describe('keeping apps', () => {
   })
 })
 
+describe('the name of an app', () => {
+  const LUMEN = 'http://127.0.0.1:8790/lumen/'
+
+  it('is the name of its kept app tile before a recently viewed app on its origin', async () => {
+    miniApps.recentlyViewedDApps = [{ name: '127.0.0.1/lumen', url: 'http://127.0.0.1:8790', icon: '' }]
+    const { myApps } = await setup()
+    myApps.keep({ url: LUMEN, name: 'Lumen Coffee' }, 'keep_toast')
+    expect(myApps.nameFor(LUMEN)).toBe('Lumen Coffee')
+  })
+
+  it('is the catalog\'s name before the kept app tile\'s', async () => {
+    const { myApps } = await setup()
+    myApps.keep({ url: 'https://swap.example', name: 'My Swap' }, 'keep_toast')
+    expect(myApps.nameFor('https://swap.example')).toBe('Swap')
+  })
+
+  it('is a recently viewed app\'s name, then the host, for an app with no kept tile', async () => {
+    miniApps.recentlyViewedDApps = [{ name: 'Alpha', url: 'https://alpha.example', icon: '' }]
+    const { myApps } = await setup()
+    myApps.keep({ url: LUMEN, name: 'Lumen Coffee' }, 'keep_toast')
+    expect(myApps.nameFor('https://alpha.example/pay/')).toBe('Alpha')
+    expect(myApps.nameFor('http://127.0.0.1:8790/other/')).toBe('127.0.0.1')
+  })
+})
+
 describe('offering to keep a closed Mini App', () => {
   const PLAIN = { url: 'https://plain.example/', name: 'Plain' }
   const offerToast = (name = 'Plain') => ({ message: `Keep ${name} close?`, duration: 4000, position: 'bottom', positionAnchor: 'my-apps-dots', htmlAttributes: { 'data-hold-ui': '' }, action: { label: 'Add', run: expect.any(Function) } })
