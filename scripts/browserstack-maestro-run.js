@@ -727,11 +727,12 @@ export function parseBrowserStackTime(value) {
  * build. Stop a still-running build of the same flow on the same device that started meanwhile, so
  * the retry does not run next to an orphan holding a parallel. Builds of the same flow from earlier
  * attempts are already finished or stopped, so they are skipped. The device check spares the other
- * platform's CI job, which runs the same flows at the same time. Returns the id of an orphan whose
- * stop failed, or null.
+ * platform's CI job, which runs the same flows at the same time. `unstoppedId` is an orphan whose
+ * stop failed; `lookupFailed` means an orphan may exist that this could not see.
  */
 export async function stopOrphanedBuild(request, { execute, devices }, postedAt) {
-  let unstopped = null
+  let unstoppedId = null
+  let lookupFailed = false
   try {
     const recent = await request('/builds?limit=10')
     for (const { id, start_time: startTime } of Array.isArray(recent) ? recent : (recent?.builds ?? [])) {
@@ -747,15 +748,16 @@ export async function stopOrphanedBuild(request, { execute, devices }, postedAt)
       if (sameFlow && !TERMINAL_STATUSES.has(String(build.status).toLowerCase())) {
         console.error(`⚠️ Found build ${id} started by the failed request; stopping it`)
         if (!await stopBuild(request, id)) {
-          unstopped = id
+          unstoppedId = id
         }
       }
     }
   }
   catch (error) {
     console.error(`::warning::Could not check for a build orphaned by the failed request: ${error.message}`)
+    lookupFailed = true
   }
-  return unstopped
+  return { unstoppedId, lookupFailed }
 }
 
 async function waitForBuild(request, buildId, timeoutSeconds) {
@@ -898,11 +900,24 @@ export async function collectEvidence(download, { session, testcase, appId, bund
   return { ...diagnosis, failingStep }
 }
 
-async function runAttempt(client, payload, { platform, timeoutSeconds, evidenceDirectory, secrets = [] }) {
+export async function runAttempt(client, payload, { platform, timeoutSeconds, evidenceDirectory, secrets = [] }) {
   let started
   // Lets the workflow's cleanup step stop builds a cancelled job or a failed stop leaves running.
   const activeBuildFile = path.join(evidenceDirectory, 'active-build.txt')
   const postedAt = Date.now()
+  // A FATAL attempt when a build may still be running, so no retry starts next to it; else null.
+  const checkForOrphan = async () => {
+    const { unstoppedId, lookupFailed } = await stopOrphanedBuild(client.request, payload, postedAt)
+    if (unstoppedId) {
+      fs.mkdirSync(evidenceDirectory, { recursive: true })
+      fs.writeFileSync(activeBuildFile, unstoppedId)
+      return { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'FATAL', signal: `Could not stop build ${unstoppedId}; it may still be running` }
+    }
+    if (lookupFailed) {
+      return { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'FATAL', signal: 'Could not check whether the failed request started a build; one may still be running' }
+    }
+    return null
+  }
   try {
     started = await client.request(`/${platform}/build`, {
       method: 'POST',
@@ -919,11 +934,9 @@ async function runAttempt(client, payload, { platform, timeoutSeconds, evidenceD
       await sleep(RATE_LIMIT_PAUSE_MS)
     }
     else if (!fatal) {
-      const orphanId = await stopOrphanedBuild(client.request, payload, postedAt)
-      if (orphanId) {
-        fs.mkdirSync(evidenceDirectory, { recursive: true })
-        fs.writeFileSync(activeBuildFile, orphanId)
-        return { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'FATAL', signal: `Could not stop build ${orphanId}; it may still be running` }
+      const orphanVerdict = await checkForOrphan()
+      if (orphanVerdict) {
+        return orphanVerdict
       }
     }
     return {
@@ -938,7 +951,8 @@ async function runAttempt(client, payload, { platform, timeoutSeconds, evidenceD
   const buildId = started?.build_id
   if (!buildId) {
     console.error(`❌ BrowserStack did not return a build id: ${redactSecrets(JSON.stringify(started), secrets).slice(0, 200)}`)
-    return { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'RETRYABLE', signal: 'BrowserStack did not return a build id' }
+    return await checkForOrphan()
+      ?? { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'RETRYABLE', signal: 'BrowserStack did not return a build id' }
   }
 
   console.log(`✅ Build started: ${buildId}`)

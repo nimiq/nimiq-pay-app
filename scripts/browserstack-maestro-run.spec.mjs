@@ -20,6 +20,7 @@ import {
   redactSecrets,
   renderReport,
   resolveOutcome,
+  runAttempt,
   shouldRetry,
   stopOrphanedBuild,
   summarizeResults,
@@ -855,10 +856,10 @@ describe('stopOrphanedBuild', () => {
       }
       return build
     }
-    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toBe('orphan')
+    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toEqual({ unstoppedId: 'orphan', lookupFailed: false })
   })
 
-  it('returns null when the orphan stops', async () => {
+  it('reports nothing left running when the orphan stops', async () => {
     const builds = [{ id: 'orphan', status: 'running', input_capabilities: { execute: flow, devices: ['iPhone 17 Pro-26'] } }]
     const request = async (endpoint, options) => {
       if (endpoint === '/builds?limit=10') {
@@ -866,6 +867,55 @@ describe('stopOrphanedBuild', () => {
       }
       return options?.method === 'POST' ? {} : builds[0]
     }
-    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toBeNull()
+    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toEqual({ unstoppedId: null, lookupFailed: false })
+  })
+})
+
+describe('runAttempt after a failed build request', () => {
+  const payload = { execute: ['flows/francisco_tests/about.yaml'], devices: ['iPhone 17 Pro-26'] }
+  const orphan = { id: 'orphan', status: 'running', input_capabilities: payload }
+
+  async function attemptWith(lookups, { started } = {}) {
+    const request = async (endpoint, options) => {
+      if (started && endpoint === '/ios/build') {
+        return started
+      }
+      if (options?.method === 'POST' || !(endpoint in lookups)) {
+        throw Object.assign(new Error('503 Service Unavailable'), { status: 503, transient: true })
+      }
+      return lookups[endpoint]
+    }
+    const evidenceDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'maestro-attempt-'))
+    try {
+      const attempt = await runAttempt({ request }, payload, { platform: 'ios', timeoutSeconds: 1, evidenceDirectory })
+      const marker = path.join(evidenceDirectory, 'active-build.txt')
+      return { ...attempt, marker: fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8') : null }
+    }
+    finally {
+      fs.rmSync(evidenceDirectory, { recursive: true })
+    }
+  }
+
+  it('is fatal when the build list cannot be read', async () => {
+    expect(await attemptWith({})).toMatchObject({ disposition: 'FATAL', marker: null })
+  })
+
+  it('is fatal when a listed build cannot be read', async () => {
+    expect(await attemptWith({ '/builds?limit=10': [{ id: 'orphan' }] })).toMatchObject({ disposition: 'FATAL', marker: null })
+  })
+
+  it('is fatal and keeps the build id when the orphan cannot be stopped', async () => {
+    expect(await attemptWith({ '/builds?limit=10': [{ id: 'orphan' }], '/builds/orphan': orphan })).toMatchObject({ disposition: 'FATAL', marker: 'orphan' })
+  })
+
+  it('is retryable when no build was started', async () => {
+    expect(await attemptWith({ '/builds?limit=10': [] })).toMatchObject({ disposition: 'RETRYABLE', marker: null })
+  })
+
+  it('checks for an orphan when the response has no build id', async () => {
+    const started = { message: 'Success' }
+    expect(await attemptWith({}, { started })).toMatchObject({ disposition: 'FATAL', marker: null })
+    expect(await attemptWith({ '/builds?limit=10': [{ id: 'orphan' }], '/builds/orphan': orphan }, { started })).toMatchObject({ disposition: 'FATAL', marker: 'orphan' })
+    expect(await attemptWith({ '/builds?limit=10': [] }, { started })).toMatchObject({ disposition: 'RETRYABLE', marker: null })
   })
 })
