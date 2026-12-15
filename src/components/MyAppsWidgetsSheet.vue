@@ -18,7 +18,7 @@ import MyAppsCatalogTile from '@/components/MyAppsCatalogTile.vue'
 import { i18n } from '@/i18n/i18n-setup'
 import { applyIconFallback } from '@/lib/mini-app-icons'
 import { localizeDefinition, refusalText, shapeOf, shapeSize } from '@/lib/mini-app-widgets'
-import { sizeOut, TILE_INSET_PX } from '@/lib/my-apps-grid'
+import { CARD_RADIUS_PX, sizeOut, TILE_INSET_PX } from '@/lib/my-apps-grid'
 import { keepOpenForToasts, WIDGETS_SHEET_TOAST_ANCHOR } from '@/lib/my-apps-pager'
 import { CATALOG_SHAPES, ICON, tileWithWidget } from '@/lib/my-apps-reconcile'
 import { useApp } from '@/stores/app'
@@ -46,6 +46,7 @@ type Preview = { kind: 'widget', view: WidgetView, shape: WidgetShape } | { kind
 interface Entry { key: string, name: string, shape: Shape, description?: string, preview: Preview, widget?: WidgetRef, current: boolean, elsewhere: boolean }
 
 const CELL_GAP_PX = 2 * TILE_INSET_PX
+const ICON_ENTRY_RADIUS_PX = 16
 
 const myApps = useMyApps()
 const widgets = useMiniAppWidgets()
@@ -170,7 +171,9 @@ const shown = computed(() => entries.value.map((entry) => {
     label = i18n.t('{name}, {w} by {h}, no room on this page', { name: entry.name, w, h }) /* A Widgets sheet entry for screen readers, e.g. "Price, 4 by 2, no room on this page" */
     meta = i18n.t('{shape} · No room on this page', { shape }) /* Under a Widgets sheet entry, e.g. "4 × 2 · No room on this page" */
   }
-  return { ...entry, room, label, meta, width: w * column - CELL_GAP_PX, height: h * rowPitch - CELL_GAP_PX, scale: isShape(entry.shape, ICON) ? 1 : widgetScale.value }
+  const isIcon = isShape(entry.shape, ICON)
+  const scale = isIcon ? 1 : widgetScale.value
+  return { ...entry, room, label, meta, width: w * column - CELL_GAP_PX, height: h * rowPitch - CELL_GAP_PX, scale, radius: isIcon ? ICON_ENTRY_RADIUS_PX : CARD_RADIUS_PX * scale }
 }))
 
 function choose(entry: Entry) {
@@ -272,8 +275,8 @@ function choose(entry: Entry) {
             <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3" :style="{ paddingBottom: 'max(env(safe-area-inset-bottom), 0.75rem)' }">
               <div ref="list" data-testid="widgets-sheet-list" class="rounded-[22px] bg-snow px-4 py-5" :aria-busy="loading || undefined">
                 <div v-if="loading" class="flex flex-wrap justify-center gap-3">
-                  <IonSkeletonText :animated="true" class="m-0 h-[120px] w-[45%] rounded-md" />
-                  <IonSkeletonText :animated="true" class="m-0 h-[120px] w-[45%] rounded-md" />
+                  <IonSkeletonText :animated="true" class="m-0 h-[120px] w-[45%] rounded-[20px]" />
+                  <IonSkeletonText :animated="true" class="m-0 h-[120px] w-[45%] rounded-[20px]" />
                 </div>
                 <p v-else-if="!shown.length" class="py-6 text-center text-sm text-space/60">
                   {{ $t('Widgets of this Mini App are not available') }}
@@ -293,9 +296,9 @@ function choose(entry: Entry) {
                     <div
                       inert
                       aria-hidden="true"
-                      class="pointer-events-none rounded-md"
+                      class="pointer-events-none"
                       :class="[{ 'opacity-40': !entry.room }, entry.current && 'ring-2 ring-sky ring-offset-4 ring-offset-snow']"
-                      :style="{ width: `${entry.width * entry.scale}px`, height: `${entry.height * entry.scale}px` }"
+                      :style="{ width: `${entry.width * entry.scale}px`, height: `${entry.height * entry.scale}px`, borderRadius: `${entry.radius}px` }"
                     >
                       <div class="origin-top-left" :style="{ width: `${entry.width}px`, height: `${entry.height}px`, transform: `scale(${entry.scale})` }">
                         <MiniAppWidget v-if="entry.preview.kind === 'widget'" :view="entry.preview.view" :shape="entry.preview.shape" :row-height="rowPitch" preview />

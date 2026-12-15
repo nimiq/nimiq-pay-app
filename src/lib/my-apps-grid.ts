@@ -2,6 +2,7 @@ export const GRID_COLS = 4
 export const MIN_ROWS = 4
 export const MAX_ROWS = 8
 export const TILE_INSET_PX = 5
+export const CARD_RADIUS_PX = 20
 const MIN_ROW_HEIGHT_PX = 100
 
 export interface Cell { r: number, c: number }

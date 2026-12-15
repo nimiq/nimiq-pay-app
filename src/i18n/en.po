@@ -115,17 +115,17 @@ msgid "{name} widgets"
 msgstr ""
 
 #. A Widgets sheet entry for screen readers, e.g. "Price, 2 by 1"
-#: src/components/MyAppsWidgetsSheet.vue:164
+#: src/components/MyAppsWidgetsSheet.vue:165
 msgid "{name}, {w} by {h}"
 msgstr ""
 
 #. A Widgets sheet entry for screen readers, e.g. "Price, 4 by 2, no room on this page"
-#: src/components/MyAppsWidgetsSheet.vue:170
+#: src/components/MyAppsWidgetsSheet.vue:171
 msgid "{name}, {w} by {h}, no room on this page"
 msgstr ""
 
 #. A Widgets sheet entry for screen readers, e.g. "Price, 2 by 1, on your page"
-#: src/components/MyAppsWidgetsSheet.vue:167
+#: src/components/MyAppsWidgetsSheet.vue:168
 msgid "{name}, {w} by {h}, on your page"
 msgstr ""
 
@@ -140,12 +140,12 @@ msgid "{percent} done"
 msgstr ""
 
 #. Under a Widgets sheet entry: its shape and what it shows, e.g. "2 × 1 · The NIM rate"
-#: src/components/MyAppsWidgetsSheet.vue:165
+#: src/components/MyAppsWidgetsSheet.vue:166
 msgid "{shape} · {description}"
 msgstr ""
 
 #. Under a Widgets sheet entry, e.g. "4 × 2 · No room on this page"
-#: src/components/MyAppsWidgetsSheet.vue:171
+#: src/components/MyAppsWidgetsSheet.vue:172
 msgid "{shape} · No room on this page"
 msgstr ""
 
@@ -155,7 +155,7 @@ msgid "{shape} · Page full"
 msgstr ""
 
 #. A tile's shape in My Apps, {w} columns wide and {h} rows high, e.g. "2 × 1"
-#: src/components/MyAppsWidgetsSheet.vue:163
+#: src/components/MyAppsWidgetsSheet.vue:164
 #: src/lib/mini-app-widgets.ts:284
 msgid "{w} × {h}"
 msgstr ""
@@ -172,7 +172,7 @@ msgstr ""
 msgid "A Mini App can have at most {count} widgets in My Apps"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:112
+#: src/components/MyAppsWidgetsSheet.vue:113
 msgid "A Mini App to add"
 msgstr ""
 
@@ -450,7 +450,7 @@ msgstr ""
 msgid "Backup your account before logging out"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:113
+#: src/components/MyAppsWidgetsSheet.vue:114
 msgid "Banner"
 msgstr ""
 
@@ -567,7 +567,7 @@ msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:2
 #: src/components/MyAppsCatalogTile.vue:45
-#: src/components/MyAppsWidgetsSheet.vue:117
+#: src/components/MyAppsWidgetsSheet.vue:118
 msgid "Catalog"
 msgstr ""
 
@@ -1033,16 +1033,16 @@ msgid "Faucet error - please try again."
 msgstr ""
 
 #: src/components/MyAppsCatalogTile.vue:102
-#: src/components/MyAppsWidgetsSheet.vue:112
+#: src/components/MyAppsWidgetsSheet.vue:113
 #: src/modals/PointsModal.vue:43
 msgid "Featured"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:114
+#: src/components/MyAppsWidgetsSheet.vue:115
 msgid "Featured Mini App with ♡ Add"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:114
+#: src/components/MyAppsWidgetsSheet.vue:115
 msgid "Featured, wide"
 msgstr ""
 
@@ -1188,8 +1188,8 @@ msgstr ""
 msgid "I have turned it off"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:111
-#: src/components/MyAppsWidgetsSheet.vue:143
+#: src/components/MyAppsWidgetsSheet.vue:112
+#: src/components/MyAppsWidgetsSheet.vue:144
 #: src/lib/mini-app-widgets.ts:284
 msgid "Icon"
 msgstr ""
@@ -1412,11 +1412,11 @@ msgstr ""
 msgid "Is this your phone number?"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:143
+#: src/components/MyAppsWidgetsSheet.vue:144
 msgid "Just the app"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:111
+#: src/components/MyAppsWidgetsSheet.vue:112
 msgid "Just the catalog"
 msgstr ""
 
@@ -1883,7 +1883,7 @@ msgstr ""
 msgid "Opening…"
 msgstr ""
 
-#: src/components/MyAppsWidgetsSheet.vue:113
+#: src/components/MyAppsWidgetsSheet.vue:114
 msgid "Opens the catalog"
 msgstr ""
 

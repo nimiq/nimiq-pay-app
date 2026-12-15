@@ -231,7 +231,7 @@ const ariaLabel = computed(() => {
 
 <template>
   <div
-    class="relative isolate flex h-full overflow-hidden rounded-md bg-white px-4 py-3 text-space transition-shadow duration-200 motion-reduce:transition-none"
+    class="relative isolate flex h-full overflow-hidden rounded-[20px] bg-white px-4 py-3 text-space transition-shadow duration-200 motion-reduce:transition-none"
     :class="[kind === 'strip' ? 'items-center gap-3' : 'flex-col', lifted ? 'shadow-[0_20px_44px_rgba(31,35,72,0.24),0_4px_10px_rgba(31,35,72,0.1)]' : 'shadow-card']"
     :data-testid="`mini-app-widget-${shape}`"
     :role="preview ? 'img' : undefined"
@@ -257,7 +257,7 @@ const ariaLabel = computed(() => {
       v-if="view.url && !preview"
       type="button"
       data-testid="widget-open"
-      class="absolute inset-0 rounded-md transition-colors active:bg-space/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky"
+      class="absolute inset-0 rounded-[20px] transition-colors active:bg-space/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky"
       :aria-label="ariaLabel"
       @click="emit('open', view.url!)"
     />

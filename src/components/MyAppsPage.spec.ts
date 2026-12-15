@@ -3117,7 +3117,9 @@ describe('the Widgets sheet', () => {
       ['chart', '2x1', true, 105],
     ])
     expect((previews[1]!.element.parentElement as HTMLElement).style.cssText).toBe('width: 326px; height: 95px; transform: scale(0.9);')
+    expect((previews[1]!.element.parentElement!.parentElement as HTMLElement).style.borderRadius).toBe('18px')
     expect(inSheet(wrapper, 'MyAppsAppTile')[0]!.props()).toMatchObject({ name: 'B', icon: `${B}logo.png` })
+    expect((inSheet(wrapper, 'MyAppsAppTile')[0]!.element.parentElement!.parentElement as HTMLElement).style.borderRadius).toBe('16px')
     expect(widgets.observe).toHaveBeenCalledOnce()
     expect(flags.refreshBlockedWidgetOrigins).toHaveBeenCalledOnce()
     expect(widgets.loadPreviewImages).toHaveBeenCalledExactlyOnceWith([B])

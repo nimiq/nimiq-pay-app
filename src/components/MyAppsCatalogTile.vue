@@ -130,7 +130,7 @@ watch(() => live && rotates && showsApp.value, (onScreen) => {
   </MyAppsAppTile>
   <div
     v-else
-    class="relative flex size-full min-w-0 overflow-hidden rounded-md bg-white text-left text-space transition-[transform,box-shadow] duration-150 ease-out motion-reduce:transition-none"
+    class="relative flex size-full min-w-0 overflow-hidden rounded-[20px] bg-white text-left text-space transition-[transform,box-shadow] duration-150 ease-out motion-reduce:transition-none"
     :class="[
       showsApp ? 'flex-col' : h === 1 ? 'items-center' : 'flex-col justify-between',
       isCompact ? 'p-3' : 'p-3.5',
@@ -146,7 +146,7 @@ watch(() => live && rotates && showsApp.value, (onScreen) => {
       type="button"
       data-testid="catalog-open"
       :aria-label="$t('Mini App Catalog')"
-      class="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky"
+      class="absolute inset-0 rounded-[20px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky"
     />
     <span
       aria-hidden="true"

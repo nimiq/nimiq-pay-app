@@ -15,8 +15,16 @@ const CORNERS = ['#166FD0', '#265DD7', '#166FD0', '#0582CA']
 
 interface Props { icon: boolean, handles: boolean, label?: string, screenGap?: { left: number, right: number } }
 
+function markPaths(props: Props) {
+  return mount(MyAppsHoldFrame, { props }).findAll('path[stroke-linecap="round"]')
+}
+
 function marks(props: Props) {
-  return mount(MyAppsHoldFrame, { props }).findAll('path[stroke-linecap="round"]').map(path => path.attributes('stroke'))
+  return markPaths(props).map(path => path.attributes('stroke'))
+}
+
+function markLengths(props: Props) {
+  return markPaths(props).map(path => Number(path.attributes('stroke-dasharray')!.split(' ')[0]))
 }
 
 function cornerRadius(props: Props) {
@@ -42,7 +50,15 @@ describe('myAppsHoldFrame', () => {
     Object.assign(size, { width: 70, height: 70 })
     expect(cornerRadius({ icon: true, handles: false })).toBeCloseTo(0.24 * 60 + 5 - halfLine)
     Object.assign(size, { width: 168, height: 210 })
-    expect(cornerRadius({ icon: false, handles: false })).toBeCloseTo(11 - halfLine)
+    expect(cornerRadius({ icon: false, handles: false })).toBeCloseTo(20 + 5 - halfLine)
+  })
+
+  it('draws corner marks over most of the corner\'s arc, and shorter edge bars', () => {
+    Object.assign(size, { width: 70, height: 70 })
+    expect(markLengths({ icon: true, handles: true })).toEqual([24, 18, 24, 24, 18, 24])
+    Object.assign(size, { width: 168, height: 210 })
+    expect(markLengths({ icon: false, handles: true })).toEqual([24, 34, 24, 34, 24, 34, 24, 34])
+    expect(markLengths({ icon: false, handles: false })).toEqual([34, 34, 34, 34])
   })
 
   it('gives each handle a 40 px touch area marked as hold UI, only where the tile can be resized', () => {

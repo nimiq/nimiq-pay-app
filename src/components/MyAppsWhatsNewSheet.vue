@@ -108,7 +108,7 @@ onBeforeUnmount(unregisterBack)
                     <span class="art-ring art-ring-first absolute left-[7px] top-px size-14 rounded-[16px] border-2 border-sky" />
                     <span class="art-ring art-ring-second absolute left-[77px] top-px size-14 rounded-[16px] border-2 border-sky" />
 
-                    <span class="art-card art-card-square absolute left-[5px] top-[5px] size-[130px] origin-top-left rounded-md bg-white shadow-card">
+                    <span class="art-card art-card-square absolute left-[5px] top-[5px] size-[130px] origin-top-left rounded-[14px] bg-white shadow-card">
                       <span class="art-face art-face-square absolute inset-x-2.5 bottom-2 top-[9px] flex flex-col">
                         <span class="flex h-5 shrink-0 items-center pl-[26px]">
                           <span class="h-1.5 w-11 rounded-full bg-space/10" />
@@ -122,7 +122,7 @@ onBeforeUnmount(unregisterBack)
                     </span>
                     <span class="art-icon art-icon-first absolute left-[12px] top-[6px] size-[46px] origin-top-left rounded-[24%] bg-algae shadow-card" />
 
-                    <span class="art-card art-card-wide absolute left-[75px] top-[5px] h-[60px] w-[130px] origin-top-left rounded-md bg-white shadow-card">
+                    <span class="art-card art-card-wide absolute left-[75px] top-[5px] h-[60px] w-[130px] origin-top-left rounded-[14px] bg-white shadow-card">
                       <span class="art-face art-face-wide absolute inset-x-2.5 bottom-[9px] top-2 flex flex-col">
                         <span class="flex h-4 shrink-0 items-center pl-[22px]">
                           <span class="h-1.5 w-11 rounded-full bg-space/10" />

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useElementSize } from '@vueuse/core'
 import { computed, useTemplateRef } from 'vue'
+import { CARD_RADIUS_PX } from '@/lib/my-apps-grid'
 import { handleReach } from '@/lib/my-apps-hold'
 
 const { icon, handles, label, screenGap } = defineProps<{
@@ -18,8 +19,7 @@ const LINE_PX = 1.5
 const MARK_PX = 3.5
 const STAND_OFF_PX = 5
 const ICON_RADIUS = 0.24
-const CARD_RADIUS_PX = 11
-const MARK_LENGTH_PX = { icon: 18, card: 24 }
+const MARK_LENGTH_PX = { icon: { corner: 24, edge: 18 }, card: { corner: 34, edge: 24 } }
 const CORNER = { tl: '#0582CA', tr: '#166FD0', bl: '#166FD0', br: '#265DD7' }
 const BAR = { t: '#0E7BCC', l: '#0E7BCC', r: '#1E66D3', b: '#1E66D3' }
 const GRIP_OUTSIDE_PX = 20
@@ -50,7 +50,7 @@ const outline = computed(() => {
   if (!w || !h)
     return undefined
   const inset = LINE_PX / 2
-  const radius = (icon ? ICON_RADIUS * (Math.min(w, h) - 2 * STAND_OFF_PX) + STAND_OFF_PX : CARD_RADIUS_PX) - inset
+  const radius = (icon ? ICON_RADIUS * (Math.min(w, h) - 2 * STAND_OFF_PX) : CARD_RADIUS_PX) + STAND_OFF_PX - inset
   const [x0, y0, x1, y1] = [inset, inset, w - inset, h - inset]
   const d = `M${w / 2} ${y0}H${x1 - radius}A${radius} ${radius} 0 0 1 ${x1} ${y0 + radius}V${y1 - radius}A${radius} ${radius} 0 0 1 ${x1 - radius} ${y1}H${x0 + radius}A${radius} ${radius} 0 0 1 ${x0} ${y1 - radius}V${y0 + radius}A${radius} ${radius} 0 0 1 ${x0 + radius} ${y0}Z`
   const top = x1 - radius - w / 2
@@ -58,7 +58,7 @@ const outline = computed(() => {
   const bottom = 2 * top
   const arc = Math.PI * radius / 2
   const perimeter = 2 * bottom + 2 * side + 4 * arc
-  const length = icon ? MARK_LENGTH_PX.icon : MARK_LENGTH_PX.card
+  const lengths = MARK_LENGTH_PX[icon ? 'icon' : 'card']
   const marks = [
     { key: 't', at: 0, color: BAR.t },
     { key: 'tr', at: top + arc / 2, color: CORNER.tr },
@@ -68,8 +68,10 @@ const outline = computed(() => {
     { key: 'bl', at: top + 2 * arc + side + bottom + arc / 2, color: CORNER.bl },
     { key: 'l', at: top + 3 * arc + side + bottom + side / 2, color: BAR.l },
     { key: 'tl', at: top + 3 * arc + 2 * side + bottom + arc / 2, color: CORNER.tl },
-  ].filter(mark => mark.key in CORNER || (resizable.value && !(icon && (mark.key === 't' || mark.key === 'b'))))
-  return { d, perimeter, length, marks }
+  ]
+    .filter(mark => mark.key in CORNER || (resizable.value && !(icon && (mark.key === 't' || mark.key === 'b'))))
+    .map(mark => ({ ...mark, length: mark.key in CORNER ? lengths.corner : lengths.edge }))
+  return { d, perimeter, marks }
 })
 </script>
 
@@ -90,8 +92,8 @@ const outline = computed(() => {
         :stroke="mark.color"
         :stroke-width="MARK_PX"
         stroke-linecap="round"
-        :stroke-dasharray="`${outline.length} ${outline.perimeter - outline.length}`"
-        :stroke-dashoffset="outline.length / 2 - mark.at"
+        :stroke-dasharray="`${mark.length} ${outline.perimeter - mark.length}`"
+        :stroke-dashoffset="mark.length / 2 - mark.at"
       />
     </svg>
     <span
