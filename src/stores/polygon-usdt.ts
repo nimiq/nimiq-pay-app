@@ -14,7 +14,7 @@ import { useLogger } from '@/composables/useLogger'
 import { toSeconds } from '@/composables/useTime'
 import { i18n } from '@/i18n/i18n-setup'
 import { isTestnet } from '@/lib'
-import { trackSwapCompleted, trackSwapFailed, trackTopUpReceived } from '@/lib/analytics'
+import { trackSwapCompleted, trackSwapFailed, trackTopUpReceived, trackUsdtPaymentRecovery } from '@/lib/analytics'
 import { Asset, Chain } from '@/lib/assets'
 import { addressesEqual, getRequiredContractEvent, toAddressTopic } from '@/lib/ethereum'
 import { isMockEnabled } from '@/lib/mock-mode'
@@ -1201,7 +1201,7 @@ export const usePolygonUsdt = defineStore('polygon-usdt', () => {
     const tx = parseStoredTransaction(await query<ExternalTransaction | null>(SQLQuery.GetTransactionByHash, [hash], { single: true }))
     const { status, timestamp, lookupFailed } = await getTransactionState(hash)
     const transactionsStore = useTransactions()
-    if (!lookupFailed)
+    if (!lookupFailed && status !== 'pending')
       await transactionsStore.updateTransactionStatus({ hash, status, timestamp })
 
     if (!tx || tx.transfer !== Transfer.UserPaymentToAtomicSwap || tx.chain !== Chain.Polygon || tx.meta?.secret || !tx.paymentRef)
@@ -1379,6 +1379,7 @@ export const usePolygonUsdt = defineStore('polygon-usdt', () => {
       )
       if (existingAttempt) {
         const reconciliation = await reconcileGaslessPaymentAttempt(existingAttempt)
+        trackUsdtPaymentRecovery({ outcome: reconciliation.status === 'mined' ? 'resolved' : reconciliation.status })
         if (reconciliation.status === 'unknown') {
           return {
             outcome: 'unknown',

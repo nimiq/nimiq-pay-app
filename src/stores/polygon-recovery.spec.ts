@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   confirmSwap: vi.fn(),
   provideFundingProof: vi.fn(),
   trackSwapStep: vi.fn(),
+  trackUsdtPaymentRecovery: vi.fn(),
   loggerError: vi.fn(),
   isUsdtMaintenanceActive: false,
   maintenance: { value: false },
@@ -77,7 +78,7 @@ vi.mock('@/composables/useLogger', () => ({
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (text: string) => text } }))
 vi.mock('@/lib', () => ({ isTestnet: true }))
 vi.mock('@/lib/mock-mode', () => ({ isMockEnabled: false }))
-vi.mock('@/lib/analytics', () => ({ trackSwapCompleted: vi.fn(), trackSwapFailed: vi.fn(), trackSwapStep: mocks.trackSwapStep, trackTopUpReceived: vi.fn() }))
+vi.mock('@/lib/analytics', () => ({ trackSwapCompleted: vi.fn(), trackSwapFailed: vi.fn(), trackSwapStep: mocks.trackSwapStep, trackTopUpReceived: vi.fn(), trackUsdtPaymentRecovery: mocks.trackUsdtPaymentRecovery }))
 vi.mock('@/stores/feature-flags', async () => {
   const { ref } = await import('vue')
   return {
@@ -786,6 +787,31 @@ describe('polygon payment submission through the store', () => {
     )
     expect(mocks.transactions.updateTransactionStatus).toHaveBeenCalledWith({ hash: mocks.relayHash, status: 'failed', timestamp: undefined })
     expect(persistedPaymentAttempt).toBeNull()
+    expect(mocks.trackUsdtPaymentRecovery).toHaveBeenCalledWith({ outcome: 'rejected' })
+  })
+
+  it('keeps a ruled-out payment failed while its transaction has no receipt', async () => {
+    mocks.gasless.relay.mockImplementationOnce(relayGaslessAs({ status: 'unclear' }))
+    mocks.transactions.updateTransactionStatus.mockImplementation(async ({ status }) => {
+      persistedPayment = { ...persistedPayment!, status }
+    })
+    const request = { recipient: mocks.walletAddress, amount: 1_000_000, fee: 1000, transfer: Transfer.UserPayment } as const
+    const firstStore = recreateStore()
+    firstStore.balance = 10_000_000
+    await firstStore.sendPayment(request, 'Payment')
+    let resolveReceipt!: (receipt: null) => void
+    mocks.provider.getTransactionReceipt.mockReturnValueOnce(new Promise((resolve) => {
+      resolveReceipt = resolve
+    }))
+    const store = recreateStore()
+    const poll = store.updateSingleTransaction(mocks.relayHash)
+    await vi.waitFor(() => expect(mocks.provider.getTransactionReceipt).toHaveBeenCalledWith(mocks.relayHash))
+    mocks.gasless.confirm.mockResolvedValueOnce({ status: 'expired', txHash: null, blockNumber: null, executedTransfer: null })
+    await store.sendPayment(request, 'Payment')
+    resolveReceipt(null)
+    await poll
+
+    expect(persistedPayment?.status).toBe('failed')
   })
 
   it('keeps a ruled-out attempt guarded when its pending payment cannot be marked as failed', async () => {
