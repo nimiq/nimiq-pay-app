@@ -605,11 +605,18 @@ const changePinFlow: FlowInit = async () => {
       return err(error)
 
     const { useBiometric } = await import('@/composables/useBiometric')
-    const { isBiometricEnabled, setPinToSecureStorage } = useBiometric()
-    if (isBiometricEnabled.value)
-      await setPinToSecureStorage(state[StepName.PinCode])
-
+    const { isBiometricEnabled, allowAnyPhoneUnlock, setPinToSecureStorage } = useBiometric()
     const { useToast } = await import('@/composables/useToast')
+    if (isBiometricEnabled.value) {
+      const { success } = await setPinToSecureStorage(state[StepName.PinCode], allowAnyPhoneUnlock.value, { skipAuth: true })
+      if (!success) {
+        isBiometricEnabled.value = false
+        allowAnyPhoneUnlock.value = false
+        useToast().setToast({ message: i18n.t('PIN changed, but biometric unlock was turned off. Turn it on again in Settings.'), type: 'error' })
+        return
+      }
+    }
+
     useToast().setToast({ message: i18n.t('PIN change successful') })
   }
   return { flowName, steps, onDone }

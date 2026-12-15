@@ -22,6 +22,10 @@ const state = vi.hoisted(() => ({
   trackWalletImported: vi.fn(),
   routerReplace: vi.fn(async () => {}),
   decrypt: vi.fn(async () => undefined),
+  changePin: vi.fn(async (): Promise<string | undefined> => undefined),
+  isBiometricEnabled: { value: false },
+  allowAnyPhoneUnlock: { value: false },
+  setPinToSecureStorage: vi.fn(async (): Promise<{ success: boolean, error?: string }> => ({ success: true })),
   decrypted: { value: true },
   phoneNumberVerified: false,
   showModal: vi.fn(async () => {}),
@@ -72,8 +76,17 @@ vi.mock('@/composables/useStringParser', () => ({
 vi.mock('@/composables/useDecrypt', () => ({
   useDecrypt: () => ({
     decrypt: state.decrypt,
+    changePin: state.changePin,
     decrypted: state.decrypted,
     clearPinInputTs: state.clearPinInputTs,
+  }),
+}))
+
+vi.mock('@/composables/useBiometric', () => ({
+  useBiometric: () => ({
+    isBiometricEnabled: state.isBiometricEnabled,
+    allowAnyPhoneUnlock: state.allowAnyPhoneUnlock,
+    setPinToSecureStorage: state.setPinToSecureStorage,
   }),
 }))
 
@@ -158,6 +171,7 @@ vi.mock('./steps', () => {
     qrCodeScannerStep: vi.fn(async () => step),
     paymentRequestManualInputStep: vi.fn(async () => step),
     paymentPreviewStep: vi.fn(async () => step),
+    pinCodeChange: vi.fn(async () => step),
     pinCodeStep: vi.fn(async () => step),
     pinCodeConfirmStep: vi.fn(async () => step),
     enableBiometricStep: vi.fn(async () => step),
@@ -316,6 +330,47 @@ describe('initializeFlow analytics and setup hooks', () => {
 
     expect(err).toHaveBeenCalledWith('Something went wrong decrypting the database')
     expect(state.routerReplace).not.toHaveBeenCalled()
+  })
+
+  describe('change PIN', () => {
+    const pins = { [StepName.PinCodeChange]: '1111', [StepName.PinCode]: '2222', [StepName.PinCodeConfirm]: '2222' }
+
+    beforeEach(() => {
+      state.changePin.mockClear()
+      state.isBiometricEnabled.value = true
+      state.allowAnyPhoneUnlock.value = true
+      state.setPinToSecureStorage.mockReset()
+      state.setPinToSecureStorage.mockResolvedValue({ success: true })
+    })
+
+    it('stores the new PIN for biometric unlock without a biometric prompt', async () => {
+      const { initializeFlow } = await import('./index')
+      await initializeFlow(FlowName.ChangePin)
+      const err = vi.fn()
+
+      await getLastCreatedFlow().onDone(pins, { err, setToast: vi.fn() })
+
+      expect(err).not.toHaveBeenCalled()
+      expect(state.changePin).toHaveBeenCalledWith('2222', '1111')
+      expect(state.setPinToSecureStorage).toHaveBeenCalledWith('2222', true, { skipAuth: true })
+      expect(state.isBiometricEnabled.value).toBe(true)
+      expect(state.setToast).toHaveBeenCalledWith({ message: 'PIN change successful' })
+    })
+
+    it('turns biometric unlock off when the new PIN cannot be stored', async () => {
+      state.setPinToSecureStorage.mockResolvedValue({ success: false, error: 'Error using SecureStorage' })
+      const { initializeFlow } = await import('./index')
+      await initializeFlow(FlowName.ChangePin)
+      const err = vi.fn()
+
+      await getLastCreatedFlow().onDone(pins, { err, setToast: vi.fn() })
+
+      expect(err).not.toHaveBeenCalled()
+      expect(state.isBiometricEnabled.value).toBe(false)
+      expect(state.allowAnyPhoneUnlock.value).toBe(false)
+      expect(state.setToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
+      expect(state.setToast).not.toHaveBeenCalledWith({ message: 'PIN change successful' })
+    })
   })
 
   it('reports the payment state readably when the scanned request has no data', async () => {
