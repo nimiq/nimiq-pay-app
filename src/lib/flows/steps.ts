@@ -145,6 +145,10 @@ export const pinCodeConfirmStep: StepInit = async ({ flowName }) => {
       if (flowName === Flow.ChangePin)
         return next()
 
+      const { isBiometricSupported, isBiometricEnabled, allowAnyPhoneUnlock } = (await import('@/composables/useBiometric')).useBiometric()
+      allowAnyPhoneUnlock.value = false
+      isBiometricEnabled.value = false
+
       const { isWeb } = (await import('@/composables/useDevice')).useDevice()
       const { decrypt, decrypted } = (await import('@/composables/useDecrypt')).useDecrypt()
 
@@ -163,9 +167,6 @@ export const pinCodeConfirmStep: StepInit = async ({ flowName }) => {
         err(i18n.t('Something went wrong decrypting the database'))
         return
       }
-
-      const { isBiometricSupported, allowAnyPhoneUnlock } = (await import('@/composables/useBiometric')).useBiometric()
-      allowAnyPhoneUnlock.value = false
 
       if (isBiometricSupported.value) {
         next()
