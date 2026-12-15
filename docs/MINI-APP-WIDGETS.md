@@ -20,7 +20,7 @@ Serve a `nimiq-pay-widgets.json` file next to your Mini App. Nimiq Pay asks for 
 
 **Where it may live.** Prefer your Mini App's own folder. Nimiq Pay reads the path of the first page your Mini App loads on the origin it was opened at as a folder (a launch redirected to another origin, `www.` included, gets no `window.nimiqPay` there), then tries its two nearest parent folders, then the site root, and the first valid file wins. For example `/a/b/c/d` tries `/a/b/c/d/`, `/a/b/c/`, `/a/b/` and `/` (the deeper parents are skipped), and `/my-app/index.html` tries `/my-app/index.html/`, `/my-app/` and `/`. A network error, a timeout, a 5xx answer or a 429 stops the search, so a parent folder's file is never taken for your Mini App when your own folder could not be reached. A 404 without `Access-Control-Allow-Origin` (see CORS above) counts as a network error, so in a nearer folder it stops the search before it reaches your file: send the header for every path that ends in `/nimiq-pay-widgets.json`, not only where your file is. Anything else that gives no valid file moves the search up a folder: any other answer than 200 (a 404, for example), a file over 32 KB, a redirect, a body that is not JSON, or an invalid file. The folder where the file was found is the widget's *scope*. Scope keeps the widgets of two Mini Apps on one origin apart, but they share the origin's limits and budgets (section 6) and its clears (section 4), and scope doesn't protect them from each other: a page in one folder can act for another folder's widgets, as pages of one origin can already script each other and read each other's storage. Put Mini Apps that must not trust each other on different origins.
 
-**Relative URLs** in the file (for example `"path": "./"`) resolve against the folder where the file was found. `path` and `refresh.url` may point anywhere on your site's origin and never off it. Everything must be https on a public domain name. For testing, a development build of Nimiq Pay, or any build with "Allow local Mini Apps" on in its dev menu, also accepts `localhost`, `.local` hosts and private IPv4 addresses, over plain http too (section 9).
+**Relative URLs** in the file (for example `"path": "./"`) resolve against the folder where the file was found. `path` and `refresh.url` may point anywhere on your site's origin and never off it. Everything must be https on a public domain name. For testing, a development build of Nimiq Pay, or any build with "Allow local Mini Apps" on in its dev menu, also accepts `localhost`, `.local` hosts and private IPv4 addresses, over plain http too; outside a development build, Android loads widgets over plain http only from `localhost` (section 9).
 
 **Keep each `path` (also on a row) in the widget's folder or at most two levels below it.** A tap opens your Mini App at that page, and the folder search above starts from it: for a widget in `/my-app/`, `/my-app/orders/12` still finds `/my-app/nimiq-pay-widgets.json`, but `/my-app/orders/12/receipt` does not, so the Mini App opened from the widget could not update it.
 
@@ -39,7 +39,7 @@ Serve a `nimiq-pay-widgets.json` file next to your Mini App. Nimiq Pay asks for 
 | `widgets[].images` | Optional images a background can use by key (see below). |
 | `widgets[].permissions` | Optional list of what the widget asks to send with its refreshes. Today only `"addresses"`; others are dropped. See below. |
 | `widgets[].refresh` | Optional `{ "url", "every" }` so the resting state updates from your server (section 5). |
-| `widgets[].translations` | Optional, keyed by two-letter language (`"es"`); other keys, such as `"pt-BR"`, are ignored. Each entry may repeat `name`, `description`, `content` and `demo`. Nimiq Pay picks the user's language and falls back to the top-level fields. |
+| `widgets[].translations` | Optional, keyed by lower-case two-letter language (`"es"`); other keys, such as `"pt-BR"` or `"ES"`, are ignored. Each entry may repeat `name`, `description`, `content` and `demo`. Nimiq Pay picks the user's language and falls back to the top-level fields. |
 
 **The default widget and the default shape.** The first widget in `widgets` is your Mini App's default widget: the one your app's icon in My Apps turns into when the user drags its corner. The first shape in a widget's `sizes` is its default shape: the widget takes it when your Mini App adds it or the icon turns into it, or else the largest shape it offers that fits the page. In the Widgets sheet the user can pick any shape you list. So put first the widget, and the shape, that you most want people to see.
 
@@ -64,7 +64,7 @@ Nimiq Pay's languages today are `en`, `de`, `es`, `fr` and `pt`, so only these t
 "images": { "hero": { "url": "art/hero.webp", "sha256": "<64 hex characters>" } }
 ```
 
-Any other key in `images`, or a `background.image` text that breaks these rules, makes the whole file invalid (in a state, the state is refused). `sha256` is the SHA-256 of the image file, in hex (`shasum -a 256 art/hero.webp`). At most 8 per widget, each a PNG, JPEG or WebP (checked from its bytes; no SVG or GIF) of at most 1 MB (Nimiq Pay stops the download there and gives each image 60 seconds) and 1024 × 1024 pixels, on your own origin. Like the widget file, images need the CORS header above and must not redirect. A state you push, a refresh answer and their `next` states can carry an image instead of a key, for example one for this user, at most 4 such image objects in a state and its later states together, told apart by their hash (keys of the file's images don't count). The widget file takes keys only.
+Any other key in `images`, or a `background.image` text that breaks these rules, makes the whole file invalid (in a state, the state is refused). `sha256` is the SHA-256 of the image file, in hex (`shasum -a 256 art/hero.webp`). At most 8 per widget, each a PNG, JPEG or WebP (checked from its bytes; no SVG or GIF) of at most 1 MB (Nimiq Pay stops the download there, and gives each image 60 seconds to download and up to 60 more to decode) and 1024 × 1024 pixels, on your own origin. Like the widget file, images need the CORS header above and must not redirect. A state you push, a refresh answer and their `next` states can carry an image instead of a key, for example one for this user, at most 4 such image objects in a state and its later states together, told apart by their hash (keys of the file's images don't count). The widget file takes keys only.
 
 ```js
 background: { image: { url: '/w/7f3c9a.png', sha256: '<64 hex characters>' } }
@@ -195,10 +195,10 @@ An amount's number is never broken across lines. On `2x2` the currency can move 
 - a shape it doesn't know is dropped; a widget with no shape it knows is left out of the file, and the rest of the file stays valid;
 - a tone it doesn't know is `neutral`;
 - a chart kind it doesn't know means no chart, and a background kind it doesn't know means no background;
-- a translation key that isn't a two-letter code is dropped;
+- a translation key that isn't a lower-case two-letter code is dropped;
 - unknown fields are ignored, and unknown permissions dropped.
 
-Still refused: a `v` other than `1`, a trigger or a value kind it doesn't know, and a known field of the wrong type or shape (a shape or tone that is not a string, for example).
+Still refused: a `v` other than `1`, a trigger, value or countdown kind it doesn't know, a transaction `status` other than `confirmed` or `failed`, and a known field of the wrong type or shape (a shape or tone that is not a string, for example).
 
 ## 4. `window.nimiqPay.widgets`
 
@@ -343,7 +343,7 @@ export default {
 }
 ```
 
-All widgets of your site share one refresh budget (section 6), whichever Mini App they belong to, so more widgets do not buy more requests. A refresh over budget waits until the budget allows it. Each is due up to 30 seconds after its interval, at random, so that devices do not all ask at once. Your first refresh after an add or after the user logs back in, and pull to refresh, do not wait, though they count. A failing refresh keeps the last state and is retried after twice its interval, then four times, doubling with each failure, but never more than 30 minutes after the failure, so a long interval is retried sooner than its interval while it fails. A `Retry-After` can push a retry later, up to a day. After three failures the card adds "Not updated since 14:05". Pull to refresh on Home refreshes widgets and re-checks their files right away, but each at most once a minute.
+All widgets of your site share one refresh budget (section 6), whichever Mini App they belong to, so more widgets do not buy more requests. A refresh over budget waits until the budget allows it. Each refresh is due up to 30 seconds after its interval, at random, so that devices do not all ask at once: `every: 60` uses up the hour's 30 refreshes within 30 to 45 minutes of My Apps on screen, and `every: 120` reaches the limit of 60 per 3 hours after about two hours. A refresh held back by the budget is not a failure, so the card keeps its last state without a note until the budget allows the next one: a card meant to stay current all day needs `every` of 600 s or more. Your first refresh after an add or after the user logs back in, and pull to refresh, do not wait, though they count. A failing refresh keeps the last state and is retried after twice its interval, then four times, doubling with each failure, but never more than 30 minutes after the failure, so a long interval is retried sooner than its interval while it fails. A `Retry-After` can push a retry later, up to a day. After three failures the card adds "Not updated since 14:05". Pull to refresh on Home refreshes widgets and re-checks their files right away, but each at most once a minute.
 
 **Rules.**
 
@@ -379,7 +379,7 @@ All widgets of your site share one refresh budget (section 6), whichever Mini Ap
 | Image downloads, one site (all its widgets) | 60 per hour, 120 per 24 hours |
 | Refresh interval | 60 s to 24 h |
 | Times | within 30 days of now |
-| Network timeouts | Widget file and refresh: 15 s. Each image: 60 s |
+| Network timeouts | Widget file and refresh: 15 s. Each image: 60 s to download, 60 s to decode |
 
 A state that breaks a rule (a wrong type, two kinds in one value, too many rows, a bad `refresh.url`, a `path` that is not a string, an empty text) is refused whole and `update` rejects with `INVALID_STATE`, its message naming the field, so you can find the problem:
 
