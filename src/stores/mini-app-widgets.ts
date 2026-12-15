@@ -966,7 +966,7 @@ export const useMiniAppWidgets = defineStore('mini-app-widgets', () => {
       }
       // Not the error, which quotes the URL: it can be a secret, and the log can be shared.
       const status = result.status ?? (result.kind === 'unreachable' ? 'network' : result.kind)
-      logger.warn('Widget refresh failed', key, status)
+      logger.warn('Widget refresh failed', originOf(widget.scope), widget.widgetId, status)
       if (refreshFailuresRead.value) {
         const failure = `${originOf(widget.scope)} ${status}`
         const { day, counts } = refreshFailures.value

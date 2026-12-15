@@ -867,21 +867,22 @@ describe('analytics', () => {
     expect(trackWidgetRefreshFailures).toHaveBeenCalledTimes(2)
   })
 
-  it('names a failure by its HTTP status, as network, as invalid for a state it refused, or as refused, in the log too', async () => {
+  it('names a failure by its HTTP status, as network, as invalid for a state it refused, or as refused, in the log too, by origin and widget id', async () => {
     const store = await setup()
     add(store, SCOPE, refreshing())
     add(store, 'https://a.example/', refreshing())
-    add(store, 'https://b.example/', refreshing())
+    add(store, 'https://b.example/alice/', refreshing())
     add(store, 'https://c.example/', refreshing())
     fetchWidgetRefresh.mockImplementation(async (_refresh, _params, scope: string) => ({
       'https://swap.example/': { ok: false, error: 'gone', transient: false, kind: 'refused', status: 410 },
       'https://a.example/': { ok: false, error: 'bad state', transient: false, kind: 'invalid' },
-      'https://b.example/': { ok: false, error: 'redirected', transient: false, kind: 'refused' },
+      'https://b.example/alice/': { ok: false, error: 'redirected', transient: false, kind: 'refused' },
       'https://c.example/': { ok: false, error: 'offline', transient: true, kind: 'unreachable' },
     })[scope])
     await store.tick({ chain: fakeChain(), at: NOW })
-    expect(logged).toHaveBeenCalledWith('Widget refresh failed', 'https://b.example/#swap', 'refused')
-    expect(logged).toHaveBeenCalledWith('Widget refresh failed', 'https://c.example/#swap', 'network')
+    expect(logged).toHaveBeenCalledWith('Widget refresh failed', 'https://b.example', 'swap', 'refused')
+    expect(logged).toHaveBeenCalledWith('Widget refresh failed', 'https://c.example', 'swap', 'network')
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('alice')
     await store.tick({ chain: fakeChain(), at: NOW + DAY })
     expect(trackWidgetRefreshFailures.mock.calls).toEqual(expect.arrayContaining([['https://swap.example', '410', 1], ['https://a.example', 'invalid', 1], ['https://b.example', 'refused', 1], ['https://c.example', 'network', 1]]))
     expect(trackWidgetRefreshFailures).toHaveBeenCalledTimes(4)
