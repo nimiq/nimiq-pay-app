@@ -133,6 +133,8 @@ export const useMyApps = defineStore('my-apps', () => {
   const { closeAllModals } = useModal()
   const locks = useLocks()
 
+  /** Whether My Apps is there: switched on in Settings and, for as long as widgets are Experimental, not paused. Otherwise it has no pages, offers nothing and starts no edit, and its layout stays stored. */
+  const enabled = computed(() => widgets.active)
   const ready = ref(false)
   /** The tile just added, kept or asked for by a toast's View: the pager turns to its page, and that page pulses it once shown and clears this. */
   const shownTileId = ref<string>()
@@ -308,7 +310,7 @@ export const useMyApps = defineStore('my-apps', () => {
     const drawn = layout && (widgets.active ? layout : iconView(layout))
     return (drawn?.tiles ?? []).map(tile => tile.kind === 'app' ? { ...tile, name: catalogName(tile.appUrl) ?? tile.name } : tile)
   })
-  const pages = computed(() => pageCount(tiles.value))
+  const pages = computed(() => enabled.value ? pageCount(tiles.value) : 0)
   const appTiles = computed(() => tiles.value.filter((tile): tile is AppTile => tile.kind === 'app').sort((a, b) => a.p - b.p || a.r - b.r || a.c - b.c))
   const keptAppUrls = computed(() => (layouts.value[network]?.tiles ?? []).flatMap(tile => tile.kind === 'app' ? [tile.appUrl] : []))
 
@@ -389,10 +391,10 @@ export const useMyApps = defineStore('my-apps', () => {
     layouts.value = { ...layouts.value, [network]: layout }
   }
 
-  /** The stored layout an edit changes: while widgets are off, the one My Apps shows. */
+  /** The stored layout an edit changes. None while My Apps is off. */
   function editable(): StoredLayout | undefined {
     const layout = layouts.value[network]
-    if (!ready.value || !layout)
+    if (!enabled.value || !ready.value || !layout)
       return undefined
     return widgets.active ? layout : iconView(layout)
   }
@@ -424,7 +426,7 @@ export const useMyApps = defineStore('my-apps', () => {
         ? {
             label: i18n.t('View'),
             run: () => {
-              if (!tiles.value.some(it => it.id === tileId))
+              if (!enabled.value || !tiles.value.some(it => it.id === tileId))
                 return
               void closeAllModals()
               shownTileId.value = tileId
@@ -442,9 +444,9 @@ export const useMyApps = defineStore('my-apps', () => {
       shownTileId.value = tile.id
   }
 
-  /** The tile My Apps is asked to show and its page counted from 0, while that tile exists. */
+  /** The tile My Apps is asked to show and its page counted from 0, while My Apps is there and that tile exists. */
   const shown = computed(() => {
-    const tile = tiles.value.find(it => it.id === shownTileId.value)
+    const tile = enabled.value ? tiles.value.find(it => it.id === shownTileId.value) : undefined
     return tile && { page: tile.p, tileId: tile.id }
   })
   watch(() => shownTileId.value !== undefined && !shown.value, gone => gone && (shownTileId.value = undefined))
@@ -473,9 +475,9 @@ export const useMyApps = defineStore('my-apps', () => {
   const offered = new Set<string>()
   const removed = new Set<string>()
 
-  /** Offers a toast to keep a Mini App that just closed, once per launch and never for one the user removed this launch. Shows nothing before My Apps is ready or while the app is in the background. */
+  /** Offers a toast to keep a Mini App that just closed, once per launch and never for one the user removed this launch. Shows nothing while My Apps is off, before it is ready or while the app is in the background. */
   function offerKeep(app: { url: string, name: string }): void {
-    if (!isMiniAppsEnabled || !ready.value || locks.isAppInBackground || isKept(app.url))
+    if (!isMiniAppsEnabled || !enabled.value || !ready.value || locks.isAppInBackground || isKept(app.url))
       return
     const appUrl = appUrlFor(app.url, [...offered, ...removed])
     if (offered.has(appUrl) || removed.has(appUrl))
@@ -762,6 +764,7 @@ export const useMyApps = defineStore('my-apps', () => {
   }
 
   return {
+    enabled,
     ready,
     rows,
     measuredRows,

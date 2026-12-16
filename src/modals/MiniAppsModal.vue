@@ -159,7 +159,7 @@ const myApps = useMyApps()
 
 function openMenu(context: MiniAppMenuContext) {
   const pageKnown = !context.removable || catalogEntry(context.app.url)?.name === context.app.name
-  menuContext.value = { ...context, kept: myApps.ready && pageKnown ? myApps.isKept(context.app.url) : undefined }
+  menuContext.value = { ...context, kept: myApps.enabled && myApps.ready && pageKnown ? myApps.isKept(context.app.url) : undefined }
   menuOpen.value = true
 }
 

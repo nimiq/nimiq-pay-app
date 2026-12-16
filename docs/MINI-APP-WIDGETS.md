@@ -204,7 +204,7 @@ Still refused: a `v` other than `1`, a trigger, value or countdown kind it doesn
 
 Nimiq Pay injects this object into your Mini App's top frame (frames your page embeds do not get it). Versions of Nimiq Pay without widgets do not have it, so check first. Having it does not prove your widgets can be added: widgets can be turned off (below), and while Nimiq blocks your site's widgets (section 5), `add` rejects with `WIDGETS_BLOCKED`, `update` and `setToken` answer `false` and `list` answers `[]`; only the two calls that clear, and `remove`, work. Handle a failed `add` too.
 
-**Turned off by default.** Widgets are off until the user turns on "My Apps widgets" in Nimiq Pay's Settings, under Experimental, and Nimiq can turn them off for everyone. While they are off, My Apps shows no widgets, and `add`, `list`, `update(id, state)` and `setToken(id, token)` reject with `WIDGETS_DISABLED`, without asking the user or contacting your site. `update(id, null)`, `setToken(id, null)` and `remove(id)` still apply, so a sign-out still clears what is stored. The user's widgets stay stored, hidden, and come back when widgets are on again. Nimiq Pay tells your Mini App nothing when the setting changes: try again the next time it opens.
+**Turned off by default.** My Apps and its widgets are off until the user turns on "My Apps" in Nimiq Pay's Settings, under Experimental, and Nimiq can turn widgets off for everyone. While they are off, no widget is shown, and `add`, `list`, `update(id, state)` and `setToken(id, token)` reject with `WIDGETS_DISABLED`, without asking the user or contacting your site. `update(id, null)`, `setToken(id, null)` and `remove(id)` still apply, so a sign-out still clears what is stored. The user's widgets stay stored, hidden, and come back when widgets are on again. Nimiq Pay tells your Mini App nothing when the setting changes: try again the next time it opens.
 
 ```js
 if (window.nimiqPay?.widgets) {
@@ -446,7 +446,7 @@ pnpm install
 pnpm dev:android       # or pnpm dev:ios; needs Android Studio or Xcode
 ```
 
-Widgets are off in every build until you turn on "My Apps widgets" in Settings, under Experimental (section 4).
+My Apps and its widgets are off in every build until you turn on "My Apps" in Settings, under Experimental (section 4).
 
 A build made with `vite build`, such as a debug build from Android Studio or Xcode, is not a development build. A development build runs on testnet unless you switch it in its dev menu (the floating button at the bottom right), so its refreshes carry `network=testnet` and its chain triggers look on testnet.
 

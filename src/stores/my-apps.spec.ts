@@ -276,24 +276,12 @@ describe('keeping apps', () => {
     expect(myApps.pages).toBe(2)
   })
 
-  it('puts a kept app beside a tall widget while widgets are on, and after it while they are off', async () => {
-    const on = await setup()
-    on.widgets.add(X, definition('main', ['2x2']), [], 'mini_app', { appUrl: X, isDefault: true })
+  it('puts a kept app beside a tall widget', async () => {
+    const { myApps, widgets } = await setup()
+    widgets.add(X, definition('main', ['2x2']), [], 'mini_app', { appUrl: X, isDefault: true })
     await flushPromises()
-    on.myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'keep_toast')
-    expect(drawn(on.myApps.tiles).at(-1)).toBe('app https://plain.example/ p0 r2 c3 1x1')
-
-    running.splice(0).forEach(store => store.$dispose())
-    memory.clear()
-    memory.set('myAppsLayout', JSON.stringify({ mainnet: { rows: 6, hidden: {}, tiles: [
-      { kind: 'app', id: tileIdForApp(SWAP_SPACE), appUrl: SWAP_SPACE, name: 'SwapSpace', p: 0, r: 0, c: 0, w: 1, h: 1 },
-      { kind: 'catalog', id: 'catalog', p: 0, r: 0, c: 2, w: 2, h: 2 },
-    ] } }))
-    memory.set('myAppsLayoutRestored', String(NOW))
-    app.widgetsEnabled = false
-    const off = await setup()
-    off.myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'keep_toast')
-    expect(drawn(off.myApps.tiles)).toEqual([`app ${SWAP_SPACE} p0 r0 c0 1x1`, 'catalog p0 r0 c2 2x2', 'app https://plain.example/ p0 r2 c0 1x1'])
+    myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'keep_toast')
+    expect(drawn(myApps.tiles).at(-1)).toBe('app https://plain.example/ p0 r2 c3 1x1')
   })
 
   it('shows a kept app\'s tile at once, and offers View only when no page on screen has taken it after the turn', async () => {
@@ -544,28 +532,64 @@ describe('offering to keep a closed Mini App', () => {
   })
 })
 
-describe('widgets off', () => {
-  it('restores hidden widgets after an edit made while off', async () => {
+describe.each([
+  ['switched off in Settings', (off: boolean) => { app.widgetsEnabled = !off }],
+  ['paused for everyone', (off: boolean) => { flags.widgetsSwitchedOff = off }],
+])('%s', (_, turnOff) => {
+  it('has no pages, offers and keeps nothing, changes and fetches nothing, and is the same page again afterwards', async () => {
     const fetching = vi.spyOn(globalThis, 'fetch')
     const { myApps, widgets } = await withMainAndMore()
-    app.widgetsEnabled = false
+    const before = drawn(myApps.tiles)
+    const stored = memory.get('myAppsLayout')
+    expect(myApps.enabled).toBe(true)
+    expect(myApps.pages).toBe(1)
+
+    turnOff(true)
     await flushPromises()
-    fetching.mockClear()
     vi.clearAllMocks()
+    expect(myApps.enabled).toBe(false)
+    expect(myApps.pages).toBe(0)
     expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, `app ${X} p0 r2 c1 1x1`])
-    expect(myApps.moveTile(tileIdForApp(X), { p: 0, r: 3, c: 3 })).toBe(true)
+    myApps.offerKeep({ url: 'https://plain.example/', name: 'Plain' })
+    expect(myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'catalog_menu')).toEqual({ page: 0 })
+    expect(myApps.moveTile(tileIdForApp(X), { p: 0, r: 3, c: 3 })).toBe(false)
+    expect(await myApps.setTileShape('catalog', { shape: { w: 4, h: 1 } })).toEqual({ done: false })
+    expect(myApps.removeTile(tileIdForApp(SWAP_SPACE))).toBeUndefined()
     await flushPromises()
-    expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, `app ${X} p0 r3 c3 1x1`])
-    expect(drawn(storedLayout().tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, `app ${X} p0 r3 c3 1x1`])
-    expect(storedLayout().hidden).toEqual({ [X]: `${X}#main` })
+    expect(setToast).not.toHaveBeenCalled()
+    expect(trackMyAppKept).not.toHaveBeenCalled()
+    expect(trackMyAppRemoved).not.toHaveBeenCalled()
+    expect(myApps.isKept('https://plain.example/')).toBe(false)
+    expect(memory.get('myAppsLayout')).toBe(stored)
     expect(widgets.widgets.map(w => w.widgetId)).toEqual(['main', 'more'])
     expect(fetching).not.toHaveBeenCalled()
     for (const fetcher of [fetchWidgetFile, fetchWidgetImage, fetchWidgetRefresh, findWidgetFile])
       expect(fetcher).not.toHaveBeenCalled()
-    app.widgetsEnabled = true
+
+    turnOff(false)
     await flushPromises()
-    expect(drawn(myApps.tiles)).toEqual([CATALOG, SWAP_SPACE_ICON, `app ${X} [main] p0 r3 c2 2x2`, 'extra more p0 r5 c0 4x1'])
-    expect(storedLayout().hidden).toEqual({})
+    expect(myApps.pages).toBe(1)
+    expect(drawn(myApps.tiles)).toEqual(before)
+    expect(memory.get('myAppsLayout')).toBe(stored)
+  })
+
+  it('forgets the tile it was asked to show, so the page does not turn to it later, and View on a toast still open does nothing', async () => {
+    const { myApps } = await setup()
+    myApps.keep({ url: 'https://plain.example/', name: 'Plain' }, 'catalog_menu')
+    expect(myApps.shown).toEqual({ page: 0, tileId: tileIdForApp('https://plain.example/') })
+    await nextTick()
+    const view = setToast.mock.calls[0]![0].action.run as () => void
+
+    turnOff(true)
+    await flushPromises()
+    expect(myApps.shown).toBeUndefined()
+    view()
+    await flushPromises()
+    expect(closeAllModals).not.toHaveBeenCalled()
+    expect(myApps.shown).toBeUndefined()
+    turnOff(false)
+    await flushPromises()
+    expect(myApps.shown).toBeUndefined()
   })
 })
 
@@ -965,16 +989,6 @@ describe('closing up around a new size', () => {
     await flushPromises()
     expect(drawn(myApps.tiles)).toEqual([CATALOG, `app ${X} [main] p0 r2 c0 2x1`, `app ${A} p0 r2 c2 1x1`, `app ${B} p0 r2 c3 1x1`, `app ${C} p0 r3 c0 1x1`, `app ${D} p0 r3 c1 1x1`, `app ${E} p0 r3 c2 1x1`, `app ${F} p0 r3 c3 1x1`])
     expect(widgets.widgets.map(w => w.size)).toEqual(['2x1'])
-  })
-
-  it('leaves the icons where they were when the catalog gets smaller while widgets are off', async () => {
-    const { myApps } = await setup()
-    app.widgetsEnabled = false
-    await flushPromises()
-    const shaped = await myApps.setTileShape('catalog', { shape: { w: 4, h: 1 } })
-    expect(shaped).toEqual({ done: true, undoToken: expect.any(Number) })
-    await flushPromises()
-    expect(drawn(myApps.tiles)).toEqual(['catalog p0 r0 c0 4x1', SWAP_SPACE_ICON])
   })
 })
 

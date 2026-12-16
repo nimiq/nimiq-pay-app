@@ -1,6 +1,6 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { defineComponent, ref } from 'vue'
+import { defineComponent, reactive, ref } from 'vue'
 import { myAppsPagerPageKey } from '@/lib/my-apps-pager'
 
 const isCryptocityPointsEnabled = ref(false)
@@ -12,6 +12,7 @@ const { preferences, promiseWithTimeout, refreshWidgets } = vi.hoisted(() => ({
   promiseWithTimeout: vi.fn(),
   refreshWidgets: vi.fn(),
 }))
+const myApps = reactive({ enabled: true, refreshWidgets })
 
 enableAutoUnmount(afterEach)
 
@@ -89,7 +90,7 @@ vi.mock('@/stores/livechat', () => ({
 vi.mock('@/stores/locks', () => ({
   useLocks: () => ({ isUpdatingTransactions: ref(false), isHomeVisible }),
 }))
-vi.mock('@/stores/my-apps', () => ({ useMyApps: () => ({ refreshWidgets }) }))
+vi.mock('@/stores/my-apps', () => ({ useMyApps: () => myApps }))
 vi.mock('@/stores/points', () => ({
   usePoints: () => ({
     pointsBalance: ref(0),
@@ -247,6 +248,23 @@ describe('homeView coach mark', () => {
     wrapper.unmount()
     const again = await mountHome()
     expect(again.find('[data-testid="my-apps-coach-mark"]').exists()).toBe(false)
+  })
+
+  it('shows no coach mark and leaves no room for the page dots while My Apps is off', async () => {
+    stubIntersectionObserver()
+    preferences.clear()
+    myApps.enabled = false
+    onTestFinished(() => {
+      myApps.enabled = true
+    })
+    const wrapper = await mountHome()
+    expect(wrapper.find('[data-testid="my-apps-coach-mark"]').exists()).toBe(false)
+    expect(wrapper.get('.ion-padding').attributes('style')).toBeUndefined()
+
+    myApps.enabled = true
+    await flushPromises()
+    expect(wrapper.find('[data-testid="my-apps-coach-mark"]').exists()).toBe(true)
+    expect(wrapper.get('.ion-padding').attributes('style')).toContain('--padding-bottom: 46px')
   })
 })
 

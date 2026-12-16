@@ -24,9 +24,10 @@ provide(myAppsGrabKey, grab)
 
 const { showAnimations } = storeToRefs(useApp())
 const { pages, shown } = storeToRefs(useMyApps())
-const pageCount = computed(() => pages.value + (grab.drag?.newPage ? 1 : 0))
-watch(pageCount, (count) => {
-  if (page.value > count)
+const pageCount = computed(() => pages.value && pages.value + (grab.drag?.newPage ? 1 : 0))
+const turns = computed(() => !props.disabled && pageCount.value > 0)
+watch([page, pageCount], ([current, count]) => {
+  if (current > count)
     page.value = count
 })
 
@@ -36,10 +37,17 @@ const isPanning = ref(false)
 const pagerPageCount = computed(() => pageCount.value + 1)
 
 const trackTransform = computed(() => `translate3d(calc(${-page.value * 100}% + ${offset.value}px), 0, 0)`)
-const slides = computed(() => showAnimations.value && !isPanning.value)
+const slides = computed(() => showAnimations.value && !isPanning.value && pageCount.value > 0)
 
 let gesture: PanGesture | undefined
 let swallowsClick = false
+
+function dropGesture() {
+  gesture = undefined
+  isPanning.value = false
+  offset.value = 0
+}
+watch(turns, turning => turning || dropGesture())
 
 function goTo(target: number) {
   page.value = Math.min(Math.max(target, 0), pageCount.value)
@@ -64,12 +72,9 @@ function isLeftToAnotherGesture(target: EventTarget | null) {
 
 useEventListener(root, 'pointerdown', (event: PointerEvent) => {
   swallowsClick = false
-  if (gesture && event.isPrimary !== false && event.pointerId !== gesture.pointerId) {
-    gesture = undefined
-    isPanning.value = false
-    offset.value = 0
-  }
-  if (props.disabled || gesture || grab.owner !== undefined || event.isPrimary === false || event.button > 0 || isLeftToAnotherGesture(event.target))
+  if (gesture && event.isPrimary !== false && event.pointerId !== gesture.pointerId)
+    dropGesture()
+  if (!turns.value || gesture || grab.owner !== undefined || event.isPrimary === false || event.button > 0 || isLeftToAnotherGesture(event.target))
     return
   gesture = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, decision: 'pending', sampleX: event.clientX, sampleTime: event.timeStamp, velocity: 0 }
 })
@@ -102,7 +107,8 @@ useEventListener(window, ['pointerup', 'pointercancel'], (event: PointerEvent) =
   gesture = undefined
 })
 
-useEventListener(root, 'touchmove', (event: TouchEvent) => {
+// Not without pages: a listener that may cancel the touch makes Home's own scroll wait for it.
+useEventListener(() => pageCount.value ? root.value : undefined, 'touchmove', (event: TouchEvent) => {
   if (gesture?.decision === 'pan' && event.cancelable)
     event.preventDefault()
 }, { passive: false })
@@ -116,7 +122,7 @@ useEventListener(root, 'click', (event: MouseEvent) => {
 }, { capture: true })
 
 useEventListener(window, 'keydown', (event: KeyboardEvent) => {
-  if (props.disabled || gesture || grab.owner !== undefined || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight'))
+  if (!turns.value || gesture || grab.owner !== undefined || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight'))
     return
   const path = event.composedPath()
   const origin = path[0]
@@ -149,7 +155,7 @@ useEventListener(window, 'keydown', (event: KeyboardEvent) => {
       </div>
     </div>
 
-    <div v-if="!disabled" :id="MY_APPS_TOAST_ANCHOR" role="tablist" class="pointer-events-none absolute inset-x-0 bottom-[2px] flex h-7 items-center justify-center">
+    <div v-if="turns" :id="MY_APPS_TOAST_ANCHOR" role="tablist" class="pointer-events-none absolute inset-x-0 bottom-[2px] flex h-7 items-center justify-center">
       <button
         v-for="(_, index) in pagerPageCount"
         :key="index"

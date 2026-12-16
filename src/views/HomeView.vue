@@ -103,7 +103,8 @@ watch([myAppsPagerPage, isMyAppsVisitedRead], ([page, read]) => {
   if (read && page > 0)
     isMyAppsVisited.value = true
 })
-const isCoachMarkShown = computed(() => isMiniAppsEnabled && isMyAppsVisitedRead.value && !isMyAppsVisited.value)
+const myApps = isMiniAppsEnabled ? useMyApps() : undefined
+const isCoachMarkShown = computed(() => myApps?.enabled && isMyAppsVisitedRead.value && !isMyAppsVisited.value)
 
 const referralInfo = computedAsync(async () => {
   if (!isCryptocityPointsEnabled.value || !phoneNumberVerified.value)
@@ -178,9 +179,7 @@ const REFRESH_SPINNER_TIMEOUT = 5_000
 
 async function handleRefresh(event: CustomEvent) {
   logger.log('Manual refresh triggered')
-  const widgetWork = isMiniAppsEnabled
-    ? useMyApps().refreshWidgets().catch(err => logger.error('Refresh widgets failed', err))
-    : Promise.resolve()
+  const widgetWork = myApps?.refreshWidgets().catch(err => logger.error('Refresh widgets failed', err))
   const syncWork = (async () => {
     await Promise.all([
       sleep(2000),
@@ -315,7 +314,7 @@ onMounted(() => {
         </div>
       </motion.div>
     </IonHeader>
-    <IonContent class="ion-padding scroll-smooth" :style="isMiniAppsEnabled ? { '--padding-bottom': '46px' } : undefined">
+    <IonContent class="ion-padding scroll-smooth" :style="myApps?.enabled ? { '--padding-bottom': '46px' } : undefined">
       <IonRefresher slot="fixed" @ion-refresh="handleRefresh($event)">
         <IonRefresherContent />
       </IonRefresher>

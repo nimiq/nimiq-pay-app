@@ -2,19 +2,15 @@ appId: ${APP_ID}
 ---
 - runFlow: ../subflows/launch_app.yaml
 
-# Verify My Apps button is visible in footer
-- assertVisible: My Apps
+# Verify Mini Apps button is visible in footer
+- assertVisible: Mini Apps
 
-# Go to My Apps, then open the Mini Apps sheet from its search button
-- tapOn: My Apps
-- waitForAnimationToEnd
-- tapOn: Search Mini Apps
+# Tap Mini Apps button
+- tapOn: Mini Apps
 - waitForAnimationToEnd
 
 - takeScreenshot: nimiq-pay-tests/.maestro/screenshots/mini_apps
 
-# Close the sheet, then go back Home
-- tapOn: close modal
-- waitForAnimationToEnd
-- tapOn: Back to Home
+# Go back
+- back
 - waitForAnimationToEnd

@@ -88,9 +88,9 @@ Testnet endpoints are used when the app runs on testnet.
 
 ## Blocking Mini App widgets
 
-Widgets are off on a phone until its user turns on "My Apps widgets" in Settings > Experimental (`widgetsEnabled` in `src/stores/app.ts`, kept on the device across logouts).
+My Apps and its widgets are off on a phone until its user turns on "My Apps" in Settings > Experimental (`widgetsEnabled` in `src/stores/app.ts`, kept on the device across logouts). While it is off, or while `*` below is in effect, the app shows nothing of My Apps (`enabled` in `src/stores/my-apps.ts`), and the footer button opens the Mini Apps catalog.
 
-The PostHog flag `mini-app-widgets` can block the widgets of chosen sites, or turn widgets off for everyone (`src/stores/feature-flags.ts`). A blocked site's cards in My Apps read "Not available" and stop contacting the site, and the Mini App can no longer add widgets or send them new content. Users can still remove the cards.
+The PostHog flag `mini-app-widgets` can block the widgets of chosen sites, or turn My Apps and its widgets off for everyone (`src/stores/feature-flags.ts`). A blocked site's cards in My Apps read "Not available" and stop contacting the site, and the Mini App can no longer add widgets or send them new content. Users can still remove the cards.
 
 Set the flag up once: enabled for 100% of users, with the JSON payload `{"blockedOrigins": []}`. A bare list such as `["*"]` is read as that list too. Each entry in `blockedOrigins` is one of:
 
@@ -98,7 +98,7 @@ Set the flag up once: enabled for 100% of users, with the JSON payload `{"blocke
 |---|---|
 | `https://evil.example` | That origin only: same scheme, host and port, also written with a trailing dot (`https://evil.example.`). Not `http://evil.example`, `https://evil.example:8443` or `https://app.evil.example`. A path is ignored, so `https://name.github.io` blocks every Pages site of that user. |
 | `*.evil.example` | `evil.example` and every subdomain, on any scheme and port, also written with a trailing dot. A host name only: no scheme, port or path, and international names in their `xn--` form. |
-| `*` | Every site, as the emergency switch: widgets are off for everyone, exactly as when a user turns them off. Cards disappear and no new refresh or download starts: one already under way finishes and its answer is dropped, and an open Widgets sheet closes and cancels its preview downloads. Mini Apps' calls reject with `WIDGETS_DISABLED`, except the clears and `remove`. Nothing is deleted: users get their widgets back once it is lifted. The Experimental toggle stays visible but disabled, with "Widgets are paused for now." |
+| `*` | Every site, as the emergency switch: widgets and My Apps are off for everyone, exactly as when a user turns them off. No new refresh or download starts: one already under way finishes and its answer is dropped. Mini Apps' calls reject with `WIDGETS_DISABLED`, except the clears and `remove`. Nothing is deleted: users get My Apps and their widgets back once it is lifted. The Experimental toggle stays visible but disabled, with "My Apps is paused for now." |
 
 Case does not matter.
 

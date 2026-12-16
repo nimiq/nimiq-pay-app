@@ -335,4 +335,74 @@ describe('myAppsPager', () => {
     expect(wrapper.find('[data-testid="page-1"]').exists()).toBe(false)
     expect(wrapper.get('[role="tablist"]').findAll('button')).toHaveLength(2)
   })
+
+  it('is Home alone while My Apps has no pages: no dots, no pan, no arrow key, no page for a drag, nothing held over its touches, and back on Home at once when the pages go', async () => {
+    const touchmoves = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(([type, , options]) => type === 'touchmove' && (options as AddEventListenerOptions | undefined)?.passive === false).length
+    const added = vi.spyOn(EventTarget.prototype, 'addEventListener')
+    const removed = vi.spyOn(EventTarget.prototype, 'removeEventListener')
+    const wrapper = await mountPager()
+    await wrapper.get('[aria-label="My Apps, page 1"]').trigger('click')
+    expect(wrapper.props('page')).toBe(1)
+    expect([touchmoves(added), touchmoves(removed)]).toEqual([1, 0])
+
+    pages.value = 0
+    await nextTick()
+    expect(wrapper.props('page')).toBe(0)
+    expect(wrapper.get('[data-testid="my-apps-pager-track"]').classes()).not.toContain('transition-transform')
+    expect(wrapper.find('[data-testid="page-0"]').exists()).toBe(false)
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(false)
+    expect([touchmoves(added), touchmoves(removed)]).toEqual([1, 1])
+    grab!.drag = { id: 'x', newPage: true }
+    await nextTick()
+    expect(wrapper.find('[data-testid="page-0"]').exists()).toBe(false)
+    expect(wrapper.find('[role="tablist"]').exists()).toBe(false)
+    grab!.drag = undefined
+    await nextTick()
+
+    const track = wrapper.get('[data-testid="my-apps-pager-track"]')
+    const home = wrapper.get('[data-testid="home"]').element
+    pointer(home, 'pointerdown', 300)
+    vi.advanceTimersByTime(400)
+    pointer(home, 'pointermove', 180)
+    await nextTick()
+    expect(track.attributes('style')).toContain('+ 0px')
+    pointer(home, 'pointerup', 180)
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    await nextTick()
+    expect(wrapper.props('page')).toBe(0)
+    await wrapper.setProps({ page: 1 })
+    await nextTick()
+    expect(wrapper.props('page')).toBe(0)
+
+    pages.value = 2
+    await nextTick()
+    expect(wrapper.get('[role="tablist"]').findAll('button')).toHaveLength(3)
+    expect([touchmoves(added), touchmoves(removed)]).toEqual([2, 1])
+    await pan(home, [{ x: 290, after: 400 }, { x: 180, after: 400 }])
+    expect(wrapper.props('page')).toBe(1)
+  })
+
+  it('lets go of a swipe in progress when the pages go, so Home is not left pulled aside under the finger', async () => {
+    const wrapper = await mountPager()
+    const home = wrapper.get('[data-testid="home"]').element
+    const track = wrapper.get('[data-testid="my-apps-pager-track"]')
+    pointer(home, 'pointerdown', 300)
+    vi.advanceTimersByTime(400)
+    pointer(home, 'pointermove', 250)
+    await nextTick()
+    expect(track.attributes('style')).toContain('-50px')
+
+    pages.value = 0
+    await nextTick()
+    expect(track.attributes('style')).toContain('calc(0% + 0px)')
+    pointer(home, 'pointermove', 200)
+    await nextTick()
+    expect(track.attributes('style')).toContain('calc(0% + 0px)')
+
+    pages.value = 1
+    await nextTick()
+    pointer(home, 'pointerup', 100)
+    await nextTick()
+    expect(wrapper.props('page')).toBe(0)
+  })
 })

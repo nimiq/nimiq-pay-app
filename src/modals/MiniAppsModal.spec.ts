@@ -223,7 +223,7 @@ const { dialogConfirm, listForOrigin, removeForOrigin } = vi.hoisted(() => ({
   removeForOrigin: vi.fn(),
 }))
 vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => ({ active: true, listForOrigin, removeForOrigin }) }))
-const myApps = vi.hoisted(() => ({ ready: true, isKept: vi.fn((_url: string) => false), keep: vi.fn(), offerKeep: vi.fn() }))
+const myApps = vi.hoisted(() => ({ enabled: true, ready: true, isKept: vi.fn((_url: string) => false), keep: vi.fn(), offerKeep: vi.fn() }))
 vi.mock('@/stores/my-apps', () => ({ useMyApps: () => myApps }))
 vi.mock('capacitor-extended-dialog', () => ({ ExtendedDialog: { confirm: dialogConfirm } }))
 
@@ -363,6 +363,7 @@ describe('mini apps modal', () => {
     listForOrigin.mockReset()
     listForOrigin.mockReturnValue([])
     removeForOrigin.mockReset()
+    myApps.enabled = true
     myApps.ready = true
     myApps.isKept.mockReset()
     myApps.isKept.mockReturnValue(false)
@@ -938,8 +939,8 @@ describe('mini apps modal', () => {
     expect(renamed!.kept).toBeUndefined()
   })
 
-  it('offers nothing for My Apps before My Apps is read', async () => {
-    myApps.ready = false
+  it.each(['ready', 'enabled'] as const)('offers nothing for My Apps while My Apps is not %s', async (missing) => {
+    myApps[missing] = false
     const wrapper = mountModal()
     await flushPromises()
 

@@ -18,15 +18,15 @@ const { widgetsSwitchedOff } = storeToRefs(useFeatureFlags())
     <IonList lines="none">
       <IonItem>
         <IonToggle :checked="widgetsEnabled" :disabled="widgetsSwitchedOff" @ion-change="widgetsEnabled = $event.detail.checked; trackWidgetsSetting($event.detail.checked)">
-          {{ $t('My Apps widgets') }}
+          {{ $t('My Apps') }}
         </IonToggle>
       </IonItem>
     </IonList>
     <p v-if="widgetsSwitchedOff" class="text-space text-base font-semibold mt-1">
-      {{ $t('Widgets are paused for now.') }}
+      {{ $t('My Apps is paused for now.') }}
     </p>
     <p class="text-space/60 text-base mt-1">
-      {{ $t('Let Mini Apps show live updates in My Apps. This feature is still being tested and may change.') }}
+      {{ $t('A page beside Home for the Mini Apps you keep, with live widgets. This feature is still being tested and may change.') }}
     </p>
   </div>
 </template>

@@ -56,7 +56,7 @@ describe('settingsExperimental', () => {
     trackWidgetsSetting.mockClear()
   })
 
-  it('has widgets off by default, and saves the toggle on the device', async () => {
+  it('has My Apps off by default, and saves the toggle on the device', async () => {
     const { useApp } = await import('@/stores/app')
     const app = useApp()
     const wrapper = await mountExperimental()
@@ -64,8 +64,8 @@ describe('settingsExperimental', () => {
 
     expect(app.widgetsEnabled).toBe(false)
     expect(toggle.element.checked).toBe(false)
-    expect(wrapper.text()).toContain('My Apps widgets')
-    expect(wrapper.text()).toContain('Let Mini Apps show live updates in My Apps. This feature is still being tested and may change.')
+    expect(wrapper.find('label').text()).toBe('My Apps')
+    expect(wrapper.text()).toContain('A page beside Home for the Mini Apps you keep, with live widgets. This feature is still being tested and may change.')
 
     await toggle.trigger('click')
     await flushPromises()
@@ -80,7 +80,7 @@ describe('settingsExperimental', () => {
     expect(restarted.widgetsEnabled).toBe(true)
   })
 
-  it('shows the toggle disabled, as the user left it, while widgets are paused for everyone', async () => {
+  it('shows the toggle disabled, as the user left it, while My Apps is paused for everyone', async () => {
     preferences.values.set('miniAppWidgetsEnabled', 'true')
     widgetsSwitchedOff.value = true
     const wrapper = await mountExperimental()
@@ -88,11 +88,11 @@ describe('settingsExperimental', () => {
 
     expect(toggle.element.disabled).toBe(true)
     expect(toggle.element.checked).toBe(true)
-    expect(wrapper.text()).toContain('Widgets are paused for now.')
+    expect(wrapper.text()).toContain('My Apps is paused for now.')
 
     widgetsSwitchedOff.value = false
     await flushPromises()
     expect(toggle.element.disabled).toBe(false)
-    expect(wrapper.text()).not.toContain('Widgets are paused for now.')
+    expect(wrapper.text()).not.toContain('My Apps is paused for now.')
   })
 })

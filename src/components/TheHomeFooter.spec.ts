@@ -5,9 +5,14 @@ import { defineComponent, reactive, ref } from 'vue'
 const showAnimations = ref(false)
 const isNimiqAsset = ref(true)
 const myApps = reactive({
+  enabled: true,
   appTiles: [] as Array<{ id: string, appUrl: string, name: string }>,
   iconFor: (appUrl: string) => `${appUrl}icon.png`,
 })
+const featuredDApps = ref<Array<{ name: string, url: string, icon: string }>>([])
+const nonFeaturedDApps = ref<Array<{ name: string, url: string, icon: string }>>([])
+const recentlyViewedDApps = ref<Array<{ name: string, url: string, icon: string }>>([])
+const knownIcons = ref<Record<string, string>>({})
 
 const showModal = vi.fn()
 const initializeFlow = vi.fn()
@@ -72,6 +77,16 @@ vi.mock('@/stores/app', () => ({
   }),
 }))
 
+vi.mock('@/stores/mini-apps', () => ({
+  useMiniApps: () => ({
+    featuredDApps,
+    nonFeaturedDApps,
+    recentlyViewedDApps,
+    iconForUrl: (url: string) => knownIcons.value[url.replace(/\/$/, '')],
+  }),
+  stripTrailingSlash: (url: string) => url.replace(/\/$/, ''),
+}))
+
 vi.mock('@/stores/my-apps', () => ({
   useMyApps: () => myApps,
 }))
@@ -103,7 +118,19 @@ describe('theHomeFooter', () => {
   beforeEach(() => {
     showAnimations.value = false
     isNimiqAsset.value = true
+    myApps.enabled = true
     myApps.appTiles = [app('swap'), app('alpha'), app('beta'), app('zeta')]
+    featuredDApps.value = [{ name: 'Featured', url: 'https://featured.app', icon: 'featured.png' }]
+    nonFeaturedDApps.value = [
+      { name: 'Zeta', url: 'https://zeta.app', icon: 'zeta.png' },
+      { name: 'Alpha', url: 'https://alpha.app', icon: 'alpha.png' },
+      { name: 'Beta', url: 'https://beta.app', icon: 'beta.png' },
+    ]
+    recentlyViewedDApps.value = [
+      { name: 'Zeta', url: 'https://zeta.app', icon: 'zeta.png' },
+      { name: 'Beta', url: 'https://beta.app', icon: 'beta.png' },
+    ]
+    knownIcons.value = {}
     showModal.mockReset()
     initializeFlow.mockReset()
   })
@@ -157,6 +184,45 @@ describe('theHomeFooter', () => {
     expect(initializeFlow).toHaveBeenCalledWith('payment', {
       isFullscreen: true,
       analyticsSource: 'footer_pay_button',
+    })
+  })
+
+  describe('while My Apps is off', () => {
+    const icons = (wrapper: Awaited<ReturnType<typeof mountFooter>>) => wrapper.findAll('img').map(img => img.attributes('src'))
+
+    beforeEach(() => {
+      myApps.enabled = false
+    })
+
+    it('opens the catalog instead of My Apps, and becomes the My Apps button once it is on', async () => {
+      const wrapper = await mountFooter()
+      expect(wrapper.find('[aria-label="My Apps"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="my-apps-stack"]').exists()).toBe(false)
+
+      await wrapper.get('[aria-label="Mini Apps"]').trigger('click')
+      expect(showModal).toHaveBeenCalledExactlyOnceWith('MiniApps', { analytics: { featureName: 'mini_apps', source: 'footer' } })
+      expect(wrapper.props('page')).toBe(0)
+
+      myApps.enabled = true
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[aria-label="Mini Apps"]').exists()).toBe(false)
+      expect(icons(wrapper)).toEqual(['https://swap.app/icon.png', 'https://alpha.app/icon.png', 'https://beta.app/icon.png'])
+    })
+
+    it('leads with the one most recent Mini App, then featured, then the others by name', async () => {
+      expect(icons(await mountFooter())).toEqual(['zeta.png', 'featured.png', 'alpha.png'])
+
+      recentlyViewedDApps.value = []
+      expect(icons(await mountFooter())).toEqual(['featured.png', 'alpha.png', 'beta.png'])
+    })
+
+    it('prefers the catalog\'s icon over the one stored with a recent Mini App', async () => {
+      featuredDApps.value = []
+      nonFeaturedDApps.value = []
+      recentlyViewedDApps.value = [{ name: 'Beta', url: 'https://beta.app', icon: 'https://t2.gstatic.com/faviconV2?url=beta.app' }]
+      knownIcons.value = { 'https://beta.app': 'awesome-beta.png' }
+
+      expect(icons(await mountFooter())).toEqual(['awesome-beta.png'])
     })
   })
 })
