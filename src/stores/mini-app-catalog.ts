@@ -131,6 +131,7 @@ function parseCompetitionApp(value: unknown): CompetitionMiniApp | undefined {
     thumbnail: httpUrl(item.thumbnail),
     screenshots: urlArray(item.screenshots),
     githubLogin: stringValue(item.login),
+    xAccount: stringValue(item.xAccount),
     teamName: stringValue(item.teamName),
     teamMembers: stringArray(item.teamMembers),
     submittedAt: isoDate(item.submittedAt),
