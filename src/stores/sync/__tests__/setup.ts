@@ -44,7 +44,7 @@ function makeState() {
   const addReceiptTransactions = vi.fn((_txs?: any[], _context?: any): Promise<boolean> => Promise.resolve(true))
   const scheduleIncomingPaymentNotification = vi.fn()
   const toUnknownPaymentToMerchantTransaction = vi.fn((_tx?: any, _transfer?: string, _rail?: string): any => undefined)
-  const saveTransactions = vi.fn((_txs?: any[]): Promise<boolean> => Promise.resolve(true))
+  const saveNewTransactions = vi.fn((_txs?: any[]): Promise<boolean> => Promise.resolve(true))
   const updateTransactionStatus = vi.fn()
   const updateTransactionCashbackClaimed = vi.fn()
   const refreshFromDb = vi.fn((): Promise<void> => Promise.resolve())
@@ -143,7 +143,7 @@ function makeState() {
     addReceiptTransactions,
     scheduleIncomingPaymentNotification,
     toUnknownPaymentToMerchantTransaction,
-    saveTransactions,
+    saveNewTransactions,
     updateTransactionStatus,
     updateTransactionCashbackClaimed,
     refreshFromDb,
@@ -286,7 +286,7 @@ export function resetSyncState() {
     state.addReceiptTransactions,
     state.scheduleIncomingPaymentNotification,
     state.toUnknownPaymentToMerchantTransaction,
-    state.saveTransactions,
+    state.saveNewTransactions,
     state.updateTransactionStatus,
     state.updateTransactionCashbackClaimed,
     state.refreshFromDb,
@@ -593,7 +593,7 @@ vi.mock('@/stores/transactions', () => {
     sendTx: state.sendTx,
     addReceiptTransactions: state.addReceiptTransactions,
     toUnknownPaymentToMerchantTransaction: state.toUnknownPaymentToMerchantTransaction,
-    saveTransactions: state.saveTransactions,
+    saveNewTransactions: state.saveNewTransactions,
     updateTransactionCashbackClaimed: state.updateTransactionCashbackClaimed,
     updateTransactionStatus: state.updateTransactionStatus,
     refreshFromDb: state.refreshFromDb,
