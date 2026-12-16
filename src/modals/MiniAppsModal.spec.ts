@@ -23,7 +23,7 @@ function translate(value: string, params: Record<string, unknown> = {}) {
   return Object.entries(params).reduce((text, [key, replacement]) => text.replace(`{${key}}`, String(replacement)), value)
 }
 
-function miniAppsResponse(): { status: number, data: unknown } {
+function miniAppsResponse() {
   return {
     status: 200,
     data: {
@@ -357,6 +357,35 @@ describe('mini apps modal', () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ text: () => Promise.resolve('window.__provider = true') })))
   })
 
+  it('keeps URL lookups and launches out of All My Apps search', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
+    await wrapper.get('[aria-label="All My Apps"]').trigger('click')
+    await wrapper.get('input').setValue('unsaved.example')
+    await wrapper.get('input').trigger('keydown.enter')
+    await flushPromises()
+    expect(wrapper.text()).toContain('No apps found.')
+    expect(fetchPageDescription).not.toHaveBeenCalledWith('https://unsaved.example/')
+    expect(openWebView).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('opens the same financial listings counted by a collection, including tagline matches', async () => {
+    const response = miniAppsResponse()
+    response.data.apps[0].description = 'Staking'
+    Object.assign(response.data.apps.at(-1)!.submissions[0], { category: 'Earn', tagline: 'Staking with friends' })
+    capacitorHttpGet.mockResolvedValueOnce(response)
+    const wrapper = mountModal()
+    await flushPromises()
+    const collection = wrapper.get('.collection')
+    expect(collection.text()).toContain('1 app')
+    await collection.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Roundtrip')
+    expect(wrapper.text()).not.toContain('EVM Mini Wallet')
+    wrapper.unmount()
+  })
+
   it('shows details without launching and saves a search result to All My Apps', async () => {
     const wrapper = mountModal()
     await flushPromises()
@@ -367,6 +396,11 @@ describe('mini apps modal', () => {
     await wrapper.get('[data-testid="featured-dapp-button-https-roundtrip-example"]').trigger('click')
     expect(openWebView).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('Track shared expenses')
+    await wrapper.get('.detail .rail button').trigger('click')
+    expect(wrapper.get('.detail').text()).not.toContain('Track shared expenses')
+    getHardwareBackHandler()?.(vi.fn())
+    await flushPromises()
+    expect(wrapper.get('.detail').text()).toContain('Track shared expenses')
     const save = wrapper.get('[data-testid="detail-heart"]')
     await save.trigger('click')
     expect(save.attributes('aria-pressed')).toBe('true')
@@ -689,6 +723,10 @@ describe('mini apps modal', () => {
 
     const icon = wrapper.find('[data-testid="searched-dapp-button"] img')
     expect(icon.attributes('src')).toBe('https://searched.example/apple-touch-icon.png')
+    await wrapper.get('input').trigger('keydown.enter')
+    await flushPromises()
+    expect(openWebView).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://searched.example/' }))
+    wrapper.unmount()
   })
 
   it('fetches the best icon for the final URL typed into search', async () => {

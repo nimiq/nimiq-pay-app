@@ -1,10 +1,12 @@
 import type { Listing } from './mini-app-catalog'
 import { App } from '@capacitor/app'
+import { Capacitor } from '@capacitor/core'
 import { Device } from '@capacitor/device'
 import { useEventListener, useIntervalFn } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import * as v from 'valibot'
 import { computed, onScopeDispose, ref, shallowRef } from 'vue'
+import { i18n } from '@/i18n/i18n-setup'
 import { isTestnet } from '@/lib'
 import { sha256Hex } from '@/lib/crypto'
 import { kv } from './app'
@@ -52,6 +54,7 @@ interface Change {
   appId: string
   action: 'save' | 'remove' | 'refresh'
   changedAt: number
+  rejected?: boolean
   scope?: string
 }
 interface Library {
@@ -86,6 +89,12 @@ export function parseSnapshot(data: unknown, now: number) {
 
 export const useMyApps = defineStore('my-apps', () => {
   const catalog = useMiniAppCatalog()
+  const groupLabels = computed(() => ({
+    'Pay': i18n.t('Pay'),
+    'Save': i18n.t('Save'),
+    'Earn': i18n.t('Earn'),
+    'Other apps': i18n.t('Other apps'),
+  }))
   const library = ref<Library>({ shortcuts: [{ id: 'nimiq/swapspace' }], size: 'large', pending: [] })
   const ready = ref(false)
   const page = ref(0)
@@ -175,13 +184,17 @@ export const useMyApps = defineStore('my-apps', () => {
       for (const item of state.shortcuts) {
         if (!item.savedAt || !listings.value.has(item.id) || state.pending.some(change => change.appId === item.id))
           continue
-        if (!item.refreshedAt || now - item.refreshedAt >= WEEK) {
-          state.lastChanged = Math.max(now, (state.lastChanged ?? 0) + 1)
-          state.pending.push({ appId: item.id, action: 'refresh', changedAt: state.lastChanged })
-        }
+        if (!item.refreshedAt || now - item.refreshedAt >= WEEK)
+          state.pending.push({ appId: item.id, action: 'refresh', changedAt: Math.max(now, (state.lastChanged ?? 0) + 1) })
       }
       if (!state.pending.length)
         return
+      for (const change of state.pending) {
+        if (change.rejected && change.changedAt > now) {
+          change.changedAt = Math.max(now, (state.lastChanged ?? 0) + 1)
+          delete change.rejected
+        }
+      }
       await persist()
       for (const change of [...state.pending]) {
         const scope = stats.value.get(change.appId)?.scope ?? change.scope
@@ -189,8 +202,15 @@ export const useMyApps = defineStore('my-apps', () => {
           continue
         const { appId, action, changedAt } = change
         const response = await post('saves', { appId, action, changedAt, statsId: await scopedId(scope) })
+        if (response.status === 204)
+          state.lastChanged = Math.max(state.lastChanged ?? 0, changedAt)
         if (!state.pending.includes(change))
           continue
+        if (response.status === 400) {
+          change.rejected = true
+          await persist()
+          continue
+        }
         if (response.status === 422) {
           if (retryDelay === 10000)
             void refresh()
@@ -273,8 +293,7 @@ export const useMyApps = defineStore('my-apps', () => {
     const state = library.value
     const index = state.shortcuts.findIndex(item => item.id === appId)
     const previous = state.pending.find(entry => entry.appId === appId)
-    const changedAt = Math.max(Date.now(), (state.lastChanged ?? 0) + 1)
-    state.lastChanged = changedAt
+    const changedAt = Math.max(Date.now(), (state.lastChanged ?? 0) + 1, previous && !previous.rejected ? previous.changedAt + 1 : 0)
     const removed = index < 0 ? undefined : state.shortcuts.splice(index, 1)[0]
     if (removed?.breakBefore && state.shortcuts[index])
       state.shortcuts[index].breakBefore = true
@@ -294,14 +313,14 @@ export const useMyApps = defineStore('my-apps', () => {
   function move(appId: string, targetId?: string, newPage = false) {
     const items = library.value.shortcuts
     const from = items.findIndex(item => item.id === appId)
-    const to = targetId ? items.findIndex(item => item.id === targetId) : items.length
-    if (from < 0 || to < 0 || from === to)
+    const to = targetId ? items.findIndex(item => item.id === targetId) : newPage ? items.length : 0
+    if (from < 0 || to < 0 || (targetId && from === to))
       return
     const [item] = items.splice(from, 1)
     if (item.breakBefore && items[from])
       items[from].breakBefore = true
     const index = newPage && from < to ? to - 1 : to
-    item.breakBefore = newPage || (from > to && items[index]?.breakBefore)
+    item.breakBefore = newPage || (!!targetId && from > to && items[index]?.breakBefore)
     if (item.breakBefore && items[index])
       items[index].breakBefore = false
     items.splice(index, 0, item)
@@ -327,6 +346,7 @@ export const useMyApps = defineStore('my-apps', () => {
       const raw = await storage.getItem(KEY)
       if (raw)
         library.value = JSON.parse(raw)
+      reporting = import.meta.env.PROD && !isTestnet && Capacitor.DEBUG === false && (await App.getInfo().catch(() => undefined))?.id === 'com.nimiq.pay'
       ready.value = true
       storageError.value = false
     }
@@ -334,10 +354,7 @@ export const useMyApps = defineStore('my-apps', () => {
       storageError.value = true
       return
     }
-    if (import.meta.env.PROD && !isTestnet && (await App.getInfo().catch(() => undefined))?.id === 'com.nimiq.pay') {
-      reporting = true
-      void flush()
-    }
+    void flush()
   }
 
   function retryStorage() {
@@ -360,7 +377,7 @@ export const useMyApps = defineStore('my-apps', () => {
     void flush()
   })
 
-  return { money, trending, page, pages, storageError, retryStorage, ready, saved, picks, stats, listings, size: computed(() => library.value.size), toggle, resize, move, metric, endSession }
+  return { groupLabels, money, trending, page, pages, storageError, retryStorage, ready, saved, picks, stats, listings, size: computed(() => library.value.size), toggle, resize, move, metric, endSession }
 })
 
 export function artwork(app: Listing) {

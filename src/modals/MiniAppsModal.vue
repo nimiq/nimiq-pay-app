@@ -21,6 +21,7 @@ import ModalTemplate from '@/components/ModalTemplate.vue'
 import SwipeToDeleteRow from '@/components/SwipeToDeleteRow.vue'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { useModal } from '@/composables/useModal'
+import { i18n } from '@/i18n/i18n-setup'
 import { trackFeatureOpened } from '@/lib/analytics'
 import { shareMiniApp } from '@/lib/mini-app-deeplink'
 import { applyIconFallback } from '@/lib/mini-app-icons'
@@ -68,7 +69,6 @@ function matchesType<T extends { type?: MiniAppType }>(dapp: T): boolean {
   return typeFilter.value === 'all' || dapp.type === typeFilter.value
 }
 const { filteredApps: searchHits } = useMiniAppSearch(searchQuery, popularDApps, descriptionTexts)
-const filteredDApps = computed(() => searchHits.value.filter(matchesType))
 const filteredFeatured = computed(() => featuredDApps.value.filter(matchesType))
 const filteredNonFeatured = computed(() => nonFeaturedDApps.value.filter(matchesType))
 const filteredRecent = computed(() => recentDAppsWithTestIds.value.filter(matchesType))
@@ -76,11 +76,12 @@ const isFilterActive = computed(() => typeFilter.value !== 'all')
 const showCompetitionSpotlight = computed(() => !isSearching.value
   && typeFilter.value !== 'evm'
   && (isCompetitionLoading.value || competitionNewestCycleApps.value.length > 0))
-const normalizedSearchUrl = computed(() => normalizeMiniAppUrl(searchQuery.value))
 const isOpeningAny = computed(() => openingMiniAppUrl.value !== null)
 
 const library = useMyApps()
 const savedOnly = ref(props.view === 'saved')
+const normalizedSearchUrl = computed(() => savedOnly.value ? undefined : normalizeMiniAppUrl(searchQuery.value))
+const detailHistory: string[] = []
 const detailId = ref(props.detailId)
 const detail = computed(() => detailId.value ? library.listings.get(detailId.value) : undefined)
 const keep = ref<Listing>()
@@ -103,7 +104,20 @@ const { pause: stopHero } = useIntervalFn(() => {
     heroIndex.value++
 }, 6000)
 const selectedIds = computed(() => new Set(library.saved.map(app => app.id)))
-const inCatalog = computed(() => filteredDApps.value.filter(item => !savedOnly.value || (item.id && selectedIds.value.has(item.id))))
+const collectionTerm = ref('')
+const collections = computed(() => [
+  { title: i18n.t('Pay bills'), term: 'bills' },
+  { title: i18n.t('Gift cards'), term: 'gift cards' },
+  { title: i18n.t('Grow your NIM'), term: 'staking' },
+].flatMap(({ title, term }) => {
+  const ids = new Set(library.money.filter(item => [item.name, item.description, item.submissions[0]?.tagline].join(' ').toLowerCase().includes(term)).map(item => item.id))
+  return ids.size ? [{ title, term, ids }] : []
+}))
+const inCatalog = computed(() => {
+  const collection = collections.value.find(item => item.term === collectionTerm.value)
+  const apps = collection ? popularDApps.value.filter(item => item.id && collection.ids.has(item.id)) : searchHits.value
+  return apps.filter(item => matchesType(item) && (!savedOnly.value || (item.id && selectedIds.value.has(item.id))))
+})
 const grouped = computed(() => {
   const result = new Map<Group, DApp[]>(groups.map(key => [key, []]))
   for (const app of inCatalog.value) {
@@ -123,14 +137,6 @@ const topPicks = computed(() => {
   return current.value.flatMap(app => app.id ? library.listings.get(app.id) ?? [] : []).slice(0, 5)
 })
 const hero = computed(() => topPicks.value[heroIndex.value % topPicks.value.length])
-const collections = computed(() => [
-  { title: 'Pay bills', term: 'bills' },
-  { title: 'Gift cards', term: 'gift cards' },
-  { title: 'Grow your NIM', term: 'staking' },
-].flatMap(({ title, term }) => {
-  const count = library.money.filter(item => [item.name, item.description, item.submissions[0]?.tagline].join(' ').toLowerCase().includes(term)).length
-  return count ? [{ title, term, count }] : []
-}))
 const dates = computed(() => {
   const result = new Map<string, number>()
   for (const app of library.listings.values()) {
@@ -235,6 +241,8 @@ watch([selectedType, category, searchQuery, typeFilter, sort, savedOnly], () => 
     catalogScroll.value.scrollTop = 0
 })
 watch(searchQuery, (query) => {
+  if (query !== collectionTerm.value)
+    collectionTerm.value = ''
   if (query)
     searching.value = true
   selectedType.value = ''
@@ -249,6 +257,8 @@ watch(sorts, (available) => {
 function showDetails(id: string) {
   if (isSearching.value && !detailId.value)
     library.metric({ event: 'search', hasResults: true })
+  if (detailId.value)
+    detailHistory.push(detailId.value)
   detailId.value = id
 }
 
@@ -290,9 +300,10 @@ function reporting(item: Listing | undefined, source: Source) {
 
 function back() {
   if (detailId.value) {
-    if (props.detailId)
+    if (props.detailId && !detailHistory.length)
       void closeModal()
-    detailId.value = undefined
+    else
+      detailId.value = detailHistory.pop()
   }
   else if (savedOnly.value || searching.value) {
     savedOnly.value = false
@@ -476,7 +487,7 @@ async function openCompetitionExternal(url: string) {
                 {{ $t('Discover') }}
               </button>
               <button v-for="group in groups.slice(0, 3)" :key="group" :aria-pressed="category === group" @click="category = group">
-                {{ $t(group) }}
+                {{ library.groupLabels[group] }}
               </button>
             </div>
             <div v-show="searching || savedOnly" class="flex gap-3 items-center">
@@ -496,8 +507,8 @@ async function openCompetitionExternal(url: string) {
             <div v-if="searching && !isSearching && !savedOnly">
               <small class="uppercase font-bold text-space/50">{{ $t('Try searching') }}</small>
               <div class="chips mt-2">
-                <button v-for="term in ['gift cards', 'staking', 'bills', 'swap']" :key="term" @click="searchQuery = term">
-                  {{ $t(term) }}
+                <button v-for="(label, term) in { 'gift cards': $t('gift cards'), 'staking': $t('staking'), 'bills': $t('bills'), 'swap': $t('swap') }" :key="term" @click="searchQuery = term">
+                  {{ label }}
                 </button>
               </div>
             </div>
@@ -514,7 +525,7 @@ async function openCompetitionExternal(url: string) {
                 </button>
                 <template v-for="[group, items] in grouped" :key="group">
                   <button v-if="items.length" :aria-pressed="group === category" @click="category = group">
-                    {{ $t(group) }} · {{ items.length }}
+                    {{ library.groupLabels[group] }} · {{ items.length }}
                   </button>
                 </template>
               </div>
@@ -522,7 +533,7 @@ async function openCompetitionExternal(url: string) {
             <article v-if="browse && hero && !isFilterActive && !selectedType && category !== 'Other apps'" :key="hero.id" v-impression :data-app-id="hero.id" data-rail-id="hero" :data-position="heroIndex % topPicks.length" class="hero" @pointerdown="stopHero()" @click="library.metric({ event: 'tap', appId: hero.id, railId: 'hero', position: heroIndex % topPicks.length })">
               <img :key="hero.id" :src="artwork(hero)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, hero.url)">
               <button class="hero-title" @click="showDetails(hero.id)">
-                <small>{{ $t(groupFor(hero)) }}</small>
+                <small>{{ library.groupLabels[groupFor(hero)] }}</small>
                 <strong>{{ hero.name }}</strong>
                 <span class="line-clamp-2">{{ hero.submissions[0]?.tagline || hero.description }}</span>
                 <span v-if="library.stats.get(hero.id)?.activeSaves">♡ {{ library.stats.get(hero.id)?.activeSaves }}</span>
@@ -563,10 +574,10 @@ async function openCompetitionExternal(url: string) {
                     {{ $t('Collections') }}
                   </h2>
                   <div class="rail">
-                    <button v-for="collection in collections" :key="collection.term" class="collection" @click="searchQuery = collection.term">
+                    <button v-for="collection in collections" :key="collection.term" class="collection" @click="collectionTerm = collection.term; searchQuery = collection.term">
                       <small>{{ $t('Collection') }}</small>
-                      <strong>{{ $t(collection.title) }}</strong>
-                      <span>{{ collection.count }} {{ collection.count === 1 ? $t('app') : $t('apps') }}</span>
+                      <strong>{{ collection.title }}</strong>
+                      <span>{{ collection.ids.size }} {{ collection.ids.size === 1 ? $t('app') : $t('apps') }}</span>
                     </button>
                   </div>
                 </section>
@@ -576,14 +587,14 @@ async function openCompetitionExternal(url: string) {
                   {{ $t('Browse by category') }}
                 </h2>
                 <button v-for="[group, items] in grouped" :key="group" class="flex w-full items-center py-3 border-b border-space/10" @click="category = group">
-                  <strong class="mr-auto">{{ $t(group) }}</strong><span class="text-space/50">{{ items.length }} {{ $t('apps') }} ›</span>
+                  <strong class="mr-auto">{{ library.groupLabels[group] }}</strong><span class="text-space/50">{{ items.length }} {{ $t('apps') }} ›</span>
                 </button>
               </section>
             </template>
 
             <div v-if="!savedOnly && (browse || isSearching)" class="flex justify-between items-center">
               <h2 v-if="!savedOnly" class="font-bold">
-                {{ category ? $t(category) : $t('All Apps') }} · {{ matching.length }}
+                {{ category ? library.groupLabels[category] : $t('All Apps') }} · {{ matching.length }}
               </h2>
               <template v-if="!savedOnly">
                 <select v-model="sort" class="text-sm bg-transparent" :aria-label="$t('Sort')">
@@ -768,7 +779,7 @@ async function openCompetitionExternal(url: string) {
       <article class="hero">
         <img :src="artwork(detail)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, detail.url)">
         <div class="hero-title">
-          <small>{{ $t(groupFor(detail)) }}</small>
+          <small>{{ library.groupLabels[groupFor(detail)] }}</small>
           <strong>{{ detail.name }}</strong>
           <span>{{ detail.submissions[0]?.tagline || detail.category }}</span>
         </div>
@@ -813,7 +824,7 @@ async function openCompetitionExternal(url: string) {
         <div v-if="detail.type">
           <dt>{{ $t('Network') }}</dt><dd>{{ detail.type === 'nimiq' ? 'Nimiq' : 'EVM' }}</dd>
         </div>
-        <div><dt>{{ $t('Category') }}</dt><dd>{{ $t(groupFor(detail)) }}</dd></div>
+        <div><dt>{{ $t('Category') }}</dt><dd>{{ library.groupLabels[groupFor(detail)] }}</dd></div>
       </dl>
     </section>
     <aside v-if="keep" class="notice">

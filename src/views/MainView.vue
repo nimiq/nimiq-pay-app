@@ -398,9 +398,7 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
     <IonTabs>
       <IonRouterOutlet v-show="!isScannerActive && !showingApps" />
       <MyApps v-if="showingApps && !isScannerActive" @home="library && (library.page = 0)" />
-      <div
-        v-show="!showingApps" class="absolute left-0 w-full bottom-0"
-      >
+      <div class="absolute left-0 w-full bottom-0">
         <Transition name="slide-left" style="--slide-left-distance: 100vw">
           <div
             v-if="detectedPaymentRequest"
@@ -414,7 +412,7 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
 
         <Transition name="slide-fade">
           <StatusMessage
-            v-if="isStatusMessageShownDebounced"
+            v-if="!showingApps && isStatusMessageShownDebounced"
             :message="statusMessageText"
             :text-color="statusMessageTextColorDebounced"
             :bg-color="statusMessageBgColorDebounced"
@@ -425,7 +423,7 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
         </Transition>
 
         <Transition name="slide-fade">
-          <div v-if="isConsensusMessageShownDebounced" class="flex justify-center items-center font-semibold gap-2 pt-3 bg-white">
+          <div v-if="!showingApps && isConsensusMessageShownDebounced" class="flex justify-center items-center font-semibold gap-2 pt-3 bg-white">
             <!-- Using rem breaks the svg in iOS -->
             <WorldIcon class="size-[16px]" />
             <span class="text-space/50">

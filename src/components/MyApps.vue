@@ -205,7 +205,7 @@ onBeforeUnmount(() => {
             <img v-if="artwork(pick)" :key="pick.id" :src="artwork(pick)" alt="" class="w-full h-full object-cover" referrerpolicy="no-referrer" @error="applyIconFallback($event, pick.url)">
             <span class="shade" />
             <span class="promo-name">
-              <small v-if="wide">{{ $t('Featured') }} · {{ $t(groupFor(pick)) }}</small>
+              <small v-if="wide">{{ $t('Featured') }} · {{ library.groupLabels[groupFor(pick)] }}</small>
               <strong class="block truncate">{{ pick.name }}</strong>
             </span>
           </button>
@@ -229,7 +229,7 @@ onBeforeUnmount(() => {
           <strong class="block">{{ $t('Browse') }}</strong>
           <div class="grid grid-cols-2 gap-1">
             <button v-for="group in groups" :key="group" class="bg-space/5 rounded-xl py-1" @click="browse('discover', undefined, group)">
-              {{ $t(group) }}
+              {{ library.groupLabels[group] }}
             </button>
           </div>
         </div>

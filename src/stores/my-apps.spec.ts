@@ -1,4 +1,5 @@
 import type { Listing } from './mini-app-catalog'
+import { Capacitor } from '@capacitor/core'
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -13,6 +14,7 @@ const getInfo = vi.fn()
 vi.mock('./app', () => ({ kv: () => storage }))
 vi.mock('./mini-app-catalog', () => ({ useMiniAppCatalog: () => catalog }))
 vi.mock('@/lib', () => ({ isTestnet: false }))
+vi.mock('@capacitor/core', () => ({ Capacitor: { DEBUG: false } }))
 vi.mock('@capacitor/device', () => ({ Device: { getId: async () => ({ identifier: 'local-id' }) } }))
 vi.mock('@capacitor/app', () => ({ App: { getInfo: () => getInfo() } }))
 
@@ -43,6 +45,7 @@ function snapshot() {
 describe('my Apps', () => {
   let pinia: ReturnType<typeof createPinia>
   beforeEach(() => {
+    Capacitor.DEBUG = false
     pinia = createPinia()
     setActivePinia(pinia)
     vi.stubGlobal('fetch', request)
@@ -114,6 +117,16 @@ describe('my Apps', () => {
     expect(store.pages[2].map(item => item.id)).toEqual([swap])
   })
 
+  it.each([swap, shop])('moves %s back to a page containing only the catalog', async (id) => {
+    const store = useMyApps()
+    await flushPromises()
+    store.move(swap, undefined, true)
+    store.toggle(shop, 'detail')
+    expect(store.pages.map(page => page.length)).toEqual([0, 2])
+    store.move(id, undefined, false)
+    expect(store.pages.map(page => page.map(item => item.id))).toEqual([[id], [id === swap ? shop : swap]])
+  })
+
   it('excludes games from financial picks and prefers wide artwork', () => {
     const game = { ...listing(shop), category: 'Games', media: { wide: 'wide', cover: 'cover' } }
     catalog.listings = [game]
@@ -131,6 +144,17 @@ describe('my Apps', () => {
     expect(parseSnapshot({ ...data, apps: [...data.apps, ...data.apps] }, now)).toBeUndefined()
     data.apps[0].activeSaves = 9
     expect(parseSnapshot(data, now)).toBeUndefined()
+  })
+
+  it('skips reporting in native debug builds with the production bundle ID', async () => {
+    vi.stubEnv('PROD', true)
+    Capacitor.DEBUG = true
+    const store = useMyApps()
+    await flushPromises()
+    store.toggle(shop, 'detail')
+    store.metric({ event: 'catalog_view', tab: 'discover' })
+    await flushPromises()
+    expect(request.mock.calls.some(([, init]) => init.method === 'POST')).toBe(false)
   })
 
   it('uses the server scope and sends no votes for the default shortcut', async () => {
@@ -174,6 +198,30 @@ describe('my Apps', () => {
     expect(actions.map(action => action.action)).toEqual(['save', 'remove', 'save'])
     expect(actions[1].changedAt).toBeGreaterThan(actions[0].changedAt)
     expect(actions[2].changedAt).toBeGreaterThan(actions[1].changedAt)
+  })
+
+  it('retries a rejected removal after the device clock is corrected and the wallet restarts', async () => {
+    vi.stubEnv('PROD', true)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const now = Date.now()
+    const store = useMyApps()
+    await flushPromises()
+    store.toggle(shop, 'detail')
+    await flushPromises()
+    vi.setSystemTime(now + 86400000)
+    request.mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(new Response(null, { status: 400 }))
+    store.toggle(shop, 'detail')
+    await flushPromises()
+    storage.getItem.mockResolvedValue(storage.setItem.mock.calls.at(-1)?.[1])
+    store.$dispose()
+    vi.setSystemTime(now)
+    const restored = useMyApps()
+    await flushPromises()
+    restored.toggle(shop, 'detail')
+    await flushPromises()
+    const changes = request.mock.calls.filter(([url]) => url.endsWith('/saves')).map(([, init]) => JSON.parse(init.body))
+    expect(changes.map(change => change.action)).toEqual(['save', 'remove', 'remove', 'save'])
+    expect(changes.map(change => change.changedAt)).toEqual([now, now + 86400000, now + 1, now + 2])
   })
 
   it('retries offline saves without changing their timestamp or repeating the add metric', async () => {
