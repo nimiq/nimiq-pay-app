@@ -3,7 +3,7 @@ import type { MiniAppMenuContext, RowDApp } from '@/stores/mini-apps'
 import { IonSkeletonText } from '@ionic/vue'
 import { useIntersectionObserver } from '@vueuse/core'
 import { motion } from 'motion-v'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import HorizontalEllipsisIcon from '@/components/icons/horizontal-ellipsis.vue'
 import LoadingSpinnerIcon from '@/components/icons/loading-spinner.vue'
 import MiniAppTypeBadge from '@/components/MiniAppTypeBadge.vue'
@@ -21,6 +21,9 @@ const props = withDefaults(defineProps<{
   subtitleTestid?: string
   iconLoadingTestid?: string
   menuTestid?: string
+  catalog?: boolean
+  saves?: number
+  highlight?: string
 }>(), {
   opening: false,
   disabled: false,
@@ -31,6 +34,7 @@ const props = withDefaults(defineProps<{
 
 const emit = defineEmits<{
   (e: 'open'): void
+  (e: 'details'): void
   (e: 'menu', context: MiniAppMenuContext): void
 }>()
 
@@ -42,6 +46,7 @@ function onMenu() {
   })
 }
 
+const matchIndex = computed(() => props.highlight ? props.dapp.name.toLowerCase().indexOf(props.highlight.toLowerCase()) : -1)
 const rootEl = ref<HTMLElement>()
 const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
   if (entry?.isIntersecting) {
@@ -60,13 +65,13 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
       class="flex items-center gap-3 flex-1 min-w-0 text-left transition-opacity select-none"
       :class="{ 'opacity-50': disabled, 'cursor-not-allowed': tappable && disabled }"
       :disabled="tappable && disabled"
-      @click="tappable && emit('open')"
+      @click="tappable && (catalog ? emit('details') : emit('open'))"
     >
       <div class="relative w-14 h-14 shrink-0">
         <img
           :src="dapp.icon"
           :alt="dapp.name"
-          class="w-14 h-14 rounded-full object-contain bg-white/10 p-1 transition-opacity pointer-events-none"
+          class="w-14 h-14 rounded-2xl object-contain bg-white/10 transition-opacity pointer-events-none"
           :class="{ 'opacity-40': opening }"
           draggable="false"
           loading="lazy"
@@ -87,7 +92,12 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
         <MiniAppTypeBadge v-if="dapp.type" :type="dapp.type" />
       </div>
       <div class="flex flex-col min-w-0">
-        <span class="font-bold text-base">{{ dapp.name }}</span>
+        <span class="font-bold text-base truncate">
+          <template v-if="highlight && matchIndex >= 0">
+            {{ dapp.name.slice(0, matchIndex) }}<span class="text-sky">{{ dapp.name.slice(matchIndex, matchIndex + highlight.length) }}</span>{{ dapp.name.slice(matchIndex + highlight.length) }}
+          </template>
+          <template v-else>{{ dapp.name }}</template>
+        </span>
         <IonSkeletonText v-if="descriptionLoading" :animated="true" class="h-4 w-3/4 rounded" />
         <motion.span
           v-else
@@ -98,11 +108,22 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
           :animate="{ opacity: 1, y: 0 }"
           :transition="{ duration: 0.16, ease: 'easeOut' }"
         >
-          {{ dapp.description || dapp.url }}
+          <template v-if="saves">
+            ♡ {{ saves }} ·
+          </template>{{ dapp.description || dapp.url }}
         </motion.span>
       </div>
     </component>
 
+    <button
+      v-if="catalog" :data-testid="`open-${buttonTestid}`" type="button"
+      :aria-label="$t('Open {name}', { name: dapp.name })"
+      :disabled="disabled"
+      class="text-sky bg-space/5 rounded-full py-2 px-3 text-sm font-bold"
+      @click="emit('open')"
+    >
+      {{ $t('Open') }}
+    </button>
     <button
       type="button"
       :data-testid="menuTestid"

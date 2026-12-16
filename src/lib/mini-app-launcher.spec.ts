@@ -485,8 +485,12 @@ describe('mini-app-launcher', () => {
     const { launchMiniApp } = await importLauncher()
     openWebView.mockRejectedValueOnce(new Error('open failed'))
 
-    await launchMiniApp({ url: 'https://app.uniswap.org', source: 'search' })
+    const onPresented = vi.fn()
+    const onReturn = vi.fn()
+    await launchMiniApp({ url: 'https://app.uniswap.org', source: 'search', onPresented, onReturn })
 
+    expect(onPresented).not.toHaveBeenCalled()
+    expect(onReturn).not.toHaveBeenCalled()
     expect(setToast).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }))
   })
 
@@ -501,15 +505,19 @@ describe('mini-app-launcher', () => {
       return Promise.resolve({ remove: vi.fn() })
     }) as never)
 
-    const pending = launchMiniApp({ url: 'https://app.uniswap.org', source: 'featured' })
+    const onPresented = vi.fn()
+    const pending = launchMiniApp({ onPresented, url: 'https://app.uniswap.org', source: 'featured' })
     await flushPromises()
 
     // Android order: pageLoaded arrives before openWebView resolves at show().
     pageLoadedHandler?.()
     expect(openingMiniAppUrl.value).toBe('https://app.uniswap.org/')
 
+    expect(onPresented).not.toHaveBeenCalled()
     deferred.resolve({ id: MAIN_WEBVIEW_ID })
     await pending
+    pageLoadedHandler?.()
+    expect(onPresented).toHaveBeenCalledOnce()
     expect(openingMiniAppUrl.value).toBeNull()
   })
 

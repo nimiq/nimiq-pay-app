@@ -357,6 +357,31 @@ describe('mini apps modal', () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ text: () => Promise.resolve('window.__provider = true') })))
   })
 
+  it('shows details without launching and saves a search result to All My Apps', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
+    await wrapper.get('[aria-label="Search"]').trigger('click')
+    await wrapper.get('input').setValue('Roundtrip')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Top result')
+    await wrapper.get('[data-testid="featured-dapp-button-https-roundtrip-example"]').trigger('click')
+    expect(openWebView).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Track shared expenses')
+    const save = wrapper.get('[data-testid="detail-heart"]')
+    await save.trigger('click')
+    expect(save.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.text()).toContain('Added to My Apps')
+    getHardwareBackHandler()?.(vi.fn())
+    await flushPromises()
+    expect(wrapper.find('[data-testid="detail-heart"]').exists()).toBe(false)
+    getHardwareBackHandler()?.(vi.fn())
+    await flushPromises()
+    await wrapper.get('[aria-label="All My Apps"]').trigger('click')
+    expect(wrapper.text()).toContain('Roundtrip')
+    expect(wrapper.text()).not.toContain('Uniswap')
+    wrapper.unmount()
+  })
+
   it('keeps the Mini Apps modal open when hardware back closes an active Mini App', () => {
     miniAppActiveState.value = true
     const wrapper = mountModal()
@@ -560,7 +585,7 @@ describe('mini apps modal', () => {
     const wrapper = mountModal()
     await flushPromises()
 
-    const targetButton = wrapper.find('[data-testid="dapp-button-https-app-uniswap-org"]')
+    const targetButton = wrapper.find('[data-testid="open-dapp-button-https-app-uniswap-org"]')
 
     await targetButton.trigger('click')
     await flushPromises()
@@ -580,7 +605,7 @@ describe('mini apps modal', () => {
     const wrapper = mountModal()
     await flushPromises()
 
-    const allButtons = wrapper.findAll('[data-testid^="dapp-button-"], [data-testid^="featured-dapp-button-"]')
+    const allButtons = wrapper.findAll('[data-testid^="open-dapp-button-"], [data-testid^="open-featured-dapp-button-"]')
 
     await allButtons[0].trigger('click')
     await flushPromises()
@@ -600,7 +625,7 @@ describe('mini apps modal', () => {
     const wrapper = mountModal()
     await flushPromises()
 
-    const targetButton = wrapper.find('[data-testid="dapp-button-https-app-uniswap-org"]')
+    const targetButton = wrapper.find('[data-testid="open-dapp-button-https-app-uniswap-org"]')
 
     await targetButton.trigger('click')
     await flushPromises()
@@ -618,7 +643,7 @@ describe('mini apps modal', () => {
     const wrapper = mountModal()
     await flushPromises()
 
-    const targetButton = wrapper.find('[data-testid="dapp-button-https-app-uniswap-org"]')
+    const targetButton = wrapper.find('[data-testid="open-dapp-button-https-app-uniswap-org"]')
 
     await targetButton.trigger('click')
     await flushPromises()
@@ -728,7 +753,7 @@ describe('mini apps modal', () => {
     const wrapper = mountModal()
     await flushPromises()
 
-    await wrapper.find('[data-testid="featured-dapp-button-https-evm-mini-wallet-vercel-app"]').trigger('click')
+    await wrapper.find('[data-testid="open-featured-dapp-button-https-evm-mini-wallet-vercel-app"]').trigger('click')
     await flushPromises()
 
     expect(trackDAppOpened).toHaveBeenCalledWith('https://evm-mini-wallet.vercel.app/', 'EVM Mini Wallet', 'featured')
@@ -816,7 +841,7 @@ describe('mini apps modal', () => {
     app.selectedFiat = Fiat.EUR
     await flushPromises()
 
-    await wrapper.find('[data-testid="dapp-button-https-app-uniswap-org"]').trigger('click')
+    await wrapper.find('[data-testid="open-dapp-button-https-app-uniswap-org"]').trigger('click')
     await flushPromises()
 
     expect(openWebView).toHaveBeenCalledTimes(1)

@@ -2,10 +2,10 @@
 import { IonButton } from '@ionic/vue'
 import { motion } from 'motion-v'
 import { storeToRefs } from 'pinia'
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import AssetSwitcher from '@/components/AssetSwitcher.vue'
+import HomeIcon from '@/components/icons/home.vue'
 import { useDevice } from '@/composables/useDevice'
-import { Modal, useModal } from '@/composables/useModal'
 import { isMiniAppsEnabled } from '@/lib'
 import { initializeFlow } from '@/lib/flows'
 import { FlowName } from '@/lib/flows/steps.types'
@@ -13,13 +13,23 @@ import { applyIconFallback } from '@/lib/mini-app-icons'
 import { useApp } from '@/stores/app'
 import { stripTrailingSlash, useMiniApps } from '@/stores/mini-apps'
 
-defineProps<{
+const props = defineProps<{
   isPaymentDisabled: boolean
+  showingApps?: boolean
+  page?: number
+  pageCount?: number
 }>()
+const emit = defineEmits<{ page: [page: number] }>()
+const showHint = ref(isMiniAppsEnabled && !localStorage.getItem('myAppsHintSeen'))
+watch(() => props.showingApps, (visible) => {
+  if (visible && showHint.value) {
+    showHint.value = false
+    localStorage.setItem('myAppsHintSeen', '1')
+  }
+})
 
 const { isIOS } = useDevice()
 const { showAnimations, isNimiqAsset } = storeToRefs(useApp())
-const { showModal } = useModal()
 const miniApps = useMiniApps()
 const { featuredDApps, nonFeaturedDApps, recentlyViewedDApps } = storeToRefs(miniApps)
 
@@ -51,6 +61,18 @@ const topDAppIcons = computed(() => {
 
 <template>
   <div slot="bottom" class="footer grid grid-cols-[1fr_2fr_1fr] items-center px-4 pt-1 bg-white relative">
+    <button v-if="showHint && !showingApps" class="hint" @click="emit('page', 1)">
+      <strong class="block">{{ $t('Your apps are one swipe away') }}</strong>
+      {{ $t('Swipe left, or tap here') }} →
+    </button>
+    <div v-if="isMiniAppsEnabled" class="page-switch" :class="{ apps: showingApps }">
+      <button :aria-label="$t('Home')" :aria-pressed="!showingApps" @click="emit('page', 0)">
+        <HomeIcon class="size-3" />
+      </button>
+      <button v-for="i in pageCount || 1" :key="i" :aria-label="`${$t('My Apps')} ${i}`" :aria-pressed="page === i" @click="emit('page', i)">
+        <span class="block rounded-full bg-current h-2" :class="page === i ? 'w-5' : 'w-2'" />
+      </button>
+    </div>
     <AssetSwitcher />
 
     <motion.div
@@ -77,7 +99,7 @@ const topDAppIcons = computed(() => {
         v-if="isMiniAppsEnabled"
         aria-label="Mini Apps"
         class="p-2 relative overflow-hidden rounded-3xl"
-        @click="showModal(Modal.MiniApps, { analytics: { featureName: 'mini_apps', source: 'footer' } })"
+        @click="emit('page', showingApps ? 0 : 1)"
       >
         <div class="relative h-7 w-16">
           <img
@@ -98,6 +120,20 @@ const topDAppIcons = computed(() => {
 </template>
 
 <style scoped>
+.hint { position: absolute; right: 16px; bottom: calc(100% + 36px); background: #1f2348; color: white; border-radius: 16px; padding: 12px 16px; font-size: 13px; text-align: left; line-height: 1.5; }
+.page-switch {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  padding: 0 5px;
+  background: #ffffffeb;
+  border-radius: 20px;
+}
+.page-switch.apps { background: transparent; }
+.page-switch button { display: grid; place-items: center; height: 36px; width: 28px; color: #1f23484d; }
+.page-switch button[aria-pressed=true] { color: #1f2348; }
 .footer {
   padding-bottom: var(--ion-safe-area-bottom, 0px);
 }

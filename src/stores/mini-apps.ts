@@ -15,6 +15,7 @@ const BEST_ICON_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 export type MiniAppType = 'nimiq' | 'evm'
 
 export interface DApp {
+  id?: string
   name: string
   url: string
   icon: string
@@ -78,7 +79,8 @@ export const useMiniApps = defineStore('mini-apps', () => {
 
   const curatedApps = computed(() => catalog.listings.filter(app => app.availability === 'listed'))
   const baseDApps = computed(() => {
-    const apps = catalog.listings.map(({ name, url, featured, type, logo, description }) => ({
+    const apps = catalog.listings.map(({ id, name, url, featured, type, logo, description }) => ({
+      id,
       name,
       url,
       featured,
@@ -88,6 +90,7 @@ export const useMiniApps = defineStore('mini-apps', () => {
     }))
     if (isDev && !isMockEnabled) {
       apps.unshift({
+        id: '',
         name: 'Demo App',
         url: `http://${__VITE_SERVER_IP__}:5174/`,
         featured: false,

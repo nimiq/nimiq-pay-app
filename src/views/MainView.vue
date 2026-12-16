@@ -6,7 +6,7 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { IonPage, IonRouterOutlet, IonTabs } from '@ionic/vue'
 import { refDebounced, refThrottled, until, useSwipe } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, markRaw, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
+import { computed, defineAsyncComponent, markRaw, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import AlertIcon from '@/components/icons/alert.vue'
 import InfoIcon from '@/components/icons/info.vue'
@@ -18,7 +18,7 @@ import { useDevice } from '@/composables/useDevice'
 import { useLogger } from '@/composables/useLogger'
 import { useNotifications } from '@/composables/useNotifications'
 import { i18n } from '@/i18n/i18n-setup'
-import { debounceDelay, debounceMaxWait, isTestnet } from '@/lib'
+import { debounceDelay, debounceMaxWait, isMiniAppsEnabled, isTestnet } from '@/lib'
 import { trackFundsProcessing } from '@/lib/analytics'
 import { Chain } from '@/lib/assets'
 import { addressesEqual } from '@/lib/ethereum'
@@ -29,6 +29,7 @@ import { useConn } from '@/stores/conn'
 import { useFeatureFlags } from '@/stores/feature-flags'
 import { useLocalWallet } from '@/stores/local-wallet'
 import { useLocks } from '@/stores/locks'
+import { useMyApps } from '@/stores/my-apps'
 import { useNimiqNetwork } from '@/stores/nimiq-network'
 import { usePoints } from '@/stores/points'
 import { usePolygonUsdt } from '@/stores/polygon-usdt'
@@ -38,7 +39,13 @@ import { useSync } from '@/stores/sync'
 const logger = useLogger('HomeView')
 
 const router = useRouter()
-
+const MyApps = defineAsyncComponent(() => import('@/components/MyApps.vue'))
+const library = isMiniAppsEnabled ? useMyApps() : undefined
+const showingApps = computed(() => !!library?.page)
+watch(() => library?.pages.length, (count) => {
+  if (library && count && library.page > count)
+    library.page = count
+})
 const { isRemoteOk, isHtlcActive, remoteBalance, hasHtlcExpired } = storeToRefs(useRemoteSigner())
 const { phoneNumberVerified, displayedPaymentRequests, isNimiqAsset, htlcThreshold } = storeToRefs(useApp())
 const { isCryptocityPointsEnabled, isUsdtMaintenanceActive, usdtMaintenanceNotice } = storeToRefs(useFeatureFlags())
@@ -50,6 +57,30 @@ const { balance: polygonBalance, consensus: polygonConsensus } = storeToRefs(use
 const { isTransactionPending, hasPendingHtlcCreation, pendingHtlcCreationTransactions, htlcCanBeExtended, blocksUntilNextMacroBlock, htlcHistoryChecked, htlcCheckHoldStartedAt, lastFundsBlockReason } = storeToRefs(useSync())
 const { isProcessingRemote, isSyncingWallets, isConsensusNeeded, isScannerActive } = storeToRefs(useLocks())
 const { localBalance } = storeToRefs(useLocalWallet())
+
+let swipeStart: Touch | undefined
+function startPageSwipe(event: TouchEvent) {
+  swipeStart = undefined
+  if (!isMiniAppsEnabled || isScannerActive.value || event.touches.length !== 1)
+    return
+  if (event.composedPath().some(node => node instanceof HTMLElement && (node.hasAttribute('data-no-page-swipe')
+    || (node.scrollWidth > node.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(node).overflowX))))) {
+    return
+  }
+  swipeStart = event.touches[0]
+}
+
+function finishPageSwipe(event: TouchEvent) {
+  if (!swipeStart || event.touches.length)
+    return
+  const dx = event.changedTouches[0].clientX - swipeStart.clientX
+  const dy = event.changedTouches[0].clientY - swipeStart.clientY
+  if (library && Math.abs(dx) > Math.max(65, Math.abs(dy) * 2)
+    && !event.composedPath().some(node => node instanceof HTMLElement && node.hasAttribute('data-no-page-swipe'))) {
+    library.page = Math.max(0, Math.min(library.pages.length, library.page + (dx < 0 ? 1 : -1)))
+  }
+  swipeStart = undefined
+}
 
 const isFirstRender = ref(true)
 
@@ -363,16 +394,17 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
 </script>
 
 <template>
-  <IonPage>
+  <IonPage @touchcancel="swipeStart = undefined" @touchstart.passive="startPageSwipe" @touchend.passive="finishPageSwipe">
     <IonTabs>
-      <IonRouterOutlet v-show="!isScannerActive" />
+      <IonRouterOutlet v-show="!isScannerActive && !showingApps" />
+      <MyApps v-if="showingApps && !isScannerActive" @home="library && (library.page = 0)" />
       <div
-        class="absolute left-0 w-full bottom-0"
+        v-show="!showingApps" class="absolute left-0 w-full bottom-0"
       >
         <Transition name="slide-left" style="--slide-left-distance: 100vw">
           <div
             v-if="detectedPaymentRequest"
-            ref="prNotificationRef"
+            ref="prNotificationRef" data-no-page-swipe
             class="w-full px-2 py-3"
             :class="{ 'transition-all': !isSwiping }"
           >
@@ -403,7 +435,7 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
         </Transition>
       </div>
 
-      <TheHomeFooter :is-payment-disabled="isPaymentDisabled" />
+      <TheHomeFooter :is-payment-disabled="isPaymentDisabled" :showing-apps="showingApps" :page="library?.page" :page-count="library?.pages.length" @page="library && (library.page = $event)" />
     </IonTabs>
   </IonPage>
 </template>

@@ -54,7 +54,7 @@ const catalogEntry = v.object({
   submissions: v.array(v.unknown()),
 })
 
-type Listing = Omit<v.InferOutput<typeof catalogEntry>, 'submissions'> & {
+export type Listing = Omit<v.InferOutput<typeof catalogEntry>, 'submissions'> & {
   submissions: CompetitionMiniApp[]
 }
 

@@ -253,7 +253,7 @@ describe('theHomeFooter', () => {
     })
   })
 
-  it('passes modal analytics metadata when opening mini apps', async () => {
+  it('switches pages without covering the wallet with a modal', async () => {
     const { default: TheHomeFooter } = await import('./TheHomeFooter.vue')
     const wrapper = mount(TheHomeFooter, {
       props: {
@@ -268,11 +268,10 @@ describe('theHomeFooter', () => {
 
     await wrapper.find('[aria-label="Mini Apps"]').trigger('click')
 
-    expect(showModal).toHaveBeenCalledWith('MiniApps', {
-      analytics: {
-        featureName: 'mini_apps',
-        source: 'footer',
-      },
-    })
+    expect(wrapper.emitted('page')).toEqual([[1]])
+    await wrapper.setProps({ showingApps: true })
+    await wrapper.find('[aria-label="Home"]').trigger('click')
+    expect(wrapper.emitted('page')).toEqual([[1], [0]])
+    expect(showModal).not.toHaveBeenCalled()
   })
 })

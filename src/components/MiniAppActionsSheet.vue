@@ -2,13 +2,12 @@
 import type { MiniAppMenuContext } from '@/stores/mini-apps'
 import { Browser } from '@capacitor/browser'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
-import { Share } from '@capacitor/share'
 import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
 import { computed, watch } from 'vue'
 import FlagIcon from '@/components/icons/flag.vue'
 import RemoveIcon from '@/components/icons/remove.vue'
 import ShareIcon from '@/components/icons/share.vue'
-import { miniAppOpenDeeplink } from '@/lib/mini-app-deeplink'
+import { shareMiniApp } from '@/lib/mini-app-deeplink'
 import { applyIconFallback, MINI_APP_FALLBACK_ICON as FALLBACK_ICON } from '@/lib/mini-app-icons'
 
 const props = defineProps<{
@@ -28,11 +27,7 @@ function close() {
 function onShare() {
   if (props.context) {
     const { name, url } = props.context.app
-    Share.share({
-      title: name,
-      text: `Check out ${name}! You can try this Mini App in Nimiq Pay.`,
-      url: miniAppOpenDeeplink(url),
-    }).catch(() => {}) // user dismissing the share sheet rejects; not an error
+    shareMiniApp({ name, url })
   }
   close()
 }

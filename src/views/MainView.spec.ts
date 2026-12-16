@@ -164,6 +164,8 @@ vi.mock('@/components/StatusMessage.vue', () => ({
   }),
 }))
 
+vi.mock('@/stores/my-apps', () => ({ useMyApps: () => ({ page: 0, pages: [[]] }) }))
+
 vi.mock('@/components/TheHomeFooter.vue', () => ({
   default: defineComponent({
     props: {
@@ -206,6 +208,7 @@ vi.mock('@/i18n/i18n-setup', () => ({
 
 vi.mock('@/lib', () => ({
   isDev: false,
+  isMiniAppsEnabled: true,
   debounceDelay: 0,
   debounceMaxWait: 0,
   get isTestnet() {

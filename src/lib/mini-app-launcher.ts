@@ -100,6 +100,8 @@ export interface LaunchMiniAppOptions {
   /** Fiat currency seeded into `window.__NIMIQ_PAY__`. Defaults to `Fiat.USD`. */
   userFiat?: Fiat
   keepCookies?: boolean
+  onPresented?: () => void
+  onReturn?: () => void
 }
 
 export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void> {
@@ -128,6 +130,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
   let pageLoadedHandle: { remove: () => Promise<void> } | null = null
   let pageErrorHandle: { remove: () => Promise<void> } | null = null
   let watchdog: ReturnType<typeof setTimeout> | null = null
+  let wasPresented = false
   let guardCleared = false
   let openCalled = false
   let settlePresentation!: (presented: boolean) => void
@@ -149,6 +152,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
     if (guardCleared)
       return
     guardCleared = true
+    wasPresented = presented
     // iOS emits browserPageLoaded as the animated present starts and has no event for
     // its end. UIKit drops a sheet presented mid-transition, so wait the animation out.
     if (presented && Capacitor.getPlatform() === 'ios')
@@ -166,6 +170,8 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
     pageLoadedHandle = null
     void pageErrorHandle?.remove()
     pageErrorHandle = null
+    if (presented)
+      options.onPresented?.()
   }
 
   const failLaunch = (reason: string) => {
@@ -239,6 +245,8 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
       await ScreenOrientation.lock({ orientation: 'portrait' })
       await h.remove()
       clearGuard()
+      if (wasPresented)
+        options.onReturn?.()
     })
     // "Presented" = openWebView resolved AND browserPageLoaded fired. Android
     // resolves at show() (its pageLoaded event reaches JS earlier); iOS resolves at
