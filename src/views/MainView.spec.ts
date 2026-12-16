@@ -110,6 +110,7 @@ vi.mock('@vueuse/core', async () => {
     until: () => ({
       toBe: (value: unknown) => (value === 'established' && consensusWait.promise) || Promise.resolve(),
     }),
+    useEventListener: () => () => {},
     useSwipe: () => ({
       lengthX: ref(0),
       isSwiping: ref(false),
@@ -173,8 +174,9 @@ vi.mock('@/components/TheHomeFooter.vue', () => ({
         type: Boolean,
         required: true,
       },
+      hidePageSwitch: Boolean,
     },
-    template: '<div data-testid="home-footer" :data-disabled="String(isPaymentDisabled)" />',
+    template: '<div data-testid="home-footer" :data-disabled="String(isPaymentDisabled)" :data-hide-page-switch="String(hidePageSwitch)" />',
   }),
 }))
 
@@ -433,9 +435,11 @@ describe('mainView', () => {
     isConsensusDelayed.value = true
     await flushPromises()
     expect(wrapper.text()).toContain('Establishing consensus...')
+    expect(wrapper.get('[data-testid="home-footer"]').attributes('data-hide-page-switch')).toBe('true')
 
     consensus.value = 'established'
     await vi.waitFor(() => expect(wrapper.text()).not.toContain('Establishing consensus...'))
+    expect(wrapper.get('[data-testid="home-footer"]').attributes('data-hide-page-switch')).toBe('false')
   })
 
   it('keeps the Pay entry point enabled when USDT balance exists without a NIM deposit', async () => {

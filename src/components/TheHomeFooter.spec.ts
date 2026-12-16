@@ -259,10 +259,10 @@ describe('theHomeFooter', () => {
     await wrapper.find('[aria-label="Mini Apps"]').trigger('click')
 
     expect(wrapper.emitted('page')).toEqual([[1]])
-    await wrapper.setProps({ showingApps: true })
+    await wrapper.setProps({ page: 1 })
     await wrapper.find('[aria-label="Home"]').trigger('click')
     expect(wrapper.emitted('page')).toEqual([[1], [0]])
-    await wrapper.setProps({ showingApps: false })
+    await wrapper.setProps({ page: 0 })
     expect(wrapper.find('.hint').exists()).toBe(false)
     expect(localStorage.getItem('myAppsHintSeen')).toBe('1')
     localStorage.removeItem('myAppsHintSeen')

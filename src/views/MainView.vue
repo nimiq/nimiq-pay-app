@@ -4,7 +4,8 @@ import { App } from '@capacitor/app'
 import { Clipboard } from '@capacitor/clipboard'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { IonPage, IonRouterOutlet, IonTabs } from '@ionic/vue'
-import { refDebounced, refThrottled, until, useSwipe } from '@vueuse/core'
+import { refDebounced, refThrottled, until, useEventListener, useSwipe } from '@vueuse/core'
+import { animate, motion, useMotionValue, useMotionValueEvent, useTransform } from 'motion-v'
 import { storeToRefs } from 'pinia'
 import { computed, defineAsyncComponent, markRaw, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
@@ -47,7 +48,7 @@ watch(() => library?.pages.length, (count) => {
     library.page = count
 })
 const { isRemoteOk, isHtlcActive, remoteBalance, hasHtlcExpired } = storeToRefs(useRemoteSigner())
-const { phoneNumberVerified, displayedPaymentRequests, isNimiqAsset, htlcThreshold } = storeToRefs(useApp())
+const { phoneNumberVerified, displayedPaymentRequests, isNimiqAsset, htlcThreshold, showAnimations } = storeToRefs(useApp())
 const { isCryptocityPointsEnabled, isUsdtMaintenanceActive, usdtMaintenanceNotice } = storeToRefs(useFeatureFlags())
 const { locked, dbExists } = storeToRefs(useConn())
 const { pointsBalance } = storeToRefs(usePoints())
@@ -58,28 +59,107 @@ const { isTransactionPending, hasPendingHtlcCreation, pendingHtlcCreationTransac
 const { isProcessingRemote, isSyncingWallets, isConsensusNeeded, isScannerActive } = storeToRefs(useLocks())
 const { localBalance } = storeToRefs(useLocalWallet())
 
-let swipeStart: Touch | undefined
+const homeOutlet = ref<InstanceType<typeof IonRouterOutlet>>()
+const pageOffset = () => -(library?.page ?? 0) * window.innerWidth
+const pagerOffset = useMotionValue(pageOffset())
+const appsPanelX = useTransform(pagerOffset, offset => Math.max(offset + window.innerWidth, 0))
+const appsPagesX = useTransform(pagerOffset, offset => Math.min(offset + window.innerWidth, 0))
+const sliding = ref(false)
+let swipe: { x: number, y: number, page: number, origin: number, locked: boolean, samples: { x: number, time: number }[], listeners: AbortController } | undefined
+useMotionValueEvent(pagerOffset, 'change', (offset) => {
+  if (homeOutlet.value)
+    homeOutlet.value.$el.style.transform = offset ? `translate3d(${offset}px, 0, 0)` : ''
+})
+
+function settlePager(velocity = pagerOffset.getVelocity()) {
+  const target = pageOffset()
+  if (!showAnimations.value) {
+    pagerOffset.jump(target)
+    sliding.value = false
+    return
+  }
+  sliding.value = true
+  animate(pagerOffset, target, {
+    type: 'spring',
+    stiffness: 380,
+    damping: 40,
+    restDelta: 0.5,
+    velocity,
+    onComplete: () => sliding.value = !!swipe?.locked,
+  })
+}
+watch(() => library?.page, () => swipe?.locked || settlePager(), { flush: 'sync' })
+useEventListener(window, 'resize', () => {
+  if (swipe?.locked)
+    return
+  pagerOffset.jump(pageOffset())
+  sliding.value = false
+})
+
+function endPageSwipe(page?: number, velocity?: number) {
+  if (!swipe)
+    return
+  const { locked, listeners } = swipe
+  listeners.abort()
+  swipe = undefined
+  if (!locked || !library)
+    return
+  if (page !== undefined)
+    library.page = page
+  settlePager(velocity)
+}
+
 function startPageSwipe(event: TouchEvent) {
-  swipeStart = undefined
-  if (!isMiniAppsEnabled || isScannerActive.value || event.touches.length !== 1)
+  endPageSwipe()
+  if (!library || isScannerActive.value || event.touches.length !== 1)
     return
   if (event.composedPath().some(node => node instanceof HTMLElement && (node.hasAttribute('data-no-page-swipe')
     || (node.scrollWidth > node.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(node).overflowX))))) {
     return
   }
-  swipeStart = event.touches[0]
+  const page = Math.max(0, Math.min(library.pages.length, Math.round(-pagerOffset.get() / window.innerWidth)))
+  swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY, page, origin: 0, locked: false, samples: [], listeners: new AbortController() }
+  const { signal } = swipe.listeners
+  event.target?.addEventListener('touchend', event => finishPageSwipe(event as TouchEvent), { signal })
+  event.target?.addEventListener('touchcancel', () => endPageSwipe(), { signal })
+}
+
+function movePageSwipe(event: TouchEvent) {
+  if (!swipe || !library)
+    return
+  if ((event.target as Element).closest('[data-no-page-swipe]'))
+    return endPageSwipe()
+  const dx = event.touches[0].clientX - swipe.x
+  const dy = event.touches[0].clientY - swipe.y
+  if (!swipe.locked) {
+    if (Math.hypot(dx, dy) < 4)
+      return
+    if (Math.abs(dx) <= Math.abs(dy) || !event.cancelable)
+      return endPageSwipe()
+    pagerOffset.stop()
+    swipe.origin = pagerOffset.get() - dx
+    swipe.locked = true
+    sliding.value = true
+    // Ionic's tap-click clears the pressed state of .ion-activatable elements on this event
+    document.dispatchEvent(new CustomEvent('ionGestureCaptured'))
+  }
+  event.preventDefault()
+  swipe.samples = [...swipe.samples.filter(sample => event.timeStamp - sample.time < 100), { x: event.touches[0].clientX, time: event.timeStamp }]
+  const min = -library.pages.length * window.innerWidth
+  const offset = swipe.origin + dx
+  pagerOffset.set(offset > 0 ? offset / 4 : offset < min ? min + (offset - min) / 4 : offset)
 }
 
 function finishPageSwipe(event: TouchEvent) {
-  if (!swipeStart || event.touches.length)
-    return
-  const dx = event.changedTouches[0].clientX - swipeStart.clientX
-  const dy = event.changedTouches[0].clientY - swipeStart.clientY
-  if (library && Math.abs(dx) > Math.max(65, Math.abs(dy) * 2)
-    && !event.composedPath().some(node => node instanceof HTMLElement && node.hasAttribute('data-no-page-swipe'))) {
-    library.page = Math.max(0, Math.min(library.pages.length, library.page + (dx < 0 ? 1 : -1)))
-  }
-  swipeStart = undefined
+  if (!swipe?.locked || !library || (event.target as Element).closest('[data-no-page-swipe]'))
+    return endPageSwipe()
+  const { page, samples } = swipe
+  const first = samples.find(sample => event.timeStamp - sample.time < 100) ?? samples[0]
+  const elapsed = event.timeStamp - first.time
+  const velocity = elapsed > 0 ? (event.changedTouches[0].clientX - first.x) / elapsed * 1000 : 0
+  const position = -pagerOffset.get() / window.innerWidth
+  const target = Math.abs(velocity) > 300 ? (velocity < 0 ? Math.ceil(position) : Math.floor(position)) : Math.round(position)
+  endPageSwipe(Math.max(0, page - 1, Math.min(library.pages.length, page + 1, target)), velocity)
 }
 
 const isFirstRender = ref(true)
@@ -217,6 +297,7 @@ const isStatusMessageShownDebounced = refThrottled(isStatusMessageShown, debounc
 
 const prNotificationRef = ref<HTMLDivElement | null>(null)
 const detectedPaymentRequest = ref<string | null>('')
+const isMessageAboveFooter = computed(() => !!detectedPaymentRequest.value || (!showingApps.value && (isStatusMessageShownDebounced.value || isConsensusMessageShownDebounced.value)))
 const { lengthX, isSwiping } = useSwipe(prNotificationRef, {
   threshold: 10,
   onSwipe: () => {
@@ -394,10 +475,12 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
 </script>
 
 <template>
-  <IonPage @touchcancel="swipeStart = undefined" @touchstart.passive="startPageSwipe" @touchend.passive="finishPageSwipe">
+  <IonPage class="touch-pan-y" @touchstart.passive="startPageSwipe" @touchmove="movePageSwipe">
     <IonTabs>
-      <IonRouterOutlet v-show="!isScannerActive && !showingApps" />
-      <MyApps v-if="showingApps && !isScannerActive" @home="library && (library.page = 0)" />
+      <IonRouterOutlet v-show="!isScannerActive && (!showingApps || sliding)" ref="homeOutlet" />
+      <motion.div v-if="(showingApps || sliding) && !isScannerActive" class="absolute inset-0" :style="{ x: appsPanelX }">
+        <MyApps :offset="appsPagesX" @home="library && (library.page = 0)" />
+      </motion.div>
       <div class="absolute left-0 w-full bottom-0">
         <Transition name="slide-left" style="--slide-left-distance: 100vw">
           <div
@@ -423,7 +506,7 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
         </Transition>
 
         <Transition name="slide-fade">
-          <div v-if="!showingApps && isConsensusMessageShownDebounced" class="flex justify-center items-center font-semibold gap-2 pt-3 bg-white">
+          <div v-if="!showingApps && isConsensusMessageShownDebounced" class="flex justify-center items-center font-semibold gap-2 pt-3 bg-white" :class="{ 'drop-shadow-[0_-3px_7px_rgb(31_35_72/0.08)]': isMiniAppsEnabled }">
             <!-- Using rem breaks the svg in iOS -->
             <WorldIcon class="size-[16px]" />
             <span class="text-space/50">
@@ -433,7 +516,7 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
         </Transition>
       </div>
 
-      <TheHomeFooter :is-payment-disabled="isPaymentDisabled" :showing-apps="showingApps" :page="library?.page" :page-count="library?.pages.length" @page="library && (library.page = $event)" />
+      <TheHomeFooter :is-payment-disabled="isPaymentDisabled" :hide-page-switch="isMessageAboveFooter" :page="library?.page" :page-count="library?.pages.length" @page="library && (library.page = $event)" />
     </IonTabs>
   </IonPage>
 </template>

@@ -1,16 +1,18 @@
 import type { Listing } from './mini-app-catalog'
 import { App } from '@capacitor/app'
 import { Capacitor } from '@capacitor/core'
-import { Device } from '@capacitor/device'
+import { Preferences } from '@capacitor/preferences'
 import { useEventListener, useIntervalFn } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import * as v from 'valibot'
-import { computed, onScopeDispose, ref, shallowRef } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef, watchEffect } from 'vue'
 import { i18n } from '@/i18n/i18n-setup'
 import { isTestnet } from '@/lib'
 import { sha256Hex } from '@/lib/crypto'
+import { getDeviceIdentifier } from '@/lib/device-identifier'
 import { kv } from './app'
-import { useMiniAppCatalog } from './mini-app-catalog'
+import { useFeatureFlags } from './feature-flags'
+import { competitionCycleNumber, useMiniAppCatalog } from './mini-app-catalog'
 
 export const groups = ['Pay', 'Save', 'Earn', 'Other apps'] as const
 export type Group = typeof groups[number]
@@ -32,13 +34,18 @@ const API = 'https://stats.nimpay.app/v1/mini-apps/'
 const DAY = 86_400_000
 const WEEK = 7 * DAY
 const KEY = 'myAppsV1'
-export const dimensions = { icon: [1, 1], featured: [2, 2], banner: [4, 1], large: [4, 2], tall: [2, 4], expanded: [4, 4] } as const
+const STATS_KEY = 'myAppsStatsV1'
+const DEFAULT_APP = 'nimiq/swapspace'
+export const dimensions = { icon: [1, 1], compact: [2, 1], strip: [3, 1], banner: [4, 1], featured: [2, 2], panel: [3, 2], large: [4, 2], portrait: [2, 3], board: [3, 3], showcase: [4, 3], tall: [2, 4], poster: [3, 4], expanded: [4, 4] } as const
 export type TileSize = keyof typeof dimensions
-export type Source = 'my_apps' | 'catalog_tile' | 'hero' | 'rail' | 'search' | 'see_all' | 'detail' | 'recent' | 'starter' | 'keep_close'
+export const CATALOG = 'catalog'
+export const COLUMNS = 4
+export const ROWS = 6
+export type Source = 'my_apps' | 'catalog_tile' | 'hero' | 'rail' | 'search' | 'see_all' | 'detail' | 'recent' | 'keep_close'
 type Metric
   = | { event: 'open' | 'add' | 'remove', appId: string, source: Source }
     | { event: 'search', hasResults: boolean }
-    | { event: 'impression' | 'tap', appId: string, railId: 'hero' | 'trending' | 'play_earn' | 'collections' | 'new' | 'starter' | 'category', position: number }
+    | { event: 'impression' | 'tap', appId: string, railId: 'hero' | 'trending' | 'play_earn' | 'new', position: number }
     | { event: 'try', appId: string, step: 'opened' | 'shown' | 'saved' | 'dismissed' }
     | { event: 'catalog_view', tab: string }
     | { event: 'first_session_end', added: boolean, firstAddSource?: Source }
@@ -49,6 +56,7 @@ interface Shortcut {
   savedAt?: number
   refreshedAt?: number
   scope?: string
+  size?: TileSize
 }
 interface Change {
   appId: string
@@ -57,6 +65,16 @@ interface Change {
   rejected?: boolean
   scope?: string
 }
+export interface Entry {
+  id: string
+  app?: Listing
+  size: TileSize
+  page: number
+  column: number
+  row: number
+  columns: number
+  rows: number
+}
 interface Library {
   shortcuts: Shortcut[]
   size: TileSize
@@ -64,6 +82,7 @@ interface Library {
   lastChanged?: number
   firstSessionDone?: boolean
   firstAddSource?: Source
+  defaults?: string[]
 }
 
 const id = v.pipe(v.string(), v.maxLength(128), v.regex(/^(?:nimiq|evm|competition\/cycle[1-9]\d*)\/[a-z0-9-]+$/))
@@ -87,6 +106,53 @@ export function parseSnapshot(data: unknown, now: number) {
   return { apps, expires: generated + 2 * DAY }
 }
 
+function layout(shortcuts: Shortcut[], size: TileSize, apps: Map<string, Listing>) {
+  const pages: Entry[][] = []
+  const adds: (Pick<Entry, 'column' | 'row'> | undefined)[] = []
+  let taken: boolean[] = []
+  let cursor = 0
+  const place = (columns: number, rows: number) => {
+    for (let cell = cursor; cell < COLUMNS * ROWS; cell++) {
+      const column = cell % COLUMNS
+      const row = Math.floor(cell / COLUMNS)
+      const cells = Array.from({ length: columns * rows }, (_, index) => (row + Math.floor(index / columns)) * COLUMNS + column + index % columns)
+      if (column + columns > COLUMNS || row + rows > ROWS || cells.some(index => taken[index]))
+        continue
+      cells.forEach(index => taken[index] = true)
+      cursor = cell + columns
+      return { column, row }
+    }
+  }
+  const nextPage = () => {
+    if (pages.length)
+      adds.push(place(1, 1))
+    pages.push([])
+    taken = []
+    cursor = 0
+  }
+  nextPage()
+  for (const shortcut of shortcuts) {
+    const app = apps.get(shortcut.id)
+    if (!app && shortcut.id !== CATALOG)
+      continue
+    const tileSize = app ? shortcut.size ?? 'icon' : size
+    const [columns, rows] = dimensions[tileSize]
+    if (shortcut.breakBefore && pages.at(-1)!.length)
+      nextPage()
+    let spot = place(columns, rows)
+    if (!spot) {
+      nextPage()
+      spot = place(columns, rows)!
+    }
+    pages.at(-1)!.push({ id: shortcut.id, app, size: tileSize, page: pages.length - 1, ...spot, columns, rows })
+  }
+  const last = place(1, 1)
+  if (!last)
+    nextPage()
+  adds.push(last ?? place(1, 1))
+  return { pages, adds }
+}
+
 export const useMyApps = defineStore('my-apps', () => {
   const catalog = useMiniAppCatalog()
   const groupLabels = computed(() => ({
@@ -95,41 +161,47 @@ export const useMyApps = defineStore('my-apps', () => {
     'Earn': i18n.t('Earn'),
     'Other apps': i18n.t('Other apps'),
   }))
-  const library = ref<Library>({ shortcuts: [{ id: 'nimiq/swapspace' }], size: 'large', pending: [] })
+  const library = ref<Library>({ shortcuts: [{ id: CATALOG }, { id: DEFAULT_APP }], size: 'large', pending: [], defaults: [DEFAULT_APP] })
   const ready = ref(false)
   const page = ref(0)
+  const arrival = shallowRef<{ id: string }>()
   const storageError = ref(false)
   const storage = kv()
   const snapshot = shallowRef<ReturnType<typeof parseSnapshot>>()
   const stats = computed(() => snapshot.value?.apps ?? new Map<string, Stats>())
   const listings = computed(() => new Map(catalog.listings.map(app => [app.id, app])))
   const money = computed(() => [...listings.value.values()].filter(item => groupFor(item) !== 'Other apps'))
-  const trending = computed(() => money.value.filter(item => stats.value.get(item.id)?.uniqueOpens7d)
-    .sort((a, b) => stats.value.get(b.id)!.uniqueOpens7d! - stats.value.get(a.id)!.uniqueOpens7d! || a.name.localeCompare(b.name))
+  const trending = computed(() => money.value.filter(item => stats.value.get(item.id)?.uniqueOpens7d || stats.value.get(item.id)?.activeSaves)
+    .sort((a, b) => (stats.value.get(b.id)!.uniqueOpens7d ?? 0) - (stats.value.get(a.id)!.uniqueOpens7d ?? 0)
+      || (stats.value.get(b.id)!.activeSaves ?? 0) - (stats.value.get(a.id)!.activeSaves ?? 0)
+      || a.name.localeCompare(b.name))
     .slice(0, 10))
-  const pages = computed(() => {
-    const [columns, rows] = dimensions[library.value.size]
-    const result: Listing[][] = [[]]
-    let remaining = 24 - columns * rows
-    for (const shortcut of library.value.shortcuts) {
-      const item = listings.value.get(shortcut.id)
-      if (!item)
+  const grid = computed(() => layout(library.value.shortcuts, library.value.size, listings.value))
+  const pages = computed(() => grid.value.pages)
+  const entries = computed(() => pages.value.flat())
+  const saved = computed(() => entries.value.flatMap(entry => entry.app ?? []))
+  const winners = computed(() => [...listings.value.values()]
+    .flatMap(app => app.submissions.filter(submission => submission.award).map(submission => ({ app, cycle: competitionCycleNumber(submission.cycle) })))
+    .sort((a, b) => b.cycle - a.cycle)
+    .map(({ app }) => app))
+  const picks = computed(() => [...new Set([
+    ...money.value.filter(app => app.featured),
+    ...trending.value,
+    ...winners.value,
+  ])])
+  const unsaved = computed(() => picks.value.filter(app => !saved.value.includes(app)))
+  const promos = computed(() => unsaved.value.slice(0, 4))
+  const popular = computed(() => [...unsaved.value.slice(4), ...promos.value].slice(0, dimensions[library.value.size][0] === 4 ? 4 : 3))
+  const preloaded = new Set<string>()
+  watchEffect(() => {
+    for (const url of [...promos.value.map(artwork), ...[...promos.value, ...popular.value, ...saved.value].map(app => app.logo)]) {
+      if (!url || preloaded.has(url))
         continue
-      if (!remaining || shortcut.breakBefore) {
-        result.push([])
-        remaining = 24
-      }
-      result[result.length - 1].push(item)
-      remaining--
+      preloaded.add(url)
+      const image = new Image()
+      image.referrerPolicy = 'no-referrer'
+      image.src = url
     }
-    if (!remaining)
-      result.push([])
-    return result
-  })
-  const saved = computed(() => pages.value.flat())
-  const picks = computed(() => {
-    const ids = new Set(['nimiq/nimshop', 'nimiq/swapspace', 'nimiq/cedinest', 'nimiq/abapay', 'nimiq/dibs', 'nimiq/nimbooks', 'nimiq/nimstamp', 'nimiq/kuza', ...catalog.listings.filter(app => app.featured).map(app => app.id)])
-    return Array.from(ids).flatMap(key => listings.value.get(key) ?? []).filter(app => groupFor(app) !== 'Other apps')
   })
   let writes = Promise.resolve()
   let disposed = false
@@ -167,7 +239,7 @@ export const useMyApps = defineStore('my-apps', () => {
   }
 
   async function scopedId(scope: string) {
-    const { identifier } = await Device.getId()
+    const identifier = await getDeviceIdentifier()
     if (!identifier)
       throw new Error('Missing device identifier')
     return sha256Hex(`mini-app-stats:${identifier}:${scope}`)
@@ -242,11 +314,29 @@ export const useMyApps = defineStore('my-apps', () => {
     }
   }
 
+  function applySnapshot(next: NonNullable<ReturnType<typeof parseSnapshot>>) {
+    snapshot.value = next
+    clearTimeout(expiry)
+    expiry = setTimeout(() => {
+      snapshot.value = undefined
+    }, next.expires - Date.now())
+  }
+
+  const cachedStats = Preferences.get({ key: STATS_KEY }).then(({ value }) => {
+    const cached = value && JSON.parse(value)
+    const next = cached && parseSnapshot(cached.data, Date.now())
+    if (next && !snapshot.value && !disposed) {
+      applySnapshot(next)
+      etag = typeof cached.etag === 'string' ? cached.etag : ''
+    }
+  }).catch(() => {})
+
   async function refresh() {
-    if (loading || disposed || !import.meta.env.PROD)
+    if (loading || disposed)
       return
     loading = true
     try {
+      await cachedStats
       const response = await fetch(`${API}stats.json`, {
         headers: etag && snapshot.value ? { 'If-None-Match': etag } : {},
         signal: AbortSignal.timeout(10000),
@@ -255,15 +345,13 @@ export const useMyApps = defineStore('my-apps', () => {
       })
       if (response.status !== 200)
         return
-      const next = parseSnapshot(await response.json(), Date.now())
+      const data = await response.json()
+      const next = parseSnapshot(data, Date.now())
       if (!next || disposed)
         return
-      snapshot.value = next
+      applySnapshot(next)
       etag = response.headers.get('etag') ?? ''
-      clearTimeout(expiry)
-      expiry = setTimeout(() => {
-        snapshot.value = undefined
-      }, next.expires - Date.now())
+      void Preferences.set({ key: STATS_KEY, value: JSON.stringify({ etag, data }) }).catch(() => {})
     }
     catch {}
     finally {
@@ -287,25 +375,44 @@ export const useMyApps = defineStore('my-apps', () => {
     void send().catch(() => {})
   }
 
+  function vote(appId: string, action: 'save' | 'remove', source: Source, scope?: string) {
+    const state = library.value
+    const previous = state.pending.find(entry => entry.appId === appId)
+    const changedAt = Math.max(Date.now(), (state.lastChanged ?? 0) + 1, previous && !previous.rejected ? previous.changedAt + 1 : 0)
+    if (reporting) {
+      state.pending = state.pending.filter(item => item.appId !== appId)
+      state.pending.push({ appId, changedAt, action, scope: scope ?? previous?.scope ?? stats.value.get(appId)?.scope })
+      metric({ event: action === 'remove' ? 'remove' : 'add', appId, source })
+    }
+    return changedAt
+  }
+
+  function insert(shortcut: Shortcut) {
+    const items = library.value.shortcuts
+    const current = pages.value.map(page => page.map(entry => entry.id).join())
+    const index = pages.value.map(page => items.findIndex(item => item.id === page.at(-1)?.id) + 1).find((at, page) => {
+      const next = layout([...items.slice(0, at), shortcut, ...items.slice(at)], library.value.size, listings.value).pages
+      return next.length === current.length && next[page].some(entry => entry.id === shortcut.id)
+        && next.every((entries, i) => entries.filter(entry => entry.id !== shortcut.id).map(entry => entry.id).join() === current[i])
+    })
+    items.splice(index ?? items.length, 0, shortcut)
+  }
+
   function toggle(appId: string, source: Source) {
     if (!ready.value || !listings.value.has(appId))
       return
     const state = library.value
     const index = state.shortcuts.findIndex(item => item.id === appId)
-    const previous = state.pending.find(entry => entry.appId === appId)
-    const changedAt = Math.max(Date.now(), (state.lastChanged ?? 0) + 1, previous && !previous.rejected ? previous.changedAt + 1 : 0)
     const removed = index < 0 ? undefined : state.shortcuts.splice(index, 1)[0]
     if (removed?.breakBefore && state.shortcuts[index])
       state.shortcuts[index].breakBefore = true
+    if (removed?.savedAt)
+      vote(appId, 'remove', source, removed.scope)
     if (!removed) {
-      state.shortcuts.push({ id: appId, savedAt: changedAt })
+      insert({ id: appId, savedAt: vote(appId, 'save', source) })
+      arrival.value = { id: appId }
       if (!state.firstSessionDone)
         state.firstAddSource ??= source
-    }
-    if (reporting && (!removed || removed.savedAt)) {
-      state.pending = state.pending.filter(item => item.appId !== appId)
-      state.pending.push({ appId, changedAt, action: removed ? 'remove' : 'save', scope: removed?.scope ?? previous?.scope ?? stats.value.get(appId)?.scope })
-      metric({ event: removed ? 'remove' : 'add', appId, source })
     }
     void persist().then(flush)
   }
@@ -327,8 +434,73 @@ export const useMyApps = defineStore('my-apps', () => {
     void persist()
   }
 
-  function resize(size: TileSize) {
-    library.value.size = size
+  function shift(appId: string, step: number) {
+    const from = entries.value.find(entry => entry.id === appId)?.page
+    const target = from === undefined ? undefined : pages.value[from + step]
+    if (from === undefined || from + step < 0 || (!target && pages.value[from].length <= 1))
+      return
+    const before = library.value.shortcuts
+    library.value.shortcuts = before.map(item => ({ ...item }))
+    move(appId, step < 0 ? target?.at(-1)?.id : target?.[0]?.id, step > 0)
+    const pageOf = (id?: string) => entries.value.find(entry => entry.id === id)?.page
+    const landed = pageOf(appId)
+    if (landed === undefined || (target?.length ? pageOf(target[0].id) !== landed : landed === from)) {
+      library.value.shortcuts = before
+      void persist()
+      return
+    }
+    return landed
+  }
+
+  function arrangement() {
+    return library.value.shortcuts.map(item => ({ ...item }))
+  }
+
+  function restore(order: Shortcut[]) {
+    if (!ready.value)
+      return
+    const rest = new Map(library.value.shortcuts.map(item => [item.id, item]))
+    for (const item of order) {
+      if (rest.has(item.id) || !listings.value.has(item.id))
+        continue
+      rest.set(item.id, item)
+      if (item.savedAt)
+        vote(item.id, 'save', 'my_apps', item.scope)
+    }
+    const known = order.flatMap(({ id, breakBefore }) => {
+      const item = rest.get(id)
+      if (!item)
+        return []
+      rest.delete(id)
+      return [{ ...item, breakBefore }]
+    })
+    library.value.shortcuts = [...known, ...rest.values()]
+    void persist().then(flush)
+  }
+
+  function pinnedPages() {
+    const starts = new Set(pages.value.slice(1).map(page => page[0]?.id))
+    return library.value.shortcuts.map(item => starts.has(item.id) ? { ...item, breakBefore: true } : item)
+  }
+
+  function pageWith(result: Entry[][], id: string) {
+    return result.find(page => page.some(entry => entry.id === id))?.map(entry => entry.id).join()
+  }
+
+  function resized(size: TileSize, id: string) {
+    const shortcuts = pinnedPages().map(item => item.id === id && id !== CATALOG ? { ...item, size } : item)
+    return { shortcuts, size: id === CATALOG ? size : library.value.size }
+  }
+
+  function fits(size: TileSize, id = CATALOG) {
+    const next = resized(size, id)
+    return pageWith(layout(next.shortcuts, next.size, listings.value).pages, id) === pageWith(pages.value, id)
+  }
+
+  function resize(size: TileSize, id = CATALOG) {
+    if (size === entries.value.find(entry => entry.id === id)?.size || !fits(size, id))
+      return
+    Object.assign(library.value, resized(size, id))
     void persist()
   }
 
@@ -346,6 +518,15 @@ export const useMyApps = defineStore('my-apps', () => {
       const raw = await storage.getItem(KEY)
       if (raw)
         library.value = JSON.parse(raw)
+      if (!library.value.shortcuts.some(item => item.id === CATALOG))
+        library.value.shortcuts.unshift({ id: CATALOG })
+      if (!(library.value.size in dimensions))
+        library.value.size = 'large'
+      for (const item of library.value.shortcuts) {
+        if (item.size && !(item.size in dimensions))
+          delete item.size
+      }
+      library.value.defaults ??= [DEFAULT_APP]
       reporting = import.meta.env.PROD && !isTestnet && Capacitor.DEBUG === false && (await App.getInfo().catch(() => undefined))?.id === 'com.nimiq.pay'
       ready.value = true
       storageError.value = false
@@ -364,6 +545,19 @@ export const useMyApps = defineStore('my-apps', () => {
       void load()
   }
 
+  const flags = useFeatureFlags()
+  watchEffect(() => {
+    if (!ready.value)
+      return
+    const offered = library.value.defaults ?? []
+    const added = [...new Set(flags.myAppsDefaults)].filter(app => v.is(id, app) && !offered.includes(app))
+    if (!added.length)
+      return
+    added.filter(app => !library.value.shortcuts.some(item => item.id === app)).forEach(app => insert({ id: app }))
+    library.value.defaults = [...offered, ...added]
+    void persist()
+  })
+
   void load()
   void refresh()
   onScopeDispose(() => {
@@ -377,7 +571,7 @@ export const useMyApps = defineStore('my-apps', () => {
     void flush()
   })
 
-  return { groupLabels, money, trending, page, pages, storageError, retryStorage, ready, saved, picks, stats, listings, size: computed(() => library.value.size), toggle, resize, move, metric, endSession }
+  return { groupLabels, money, trending, page, arrival, pages, entries, adds: computed(() => grid.value.adds), fits, storageError, retryStorage, ready, saved, picks, promos, popular, stats, listings, size: computed(() => library.value.size), toggle, resize, move, shift, arrangement, restore, metric, endSession }
 })
 
 export function artwork(app: Listing) {

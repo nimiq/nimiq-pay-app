@@ -38,6 +38,11 @@ const LAUNCH_FAILED_TOAST = 'Could not open the Mini App'
 const IOS_PRESENT_TRANSITION_MS = 600
 
 export const openingMiniAppUrl = ref<string | null>(null)
+let cancelOpening: (() => void) | null = null
+
+export function cancelMiniAppLaunch() {
+  cancelOpening?.()
+}
 
 let web3ProviderScript: Promise<string> | null = null
 
@@ -152,6 +157,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
     if (guardCleared)
       return
     guardCleared = true
+    cancelOpening = null
     wasPresented = presented
     // iOS emits browserPageLoaded as the animated present starts and has no event for
     // its end. UIKit drops a sheet presented mid-transition, so wait the animation out.
@@ -181,6 +187,11 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
     void closeActiveMiniApp().catch(() => host?.destroy())
   }
 
+  cancelOpening = () => {
+    logger.log('Mini App launch cancelled:', targetUrl)
+    clearGuard()
+    void closeActiveMiniApp().catch(() => host?.destroy())
+  }
   watchdog = setTimeout(failLaunch, 15_000, 'timed out')
 
   try {

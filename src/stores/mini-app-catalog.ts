@@ -28,6 +28,7 @@ export interface CompetitionMiniApp {
   teamName?: string
   teamMembers: string[]
   submittedAt?: string
+  award?: string
 }
 
 const catalogSchema = v.object({ version: v.literal(1), apps: v.array(v.unknown()) })
@@ -134,6 +135,7 @@ function parseCompetitionApp(value: unknown): CompetitionMiniApp | undefined {
     teamName: stringValue(item.teamName),
     teamMembers: stringArray(item.teamMembers),
     submittedAt: isoDate(item.submittedAt),
+    award: item.award && typeof item.award === 'object' ? stringValue((item.award as Record<string, unknown>).title) : undefined,
   }
 }
 

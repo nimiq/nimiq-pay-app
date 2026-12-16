@@ -15,13 +15,14 @@ import { stripTrailingSlash, useMiniApps } from '@/stores/mini-apps'
 
 const props = defineProps<{
   isPaymentDisabled: boolean
-  showingApps?: boolean
+  hidePageSwitch?: boolean
   page?: number
   pageCount?: number
 }>()
 const emit = defineEmits<{ page: [page: number] }>()
+const showingApps = computed(() => !!props.page)
 const showHint = ref(isMiniAppsEnabled && !localStorage.getItem('myAppsHintSeen'))
-watch(() => props.showingApps, (visible) => {
+watch(showingApps, (visible) => {
   if (visible && showHint.value) {
     showHint.value = false
     localStorage.setItem('myAppsHintSeen', '1')
@@ -30,6 +31,8 @@ watch(() => props.showingApps, (visible) => {
 
 const { isIOS } = useDevice()
 const { showAnimations, isNimiqAsset } = storeToRefs(useApp())
+const indicatorTransition = computed(() => ({ duration: showAnimations.value ? 0.2 : 0, ease: 'easeOut' as const }))
+const indicatorWidth = computed(() => 28 * (1 + (props.pageCount || 1)) + (showingApps.value ? 12 : 0))
 const miniApps = useMiniApps()
 const { featuredDApps, nonFeaturedDApps, recentlyViewedDApps } = storeToRefs(miniApps)
 
@@ -60,18 +63,31 @@ const topDAppIcons = computed(() => {
 </script>
 
 <template>
-  <div slot="bottom" class="footer grid grid-cols-[1fr_2fr_1fr] items-center px-4 pt-1 bg-white relative">
+  <div slot="bottom" class="footer grid grid-cols-[1fr_2fr_1fr] items-center px-4 pt-1 bg-white relative" :class="{ 'with-page-switch': isMiniAppsEnabled && !hidePageSwitch }">
     <button v-if="showHint && !showingApps" class="hint" @click="emit('page', 1)">
       <strong class="block">{{ $t('Your apps are one swipe away') }}</strong>
       {{ $t('Swipe left, or tap here') }} →
     </button>
-    <div v-if="isMiniAppsEnabled" class="page-switch" :class="{ apps: showingApps }">
-      <button :aria-label="$t('Home')" :aria-pressed="!showingApps" @click="emit('page', 0)">
-        <HomeIcon class="size-3" />
-      </button>
-      <button v-for="i in pageCount || 1" :key="i" :aria-label="`${$t('My Apps')} ${i}`" :aria-pressed="page === i" @click="emit('page', i)">
-        <span class="block rounded-full bg-current h-2" :class="page === i ? 'w-5' : 'w-2'" />
-      </button>
+    <div v-if="isMiniAppsEnabled" class="page-switch-slot">
+      <motion.div
+        class="page-switch"
+        :inert="hidePageSwitch"
+        :initial="false"
+        :animate="{ width: indicatorWidth, y: hidePageSwitch ? 40 : 0 }"
+        :transition="indicatorTransition"
+      >
+        <button :aria-label="$t('Home')" :aria-pressed="!showingApps" @click="emit('page', 0)">
+          <HomeIcon class="size-3" />
+        </button>
+        <button v-for="i in pageCount || 1" :key="i" :aria-label="`${$t('My Apps')} ${i}`" :aria-pressed="page === i" @click="emit('page', i)">
+          <motion.div
+            class="rounded-full bg-current h-2"
+            :initial="false"
+            :animate="{ width: page === i ? 20 : 8 }"
+            :transition="indicatorTransition"
+          />
+        </button>
+      </motion.div>
     </div>
     <AssetSwitcher />
 
@@ -121,21 +137,48 @@ const topDAppIcons = computed(() => {
 
 <style scoped>
 .hint { position: absolute; right: 16px; bottom: calc(100% + 36px); background: #1f2348; color: white; border-radius: 16px; padding: 12px 16px; font-size: 13px; text-align: left; line-height: 1.5; }
-.page-switch {
+.page-switch-slot {
   position: absolute;
-  bottom: 100%;
+  bottom: calc(100% - 5px);
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  padding: 0 5px;
-  background: #ffffffeb;
-  border-radius: 20px;
+  padding: 0 16px;
+  overflow: hidden;
+  pointer-events: none;
 }
-.page-switch.apps { background: transparent; }
-.page-switch button { display: grid; place-items: center; height: 36px; width: 28px; color: #1f23484d; }
-.page-switch button[aria-pressed=true] { color: #1f2348; }
+.page-switch {
+  position: relative;
+  pointer-events: auto;
+  display: flex;
+  box-sizing: content-box;
+  padding: 0 6px;
+  background: white;
+  border-radius: 22px 22px 0 0 / 14px 14px 0 0;
+
+  & button { display: grid; place-items: center; margin-top: -2px; height: 36px; flex: 1 1 auto; color: #1f23484d; }
+  & button:first-child { flex: 0 0 28px; }
+  & button[aria-pressed=true] { color: #1f2348; }
+
+  &::before, &::after {
+    content: '';
+    position: absolute;
+    bottom: 4px;
+    width: 16px;
+    height: 16px;
+    background: radial-gradient(circle 16px at top left, transparent 96%, white);
+    pointer-events: none;
+  }
+
+  &::before { right: 100%; }
+  &::after { left: 100%; transform: scaleX(-1); }
+}
 .footer {
   padding-bottom: var(--ion-safe-area-bottom, 0px);
+  transition: filter 0.2s ease-out;
+
+  &.with-page-switch {
+    filter: drop-shadow(0 -3px 7px rgb(31 35 72 / 8%));
+  }
 }
 
 ion-button {

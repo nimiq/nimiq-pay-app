@@ -558,6 +558,23 @@ describe('mini-app-launcher', () => {
     }
   })
 
+  it('cancels a hanging launch without an error toast, and cannot cancel once presented', async () => {
+    const { cancelMiniAppLaunch, launchMiniApp, openingMiniAppUrl } = await importLauncher()
+    openWebView.mockImplementationOnce(() => new Promise(() => {}))
+
+    void launchMiniApp({ url: 'https://app.uniswap.org', source: 'featured' })
+    await flushPromises()
+    expect(openingMiniAppUrl.value).toBe('https://app.uniswap.org/')
+
+    cancelMiniAppLaunch()
+    expect(openingMiniAppUrl.value).toBeNull()
+    expect(closeActiveMiniApp).toHaveBeenCalledTimes(1)
+    expect(setToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
+
+    cancelMiniAppLaunch()
+    expect(closeActiveMiniApp).toHaveBeenCalledTimes(1)
+  })
+
   it('watchdog rescues a hung provider fetch and the late fetch cannot open a surprise webview', async () => {
     vi.useFakeTimers()
     try {

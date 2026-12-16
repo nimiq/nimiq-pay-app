@@ -1,18 +1,25 @@
-import type { Listing } from './mini-app-catalog'
+import type { CompetitionMiniApp, Listing } from './mini-app-catalog'
 import { Capacitor } from '@capacitor/core'
 import { flushPromises } from '@vue/test-utils'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
 import { sha256Hex } from '@/lib/crypto'
-import { artwork, groupFor, parseSnapshot, useMyApps } from './my-apps'
+import { artwork, CATALOG, groupFor, parseSnapshot, useMyApps } from './my-apps'
 
 const storage = { getItem: vi.fn(), setItem: vi.fn() }
 const catalog = reactive<{ listings: Listing[] }>({ listings: [] })
 const request = vi.fn()
 const getInfo = vi.fn()
+const preferences = new Map<string, string>()
+const flags = reactive({ myAppsDefaults: [] as string[] })
 vi.mock('./app', () => ({ kv: () => storage }))
-vi.mock('./mini-app-catalog', () => ({ useMiniAppCatalog: () => catalog }))
+vi.mock('./feature-flags', () => ({ useFeatureFlags: () => flags }))
+vi.mock('@capacitor/preferences', () => ({ Preferences: {
+  get: async ({ key }: { key: string }) => ({ value: preferences.get(key) ?? null }),
+  set: async ({ key, value }: { key: string, value: string }) => void preferences.set(key, value),
+} }))
+vi.mock('./mini-app-catalog', () => ({ useMiniAppCatalog: () => catalog, competitionCycleNumber: (cycle: string) => Number(cycle.slice(5)) }))
 vi.mock('@/lib', () => ({ isTestnet: false }))
 vi.mock('@capacitor/core', () => ({ Capacitor: { DEBUG: false } }))
 vi.mock('@capacitor/device', () => ({ Device: { getId: async () => ({ identifier: 'local-id' }) } }))
@@ -46,6 +53,8 @@ describe('my Apps', () => {
   let pinia: ReturnType<typeof createPinia>
   beforeEach(() => {
     Capacitor.DEBUG = false
+    preferences.clear()
+    flags.myAppsDefaults = []
     pinia = createPinia()
     setActivePinia(pinia)
     vi.stubGlobal('fetch', request)
@@ -76,7 +85,7 @@ describe('my Apps', () => {
     expect(store.saved.map(item => item.id)).toEqual([shop])
     const raw = storage.setItem.mock.calls.at(-1)?.[1]
     expect(raw).not.toContain('example.com')
-    expect(request).not.toHaveBeenCalled()
+    expect(request.mock.calls.map(([url]) => url)).toEqual(['https://stats.nimpay.app/v1/mini-apps/stats.json'])
     catalog.listings = []
     expect(store.saved).toEqual([])
     catalog.listings = [{ ...listing(shop), url: 'https://new.example/' }]
@@ -100,7 +109,7 @@ describe('my Apps', () => {
     expect(store.ready).toBe(true)
   })
 
-  it('reflows pages for the widget and reserves the final Add slot', async () => {
+  it('keeps apps on their page when the catalog resizes and reserves the final Add slot', async () => {
     const store = useMyApps()
     await flushPromises()
     for (let n = 0; n < 39; n++) {
@@ -108,23 +117,125 @@ describe('my Apps', () => {
       catalog.listings.push(listing(id))
       store.toggle(id, 'detail')
     }
-    expect(store.pages.map(page => page.length)).toEqual([16, 24, 0])
+    expect(store.pages.map(page => page.length)).toEqual([17, 24, 0])
+    expect(store.adds).toEqual([undefined, undefined, { column: 0, row: 0 }])
     store.resize('icon')
-    expect(store.pages.map(page => page.length)).toEqual([23, 17])
+    expect(store.size).toBe('icon')
+    expect(store.pages.map(page => page.length)).toEqual([17, 24, 0])
+    expect(store.fits('large')).toBe(true)
+    expect(store.fits('expanded')).toBe(false)
+    store.resize('expanded')
+    expect(store.size).toBe('icon')
     store.move(swap, 'nimiq/test-0')
-    expect(store.pages[0][1].id).toBe(swap)
+    expect(store.pages[0][2].id).toBe(swap)
     store.move(swap, undefined, true)
+    expect(store.pages.map(page => page.length)).toEqual([16, 24, 1])
     expect(store.pages[2].map(item => item.id)).toEqual([swap])
+    expect(store.adds).toEqual([{ column: 0, row: 4 }, undefined, { column: 1, row: 0 }])
   })
 
-  it.each([swap, shop])('moves %s back to a page containing only the catalog', async (id) => {
+  it('places entries in order on a four by six grid, leaving holes for wide tiles', async () => {
     const store = useMyApps()
     await flushPromises()
-    store.move(swap, undefined, true)
     store.toggle(shop, 'detail')
-    expect(store.pages.map(page => page.length)).toEqual([0, 2])
-    store.move(id, undefined, false)
-    expect(store.pages.map(page => page.map(item => item.id))).toEqual([[id], [id === swap ? shop : swap]])
+    expect(store.pages[0].map(({ id, column, row, columns, rows }) => [id, column, row, columns, rows])).toEqual([
+      [CATALOG, 0, 0, 4, 2],
+      [swap, 0, 2, 1, 1],
+      [shop, 1, 2, 1, 1],
+    ])
+    store.move(CATALOG, swap)
+    store.resize('featured')
+    expect(store.pages[0].map(({ id, column, row }) => [id, column, row])).toEqual([[swap, 0, 0], [CATALOG, 1, 0], [shop, 3, 0]])
+    store.toggle('nimiq/missing', 'detail')
+    expect(store.adds).toEqual([{ column: 0, row: 1 }])
+  })
+
+  it('adds the catalog to libraries saved before it could move', async () => {
+    storage.getItem.mockResolvedValue(JSON.stringify({ shortcuts: [{ id: shop }], size: 'unknown', pending: [] }))
+    const store = useMyApps()
+    await flushPromises()
+    expect(store.size).toBe('large')
+    expect(store.pages[0].map(entry => entry.id)).toEqual([CATALOG, shop])
+    expect(store.saved.map(item => item.id)).toEqual([shop])
+    store.toggle(CATALOG, 'my_apps')
+    expect(store.pages[0].map(entry => entry.id)).toEqual([CATALOG, shop])
+  })
+
+  it('resizes an app tile only to sizes that keep its page unchanged, and saves the size', async () => {
+    const store = useMyApps()
+    await flushPromises()
+    store.toggle(shop, 'detail')
+    store.resize('featured', swap)
+    expect(store.pages[0].map(({ id, size, column, row, columns, rows }) => [id, size, column, row, columns, rows])).toEqual([
+      [CATALOG, 'large', 0, 0, 4, 2],
+      [swap, 'featured', 0, 2, 2, 2],
+      [shop, 'icon', 2, 2, 1, 1],
+    ])
+    await flushPromises()
+    expect(JSON.parse(storage.setItem.mock.calls.at(-1)![1]).shortcuts.find((item: { id: string }) => item.id === swap).size).toBe('featured')
+    expect(store.fits('expanded', swap)).toBe(false)
+    store.resize('showcase', swap)
+    expect(store.pages[0].map(({ id, size, column, row }) => [id, size, column, row])).toEqual([[CATALOG, 'large', 0, 0], [swap, 'showcase', 0, 2], [shop, 'icon', 0, 5]])
+    store.resize('strip', swap)
+    expect(store.pages[0][1]).toMatchObject({ size: 'strip', column: 0, row: 2, columns: 3, rows: 1 })
+    store.resize('strip')
+    expect(store.pages[0].map(({ id, column, row, columns }) => [id, column, row, columns])).toEqual([[CATALOG, 0, 0, 3], [swap, 0, 1, 3], [shop, 3, 1, 1]])
+    store.resize('large')
+    store.resize('featured', swap)
+    for (let n = 0; n < 10; n++) {
+      const id = `nimiq/test-${n}`
+      catalog.listings.push(listing(id))
+      store.toggle(id, 'detail')
+    }
+    expect(store.pages.map(page => page.length)).toEqual([13])
+    expect(store.fits('large', swap)).toBe(false)
+    store.resize('large', swap)
+    expect(store.pages[0][1].size).toBe('featured')
+    store.resize('icon', swap)
+    expect(store.pages[0][1]).toMatchObject({ size: 'icon', columns: 1, rows: 1 })
+  })
+
+  it('shows apps saved with an unknown size as icons', async () => {
+    storage.getItem.mockResolvedValue(JSON.stringify({ shortcuts: [{ id: CATALOG }, { id: shop, size: 'huge' }, { id: swap, size: 'banner' }], size: 'icon', pending: [] }))
+    const store = useMyApps()
+    await flushPromises()
+    expect(store.pages[0].map(({ id, size }) => [id, size])).toEqual([[CATALOG, 'icon'], [shop, 'icon'], [swap, 'banner']])
+  })
+
+  it('announces each app the user adds, even when the same app is added again', async () => {
+    const store = useMyApps()
+    await flushPromises()
+    store.toggle(shop, 'detail')
+    const first = store.arrival
+    expect(first).toEqual({ id: shop })
+    store.toggle(shop, 'my_apps')
+    expect(store.arrival).toBe(first)
+    store.toggle(shop, 'detail')
+    expect(store.arrival).toEqual({ id: shop })
+    expect(store.arrival).not.toBe(first)
+  })
+
+  it('restores a removed app to its old place and page', async () => {
+    const store = useMyApps()
+    await flushPromises()
+    store.toggle(shop, 'detail')
+    store.move(shop, undefined, true)
+    const order = store.arrangement()
+    store.toggle(swap, 'my_apps')
+    expect(store.pages.map(page => page.map(item => item.id))).toEqual([[CATALOG], [shop]])
+    store.restore(order)
+    expect(store.pages.map(page => page.map(item => item.id))).toEqual([[CATALOG, swap], [shop]])
+  })
+
+  it.each([swap, shop])('moves %s back to the page with the catalog', async (id) => {
+    const store = useMyApps()
+    await flushPromises()
+    store.toggle(shop, 'detail')
+    store.move(swap, undefined, true)
+    store.move(shop, swap)
+    expect(store.pages.map(page => page.length)).toEqual([1, 2])
+    store.move(id, CATALOG)
+    expect(store.pages.map(page => page.map(item => item.id))).toEqual([[id, CATALOG], [id === swap ? shop : swap]])
   })
 
   it('excludes games from financial picks and prefers wide artwork', () => {
@@ -175,6 +286,27 @@ describe('my Apps', () => {
     expect(posts.find(body => body.event === 'open')).toMatchObject({ statsId, appId: shop })
     expect(posts.find(body => body.action === 'save')).toMatchObject({ statsId, appId: shop })
     expect(JSON.stringify(posts)).not.toMatch(/local-id|example\.com/)
+  })
+
+  it('undoes a removal without voting for the default shortcut', async () => {
+    vi.stubEnv('PROD', true)
+    const store = useMyApps()
+    await flushPromises()
+    let order = store.arrangement()
+    store.toggle(swap, 'my_apps')
+    store.restore(order)
+    await flushPromises()
+    expect(request).toHaveBeenCalledTimes(1)
+    expect(store.saved.map(item => item.id)).toEqual([swap])
+    store.toggle(shop, 'detail')
+    await flushPromises()
+    order = store.arrangement()
+    store.toggle(shop, 'my_apps')
+    store.restore(order)
+    await flushPromises()
+    const posts = request.mock.calls.slice(1).map(([, init]) => JSON.parse(init.body))
+    expect(posts.filter(body => body.action).map(body => [body.action, body.appId])).toEqual([['save', shop], ['save', shop]])
+    expect(store.saved.map(item => item.id)).toEqual([swap, shop])
   })
 
   it('keeps removals and re-adds newer than acknowledged changes across restarts and clock corrections', async () => {
@@ -238,5 +370,102 @@ describe('my Apps', () => {
     expect(bodies).toHaveLength(2)
     expect(bodies[1]).toBe(bodies[0])
     expect(request.mock.calls.filter(([url]) => url.endsWith('/metrics'))).toHaveLength(1)
+  })
+
+  it('picks featured money apps, then apps people use, then competition winners of any kind, newest cycle first', async () => {
+    const award = (cycle: string) => [{ cycle, award: 'Winner', screenshots: [] as string[] } as CompetitionMiniApp]
+    catalog.listings = [
+      listing(swap),
+      listing('nimiq/plain'),
+      { ...listing('nimiq/old-game'), category: 'Games', submissions: award('cycle1') },
+      { ...listing('nimiq/winner'), submissions: award('cycle3') },
+      listing(shop),
+      { ...listing('nimiq/game'), category: 'Games', featured: true },
+      { ...listing('nimiq/featured'), featured: true },
+    ]
+    const store = useMyApps()
+    await flushPromises()
+    expect(store.picks.map(item => item.id)).toEqual(['nimiq/featured', shop, 'nimiq/winner', 'nimiq/old-game'])
+    store.toggle(shop, 'detail')
+    expect(store.promos.map(item => item.id)).toEqual(['nimiq/featured', 'nimiq/winner', 'nimiq/old-game'])
+    expect(store.popular).toEqual(store.promos)
+    catalog.listings = [...catalog.listings, ...['a', 'b', 'c', 'd', 'e'].map(name => ({ ...listing(`nimiq/${name}`), featured: true }))]
+    expect(store.promos.map(item => item.id)).toEqual(['nimiq/featured', 'nimiq/a', 'nimiq/b', 'nimiq/c'])
+    expect(store.popular.map(item => item.id)).toEqual(['nimiq/d', 'nimiq/e', 'nimiq/winner', 'nimiq/old-game'])
+  })
+
+  it('shows cached stats before the network answers and revalidates with the stored ETag', async () => {
+    const first = useMyApps()
+    await flushPromises()
+    expect(first.stats.size).toBe(1)
+    first.$dispose()
+    request.mockReset()
+    request.mockReturnValue(new Promise(() => {}))
+    const store = useMyApps()
+    await flushPromises()
+    expect(store.stats.size).toBe(1)
+    expect(request.mock.calls.at(-1)?.[1].headers).toEqual({ 'If-None-Match': '"fresh"' })
+  })
+
+  it('adds each default app from PostHog once and keeps it removed afterwards', async () => {
+    flags.myAppsDefaults = [shop, 'not an id']
+    const store = useMyApps()
+    await flushPromises()
+    expect(store.saved.map(item => item.id)).toEqual([swap, shop])
+    store.toggle(shop, 'my_apps')
+    flags.myAppsDefaults = [shop]
+    await flushPromises()
+    expect(store.saved.map(item => item.id)).toEqual([swap])
+  })
+
+  it('adds new apps to the first page with room and leaves later pages as they are', async () => {
+    catalog.listings = [listing(swap), listing(shop), listing('nimiq/later'), listing('nimiq/new')]
+    const store = useMyApps()
+    await flushPromises()
+    store.toggle('nimiq/later', 'detail')
+    store.move('nimiq/later', undefined, true)
+    expect(store.pages.map(page => page.map(entry => entry.id))).toEqual([[CATALOG, swap], ['nimiq/later']])
+    store.toggle('nimiq/new', 'detail')
+    expect(store.pages.map(page => page.map(entry => entry.id))).toEqual([[CATALOG, swap, 'nimiq/new'], ['nimiq/later']])
+  })
+
+  it('moves a dragged app to the neighbouring page and reports the page it landed on', async () => {
+    const [x, a, b, c] = ['nimiq/x', 'nimiq/a', 'nimiq/b', 'nimiq/c']
+    catalog.listings = [listing(swap), listing(x), listing(a), listing(b), listing(c)]
+    const store = useMyApps()
+    await flushPromises()
+    ;[x, a, b, c].forEach(app => store.toggle(app, 'detail'))
+    store.move(x, undefined, true)
+    store.move(a, undefined, true)
+    store.move(b, a)
+    store.move(c, undefined, true)
+    expect(store.pages.map(page => page.map(entry => entry.id))).toEqual([[CATALOG, swap], [x], [a, b], [c]])
+    expect(store.shift(x, 1)).toBe(1)
+    expect(store.pages.map(page => page.map(entry => entry.id))).toEqual([[CATALOG, swap], [x, a, b], [c]])
+    expect(store.shift(x, -1)).toBe(0)
+    expect(store.pages.map(page => page.map(entry => entry.id))).toEqual([[CATALOG, x, swap], [a, b], [c]])
+  })
+
+  it('leaves the layout alone when a dragged app does not fit on the neighbouring page', async () => {
+    const icons = Array.from({ length: 13 }, (_, i) => `nimiq/icon-${i}`)
+    const big = 'nimiq/big'
+    catalog.listings = [listing(swap), ...icons.map(listing), listing(big)]
+    const store = useMyApps()
+    await flushPromises()
+    icons.forEach(app => store.toggle(app, 'detail'))
+    store.toggle(big, 'detail')
+    store.move(big, undefined, true)
+    store.resize('expanded', big)
+    const layout = store.pages.map(page => page.map(entry => entry.id))
+    expect(layout[1]).toEqual([big])
+    expect(store.shift(big, -1)).toBeUndefined()
+    expect(store.pages.map(page => page.map(entry => entry.id))).toEqual(layout)
+  })
+
+  it('adds a default app once even when the flag lists it twice', async () => {
+    flags.myAppsDefaults = [shop, shop]
+    const store = useMyApps()
+    await flushPromises()
+    expect(store.saved.map(item => item.id)).toEqual([swap, shop])
   })
 })

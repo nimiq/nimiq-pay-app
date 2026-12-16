@@ -8,7 +8,7 @@ import { Browser } from '@capacitor/browser'
 import { IonBackButton, IonButton, IonButtons, IonIcon, IonSearchbar, IonSkeletonText, useBackButton } from '@ionic/vue'
 import { useIntervalFn, useTimeoutFn } from '@vueuse/core'
 import { heart, heartOutline, informationCircleOutline, searchOutline, shareOutline } from 'ionicons/icons'
-import { AnimatePresence, motion } from 'motion-v'
+import { animate, AnimatePresence, motion } from 'motion-v'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import CompetitionAppDetail from '@/components/competition/CompetitionAppDetail.vue'
@@ -82,6 +82,7 @@ const library = useMyApps()
 const savedOnly = ref(props.view === 'saved')
 const normalizedSearchUrl = computed(() => savedOnly.value ? undefined : normalizeMiniAppUrl(searchQuery.value))
 const detailHistory: string[] = []
+const detailOffset = ref(0)
 const detailId = ref(props.detailId)
 const detail = computed(() => detailId.value ? library.listings.get(detailId.value) : undefined)
 const keep = ref<Listing>()
@@ -128,6 +129,7 @@ const grouped = computed(() => {
 })
 const current = computed(() => category.value ? grouped.value.get(category.value)! : inCatalog.value)
 const types = computed(() => [...new Set(current.value.flatMap(app => (app.id && library.listings.get(app.id)?.category) || []))].sort())
+const matchingTypes = computed(() => types.value.filter(type => type.toLowerCase().includes(searchQuery.value.toLowerCase())))
 const matching = computed(() => selectedType.value ? current.value.filter(item => item.id && library.listings.get(item.id)?.category === selectedType.value) : current.value)
 const browse = computed(() => !searching.value && !isSearching.value && !savedOnly.value)
 const discover = computed(() => browse.value && !category.value && !isFilterActive.value && sort.value === 'default')
@@ -136,7 +138,8 @@ const topPicks = computed(() => {
     return library.picks.slice(0, 5)
   return current.value.flatMap(app => app.id ? library.listings.get(app.id) ?? [] : []).slice(0, 5)
 })
-const hero = computed(() => topPicks.value[heroIndex.value % topPicks.value.length])
+const heroPosition = computed(() => heroIndex.value % topPicks.value.length)
+const hero = computed(() => topPicks.value[heroPosition.value])
 const dates = computed(() => {
   const result = new Map<string, number>()
   for (const app of library.listings.values()) {
@@ -259,6 +262,7 @@ function showDetails(id: string) {
     library.metric({ event: 'search', hasResults: true })
   if (detailId.value)
     detailHistory.push(detailId.value)
+  detailOffset.value = 32
   detailId.value = id
 }
 
@@ -300,10 +304,15 @@ function reporting(item: Listing | undefined, source: Source) {
 
 function back() {
   if (detailId.value) {
-    if (props.detailId && !detailHistory.length)
+    if (props.detailId && !detailHistory.length) {
       void closeModal()
-    else
+    }
+    else {
+      detailOffset.value = -24
       detailId.value = detailHistory.pop()
+      if (!detailId.value && showAnimations.value && catalogScroll.value)
+        animate(catalogScroll.value, { x: [-24, 0], opacity: [0.7, 1] }, flowTransition.value)
+    }
   }
   else if (savedOnly.value || searching.value) {
     savedOnly.value = false
@@ -331,7 +340,7 @@ function search() {
 }
 
 function viewAdded() {
-  library.page = library.pages.findIndex(page => page.some(item => item.id === added.value?.id)) + 1
+  library.page = (library.entries.find(entry => entry.id === added.value?.id)?.page ?? -1) + 1
   void closeModal()
 }
 
@@ -485,9 +494,11 @@ async function openCompetitionExternal(url: string) {
             <div v-if="browse" class="tabs">
               <button :aria-pressed="!category" @click="category = ''">
                 {{ $t('Discover') }}
+                <motion.span v-if="!category" :layout-id="showAnimations ? 'catalog-tab' : undefined" :transition="flowTransition" />
               </button>
               <button v-for="group in groups.slice(0, 3)" :key="group" :aria-pressed="category === group" @click="category = group">
                 {{ library.groupLabels[group] }}
+                <motion.span v-if="category === group" :layout-id="showAnimations ? 'catalog-tab' : undefined" :transition="flowTransition" />
               </button>
             </div>
             <div v-show="searching || savedOnly" class="flex gap-3 items-center">
@@ -513,9 +524,9 @@ async function openCompetitionExternal(url: string) {
               </div>
             </div>
             <template v-if="isSearching && !savedOnly && !normalizedSearchUrl">
-              <div v-if="types.some(type => type.toLowerCase().includes(searchQuery.toLowerCase()))">
+              <div v-if="matchingTypes.length">
                 <small class="uppercase font-bold text-space/50">{{ $t('Types of apps') }}</small>
-                <button v-for="type in types.filter(type => type.toLowerCase().includes(searchQuery.toLowerCase()))" :key="type" class="block py-2 font-bold" @click="selectedType = type">
+                <button v-for="type in matchingTypes" :key="type" class="block py-2 font-bold" @click="selectedType = type">
                   {{ type }}
                 </button>
               </div>
@@ -530,8 +541,13 @@ async function openCompetitionExternal(url: string) {
                 </template>
               </div>
             </template>
-            <article v-if="browse && hero && !isFilterActive && !selectedType && category !== 'Other apps'" :key="hero.id" v-impression :data-app-id="hero.id" data-rail-id="hero" :data-position="heroIndex % topPicks.length" class="hero" @pointerdown="stopHero()" @click="library.metric({ event: 'tap', appId: hero.id, railId: 'hero', position: heroIndex % topPicks.length })">
-              <img :key="hero.id" :src="artwork(hero)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, hero.url)">
+            <article v-if="browse && hero && !isFilterActive && !selectedType && category !== 'Other apps'" :key="hero.id" v-impression :data-app-id="hero.id" data-rail-id="hero" :data-position="heroPosition" class="hero" @pointerdown="stopHero()" @click="library.metric({ event: 'tap', appId: hero.id, railId: 'hero', position: heroPosition })">
+              <motion.img
+                :src="artwork(hero)" alt="" referrerpolicy="no-referrer"
+                :initial="showAnimations ? { opacity: 0.5, scale: 1.035 } : false"
+                :animate="{ opacity: 1, scale: 1 }" :transition="flowTransition"
+                @error="applyIconFallback($event, hero.url)"
+              />
               <button class="hero-title" @click="showDetails(hero.id)">
                 <small>{{ library.groupLabels[groupFor(hero)] }}</small>
                 <strong>{{ hero.name }}</strong>
@@ -542,9 +558,12 @@ async function openCompetitionExternal(url: string) {
                 <button class="primary" :disabled="isOpeningAny" @click="openMiniApp(hero.url, hero.name, 'featured', hero, 'hero')">
                   {{ $t('Open') }}
                 </button>
-                <button class="round" :aria-pressed="selectedIds.has(hero.id)" :aria-label="$t('My Apps')" :disabled="!library.ready" @click="toggleSave(hero, 'hero')">
+                <motion.button
+                  :while-press="showAnimations ? { scale: 0.82 } : undefined" :transition="flowTransition"
+                  class="round" :aria-pressed="selectedIds.has(hero.id)" :aria-label="$t('My Apps')" :disabled="!library.ready" @click="toggleSave(hero, 'hero')"
+                >
                   <IonIcon :icon="selectedIds.has(hero.id) ? heart : heartOutline" :class="{ 'text-red': selectedIds.has(hero.id) }" />
-                </button>
+                </motion.button>
                 <button class="round" :aria-label="$t('About')" @click="showDetails(hero.id)">
                   <IonIcon :icon="informationCircleOutline" />
                 </button>
@@ -593,31 +612,29 @@ async function openCompetitionExternal(url: string) {
             </template>
 
             <div v-if="!savedOnly && (browse || isSearching)" class="flex justify-between items-center">
-              <h2 v-if="!savedOnly" class="font-bold">
+              <h2 class="font-bold">
                 {{ category ? library.groupLabels[category] : $t('All Apps') }} · {{ matching.length }}
               </h2>
-              <template v-if="!savedOnly">
-                <select v-model="sort" class="text-sm bg-transparent" :aria-label="$t('Sort')">
-                  <option value="default">
-                    {{ $t('Default') }}
-                  </option>
-                  <option value="name">
-                    A–Z
-                  </option>
-                  <option v-if="sorts.new" value="new">
-                    {{ $t('Newest') }}
-                  </option>
-                  <option v-if="sorts.activeSaves" value="activeSaves">
-                    {{ $t('Most added') }}
-                  </option>
-                  <option v-if="sorts.opens7d" value="opens7d">
-                    {{ $t('Most opened') }}
-                  </option>
-                </select>
-                <button class="text-sky font-bold" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
-                  {{ $t('Filter') }}
-                </button>
-              </template>
+              <select v-model="sort" class="text-sm bg-transparent" :aria-label="$t('Sort')">
+                <option value="default">
+                  {{ $t('Default') }}
+                </option>
+                <option value="name">
+                  A–Z
+                </option>
+                <option v-if="sorts.new" value="new">
+                  {{ $t('Newest') }}
+                </option>
+                <option v-if="sorts.activeSaves" value="activeSaves">
+                  {{ $t('Most added') }}
+                </option>
+                <option v-if="sorts.opens7d" value="opens7d">
+                  {{ $t('Most opened') }}
+                </option>
+              </select>
+              <button class="text-sky font-bold" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
+                {{ $t('Filter') }}
+              </button>
             </div>
             <div v-if="(category || selectedType) && types.length" class="chips">
               <button :aria-pressed="!selectedType" @click="selectedType = ''">
@@ -775,7 +792,11 @@ async function openCompetitionExternal(url: string) {
       </motion.div>
     </div>
 
-    <section v-if="detail" :key="detail.id" class="detail ion-content-scroll-host">
+    <motion.section
+      v-if="detail" :key="detail.id" class="detail ion-content-scroll-host"
+      :initial="showAnimations && detailOffset ? { x: detailOffset, opacity: 0.65 } : false"
+      :animate="{ x: 0, opacity: 1 }" :transition="flowTransition"
+    >
       <article class="hero">
         <img :src="artwork(detail)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, detail.url)">
         <div class="hero-title">
@@ -787,9 +808,12 @@ async function openCompetitionExternal(url: string) {
           <button class="primary" :disabled="isOpeningAny" @click="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')">
             {{ $t('Open') }}
           </button>
-          <button class="round" data-testid="detail-heart" :aria-label="$t('My Apps')" :aria-pressed="selectedIds.has(detail.id)" :disabled="!library.ready" @click="toggleSave(detail, 'detail')">
+          <motion.button
+            :while-press="showAnimations ? { scale: 0.82 } : undefined" :transition="flowTransition"
+            class="round" data-testid="detail-heart" :aria-label="$t('My Apps')" :aria-pressed="selectedIds.has(detail.id)" :disabled="!library.ready" @click="toggleSave(detail, 'detail')"
+          >
             <IonIcon :icon="selectedIds.has(detail.id) ? heart : heartOutline" :class="{ 'text-red': selectedIds.has(detail.id) }" />
-          </button>
+          </motion.button>
           <button class="round ml-auto" :aria-label="$t('Share')" @click="shareMiniApp(detail)">
             <IonIcon :icon="shareOutline" />
           </button>
@@ -826,22 +850,28 @@ async function openCompetitionExternal(url: string) {
         </div>
         <div><dt>{{ $t('Category') }}</dt><dd>{{ library.groupLabels[groupFor(detail)] }}</dd></div>
       </dl>
-    </section>
-    <aside v-if="keep" class="notice">
-      <strong>{{ $t('Keep {name} close', { name: keep.name }) }}</strong>
-      <button class="primary" @click="toggleSave(keep, 'keep_close')">
-        {{ $t('Add') }}
-      </button>
-      <button :aria-label="$t('Close')" @click="library.metric({ event: 'try', appId: keep.id, step: 'dismissed' }); keep = undefined">
-        ×
-      </button>
-    </aside>
-    <aside v-else-if="added" class="notice" role="status">
-      <strong>{{ $t('Added to My Apps') }}</strong>
-      <button class="font-bold text-sky" @click="viewAdded">
-        {{ $t('View') }}
-      </button>
-    </aside>
+    </motion.section>
+    <motion.aside
+      v-if="keep || added" :key="keep ? 'keep' : `added-${added?.id}`" class="notice" role="status"
+      :initial="showAnimations ? { y: 16, opacity: 0 } : false"
+      :animate="{ y: 0, opacity: 1 }" :transition="flowTransition"
+    >
+      <template v-if="keep">
+        <strong>{{ $t('Keep {name} close', { name: keep.name }) }}</strong>
+        <button class="primary" @click="toggleSave(keep, 'keep_close')">
+          {{ $t('Add') }}
+        </button>
+        <button :aria-label="$t('Close')" @click="library.metric({ event: 'try', appId: keep.id, step: 'dismissed' }); keep = undefined">
+          ×
+        </button>
+      </template>
+      <template v-else>
+        <strong>{{ $t('Added to My Apps') }}</strong>
+        <button class="font-bold text-sky" @click="viewAdded">
+          {{ $t('View') }}
+        </button>
+      </template>
+    </motion.aside>
     <MiniAppActionsSheet
       v-model:open="menuOpen"
       :context="menuContext"
@@ -874,8 +904,9 @@ async function openCompetitionExternal(url: string) {
 }
 .catalog-header, .notice, .tabs, .chips, .rail, dl div { display: flex; align-items: center; gap: 10px; }
 .tabs { position: sticky; top: 0; z-index: 3; background: white; justify-content: space-between; padding: 8px 0; }
-.tabs button { font-size: 15px; font-weight: 700; padding: 5px 2px; color: #1f23487a; border-bottom: 3px solid transparent; }
-.tabs button[aria-pressed=true] { border-color: #0582ca; color: #1f2348; }
+.tabs button { position: relative; font-size: 15px; font-weight: 700; padding: 5px 2px 8px; color: #1f23487a; }
+.tabs button[aria-pressed=true] { color: #1f2348; }
+.tabs button span { position: absolute; inset: auto 0 0; height: 3px; border-radius: 2px; background: #0582ca; }
 .chips, .rail { overflow-x: auto; scrollbar-width: none; align-items: stretch; scroll-snap-type: x proximity; }
 .rail { margin-right: -24px; padding-right: 24px; gap: 14px; }
 .rail > * { scroll-snap-align: start; }
