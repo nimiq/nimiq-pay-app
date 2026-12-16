@@ -114,6 +114,7 @@ const rawState = vi.hoisted(() => ({
   trackSwapCompleted: vi.fn(),
   trackSwapFailed: vi.fn(),
   trackSwapStep: vi.fn(),
+  trackHistorySyncKeptStoredTxs: vi.fn(),
   provideFundingProof: vi.fn(async () => ({})),
   getSwap: vi.fn(async (): Promise<any> => { throw new Error('bookkeeping failed') }),
   pendingHtlcCreationTransactions: [] as any[],
@@ -152,6 +153,7 @@ vi.mock('@/lib/analytics', () => ({
   trackSwapFailed: state.trackSwapFailed,
   trackFundsBlocked: vi.fn(),
   trackSwapStep: state.trackSwapStep,
+  trackHistorySyncKeptStoredTxs: state.trackHistorySyncKeptStoredTxs,
 }))
 
 vi.mock('@/lib/tx', () => ({
@@ -335,6 +337,7 @@ describe('useTransactions', () => {
     state.trackSwapCompleted.mockReset()
     state.trackSwapFailed.mockReset()
     state.trackSwapStep.mockReset()
+    state.trackHistorySyncKeptStoredTxs.mockReset()
     state.provideFundingProof.mockReset()
     state.provideFundingProof.mockResolvedValue({})
     state.getSwap.mockReset()
@@ -2674,6 +2677,7 @@ describe('useTransactions', () => {
       expect(store.transactions.find(tx => tx.hash === sentPayment.hash)).toMatchObject({ title: 'Payment', message: 'Maestro QA ref 7f3k' })
       expect(db.prepare('SELECT title FROM transactions WHERE hash = ?').get('older-withdrawal')).toEqual({ title: 'Withdrawal' })
       expect(store.transactions.find(tx => tx.hash === 'older-withdrawal')).toMatchObject({ title: 'Withdrawal' })
+      expect(state.trackHistorySyncKeptStoredTxs).toHaveBeenCalledExactlyOnceWith({ count: 1 })
     })
 
     it('keeps a payment stored between the stored-hash check and the write', async () => {

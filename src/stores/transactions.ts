@@ -10,7 +10,7 @@ import { useLogger } from '@/composables/useLogger'
 
 import { useTransactionSearch } from '@/composables/useTransactionSearch'
 import { i18n } from '@/i18n/i18n-setup'
-import { trackSwapCompleted, trackSwapFailed } from '@/lib/analytics'
+import { trackHistorySyncKeptStoredTxs, trackSwapCompleted, trackSwapFailed } from '@/lib/analytics'
 import { Asset, Chain } from '@/lib/assets'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { INSERT_TX_IF_MISSING, selectStoredTxHashes, SQLQuery, UPSERT_POLYGON_HISTORY_TX } from '@/lib/sql-queries'
@@ -895,8 +895,10 @@ export const useTransactions = defineStore('transactions', () => {
       for (const { hash } of await query<{ hash: string }[]>(selectStoredTxHashes(hashes.length), hashes))
         storedHashes.add(hash)
     }
-    if (storedHashes.size)
+    if (storedHashes.size) {
       logger.log(`📚 Skipping ${storedHashes.size} already stored transactions`)
+      trackHistorySyncKeptStoredTxs({ count: storedHashes.size })
+    }
     const newTxs = txs.filter(tx => !storedHashes.has(tx.hash))
     if (!newTxs.length)
       return true

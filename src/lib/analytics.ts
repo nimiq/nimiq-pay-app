@@ -329,6 +329,10 @@ export function trackUsdtPaymentRecovery(props: { outcome: 'resolved' | 'rejecte
   capture('usdt_payment_recovery', props)
 }
 
+export function trackHistorySyncKeptStoredTxs(props: { count: number }): void {
+  capture('history_sync_kept_stored_txs', props)
+}
+
 export function trackSyncSlow(props: { duration_ms: number, finished: boolean, discovery_complete?: boolean, error_count?: number }): void {
   capture('sync_slow', { stage: 'remote_signer_verification', ...props })
 }
