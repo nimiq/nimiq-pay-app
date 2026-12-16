@@ -2,9 +2,10 @@
 import type { MiniAppMenuContext } from '@/stores/mini-apps'
 import { Browser } from '@capacitor/browser'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
-import { useBackButton } from '@ionic/vue'
+import { IonIcon, useBackButton } from '@ionic/vue'
+import { heart, heartOutline } from 'ionicons/icons'
 import { DialogClose, DialogContent, DialogDescription, DialogOverlay, DialogPortal, DialogRoot, DialogTitle } from 'reka-ui'
-import { computed, onBeforeUnmount, watch } from 'vue'
+import { computed, h, onBeforeUnmount, watch } from 'vue'
 import FlagIcon from '@/components/icons/flag.vue'
 import PenIcon from '@/components/icons/pen.vue'
 import RemoveIcon from '@/components/icons/remove.vue'
@@ -20,6 +21,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'update:open', value: boolean): void
+  (e: 'keep'): void
   (e: 'remove'): void
   (e: 'useNewName'): void
   (e: 'stopSharing'): void
@@ -42,6 +44,11 @@ function close() {
 function onShare() {
   if (props.context)
     shareMiniApp(props.context.app)
+  close()
+}
+
+function onKeep() {
+  emit('keep')
   close()
 }
 
@@ -76,6 +83,15 @@ const actions = computed(() => {
   if (!context)
     return []
   return [
+    ...(context.kept === undefined
+      ? []
+      : [{
+          testid: 'mini-app-keep-action',
+          label: context.kept ? i18n.t('Added to My Apps') : i18n.t('Add to My Apps'),
+          icon: () => h(IonIcon, { 'icon': context.kept ? heart : heartOutline, 'class': { 'text-salmon': context.kept }, 'aria-hidden': 'true' }),
+          classes: 'text-space active:bg-space/[0.04] focus-visible:ring-sky',
+          onClick: onKeep,
+        }]),
     ...(context.shareable === false
       ? []
       : [{ testid: 'mini-app-share-action', label: i18n.t('Share'), icon: ShareIcon, classes: 'text-space active:bg-space/[0.04] focus-visible:ring-sky', onClick: onShare }]),

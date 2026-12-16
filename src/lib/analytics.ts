@@ -364,7 +364,7 @@ function catalogUrlOrOrigin(appUrl: string): string {
   return useMiniApps().popularDApps.find(dapp => stripTrailingSlash(dapp.url) === target)?.url ?? safeOrigin(appUrl, '')
 }
 
-export function trackMyAppKept(appUrl: string, source: 'keep_toast' | 'catalog_tile' | 'widget'): void {
+export function trackMyAppKept(appUrl: string, source: 'keep_toast' | 'catalog_tile' | 'catalog_menu' | 'widget'): void {
   capture('miniapp_kept', { dapp_url: catalogUrlOrOrigin(appUrl), source })
 }
 

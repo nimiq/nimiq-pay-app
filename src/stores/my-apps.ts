@@ -450,7 +450,7 @@ export const useMyApps = defineStore('my-apps', () => {
   watch(() => shownTileId.value !== undefined && !shown.value, gone => gone && (shownTileId.value = undefined))
 
   /** Puts the app after the last tile, unless it is kept already, and says where its tile is. `page` is where it is, counted from 0. */
-  function keep(app: { url: string, name: string }, source: 'keep_toast' | 'catalog_tile'): { page: number } {
+  function keep(app: { url: string, name: string }, source: 'keep_toast' | 'catalog_tile' | 'catalog_menu'): { page: number } {
     const appUrl = appUrlFor(app.url, keptAppUrls.value)
     const kept = editable()?.tiles.find(tile => tile.kind === 'app' && tile.appUrl === appUrl)
     if (kept) {

@@ -223,6 +223,8 @@ const { dialogConfirm, listForOrigin, removeForOrigin } = vi.hoisted(() => ({
   removeForOrigin: vi.fn(),
 }))
 vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => ({ active: true, listForOrigin, removeForOrigin }) }))
+const myApps = vi.hoisted(() => ({ ready: true, isKept: vi.fn((_url: string) => false), keep: vi.fn(), offerKeep: vi.fn() }))
+vi.mock('@/stores/my-apps', () => ({ useMyApps: () => myApps }))
 vi.mock('capacitor-extended-dialog', () => ({ ExtendedDialog: { confirm: dialogConfirm } }))
 
 vi.mock('@/stores/conn', () => ({
@@ -361,6 +363,10 @@ describe('mini apps modal', () => {
     listForOrigin.mockReset()
     listForOrigin.mockReturnValue([])
     removeForOrigin.mockReset()
+    myApps.ready = true
+    myApps.isKept.mockReset()
+    myApps.isKept.mockReturnValue(false)
+    myApps.keep.mockReset()
     trackFeatureOpened.mockReset()
     trackDAppOpened.mockReset()
     isDevState.value = false
@@ -869,6 +875,76 @@ describe('mini apps modal', () => {
 
     expect(wrapper.findAll('button').map(button => button.text())).not.toContain('Widgets')
     expect(wrapper.find('[data-testid="mini-apps-flow-widgets"]').exists()).toBe(false)
+  })
+
+  it('offers to add a listed app to My Apps from its menu, and keeps it when chosen', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="dapp-menu-https-app-uniswap-org"]').trigger('click')
+    const sheet = wrapper.findComponent(MiniAppActionsSheet)
+    expect(sheet.props('context')).toMatchObject({ kept: false })
+
+    sheet.vm.$emit('keep')
+    expect(myApps.keep).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: 'https://app.uniswap.org', name: 'Uniswap' }), 'catalog_menu')
+  })
+
+  it('tells the menu when the app is in My Apps already', async () => {
+    myApps.isKept.mockImplementation(url => url === 'https://app.uniswap.org')
+    const wrapper = mountModal()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="dapp-menu-https-app-uniswap-org"]').trigger('click')
+    expect(wrapper.findComponent(MiniAppActionsSheet).props('context')).toMatchObject({ kept: true })
+    await wrapper.find('[data-testid="dapp-menu-https-polymarket-com"]').trigger('click')
+    expect(wrapper.findComponent(MiniAppActionsSheet).props('context')).toMatchObject({ kept: false })
+  })
+
+  it('offers to add a typed address to My Apps', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
+
+    await wrapper.find('input').setValue('https://typed.example/app/')
+    await flushPromises()
+    await wrapper.find(`[data-testid="searched-dapp-menu-${toUrlTestId('https://typed.example/app/')}"]`).trigger('click')
+    const sheet = wrapper.findComponent(MiniAppActionsSheet)
+    expect(sheet.props('context')).toMatchObject({ kept: false })
+
+    sheet.vm.$emit('keep')
+    expect(myApps.keep).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: 'https://typed.example/app/', name: 'typed.example' }), 'catalog_menu')
+  })
+
+  it('offers it for a recently viewed app from the list, and not for a recently viewed site outside it or under another name', async () => {
+    const { useMiniApps } = await import('@/stores/mini-apps')
+    const wrapper = mountModal()
+    await flushPromises()
+
+    useMiniApps().addRecentlyViewed({ url: 'https://app.uniswap.org', name: 'Uniswap', icon: '' })
+    useMiniApps().addRecentlyViewed({ url: 'http://127.0.0.1:8790/lumen/', name: '127.0.0.1/lumen', icon: '' })
+    await flushPromises()
+
+    await wrapper.find(`[data-testid="recent-dapp-menu-${toUrlTestId('https://app.uniswap.org')}"]`).trigger('click')
+    expect(wrapper.findComponent(MiniAppActionsSheet).props('context')).toMatchObject({ removable: true, kept: false })
+    await wrapper.find(`[data-testid="recent-dapp-menu-${toUrlTestId('http://127.0.0.1:8790')}"]`).trigger('click')
+    const context = wrapper.findComponent(MiniAppActionsSheet).props('context')
+    expect(context).toMatchObject({ app: { url: 'http://127.0.0.1:8790' }, removable: true })
+    expect(context!.kept).toBeUndefined()
+
+    useMiniApps().addRecentlyViewed({ url: 'https://app.uniswap.org/another-app/', name: 'Another app', icon: '' })
+    await flushPromises()
+    await wrapper.find(`[data-testid="recent-dapp-menu-${toUrlTestId('https://app.uniswap.org')}"]`).trigger('click')
+    const renamed = wrapper.findComponent(MiniAppActionsSheet).props('context')
+    expect(renamed).toMatchObject({ app: { name: 'Another app', url: 'https://app.uniswap.org' } })
+    expect(renamed!.kept).toBeUndefined()
+  })
+
+  it('offers nothing for My Apps before My Apps is read', async () => {
+    myApps.ready = false
+    const wrapper = mountModal()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="dapp-menu-https-app-uniswap-org"]').trigger('click')
+    expect(wrapper.findComponent(MiniAppActionsSheet).props('context')!.kept).toBeUndefined()
   })
 
   it('removing an app from Recently Viewed leaves its widgets', async () => {

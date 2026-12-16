@@ -20,9 +20,11 @@ import SwipeToDeleteRow from '@/components/SwipeToDeleteRow.vue'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { trackFeatureOpened } from '@/lib/analytics'
 import { launchMiniApp, openingMiniAppUrl, warmUpWeb3ProviderScript } from '@/lib/mini-app-launcher'
+import { catalogEntry } from '@/lib/mini-app-widget-catalog'
 import { kvPreferences, useApp } from '@/stores/app'
 import { useCompetitionMiniApps } from '@/stores/competition-mini-apps'
 import { useMiniApps } from '@/stores/mini-apps'
+import { useMyApps } from '@/stores/my-apps'
 import { normalizeMiniAppUrl, useMiniAppSearch } from './mini-app-search'
 
 type InAppDAppSource = Exclude<DAppOpenSource, 'deeplink' | 'competition'>
@@ -153,9 +155,11 @@ async function openMiniApp(url?: string, title?: string, source: InAppDAppSource
 }
 
 const menuContext = ref<MiniAppMenuContext | null>(null)
+const myApps = useMyApps()
 
 function openMenu(context: MiniAppMenuContext) {
-  menuContext.value = context
+  const pageKnown = !context.removable || catalogEntry(context.app.url)?.name === context.app.name
+  menuContext.value = { ...context, kept: myApps.ready && pageKnown ? myApps.isKept(context.app.url) : undefined }
   menuOpen.value = true
 }
 
@@ -437,6 +441,7 @@ async function openCompetitionExternal(url: string) {
     <MiniAppActionsSheet
       v-model:open="menuOpen"
       :context="menuContext"
+      @keep="menuContext && myApps.keep(menuContext.app, 'catalog_menu')"
       @remove="menuContext && store.removeRecentlyViewed(menuContext.app.url)"
     />
   </ModalTemplate>

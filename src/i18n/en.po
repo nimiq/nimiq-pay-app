@@ -286,6 +286,7 @@ msgstr ""
 msgid "Add to address book"
 msgstr ""
 
+#: src/components/MiniAppActionsSheet.vue:90
 #: src/lib/mini-app-confirmation.ts:439
 msgid "Add to My Apps"
 msgstr ""
@@ -294,6 +295,7 @@ msgstr ""
 msgid "Added"
 msgstr ""
 
+#: src/components/MiniAppActionsSheet.vue:90
 #: src/stores/my-apps.ts:418
 msgid "Added to My Apps"
 msgstr ""
@@ -351,7 +353,7 @@ msgstr ""
 msgid "Allow face unlock and screen lock"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:107
+#: src/components/MiniAppActionsSheet.vue:123
 #: src/components/MyAppsHoldCard.vue:82
 msgid "Allow sending your addresses"
 msgstr ""
@@ -2255,7 +2257,7 @@ msgstr ""
 msgid "Remove"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:92
+#: src/components/MiniAppActionsSheet.vue:108
 msgid "Remove from Recently Viewed"
 msgstr ""
 
@@ -2272,7 +2274,7 @@ msgstr ""
 msgid "Reopen Mini App on unlock"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:83
+#: src/components/MiniAppActionsSheet.vue:99
 msgid "Report"
 msgstr ""
 
@@ -2481,7 +2483,7 @@ msgstr ""
 msgid "Settings"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:81
+#: src/components/MiniAppActionsSheet.vue:97
 #: src/components/MyAppsHoldCard.vue:63
 #: src/lib/mini-app-confirmation.ts:421
 msgid "Share"
@@ -2491,7 +2493,7 @@ msgstr ""
 msgid "Share device ID with {appName}?"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:86
+#: src/components/MiniAppActionsSheet.vue:102
 msgid "Share your addresses again"
 msgstr ""
 
@@ -2655,7 +2657,7 @@ msgstr ""
 msgid "Stop any time from its menu"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:89
+#: src/components/MiniAppActionsSheet.vue:105
 msgid "Stop sharing your addresses"
 msgstr ""
 
@@ -3053,7 +3055,7 @@ msgstr ""
 msgid "Use {amount}"
 msgstr ""
 
-#: src/components/MiniAppActionsSheet.vue:104
+#: src/components/MiniAppActionsSheet.vue:120
 #: src/components/MyAppsHoldCard.vue:81
 msgid "Use the new name: {name}"
 msgstr ""

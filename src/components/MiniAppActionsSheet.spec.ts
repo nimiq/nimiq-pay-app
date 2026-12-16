@@ -1,5 +1,6 @@
 import type { MiniAppMenuContext } from '@/stores/mini-apps'
 import { flushPromises, mount } from '@vue/test-utils'
+import { heart, heartOutline } from 'ionicons/icons'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { miniAppOpenDeeplink } from '@/lib/mini-app-deeplink'
 import MiniAppActionsSheet from './MiniAppActionsSheet.vue'
@@ -12,10 +13,13 @@ const { browserOpen, shareShare } = vi.hoisted(() => ({
 }))
 
 const backHandlers = vi.hoisted(() => [] as Array<{ priority: number, handler: (next: () => void) => void }>)
-vi.mock('@ionic/vue', () => ({ useBackButton: (priority: number, handler: (next: () => void) => void) => {
-  backHandlers.push({ priority, handler })
-  return { unregister: vi.fn() }
-} }))
+vi.mock('@ionic/vue', () => ({
+  IonIcon: { props: ['icon'], template: '<i :data-icon="icon" />' },
+  useBackButton: (priority: number, handler: (next: () => void) => void) => {
+    backHandlers.push({ priority, handler })
+    return { unregister: vi.fn() }
+  },
+}))
 vi.mock('@capacitor/browser', () => ({ Browser: { open: browserOpen } }))
 vi.mock('@capacitor/share', () => ({ Share: { share: shareShare } }))
 vi.mock('@capacitor/haptics', () => ({
@@ -28,6 +32,8 @@ const { translate } = vi.hoisted(() => {
     'Share': 'Teilen',
     'Report': 'Melden',
     'Remove from Recently Viewed': 'Aus Zuletzt angesehen entfernen',
+    'Add to My Apps': 'Zu Meine Apps hinzufügen',
+    'Added to My Apps': 'Zu Meine Apps hinzugefügt',
     'Cancel': 'Abbrechen',
     'Actions for {name}': 'Aktionen für {name}',
     'Check out {name}! You can try this Mini App in Nimiq Pay.': 'Schau dir {name} an! Du kannst diese Mini App in Nimiq Pay ausprobieren.',
@@ -51,6 +57,10 @@ async function mountSheet(context: MiniAppMenuContext) {
 function action(testid: string): HTMLElement | null {
   // Reka portals the sheet content to document.body, outside the wrapper root.
   return document.body.querySelector<HTMLElement>(`[data-testid="${testid}"]`)
+}
+
+function actionIds() {
+  return Array.from(document.body.querySelectorAll('[role="dialog"] button[data-testid]'), button => button.getAttribute('data-testid'))
 }
 
 afterEach(() => {
@@ -117,10 +127,27 @@ describe('miniAppActionsSheet', () => {
     expect(w.emitted('update:open')?.at(-1)).toEqual([false])
   })
 
+  it.each([
+    { kept: false, label: 'Zu Meine Apps hinzufügen', icon: heartOutline },
+    { kept: true, label: 'Zu Meine Apps hinzugefügt', icon: heart },
+  ])('puts the My Apps action first and emits keep when chosen (in My Apps already: $kept)', async ({ kept, label, icon }) => {
+    const w = await mountSheet({ app, reportUrl: REPORT_URL, removable: true, kept })
+    expect(actionIds()).toEqual(['mini-app-keep-action', 'mini-app-share-action', 'mini-app-report-action', 'mini-app-remove-action'])
+    expect(action('mini-app-keep-action')!.textContent).toContain(label)
+    const drawn = action('mini-app-keep-action')!.querySelector('[data-icon]')!
+    expect(drawn.getAttribute('data-icon')).toBe(icon)
+    expect(drawn.getAttribute('aria-hidden')).toBe('true')
+
+    action('mini-app-keep-action')!.click()
+    await flushPromises()
+
+    expect(w.emitted('keep')).toHaveLength(1)
+    expect(w.emitted('update:open')?.at(-1)).toEqual([false])
+  })
+
   it('offers no sizes and no removal for a widget', async () => {
     await mountSheet({ app, removable: false, widget: {} })
-    const actions = Array.from(document.body.querySelectorAll('[role="dialog"] button[data-testid]'), button => button.getAttribute('data-testid'))
-    expect(actions).toEqual(['mini-app-share-action'])
+    expect(actionIds()).toEqual(['mini-app-share-action'])
     expect(document.body.textContent).not.toContain('Remove')
   })
 

@@ -37,6 +37,8 @@ export interface MiniAppMenuContext {
   app: Pick<RowDApp, 'name' | 'url' | 'icon'>
   reportUrl?: string
   removable: boolean
+  /** Unset where the menu has no My Apps action. */
+  kept?: boolean
   /** Unset means shareable; false for a blocked widget. */
   shareable?: boolean
   /** The site a widget comes from, shown under its name. */
