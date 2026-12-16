@@ -5,7 +5,7 @@ import { createPinia, defineStore, disposePinia, getActivePinia, setActivePinia 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, customRef, defineComponent, nextTick, ref, shallowReactive, watch } from 'vue'
 import { Asset, Chain } from '@/lib/assets'
-import { migrations, SQLQuery } from '@/lib/sql-queries'
+import { INSERT_TX_IF_MISSING, migrations, SQLQuery } from '@/lib/sql-queries'
 import { getSignedTx } from '@/lib/tx'
 import { Transfer } from '@/types/transactions'
 
@@ -407,7 +407,7 @@ describe('useTransactions', () => {
     const { useTransactions } = await import('./transactions')
     const store = useTransactions()
     await store.refreshFromDb()
-    await store.saveTransactions([
+    await store.saveNewTransactions([
       { hash: 'older', status: 'pending', timestamp: 1, asset: Asset.NIM } as any,
       { hash: 'newer', status: 'pending', timestamp: 2, asset: Asset.NIM } as any,
     ])
@@ -458,9 +458,9 @@ describe('useTransactions', () => {
     await store.refreshFromDb()
     const { plain } = createSignedTransaction('imported-payment', { state: 'included', validityStartHeight: 100 })
 
-    await store.saveTransactions([store.toUnknownPaymentToMerchantTransaction(plain as any)])
+    await store.saveNewTransactions([store.toUnknownPaymentToMerchantTransaction(plain as any)])
 
-    const write = state.runSet.mock.calls[0]?.[0].find(({ statement }) => statement === SQLQuery.UpsertTx)
+    const write = state.runSet.mock.calls[0]?.[0].find(({ statement }) => statement === INSERT_TX_IF_MISSING)
     expect(write?.values.at(-2)).toBe(100)
     expect(store.transactions.find(tx => tx.hash === 'imported-payment')?.validityStartHeight).toBe(100)
   })
@@ -2504,7 +2504,7 @@ describe('useTransactions', () => {
       })
       const { useTransactions } = await import('./transactions')
 
-      await useTransactions().saveTransactions([{
+      await useTransactions().saveNewTransactions([{
         hash: 'nim-staking',
         timestamp: 1,
         sender: 'NQ00 TEST LOCAL ADDRESS',
@@ -2607,6 +2607,91 @@ describe('useTransactions', () => {
 
       expect(store.transactions[0]).not.toBe(loadedTx)
       expect(store.transactions[0].meta).toEqual({ secret: 'preimage', refunded: true })
+    })
+  })
+
+  describe('history sync saves', () => {
+    let db: DatabaseSync
+    const sentPayment = {
+      hash: 'sent-payment',
+      status: 'pending',
+      timestamp: 1,
+      sender: 'NQ11 TEST ACTIVE REMOTE ADDRESS',
+      senderType: 0,
+      recipient: 'NQ22 TEST RECIPIENT',
+      recipientType: 0,
+      amount: 100_000,
+      fee: 0,
+      transfer: Transfer.UserPayment,
+      title: 'Payment',
+      message: 'Maestro QA ref 7f3k',
+      asset: Asset.NIM,
+      chain: Chain.Nimiq,
+    } as UserTransaction
+    const syncedWithdrawal = {
+      ...sentPayment,
+      status: 'included',
+      title: 'Withdrawal',
+      message: undefined,
+    } as UserTransaction
+    const storedRow = () => db.prepare('SELECT title, message FROM transactions WHERE hash = ?').get(sentPayment.hash)
+
+    beforeEach(() => {
+      state.activeAsset = Asset.NIM
+      db = new DatabaseSync(':memory:')
+      for (const migration of migrations) {
+        for (const statement of migration.statements)
+          db.exec(statement)
+      }
+      const toParams = (values: unknown[]) => values.map(value => value ?? null) as Array<string | number | null>
+      state.query.mockImplementation(async (statement, values = [], options): Promise<any> => {
+        const query = db.prepare(statement)
+        return options?.single ? query.get(...toParams(values)) : query.all(...toParams(values))
+      })
+      state.run.mockImplementation(async (statement, values = []) => {
+        db.prepare(statement as string).run(...toParams(values as unknown[]))
+      })
+      state.runSet.mockImplementation(async (statements) => {
+        for (const { statement, values } of statements)
+          db.prepare(statement).run(...toParams(values))
+      })
+    })
+
+    afterEach(() => db.close())
+
+    it('keeps a payment stored after the history snapshot and adds only new transactions', async () => {
+      const { useTransactions } = await import('./transactions')
+      const store = useTransactions()
+      await store.refreshFromDb()
+      await store.addPaymentTransaction(sentPayment)
+
+      await expect(store.saveNewTransactions([
+        syncedWithdrawal,
+        { ...syncedWithdrawal, hash: 'older-withdrawal' },
+      ])).resolves.toBe(true)
+
+      expect(storedRow()).toEqual({ title: 'Payment', message: 'Maestro QA ref 7f3k' })
+      expect(store.transactions.find(tx => tx.hash === sentPayment.hash)).toMatchObject({ title: 'Payment', message: 'Maestro QA ref 7f3k' })
+      expect(db.prepare('SELECT title FROM transactions WHERE hash = ?').get('older-withdrawal')).toEqual({ title: 'Withdrawal' })
+      expect(store.transactions.find(tx => tx.hash === 'older-withdrawal')).toMatchObject({ title: 'Withdrawal' })
+    })
+
+    it('keeps a payment stored between the stored-hash check and the write', async () => {
+      const { useTransactions } = await import('./transactions')
+      const store = useTransactions()
+      await store.refreshFromDb()
+      const query = state.query.getMockImplementation()!
+      state.query.mockImplementation(async (statement, values, options) => {
+        const rows = await query(statement, values, options)
+        if (String(statement).startsWith('SELECT hash FROM transactions WHERE hash IN'))
+          await store.addPaymentTransaction(sentPayment)
+        return rows
+      })
+
+      await store.saveNewTransactions([syncedWithdrawal])
+
+      expect(storedRow()).toEqual({ title: 'Payment', message: 'Maestro QA ref 7f3k' })
+      expect(store.transactions.find(tx => tx.hash === sentPayment.hash)).toMatchObject({ title: 'Payment', message: 'Maestro QA ref 7f3k' })
     })
   })
 
