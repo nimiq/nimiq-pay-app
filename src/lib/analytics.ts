@@ -10,8 +10,10 @@ import { useDevice } from '@/composables/useDevice'
 import { redact, reportException, useLogger } from '@/composables/useLogger'
 import { isDev } from '@/lib'
 import { Asset, assetRegistry } from '@/lib/assets'
+import { safeOrigin } from '@/lib/url-safety'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
+import { stripTrailingSlash, useMiniApps } from '@/stores/mini-apps'
 import { Transfer } from '@/types/transactions'
 
 const logger = useLogger('Analytics')
@@ -27,7 +29,7 @@ export function reportCriticalError(error: unknown, context?: Record<string, unk
   reportException(err, { message: err.message, name: err.name, properties: context })
 }
 
-export type DAppOpenSource = 'featured' | 'recent' | 'search' | 'deeplink' | 'competition' | 'resume'
+export type DAppOpenSource = 'featured' | 'recent' | 'search' | 'deeplink' | 'competition' | 'home_widget' | 'resume' | 'my_apps'
 
 export type AppOpenSource = 'cold_start' | 'resume'
 
@@ -349,9 +351,42 @@ export type Web3RequestType
     | 'nimiq_send_transaction'
     | `nimiq_staking_${string}`
     | 'request_device_identifier'
+    | 'widget_add'
+    | 'widget_name'
+    | 'widget_permissions'
 
 export function trackDAppOpened(url: string, name: string, source: DAppOpenSource): void {
   capture('miniapp_opened', { dapp_url: url, dapp_name: name, source })
+}
+
+function catalogUrlOrOrigin(appUrl: string): string {
+  const target = stripTrailingSlash(appUrl)
+  return useMiniApps().popularDApps.find(dapp => stripTrailingSlash(dapp.url) === target)?.url ?? safeOrigin(appUrl, '')
+}
+
+export function trackMyAppKept(appUrl: string, source: 'keep_toast' | 'catalog_tile' | 'catalog_menu' | 'widget'): void {
+  capture('miniapp_kept', { dapp_url: catalogUrlOrOrigin(appUrl), source })
+}
+
+export function trackMyAppRemoved(appUrl: string): void {
+  capture('miniapp_removed', { dapp_url: catalogUrlOrOrigin(appUrl) })
+}
+
+// By origin only: a widget's folder can name the user, as a path can.
+export function trackWidgetAdded(scope: string, widgetId: string, source: 'mini_app' | 'widgets_sheet'): void {
+  capture('miniapp_widget_added', { dapp_origin: safeOrigin(scope, ''), widget_id: widgetId, source })
+}
+
+export function trackWidgetRemoved(scope: string, widgetId: string, source: 'mini_app' | 'user'): void {
+  capture('miniapp_widget_removed', { dapp_origin: safeOrigin(scope, ''), widget_id: widgetId, source })
+}
+
+export function trackWidgetsSetting(enabled: boolean): void {
+  capture('miniapp_widgets_setting', { enabled })
+}
+
+export function trackWidgetRefreshFailures(origin: string, status: string, count: number): void {
+  capture('miniapp_widget_refresh_failures', { dapp_origin: origin, status, count })
 }
 
 export function trackDAppSheetHeld(url: string, name: string, requestType: string, heldMs: number, presented: boolean): void {

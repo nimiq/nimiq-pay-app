@@ -4,7 +4,6 @@ import { SystemBars, SystemBarsStyle } from '@capacitor/core'
 import { ScreenOrientation } from '@capacitor/screen-orientation'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { EdgeToEdge } from '@capawesome/capacitor-android-edge-to-edge-support'
-import { Posthog } from '@capawesome/capacitor-posthog'
 import { CameraPreview } from '@capgo/camera-preview'
 import { alertController, IonApp, IonFab, IonFabButton, IonIcon, IonRouterOutlet, modalController, useBackButton, useIonRouter } from '@ionic/vue'
 import { onLongPress } from '@vueuse/core'
@@ -19,7 +18,7 @@ import { useDevice } from '@/composables/useDevice'
 import { useLogger } from '@/composables/useLogger'
 import { Modal, useModal } from '@/composables/useModal'
 import { trackCurrentAppOpen } from '@/lib/analytics'
-import { DEFERRED_DEEPLINK_HELD_AT_KEY, DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID, shouldPreserveMiniAppSession, shouldReloadAppAfterBackground, takeDeferredDeepLink } from '@/lib/app-resume'
+import { DEFERRED_DEEPLINK_HELD_AT_KEY, DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID, RELOADED_AFTER_BACKGROUND_KEY, shouldPreserveMiniAppSession, shouldReloadAppAfterBackground, takeDeferredDeepLink } from '@/lib/app-resume'
 import { isDev } from '@/lib/index'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { useApp } from '@/stores/app'
@@ -84,6 +83,11 @@ let lastPauseTimestamp = 0
 // Stays true until the page reloads: InAppBrowser.close() fires its own pause/resume on Android,
 // and those later resumes must not start sync on the page being torn down
 let isReloadingAfterResume = false
+// The resume that reloaded this page stopped before its flag reload, and nothing else fetches the flags at a page start.
+if (sessionStorage.getItem(RELOADED_AFTER_BACKGROUND_KEY)) {
+  sessionStorage.removeItem(RELOADED_AFTER_BACKGROUND_KEY)
+  void useFeatureFlags().reloadFlags({ force: true })
+}
 
 const { unregister: unregisterRootBack } = useBackButton(-1, async (processNextHandler) => {
   if (ionRouter.canGoBack() || await modalController.getTop() || await alertController.getTop())
@@ -160,6 +164,7 @@ App.addListener('resume', async () => {
     }
 
     lastPauseTimestamp = 0
+    sessionStorage.setItem(RELOADED_AFTER_BACKGROUND_KEY, '1')
     // go(0) only schedules the reload; stop here so resume sync doesn't run on the dying page
     router.go(0)
     return
@@ -179,6 +184,8 @@ App.addListener('resume', async () => {
 
   if (isAppStarting.value)
     return
+  // Flags may change while backgrounded. Before any wait: Home's tick starts now, and its own reload would come first.
+  void useFeatureFlags().reloadFlags({ force: true })
 
   trackCurrentAppOpen('resume')
 
@@ -188,10 +195,6 @@ App.addListener('resume', async () => {
     await useTransactions().refreshFromDb()
     void useSync().updateTransactionHistory()
   }
-
-  void Posthog.reloadFeatureFlags()
-    .then(() => Promise.all([useFeatureFlags().refreshUsdtMaintenance(), useFeatureFlags().refreshCryptocityPoints()]))
-    .catch(error => logger.error('Failed to reload feature flags', error))
 
   const { getStatus } = useRemoteSignerApi()
   const { data, hasError } = await getStatus()
@@ -292,6 +295,23 @@ ion-toast.notification-alert-toast::part(icon) {
 
 ion-toast.notification-alert-toast::part(message) {
     @apply text-black text-lg font-semibold;
+}
+
+ion-toast.notification-alert-toast::part(header) {
+    @apply text-black text-[15px] font-bold leading-snug;
+}
+
+ion-toast.notification-alert-toast.two-line-alert-toast {
+  --border-radius: 18px;
+}
+
+ion-toast.notification-alert-toast.two-line-alert-toast::part(content) {
+  padding-top: 10px;
+  padding-bottom: 10px;
+}
+
+ion-toast.notification-alert-toast.two-line-alert-toast::part(message) {
+    @apply text-black/60 text-[13px] font-normal leading-snug;
 }
 
 body.scanner-active ion-app>:not(ion-modal) {

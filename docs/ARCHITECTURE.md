@@ -63,6 +63,8 @@ The catalog comes from [`nimiq/awesome`](https://github.com/nimiq/awesome) (`src
 
 Requests from the Mini App reach the host over `postMessage` (`src/composables/useMiniAppHost.ts`). The user has to confirm every sensitive request (`src/lib/mini-app-confirmation.ts`).
 
+A Mini App can put widgets in My Apps. It declares them in a `nimiq-pay-widgets.json` in its folder (or one of the two folders above it, or the site root) and sends states through `window.nimiqPay.widgets`; Nimiq Pay validates them (`src/lib/mini-app-widgets.ts`), stores them per account (`src/stores/mini-app-widgets.ts`) and draws them itself (`src/components/MiniAppWidget.vue`). While the Mini App is closed, Nimiq Pay follows the states' scheduled and on-chain triggers (`src/lib/mini-app-widget-chain.ts`) and polls same-origin refresh URLs (`src/lib/mini-app-widget-sources.ts`), for all widgets and only while a My Apps page with a widget is on screen, or when the user pulls to refresh on Home. No Mini App code runs for a widget. Developer reference: [`MINI-APP-WIDGETS.md`](./MINI-APP-WIDGETS.md).
+
 Mini Apps are off unless `VITE_ENABLE_MINI_APPS` is set.
 
 ## External services
@@ -83,6 +85,37 @@ Mini Apps are off unless `VITE_ENABLE_MINI_APPS` is set.
 | Firebase Cloud Messaging | Push notifications | `android/`, `ios/` |
 
 Testnet endpoints are used when the app runs on testnet.
+
+## Blocking Mini App widgets
+
+My Apps and its widgets are off on a phone until its user turns on "My Apps" in Settings > Experimental (`widgetsEnabled` in `src/stores/app.ts`, kept on the device across logouts). While it is off, or while `*` below is in effect, the app shows nothing of My Apps (`enabled` in `src/stores/my-apps.ts`), and the footer button opens the Mini Apps catalog.
+
+The PostHog flag `mini-app-widgets` can block the widgets of chosen sites, or turn My Apps and its widgets off for everyone (`src/stores/feature-flags.ts`). A blocked site's cards in My Apps read "Not available" and stop contacting the site, and the Mini App can no longer add widgets or send them new content. Users can still remove the cards.
+
+Set the flag up once: enabled for 100% of users, with the JSON payload `{"blockedOrigins": []}`. A bare list such as `["*"]` is read as that list too. Each entry in `blockedOrigins` is one of:
+
+| Entry | Blocks |
+|---|---|
+| `https://evil.example` | That origin only: same scheme, host and port, also written with a trailing dot (`https://evil.example.`). Not `http://evil.example`, `https://evil.example:8443` or `https://app.evil.example`. A path is ignored, so `https://name.github.io` blocks every Pages site of that user. |
+| `*.evil.example` | `evil.example` and every subdomain, on any scheme and port, also written with a trailing dot. A host name only: no scheme, port or path, and international names in their `xn--` form. |
+| `*` | Every site, as the emergency switch: widgets and My Apps are off for everyone, exactly as when a user turns them off. No new refresh or download starts: one already under way finishes and its answer is dropped. Mini Apps' calls reject with `WIDGETS_DISABLED`, except the clears and `remove`. Nothing is deleted: users get My Apps and their widgets back once it is lifted. The Experimental toggle stays visible but disabled, with "My Apps is paused for now." |
+
+Case does not matter.
+
+What is easy to get wrong:
+
+- **Lift a block by publishing the list without that entry, or `{"blockedOrigins": []}`.** `{"blockedOrigins": ["*"]}` is lifted the same way, with `{"blockedOrigins": []}`. Phones save the last list they received and keep it offline and across restarts. Turning the flag off, deleting it or rolling it out to less than 100% lifts nothing: a phone that gets no list keeps its saved one.
+- **One bad entry makes phones ignore the whole new list.** They keep the previous list and log "The blocked widget origins hold an invalid entry; keeping the last list", once for each such list after each start of the app, in the phone's own log only: nothing reaches PostHog. A typo in a new block therefore blocks nothing new.
+- **Check every change on a test device.** Keep a widget of the site in My Apps, publish, reopen the app, open My Apps, and see the card change within 30 s.
+
+PostHog's SDK fetches the flags at a cold start. The app fetches them again at each resume (also one that reloads the app after 2 minutes in the background, but not one before the app first reached the Nimiq network), every 15 minutes while a My Apps page with a widget is on screen, and, when My Apps holds a widget, at a pull to refresh on Home once the last fetch is 15 minutes old. A fetch finishes in the background, so the app reads the list right after it (at a cold start, as it starts) and again 5 s and 30 s later. A Mini App's request to add a widget reads the list too, as last fetched. A change therefore reaches a phone:
+
+- within about 30 s of its next cold start or resume;
+- within about 15 minutes while a My Apps page with a widget stays on screen, or, when My Apps holds a widget, at a pull to refresh on Home once the last fetch is 15 minutes old;
+- otherwise only at its next cold start or resume. That is always so while widgets are turned off, `*` is in effect or My Apps holds no widget: lifting `{"blockedOrigins": ["*"]}` reaches each phone only as it next starts or resumes;
+- never if it cannot reach PostHog, for example behind a DNS or ad blocker. It keeps its saved list, and a fresh install that never reached PostHog blocks nothing.
+
+The flag stops sites, and with `*` Nimiq Pay's own widget code too, but no fault elsewhere in Nimiq Pay. To stop a bad bundle from reaching more phones, set `enabled: false` in R2's `channels/production.json` (see [Recovery](../README.md#recovery)). Bundles already downloaded or installed stay.
 
 ## What works in a build from source
 

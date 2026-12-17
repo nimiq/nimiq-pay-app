@@ -11,6 +11,8 @@ import {
   trackDeepLinkReplayedAfterUnlock,
   trackFeatureOpened,
   trackFundsBlocked,
+  trackMyAppKept,
+  trackMyAppRemoved,
   trackPaymentFailed,
   trackPaymentUnknown,
   trackSwapFailed,
@@ -21,6 +23,10 @@ import {
   trackWalletEntrySelected,
   trackWalletImported,
   trackWeb3Request,
+  trackWidgetAdded,
+  trackWidgetRefreshFailures,
+  trackWidgetRemoved,
+  trackWidgetsSetting,
 } from './analytics'
 
 const state = vi.hoisted(() => ({
@@ -81,6 +87,11 @@ vi.mock('@/stores/conn', () => ({
   useConn: () => ({
     dbExists: true,
   }),
+}))
+
+vi.mock('@/stores/mini-apps', () => ({
+  stripTrailingSlash: (url: string) => url.replace(/\/$/, ''),
+  useMiniApps: () => ({ popularDApps: [{ url: 'https://swap.example/trade' }] }),
 }))
 
 vi.mock('@/i18n/i18n-setup', () => ({
@@ -593,5 +604,53 @@ describe('identifyUser', () => {
 
     expect(state.identify).toHaveBeenCalledWith({ distinctId: 'device-id', userProperties: { isDev: false } })
     expect(state.register).toHaveBeenCalledWith({ key: 'bundle_version', value: '2.22.1' })
+  })
+})
+
+describe('widget events', () => {
+  it('captures adds, removals and refresh failures by origin and widget id only', () => {
+    trackWidgetAdded('https://swap.example/app/', 'swap', 'mini_app')
+    trackWidgetRemoved('https://swap.example/app/', 'swap', 'mini_app')
+    trackWidgetRemoved('https://swap.example/app/', 'swap', 'user')
+    trackWidgetRefreshFailures('https://swap.example', '503', 3)
+
+    expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
+      { event: 'miniapp_widget_added', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap', source: 'mini_app' } },
+      { event: 'miniapp_widget_removed', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap', source: 'mini_app' } },
+      { event: 'miniapp_widget_removed', properties: { dapp_origin: 'https://swap.example', widget_id: 'swap', source: 'user' } },
+      { event: 'miniapp_widget_refresh_failures', properties: { dapp_origin: 'https://swap.example', status: '503', count: 3 } },
+    ])
+  })
+
+  it('captures kept and removed apps by catalog URL, or by origin outside the catalog', () => {
+    trackMyAppKept('https://swap.example/trade/', 'catalog_tile')
+    trackMyAppKept('https://plain.example/user/42/', 'widget')
+    trackMyAppRemoved('https://plain.example/user/42/')
+
+    expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
+      { event: 'miniapp_kept', properties: { dapp_url: 'https://swap.example/trade', source: 'catalog_tile' } },
+      { event: 'miniapp_kept', properties: { dapp_url: 'https://plain.example', source: 'widget' } },
+      { event: 'miniapp_removed', properties: { dapp_url: 'https://plain.example' } },
+    ])
+  })
+
+  it('captures the user turning widgets on or off', () => {
+    trackWidgetsSetting(true)
+    trackWidgetsSetting(false)
+
+    expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
+      { event: 'miniapp_widgets_setting', properties: { enabled: true } },
+      { event: 'miniapp_widgets_setting', properties: { enabled: false } },
+    ])
+  })
+
+  it('does not emit them in development mode', () => {
+    state.isDev = true
+
+    trackWidgetAdded('https://swap.example', 'swap', 'mini_app')
+    trackWidgetRemoved('https://swap.example', 'swap', 'user')
+    trackWidgetRefreshFailures('https://swap.example', 'network', 1)
+
+    expect(state.capture).not.toHaveBeenCalled()
   })
 })

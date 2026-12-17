@@ -7,6 +7,7 @@ import CreditCardIcon from '@/components/icons/credit-card.vue'
 import FingerprintIcon from '@/components/icons/fingerprint.vue'
 import IdVerificationIcon from '@/components/icons/id-verification.vue'
 import SettingsIcon from '@/components/icons/settings.vue'
+import SparklesIcon from '@/components/icons/sparkles.vue'
 import MenuItem from '@/components/MenuItem.vue'
 import { useLogger } from '@/composables/useLogger'
 import { Modal, useModal } from '@/composables/useModal'
@@ -78,13 +79,19 @@ onLongPress(
         aria-label="Payments"
         @click="emit('navigateTo', { step: StepName.SettingsPayments })"
       />
-      <MenuItem
-        v-if="isMiniAppsEnabled"
-        :icon="AppsIcon"
-        :title="$t('Mini Apps')"
-        aria-label="Mini Apps"
-        @click="emit('navigateTo', { step: StepName.SettingsMiniApps })"
-      />
+      <template v-if="isMiniAppsEnabled">
+        <MenuItem
+          :icon="AppsIcon"
+          :title="$t('Mini Apps')"
+          aria-label="Mini Apps"
+          @click="emit('navigateTo', { step: StepName.SettingsMiniApps })"
+        />
+        <MenuItem
+          :icon="SparklesIcon"
+          :title="$t('Experimental')"
+          @click="emit('navigateTo', { step: StepName.SettingsExperimental })"
+        />
+      </template>
       <MenuItem
         v-if="phoneNumberVerified"
         :icon="IdVerificationIcon"

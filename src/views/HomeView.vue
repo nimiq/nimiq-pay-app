@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue'
 import { IonBackdrop, IonButton, IonButtons, IonContent, IonGrid, IonHeader, IonPage, IonRefresher, IonRefresherContent, IonRow, IonToolbar } from '@ionic/vue'
-import { computedAsync, useElementVisibility, useEventListener, useResizeObserver } from '@vueuse/core'
-import { motion } from 'motion-v'
+import { computedAsync, useElementVisibility, useEventListener, useResizeObserver, useStorageAsync } from '@vueuse/core'
+import { AnimatePresence, motion } from 'motion-v'
 import { storeToRefs } from 'pinia'
-import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import BackupNotification from '@/components/BackupNotification.vue'
 import CryptoCityLogo from '@/components/icons/cryptocity-logo.vue'
 import MenuIcon from '@/components/icons/menu.vue'
@@ -20,15 +20,18 @@ import { useNotifications } from '@/composables/useNotifications'
 import { usePolygonSync } from '@/composables/usePolygonSync'
 import { toCoins } from '@/composables/usePrice'
 import { i18n } from '@/i18n/i18n-setup'
+import { isMiniAppsEnabled } from '@/lib'
 import { trackUpdatingConnection } from '@/lib/analytics'
 import { initializeFlow } from '@/lib/flows'
 import { FlowName } from '@/lib/flows/steps.types'
 import { isMockEnabled } from '@/lib/mock-mode'
+import { myAppsPagerPageKey } from '@/lib/my-apps-pager'
 import { promiseWithTimeout, sleep } from '@/lib/utils'
-import { Crypto, useApp } from '@/stores/app'
+import { Crypto, kvPreferences, useApp } from '@/stores/app'
 import { useFeatureFlags } from '@/stores/feature-flags'
 import { useLiveChat } from '@/stores/livechat'
 import { useLocks } from '@/stores/locks'
+import { useMyApps } from '@/stores/my-apps'
 import { usePoints } from '@/stores/points'
 import { useRemoteSigner } from '@/stores/remote-signer'
 import { useSync } from '@/stores/sync'
@@ -52,9 +55,10 @@ const notificationList = ref<ComponentPublicInstance>()
 const isReferralCardShown = ref(true)
 const isRecoveryWordsShown = computed(() => !hasDoneBackup.value && !isMockEnabled)
 
-// `isHomeVisible` combines three signals because IntersectionObserver alone misses
-// Ionic modals (geometric intersection, not occlusion) and the native InAppBrowser
-// webview (separate from the Vue tree).
+// `isHomeVisible` combines four signals because IntersectionObserver alone misses
+// Ionic modals (geometric intersection, not occlusion), the native InAppBrowser
+// webview (separate from the Vue tree) and the My Apps pager (a page that ends at
+// the viewport's edge still counts as intersecting).
 const homeRoot = ref<HTMLElement | null>(null)
 // The chat badge sits outside IonHeader so it can stay above the chat backdrop (Ionic header/toolbar
 // have their own stacking contexts). Align it to the main toolbar, which banners above it push down.
@@ -75,6 +79,7 @@ useResizeObserver([headerRef, chatBadgeRef], () => {
   chatBadgeBottom.value = chatBadgeTop.value + badge.offsetHeight
 })
 const homeElementVisible = useElementVisibility(homeRoot)
+const myAppsPagerPage = inject(myAppsPagerPageKey, ref(0))
 const openModalCount = ref(0)
 useEventListener(document, 'ionModalDidPresent', () => {
   openModalCount.value++
@@ -84,13 +89,22 @@ useEventListener(document, 'ionModalDidDismiss', () => {
 })
 const { isHomeVisible } = storeToRefs(useLocks())
 watchEffect(() => {
-  const next = homeElementVisible.value && openModalCount.value === 0 && !isMiniAppActive.value
+  const next = homeElementVisible.value && myAppsPagerPage.value === 0 && openModalCount.value === 0 && !isMiniAppActive.value
   if (isHomeVisible.value !== next)
     isHomeVisible.value = next
 })
 onBeforeUnmount(() => {
   isHomeVisible.value = false
 })
+
+const isMyAppsVisitedRead = ref(false)
+const isMyAppsVisited = useStorageAsync('myAppsVisited', false, kvPreferences(), { writeDefaults: false, onReady: () => isMyAppsVisitedRead.value = true })
+watch([myAppsPagerPage, isMyAppsVisitedRead], ([page, read]) => {
+  if (read && page > 0)
+    isMyAppsVisited.value = true
+})
+const myApps = isMiniAppsEnabled ? useMyApps() : undefined
+const isCoachMarkShown = computed(() => myApps?.enabled && isMyAppsVisitedRead.value && !isMyAppsVisited.value)
 
 const referralInfo = computedAsync(async () => {
   if (!isCryptocityPointsEnabled.value || !phoneNumberVerified.value)
@@ -165,6 +179,7 @@ const REFRESH_SPINNER_TIMEOUT = 5_000
 
 async function handleRefresh(event: CustomEvent) {
   logger.log('Manual refresh triggered')
+  const widgetWork = myApps?.refreshWidgets().catch(err => logger.error('Refresh widgets failed', err))
   const syncWork = (async () => {
     await Promise.all([
       sleep(2000),
@@ -178,8 +193,8 @@ async function handleRefresh(event: CustomEvent) {
     await useTransactions().refreshFromDb()
   })().catch(err => logger.error('Refresh sync work failed', err))
 
-  await promiseWithTimeout(syncWork, REFRESH_SPINNER_TIMEOUT)
-    .catch(() => logger.warn('Refresh still syncing after timeout, dismissing spinner (APP-159)'))
+  await promiseWithTimeout(Promise.all([syncWork, widgetWork]), REFRESH_SPINNER_TIMEOUT)
+    .catch(() => logger.warn('Refresh sync or widgets still running after timeout, dismissing spinner (APP-159)'))
   await useTransactions().refreshFromDb()
   event.detail.complete()
 }
@@ -299,7 +314,7 @@ onMounted(() => {
         </div>
       </motion.div>
     </IonHeader>
-    <IonContent class="ion-padding scroll-smooth">
+    <IonContent class="ion-padding scroll-smooth" :style="myApps?.enabled ? { '--padding-bottom': '46px' } : undefined">
       <IonRefresher slot="fixed" @ion-refresh="handleRefresh($event)">
         <IonRefresherContent />
       </IonRefresher>
@@ -308,6 +323,7 @@ onMounted(() => {
         <IonRow v-if="localNotifications.length" class="ml-[-21px] w-screen">
           <motion.ul
             ref="notificationList"
+            data-pager-ignore
             :initial="{ opacity: 0, y: 50 }"
             :while-in-view="{ opacity: 1, y: 0 }"
             :transition="{ duration: showAnimations ? 0.4 : 0, ease: 'easeOut' }"
@@ -354,6 +370,25 @@ onMounted(() => {
 
       <TheHomeTransactions class="mt-10" />
     </IonContent>
+
+    <AnimatePresence>
+      <motion.button
+        v-if="isCoachMarkShown"
+        key="my-apps-coach-mark"
+        type="button"
+        data-testid="my-apps-coach-mark"
+        class="absolute bottom-[34px] right-3 z-10 w-[210px] rounded-xl bg-space px-3.5 py-3 text-left text-sm leading-snug text-white shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky focus-visible:ring-offset-2"
+        :initial="{ opacity: 0 }"
+        :animate="showAnimations ? { opacity: 1, y: [0, -4, 0] } : { opacity: 1, y: 0 }"
+        :exit="{ opacity: 0 }"
+        :transition="showAnimations ? { opacity: { duration: 0.25 }, y: { duration: 2.2, repeat: Infinity, ease: 'easeInOut' } } : { duration: 0 }"
+        @click="myAppsPagerPage = 1"
+      >
+        <span class="block text-[15px] font-bold">{{ $t('Your apps are one swipe away') }}</span>
+        <span class="block">{{ $t('Swipe left, or tap here.') }}</span>
+        <span class="absolute -bottom-1.5 right-[26px] size-3.5 rotate-45 rounded-sm bg-space" aria-hidden="true" />
+      </motion.button>
+    </AnimatePresence>
 
     <IonBackdrop v-if="liveChatEnabled && liveChatShown" class="bg-black opacity-[0.32] z-20" @ion-backdrop-tap="liveChatShown = false" />
     <LiveChatBadge v-if="liveChatEnabled" ref="chatBadgeRef" class="absolute left-[72px] z-20" :style="{ top: `${chatBadgeTop}px` }" />

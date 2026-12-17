@@ -31,6 +31,7 @@ const {
   loggerError,
   loggerLog,
   loggerWarn,
+  offerKeep,
   openWebView,
   screenOrientationLock,
   screenOrientationUnlock,
@@ -51,6 +52,7 @@ const {
   loggerError: vi.fn(),
   loggerLog: vi.fn(),
   loggerWarn: vi.fn(),
+  offerKeep: vi.fn(),
   getFaviconUrl: vi.fn((url: string) => `https://icons.example/${encodeURIComponent(url)}`),
   hostDestroy: vi.fn(() => Promise.resolve()),
   hostIsMainWebview: vi.fn((id: string) => id === MAIN_WEBVIEW_ID),
@@ -100,6 +102,8 @@ vi.mock('@capgo/capacitor-inappbrowser', () => ({
 vi.mock('@/composables/useLogger', () => ({
   useLogger: () => ({ error: loggerError, log: loggerLog, warn: loggerWarn }),
 }))
+
+vi.mock('@/stores/my-apps', () => ({ useMyApps: () => ({ offerKeep }) }))
 
 vi.mock('@/composables/useToast', () => ({
   useToast: () => ({ setToast, clearToast }),
@@ -172,6 +176,8 @@ describe('mini-app-launcher', () => {
     clearToast.mockReset()
     loggerError.mockReset()
     loggerLog.mockReset()
+    loggerWarn.mockReset()
+    offerKeep.mockReset()
     hostDestroy.mockReset()
     hostDestroy.mockImplementation(() => Promise.resolve())
     screenOrientationUnlock.mockReset()
@@ -197,6 +203,26 @@ describe('mini-app-launcher', () => {
     expect(openWebView).toHaveBeenCalledTimes(1)
     const [[firstArg]] = openWebView.mock.calls as unknown as [[{ url: string }]]
     expect(firstArg.url).toBe('https://example.com/')
+  })
+
+  it('launching a Mini App reads no widget file', async () => {
+    vi.doMock('@/stores/feature-flags', () => ({
+      isWidgetOriginBlocked: () => false,
+      useFeatureFlags: () => ({ blockedWidgetOrigins: [], blockedWidgetOriginsKnown: true, widgetsSwitchedOff: false }),
+    }))
+    vi.doMock('@/stores/nimiq-network', () => ({ useNimiqNetwork: () => ({ height: 0 }) }))
+    vi.doMock('@/stores/polygon-usdt', () => ({}))
+    vi.doMock('@/stores/remote-signer', () => ({}))
+    const { useApp } = await import('@/stores/app')
+    const app = useApp()
+    await flushPromises()
+    app.widgetsEnabled = true
+    const { launchMiniApp } = await importLauncher()
+
+    await launchMiniApp({ url: 'https://example.com/app/', source: 'deeplink' })
+    await flushPromises()
+
+    expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).filter(url => url.includes('nimiq-pay-widgets.json'))).toEqual([])
   })
 
   it('limits the native bridge to the Mini App origin', async () => {
@@ -310,6 +336,87 @@ describe('mini-app-launcher', () => {
     expect(hostDestroy).toHaveBeenCalledTimes(1)
     expect(screenOrientationLock).toHaveBeenCalledWith({ orientation: 'portrait' })
     expect(trackDAppClosed).toHaveBeenCalledTimes(1)
+  })
+
+  describe('offering to keep the app', () => {
+    function listen() {
+      const handlers: Record<string, (event?: unknown) => unknown> = {}
+      addListener.mockImplementation(((event: string, handler: (event?: unknown) => unknown) => {
+        handlers[event] ??= handler
+        return Promise.resolve({ remove: vi.fn() })
+      }) as never)
+      return handlers
+    }
+    const mainClosed = (url = 'https://app.uniswap.org/elsewhere') => ({ id: MAIN_WEBVIEW_ID, url })
+
+    it('offers to keep the app it launched once its presented main webview closed', async () => {
+      const { launchMiniApp } = await importLauncher()
+      const handlers = listen()
+
+      await launchMiniApp({ url: 'https://app.uniswap.org/swap', title: 'Uniswap', source: 'deeplink' })
+      handlers.browserPageLoaded?.()
+      await handlers.closeEvent?.({ id: 'popup-webview', url: 'https://accounts.example/' })
+      expect(offerKeep).not.toHaveBeenCalled()
+
+      await handlers.closeEvent?.(mainClosed())
+      await handlers.closeEvent?.(mainClosed())
+      expect(offerKeep).toHaveBeenCalledExactlyOnceWith({ url: 'https://app.uniswap.org/swap', name: 'Uniswap' })
+      expect(hostDestroy.mock.invocationCallOrder[0]).toBeLessThan(offerKeep.mock.invocationCallOrder[0]!)
+    })
+
+    it('does not offer after a page load error', async () => {
+      const { launchMiniApp } = await importLauncher()
+      const handlers = listen()
+
+      await launchMiniApp({ url: 'https://app.uniswap.org', title: 'Uniswap', source: 'deeplink' })
+      handlers.pageLoadError?.()
+      await handlers.closeEvent?.(mainClosed())
+      expect(setToast).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }))
+      expect(offerKeep).not.toHaveBeenCalled()
+    })
+
+    it('does not offer after the launch timed out', async () => {
+      vi.useFakeTimers()
+      try {
+        const { launchMiniApp } = await importLauncher()
+        const handlers = listen()
+        openWebView.mockImplementationOnce(() => new Promise(() => {}))
+        void launchMiniApp({ url: 'https://app.uniswap.org', title: 'Uniswap', source: 'deeplink' })
+        await vi.advanceTimersByTimeAsync(0)
+        await vi.advanceTimersByTimeAsync(15_000)
+        await handlers.closeEvent?.(mainClosed())
+        expect(offerKeep).not.toHaveBeenCalled()
+      }
+      finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('does not offer for an app a new launch closed', async () => {
+      const { launchMiniApp } = await importLauncher()
+      const { isMiniAppActive } = await import('@/composables/useMiniAppHost')
+      const handlers = listen()
+      hostDestroy.mockImplementation(() => {
+        isMiniAppActive.value = false
+        return Promise.resolve()
+      })
+      await launchMiniApp({ url: 'https://app.uniswap.org', title: 'Uniswap', source: 'featured' })
+      handlers.browserPageLoaded?.()
+      await flushPromises()
+      isMiniAppActive.value = true
+      closeActiveMiniApp.mockImplementationOnce(async () => {
+        await handlers.closeEvent?.(mainClosed('https://app.uniswap.org/'))
+      })
+
+      vi.useFakeTimers()
+      const launch = launchMiniApp({ url: 'https://other.example', source: 'deeplink' })
+      await vi.advanceTimersByTimeAsync(3000)
+      vi.useRealTimers()
+      await launch
+
+      expect(hostDestroy).toHaveBeenCalledOnce()
+      expect(offerKeep).not.toHaveBeenCalled()
+    })
   })
 
   it('keeps the host alive when a popup closes, then destroys it once on main close', async () => {
@@ -868,5 +975,83 @@ describe('mini-app-launcher', () => {
 
     expect(closeActiveMiniApp).toHaveBeenCalledTimes(1)
     expect(hostDestroy).toHaveBeenCalledTimes(1)
+  })
+
+  it('widget sessions report the site and its name, also for a folder of one user, while the Mini App opens at the widget\'s own URL, under its title', async () => {
+    getPlatform.mockReturnValue('android')
+    const { launchMiniApp } = await importLauncher()
+    const opened = createDeferred<{ id: string }>()
+    openWebView.mockImplementationOnce(() => opened.promise)
+    let closeHandler: CloseHandler | undefined
+    let pageLoadedHandler: (() => void) | undefined
+    addListener.mockImplementation(((event: string, handler: CloseHandler) => {
+      if (event === 'closeEvent')
+        closeHandler = handler
+      if (event === 'browserPageLoaded')
+        pageLoadedHandler = handler as unknown as () => void
+      return Promise.resolve({ remove: vi.fn() })
+    }) as never)
+
+    const pending = launchMiniApp({ url: 'https://swap.example/users/alice/?swap=XyZ#x', title: 'swap.example/users/alice', source: 'home_widget', analyticsUrl: 'https://swap.example/', analyticsName: 'swap.example' })
+    await flushPromises()
+    const [, config] = MiniAppHostCtor.mock.calls[0] as [unknown, { url: string, title: string, analyticsUrl?: string, analyticsName?: string, requestUserConfirmation: (request: unknown) => Promise<boolean> }]
+    expect(config).toMatchObject({ url: 'https://swap.example/users/alice/?swap=XyZ#x', title: 'swap.example/users/alice', analyticsUrl: 'https://swap.example/', analyticsName: 'swap.example' })
+    const held = config.requestUserConfirmation({ type: 'accounts' })
+    pageLoadedHandler!()
+    opened.resolve({ id: MAIN_WEBVIEW_ID })
+    await pending
+    await held
+
+    expect(openWebView).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://swap.example/users/alice/?swap=XyZ#x', title: 'swap.example/users/alice' }))
+    expect(trackDAppOpened).toHaveBeenCalledWith('https://swap.example/', 'swap.example', 'home_widget')
+    expect(trackDAppSheetHeld).toHaveBeenCalledWith('https://swap.example/', 'swap.example', 'accounts', expect.any(Number), true)
+    await closeHandler!({ id: 'popup-webview', url: 'https://accounts.example/' })
+    await closeHandler!({ id: MAIN_WEBVIEW_ID, url: 'https://swap.example/' })
+    expect(trackDAppPopupClosed).toHaveBeenCalledWith('https://swap.example/', 'swap.example')
+    expect(trackDAppClosed).toHaveBeenCalledWith('https://swap.example/', 'swap.example', expect.any(Number))
+  })
+
+  it('keeps reporting the full URL for launches from elsewhere', async () => {
+    const { launchMiniApp } = await importLauncher()
+
+    await launchMiniApp({ url: 'https://app.example/p?x=1', title: 'App', source: 'search' })
+
+    expect(trackDAppOpened).toHaveBeenCalledWith('https://app.example/p?x=1', 'App', 'search')
+    const [, config] = MiniAppHostCtor.mock.calls[0] as [unknown, { analyticsUrl?: string, analyticsName?: string }]
+    expect(config).toMatchObject({ analyticsUrl: 'https://app.example/p?x=1', analyticsName: 'App' })
+  })
+
+  it('launch failure log drops query and fragment', async () => {
+    const { launchMiniApp } = await importLauncher()
+    addListener.mockImplementation(((event: string, handler: () => void) => {
+      if (event === 'pageLoadError')
+        void Promise.resolve().then(handler)
+      return Promise.resolve({ remove: vi.fn() })
+    }) as never)
+    const deferred = createDeferred<{ id: string }>()
+    openWebView.mockImplementationOnce(() => deferred.promise)
+
+    const pending = launchMiniApp({ url: 'https://a.example/p?token=secret#frag', source: 'deeplink' })
+    await flushPromises()
+    deferred.resolve({ id: MAIN_WEBVIEW_ID })
+    await pending
+
+    expect(loggerWarn).toHaveBeenCalledWith('Mini App launch failed:', 'page load error', 'https://a.example/p')
+    expect(JSON.stringify(loggerWarn.mock.calls)).not.toContain('secret')
+  })
+
+  it('logs a suppressed launch without the query and fragment of the one opening', async () => {
+    const { launchMiniApp } = await importLauncher()
+    const deferred = createDeferred<{ id: string }>()
+    openWebView.mockImplementationOnce(() => deferred.promise)
+
+    const first = launchMiniApp({ url: 'https://a.example/p?token=secret#frag', source: 'deeplink' })
+    await flushPromises()
+    await launchMiniApp({ url: 'https://b.example', source: 'deeplink' })
+    deferred.resolve({ id: MAIN_WEBVIEW_ID })
+    await first
+
+    expect(loggerLog).toHaveBeenCalledWith('Launch suppressed; another Mini App is already opening:', 'https://a.example/p')
+    expect(JSON.stringify(loggerLog.mock.calls)).not.toContain('secret')
   })
 })

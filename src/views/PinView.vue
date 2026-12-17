@@ -76,6 +76,8 @@ async function handleSubmit(pin: string, isBiometricPin = false) {
         await promiseWithTimeout(launchMiniApp({
           url: session.url,
           title: session.title,
+          analyticsUrl: session.analyticsUrl,
+          analyticsName: session.analyticsName,
           source: 'resume',
           language: app.language,
           userFiat: app.selectedFiat,

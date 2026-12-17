@@ -217,6 +217,15 @@ vi.mock('@/lib', () => ({
   },
   isTestnet: false,
 }))
+const { dialogConfirm, listForOrigin, removeForOrigin } = vi.hoisted(() => ({
+  dialogConfirm: vi.fn(),
+  listForOrigin: vi.fn((): string[] => []),
+  removeForOrigin: vi.fn(),
+}))
+vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: () => ({ active: true, listForOrigin, removeForOrigin }) }))
+const myApps = vi.hoisted(() => ({ enabled: true, ready: true, isKept: vi.fn((_url: string) => false), keep: vi.fn(), offerKeep: vi.fn() }))
+vi.mock('@/stores/my-apps', () => ({ useMyApps: () => myApps }))
+vi.mock('capacitor-extended-dialog', () => ({ ExtendedDialog: { confirm: dialogConfirm } }))
 
 vi.mock('@/stores/conn', () => ({
   useConn: () => ({
@@ -273,8 +282,9 @@ const SwipeToDeleteRowStub = defineComponent({
   `,
 })
 
-function mountModal(component: Component = MiniAppsModal) {
+function mountModal(component: Component = MiniAppsModal, options: { props?: Record<string, unknown>, attachTo?: Element } = {}) {
   return mount(component, {
+    ...options,
     global: {
       plugins: [createPinia()],
       mocks: { $t: translate },
@@ -302,16 +312,23 @@ function toUrlTestId(url: string) {
   return url.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase()
 }
 
+// Like Ionic: the highest priority runs first, and each handler can pass on to the next.
 function getHardwareBackHandler() {
-  let handler: ((processNextHandler: () => void) => void) | undefined
+  const handlers: Array<{ priority: number, handler: (processNextHandler: () => void) => void }> = []
   document.dispatchEvent(new CustomEvent('ionBackButton', {
     detail: {
-      register: (_priority: number, registeredHandler: typeof handler) => {
-        handler = registeredHandler
+      register: (priority: number, handler: (processNextHandler: () => void) => void) => {
+        handlers.push({ priority, handler })
       },
     },
   }))
-  return handler
+  if (!handlers.length)
+    return undefined
+  handlers.sort((a, b) => b.priority - a.priority)
+  return (processNextHandler: () => void) => {
+    const run = (index: number): void => index < handlers.length ? handlers[index]!.handler(() => run(index + 1)) : processNextHandler()
+    run(0)
+  }
 }
 
 describe('mini apps modal', () => {
@@ -342,6 +359,15 @@ describe('mini apps modal', () => {
     screenOrientationLock.mockReset()
     screenOrientationLock.mockImplementation(() => Promise.resolve())
     trackDAppClosed.mockReset()
+    dialogConfirm.mockReset()
+    listForOrigin.mockReset()
+    listForOrigin.mockReturnValue([])
+    removeForOrigin.mockReset()
+    myApps.enabled = true
+    myApps.ready = true
+    myApps.isKept.mockReset()
+    myApps.isKept.mockReturnValue(false)
+    myApps.keep.mockReset()
     trackFeatureOpened.mockReset()
     trackDAppOpened.mockReset()
     isDevState.value = false
@@ -352,6 +378,25 @@ describe('mini apps modal', () => {
     ))
 
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ text: () => Promise.resolve('window.__provider = true') })))
+  })
+
+  it('focuses the search once its sheet is presented, only when asked to', async () => {
+    for (const focusSearch of [true, false]) {
+      const modal = document.createElement('ion-modal')
+      document.body.append(modal)
+      onTestFinished(() => modal.remove())
+      const wrapper = mountModal(MiniAppsModal, { props: { focusSearch }, attachTo: modal })
+      const setFocus = vi.fn()
+      Object.assign(wrapper.findComponent(IonSearchbarStub).element, { setFocus })
+      await flushPromises()
+      expect(setFocus).not.toHaveBeenCalled()
+
+      modal.dispatchEvent(new CustomEvent('ionModalDidPresent'))
+      modal.dispatchEvent(new CustomEvent('ionModalDidPresent'))
+
+      expect(setFocus).toHaveBeenCalledTimes(focusSearch ? 1 : 0)
+      wrapper.unmount()
+    }
   })
 
   it('keeps the Mini Apps modal open when hardware back closes an active Mini App', () => {
@@ -823,5 +868,108 @@ describe('mini apps modal', () => {
     const [[firstArg]] = openWebView.mock.calls as unknown as Array<[{ preShowScript: string }]>
     expect(firstArg.preShowScript).toContain('window.__NIMIQ_PAY__={"lang":"es","userFiat":"EUR","network":"mainnet","version":"2.24.1"}')
     expect(firstArg.preShowScript.startsWith('if(location.origin==="https://app.uniswap.org"){')).toBe(true)
+  })
+
+  it('has no Widgets entry', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
+
+    expect(wrapper.findAll('button').map(button => button.text())).not.toContain('Widgets')
+    expect(wrapper.find('[data-testid="mini-apps-flow-widgets"]').exists()).toBe(false)
+  })
+
+  it('offers to add a listed app to My Apps from its menu, and keeps it when chosen', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="dapp-menu-https-app-uniswap-org"]').trigger('click')
+    const sheet = wrapper.findComponent(MiniAppActionsSheet)
+    expect(sheet.props('context')).toMatchObject({ kept: false })
+
+    sheet.vm.$emit('keep')
+    expect(myApps.keep).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: 'https://app.uniswap.org', name: 'Uniswap' }), 'catalog_menu')
+  })
+
+  it('tells the menu when the app is in My Apps already', async () => {
+    myApps.isKept.mockImplementation(url => url === 'https://app.uniswap.org')
+    const wrapper = mountModal()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="dapp-menu-https-app-uniswap-org"]').trigger('click')
+    expect(wrapper.findComponent(MiniAppActionsSheet).props('context')).toMatchObject({ kept: true })
+    await wrapper.find('[data-testid="dapp-menu-https-polymarket-com"]').trigger('click')
+    expect(wrapper.findComponent(MiniAppActionsSheet).props('context')).toMatchObject({ kept: false })
+  })
+
+  it('offers to add a typed address to My Apps', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
+
+    await wrapper.find('input').setValue('https://typed.example/app/')
+    await flushPromises()
+    await wrapper.find(`[data-testid="searched-dapp-menu-${toUrlTestId('https://typed.example/app/')}"]`).trigger('click')
+    const sheet = wrapper.findComponent(MiniAppActionsSheet)
+    expect(sheet.props('context')).toMatchObject({ kept: false })
+
+    sheet.vm.$emit('keep')
+    expect(myApps.keep).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ url: 'https://typed.example/app/', name: 'typed.example' }), 'catalog_menu')
+  })
+
+  it('offers it for a recently viewed app from the list, and not for a recently viewed site outside it or under another name', async () => {
+    const { useMiniApps } = await import('@/stores/mini-apps')
+    const wrapper = mountModal()
+    await flushPromises()
+
+    useMiniApps().addRecentlyViewed({ url: 'https://app.uniswap.org', name: 'Uniswap', icon: '' })
+    useMiniApps().addRecentlyViewed({ url: 'http://127.0.0.1:8790/lumen/', name: '127.0.0.1/lumen', icon: '' })
+    await flushPromises()
+
+    await wrapper.find(`[data-testid="recent-dapp-menu-${toUrlTestId('https://app.uniswap.org')}"]`).trigger('click')
+    expect(wrapper.findComponent(MiniAppActionsSheet).props('context')).toMatchObject({ removable: true, kept: false })
+    await wrapper.find(`[data-testid="recent-dapp-menu-${toUrlTestId('http://127.0.0.1:8790')}"]`).trigger('click')
+    const context = wrapper.findComponent(MiniAppActionsSheet).props('context')
+    expect(context).toMatchObject({ app: { url: 'http://127.0.0.1:8790' }, removable: true })
+    expect(context!.kept).toBeUndefined()
+
+    useMiniApps().addRecentlyViewed({ url: 'https://app.uniswap.org/another-app/', name: 'Another app', icon: '' })
+    await flushPromises()
+    await wrapper.find(`[data-testid="recent-dapp-menu-${toUrlTestId('https://app.uniswap.org')}"]`).trigger('click')
+    const renamed = wrapper.findComponent(MiniAppActionsSheet).props('context')
+    expect(renamed).toMatchObject({ app: { name: 'Another app', url: 'https://app.uniswap.org' } })
+    expect(renamed!.kept).toBeUndefined()
+  })
+
+  it.each(['ready', 'enabled'] as const)('offers nothing for My Apps while My Apps is not %s', async (missing) => {
+    myApps[missing] = false
+    const wrapper = mountModal()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="dapp-menu-https-app-uniswap-org"]').trigger('click')
+    expect(wrapper.findComponent(MiniAppActionsSheet).props('context')!.kept).toBeUndefined()
+  })
+
+  it('removing an app from Recently Viewed leaves its widgets', async () => {
+    listForOrigin.mockReturnValue(['swap'])
+    dialogConfirm.mockResolvedValue({ value: true })
+    const { useMiniApps } = await import('@/stores/mini-apps')
+    const wrapper = mountModal()
+    await flushPromises()
+    const testId = toUrlTestId('https://swap.example')
+
+    useMiniApps().addRecentlyViewed({ url: 'https://swap.example', name: 'Swap', icon: '' })
+    await flushPromises()
+    await wrapper.find(`[data-testid="recent-dapp-delete-${testId}"]`).trigger('click')
+    await flushPromises()
+    expect(useMiniApps().recentlyViewedDApps.some(dapp => dapp.url === 'https://swap.example')).toBe(false)
+
+    useMiniApps().addRecentlyViewed({ url: 'https://swap.example', name: 'Swap', icon: '' })
+    await flushPromises()
+    await wrapper.find(`[data-testid="recent-dapp-menu-${testId}"]`).trigger('click')
+    wrapper.findComponent({ name: 'MiniAppActionsSheet' }).vm.$emit('remove')
+    await flushPromises()
+    expect(useMiniApps().recentlyViewedDApps.some(dapp => dapp.url === 'https://swap.example')).toBe(false)
+
+    expect(dialogConfirm).not.toHaveBeenCalled()
+    expect(removeForOrigin).not.toHaveBeenCalled()
   })
 })

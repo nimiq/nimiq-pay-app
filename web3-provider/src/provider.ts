@@ -274,6 +274,20 @@ window.nimiqPay = Object.freeze({
     }
     return birpc.handleRequest({ network: 'host', name: 'requestDeviceIdentifier', params: { reason } }) as Promise<string>
   },
+  // Top frame only, against embedded third-party frames; `window`, not `self`, which a page can replace.
+  ...(window === window.top
+    ? {
+        widgets: Object.freeze({
+          // The widget format this Nimiq Pay reads: WIDGET_FORMAT in src/lib/mini-app-widgets.ts, which its requests carry as `nimiqPayWidgets`.
+          version: 1,
+          add: (id: string): Promise<boolean> => birpc.handleRequest({ network: 'host', name: 'widgets.add', params: { id } }) as Promise<boolean>,
+          update: (id: string, state: Record<string, unknown> | null): Promise<boolean> => birpc.handleRequest({ network: 'host', name: 'widgets.update', params: { id, state } }) as Promise<boolean>,
+          setToken: (id: string, token: string | null): Promise<boolean> => birpc.handleRequest({ network: 'host', name: 'widgets.setToken', params: { id, token } }) as Promise<boolean>,
+          remove: (id: string): Promise<boolean> => birpc.handleRequest({ network: 'host', name: 'widgets.remove', params: { id } }) as Promise<boolean>,
+          list: (): Promise<string[]> => birpc.handleRequest({ network: 'host', name: 'widgets.list' }) as Promise<string[]>,
+        }),
+      }
+    : {}),
 })
 
 announceProvider()

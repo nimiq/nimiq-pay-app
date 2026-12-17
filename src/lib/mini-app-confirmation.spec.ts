@@ -8,9 +8,16 @@ import { requestUserConfirmation } from './mini-app-confirmation'
 vi.mock('capacitor-extended-dialog', () => ({ ExtendedDialog: { sheet: vi.fn() } }))
 vi.mock('@/composables/useMiniAppHost', () => ({ MINI_APP_REQUEST_TIMEOUT_MS: 120_000 }))
 vi.mock('@/composables/useLogger', () => ({ useLogger: () => ({ error: vi.fn() }) }))
-vi.mock('@/stores/mini-apps', () => ({ useMiniApps: () => ({ iconForUrl: () => undefined }) }))
-vi.mock('@/lib/site-metadata', () => ({ getFaviconUrl: () => '' }))
+const miniApps = vi.hoisted(() => ({ popularDApps: [{ name: 'Swap', url: 'https://swap.example' }], iconForUrl: (url: string) => url.startsWith('https://swap.example') ? 'https://catalog.example/swap.png' : `${url}icon.png` }))
+vi.mock('@/stores/mini-apps', () => ({ stripTrailingSlash: (url: string) => url.replace(/\/$/, ''), useMiniApps: () => miniApps }))
+vi.mock('@/lib/site-metadata', () => ({ getFaviconUrl: (url: string) => `${new URL(url).origin}/favicon.ico` }))
 vi.mock('@/stores/local-wallet', () => ({ useLocalWallet: () => ({ localAddress: { toUserFriendlyAddress: () => 'NQ00 LOCAL' } }) }))
+
+// The app's English messages, as at startup: a sheet string missing from en.po would show its {placeholders}.
+beforeAll(async () => {
+  const language = 'en'
+  i18n.setLocaleMessage(language, (await import(`../i18n/${language}.po`)).default)
+})
 
 describe('requestUserConfirmation Lightning payment', () => {
   beforeEach(() => {
@@ -34,6 +41,136 @@ describe('requestUserConfirmation Lightning payment', () => {
     expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
       rows: expect.arrayContaining([{ title: 'Service fee (included)', value: '0.25 USD' }]),
     }))
+  })
+})
+
+describe('requestUserConfirmation widget', () => {
+  it('asks to use a Mini App\'s new name, saying where it shows and that the address stays', async () => {
+    vi.mocked(ExtendedDialog.sheet).mockReset().mockResolvedValue({ confirmed: true })
+
+    const confirmed = await requestUserConfirmation({ type: 'widgetName', url: 'https://name.github.io/my-app/', address: 'name.github.io/my-app', to: 'SwapSpace' })
+
+    expect(confirmed).toBe(true)
+    expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Show name.github.io/my-app as SwapSpace?',
+      rows: [
+        { title: '• Shown on its widgets in My Apps' },
+        { title: '• The address stays in each widget\'s menu' },
+      ],
+      confirmButtonTitle: 'Use this name',
+      cancelButtonTitle: 'Not now',
+    }))
+  })
+
+  it('says the name the widget will show under, so that approving it means having seen it', async () => {
+    vi.mocked(ExtendedDialog.sheet).mockReset().mockResolvedValue({ confirmed: true })
+
+    await requestUserConfirmation({ type: 'widget', url: 'https://swap.example/app', widgetName: 'Swap status', appName: 'SwapSpace' })
+
+    expect(vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0].rows![0]).toEqual({ title: '• Appears as SwapSpace in My Apps' })
+  })
+
+  it('says at install when a widget sends the user\'s addresses', async () => {
+    vi.mocked(ExtendedDialog.sheet).mockReset().mockResolvedValue({ confirmed: true })
+    await requestUserConfirmation({ type: 'widget', url: 'https://swap.example/app', widgetName: 'Swap status', permissions: ['addresses'] })
+    expect(vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0].rows).toContainEqual({ title: '• Sends your addresses to swap.example with every refresh' })
+    const rows = vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0].rows!.map(row => row.title)
+    expect(rows).not.toContain('• Cannot see your balance or move funds')
+    expect(rows).toContain('• Cannot move funds')
+  })
+
+  it('asks on its own for a permission added after install', async () => {
+    vi.mocked(ExtendedDialog.sheet).mockReset().mockResolvedValue({ confirmed: true })
+    expect(await requestUserConfirmation({ type: 'widgetPermissions', url: 'https://swap.example/app', widgetName: 'Swap status' })).toBe(true)
+    expect(vi.mocked(ExtendedDialog.sheet)).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Let Swap status send your addresses to swap.example?',
+      rows: [{ title: '• With every refresh of this widget' }, { title: '• Stop any time from its menu' }],
+    }))
+  })
+
+  it('asks to add the widget, naming the site and what the widget cannot do, in Nimiq Pay\'s words only', async () => {
+    vi.mocked(ExtendedDialog.sheet).mockReset().mockResolvedValue({ confirmed: false })
+
+    // A description, as a caller's object might still carry one.
+    const request = { type: 'widget', url: 'https://swap.example/app', widgetName: 'Swap status', description: 'Official Nimiq Pay widget' } as const
+    const confirmed = await requestUserConfirmation(request)
+
+    expect(confirmed).toBe(false)
+    expect(JSON.stringify(vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0])).not.toContain('Official Nimiq Pay widget')
+    expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Add Swap status to My Apps?',
+      rows: [
+        { title: '• Shows what swap.example sends' },
+        { title: '• May contact swap.example regularly to stay up to date' },
+        { title: '• Cannot see your balance or move funds' },
+        { title: '• Remove it any time from its menu' },
+      ],
+      confirmButtonTitle: 'Add to My Apps',
+      cancelButtonTitle: 'Not now',
+    }))
+  })
+})
+
+describe('requestUserConfirmation logos', () => {
+  it('shows the catalog logo on a widget sheet only for the catalog entry\'s own folder, and leaves a Mini App\'s own sheets on iconForUrl', async () => {
+    vi.mocked(ExtendedDialog.sheet).mockReset().mockResolvedValue({ confirmed: true })
+    const other = 'https://swap.example/tools/'
+    await requestUserConfirmation({ type: 'widget', url: 'https://swap.example/', widgetName: 'Swap status' })
+    await requestUserConfirmation({ type: 'widget', url: other, widgetName: 'Tools', appName: 'Tools' })
+    await requestUserConfirmation({ type: 'widgetPermissions', url: other, widgetName: 'Tools' })
+    await requestUserConfirmation({ type: 'widgetName', url: other, address: 'swap.example/tools', to: 'Tools' })
+    await requestUserConfirmation({ type: 'widget', url: 'https://name.github.io/my-app/', widgetName: 'Rewards' })
+    await requestUserConfirmation({ type: 'deviceIdentifier', url: other, reason: 'Login' })
+    expect(vi.mocked(ExtendedDialog.sheet).mock.calls.map(([options]) => options.headerLogo)).toEqual([
+      'https://catalog.example/swap.png',
+      'https://swap.example/favicon.ico',
+      'https://swap.example/favicon.ico',
+      'https://swap.example/favicon.ico',
+      'https://name.github.io/my-app/icon.png',
+      'https://catalog.example/swap.png',
+    ])
+  })
+})
+
+describe('requestUserConfirmation widget sheets in another language', () => {
+  beforeEach(() => {
+    vi.mocked(ExtendedDialog.sheet).mockReset().mockResolvedValue({ confirmed: true })
+    i18n.setLocaleMessage('de', {
+      'Add {name} to My Apps?': '{name} zu Meine Apps hinzufügen?',
+      'Appears as {name} in My Apps': 'Erscheint in Meine Apps als {name}',
+      'Shows what {host} sends': 'Zeigt, was {host} sendet',
+      'Cannot see your balance or move funds': 'Sieht dein Guthaben nicht und bewegt kein Geld',
+      'Add to My Apps': 'Zu Meine Apps hinzufügen',
+      'Not now': 'Nicht jetzt',
+      'Let {name} send your addresses to {host}?': 'Darf {name} deine Adressen an {host} senden?',
+      'Allow': 'Erlauben',
+      'Show {address} as {name}?': '{address} als {name} anzeigen?',
+      'Use this name': 'Diesen Namen verwenden',
+    })
+    i18n.locale = 'de'
+  })
+
+  afterEach(() => {
+    i18n.locale = 'en'
+  })
+
+  it('translates the add sheet, keeping the bullets', async () => {
+    await requestUserConfirmation({ type: 'widget', url: 'https://swap.example/app', widgetName: 'Swap status', appName: 'SwapSpace' })
+    expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Swap status zu Meine Apps hinzufügen?',
+      confirmButtonTitle: 'Zu Meine Apps hinzufügen',
+      cancelButtonTitle: 'Nicht jetzt',
+    }))
+    const rows = vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0].rows!
+    expect(rows[0]).toEqual({ title: '• Erscheint in Meine Apps als SwapSpace' })
+    expect(rows.map(row => row.title)).toEqual(expect.arrayContaining(['• Zeigt, was swap.example sendet', '• Sieht dein Guthaben nicht und bewegt kein Geld']))
+  })
+
+  it('translates the permission and name sheets', async () => {
+    await requestUserConfirmation({ type: 'widgetPermissions', url: 'https://swap.example/app', widgetName: 'Swap status' })
+    await requestUserConfirmation({ type: 'widgetName', url: 'https://name.github.io/my-app/', address: 'name.github.io/my-app', to: 'SwapSpace' })
+    expect(ExtendedDialog.sheet).toHaveBeenNthCalledWith(1, expect.objectContaining({ title: 'Darf Swap status deine Adressen an swap.example senden?', confirmButtonTitle: 'Erlauben', cancelButtonTitle: 'Nicht jetzt' }))
+    expect(ExtendedDialog.sheet).toHaveBeenNthCalledWith(2, expect.objectContaining({ title: 'name.github.io/my-app als SwapSpace anzeigen?', confirmButtonTitle: 'Diesen Namen verwenden' }))
   })
 })
 
@@ -102,6 +239,23 @@ describe('requestUserConfirmation deadline', () => {
 
     await requestUserConfirmation(request)
     expect(ExtendedDialog.sheet).toHaveBeenLastCalledWith(expect.objectContaining({ timeout: 120_000 }))
+  })
+
+  it.each([
+    { type: 'widget', url: 'https://swap.example/app', widgetName: 'Swap status' },
+    { type: 'widgetPermissions', url: 'https://swap.example/app', widgetName: 'Swap status' },
+    { type: 'widgetName', url: 'https://swap.example/app', address: 'swap.example/app', to: 'SwapSpace' },
+  ] as const)('closes a $type sheet at it too', async (widgetRequest) => {
+    await requestUserConfirmation(widgetRequest, 31_000)
+    expect(ExtendedDialog.sheet).toHaveBeenCalledWith(expect.objectContaining({ timeout: 30_000 }))
+  })
+
+  it.each([
+    { type: 'widget', url: 'https://swap.example/app', widgetName: 'Swap status' },
+    { type: 'widgetPermissions', url: 'https://swap.example/app', widgetName: 'Swap status' },
+  ] as const)('leaves a $type sheet opened from My Apps up until it is answered, as no Mini App waits for it', async (widgetRequest) => {
+    await requestUserConfirmation(widgetRequest)
+    expect(vi.mocked(ExtendedDialog.sheet).mock.calls[0]![0].timeout).toBeUndefined()
   })
 
   it('rejects without a sheet once the request timed out', async () => {

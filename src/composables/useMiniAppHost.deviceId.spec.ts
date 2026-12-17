@@ -28,6 +28,7 @@ const {
 
 vi.mock('@capacitor/toast', () => ({ Toast: { show: vi.fn() } }))
 vi.mock('birpc', () => ({ createBirpc }))
+vi.mock('@/stores/mini-app-widgets', () => ({ useMiniAppWidgets: vi.fn() }))
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (m: string) => m } }))
 vi.mock('@/lib/analytics', () => ({ trackChainSwitched: vi.fn(), trackWeb3Request }))
 vi.mock('@/lib/ethereum/hex-utils', () => ({ hexToBytes: vi.fn() }))
@@ -71,6 +72,8 @@ function createHost(opts: { url?: string, title?: string, confirm?: ReturnType<t
     requestUserConfirmation: confirmationPrompt,
     title: opts.title ?? 'Example',
     url: opts.url ?? 'https://app.example/',
+    analyticsUrl: opts.url ?? 'https://app.example/',
+    analyticsName: opts.title ?? 'Example',
   })
   const [handlers] = createBirpc.mock.calls.at(-1)! as any[]
   return {
