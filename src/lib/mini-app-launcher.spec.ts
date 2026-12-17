@@ -61,7 +61,7 @@ const {
   trackDAppPopupClosed: vi.fn(),
   trackDAppSheetHeld: vi.fn(),
   MiniAppHostCtor: vi.fn(),
-  capacitorHttpGet: vi.fn(() => Promise.resolve({ status: 200, data: { nimiq: [], evm: [] } })),
+  capacitorHttpGet: vi.fn(() => Promise.resolve({ status: 200, data: { version: 1, apps: [] } })),
 }))
 
 vi.mock('@capacitor/core', () => ({

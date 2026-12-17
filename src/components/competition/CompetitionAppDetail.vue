@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { CompetitionMiniApp } from '@/stores/competition-mini-apps'
+import type { CompetitionMiniApp } from '@/stores/mini-app-catalog'
 import { IonButton } from '@ionic/vue'
 import { computed } from 'vue'
 import ArrowUpRightIcon from '@/components/icons/arrow-up-right.vue'
 import { useFormatTime } from '@/composables/useTime'
 import { applyIconFallback } from '@/lib/mini-app-icons'
-import { competitionCycleNumber } from '@/stores/competition-mini-apps'
+import { competitionCycleNumber } from '@/stores/mini-app-catalog'
 
 const props = defineProps<{
   app: CompetitionMiniApp

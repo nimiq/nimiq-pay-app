@@ -1,4 +1,4 @@
-import type { CompetitionMiniApp } from '@/stores/competition-mini-apps'
+import type { CompetitionMiniApp } from '@/stores/mini-app-catalog'
 import { mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { describe, expect, it } from 'vitest'

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CompetitionMiniApp } from '@/stores/competition-mini-apps'
+import type { CompetitionMiniApp } from '@/stores/mini-app-catalog'
 import { motion } from 'motion-v'
 import { applyIconFallback } from '@/lib/mini-app-icons'
 

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { CompetitionMiniApp } from '@/stores/competition-mini-apps'
+import type { CompetitionMiniApp } from '@/stores/mini-app-catalog'
 import { IonButton, IonSearchbar } from '@ionic/vue'
 import { motion } from 'motion-v'
 import { storeToRefs } from 'pinia'
@@ -7,14 +7,14 @@ import { computed, onMounted, shallowRef, useTemplateRef, watch } from 'vue'
 import CompetitionAppPoster from '@/components/competition/CompetitionAppPoster.vue'
 import AppsIcon from '@/components/icons/apps.vue'
 import { useApp } from '@/stores/app'
-import { competitionCycleNumber, useCompetitionMiniApps } from '@/stores/competition-mini-apps'
+import { competitionCycleNumber, useMiniAppCatalog } from '@/stores/mini-app-catalog'
 
 const emit = defineEmits<{
   select: [app: CompetitionMiniApp]
 }>()
 
-const store = useCompetitionMiniApps()
-const { apps, cycles, isLoading, hasLoaded, hasRefreshError } = storeToRefs(store)
+const store = useMiniAppCatalog()
+const { submissions, cycles, isLoading, hasLoaded, hasRefreshError } = storeToRefs(store)
 const appStore = useApp()
 const { showAnimations } = storeToRefs(appStore)
 const activeCycle = shallowRef<string>()
@@ -23,7 +23,7 @@ const activeCategory = shallowRef('all')
 const scrollContainer = useTemplateRef<HTMLDivElement>('scrollContainer')
 
 const cycleApps = computed(() => activeCycle.value
-  ? apps.value.filter(app => app.cycle === activeCycle.value)
+  ? submissions.value.filter(app => app.cycle === activeCycle.value)
   : [])
 const categories = computed(() => [...new Set(cycleApps.value.map(app => app.category))]
   .sort((a, b) => a.localeCompare(b)))
@@ -41,8 +41,8 @@ const activeApps = computed(() => {
       .includes(query)
   })
 })
-const isInitialLoading = computed(() => (isLoading.value || !hasLoaded.value) && apps.value.length === 0)
-const showError = computed(() => hasLoaded.value && hasRefreshError.value && apps.value.length === 0)
+const isInitialLoading = computed(() => (isLoading.value || !hasLoaded.value) && submissions.value.length === 0)
+const showError = computed(() => hasLoaded.value && hasRefreshError.value && submissions.value.length === 0)
 
 watch(cycles, (availableCycles) => {
   if (!activeCycle.value || !availableCycles.includes(activeCycle.value))
