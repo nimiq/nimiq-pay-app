@@ -212,6 +212,9 @@ export const useSyncLifecycle = defineStore('sync-lifecycle', () => {
       if (!isListenerContextCurrent(context))
         return
 
+      if (localHeight.value % Nimiq.Policy.BLOCKS_PER_BATCH === 0)
+        retryStrayHtlcs().catch(error => logger.error('Error retrying stray HTLC recovery', error))
+
       if (headChangeUpdatesLock.value)
         return
       headChangeUpdatesLock.value = true
@@ -250,7 +253,6 @@ export const useSyncLifecycle = defineStore('sync-lifecycle', () => {
         if (localHeight.value - lastValidityCheckHeight >= Nimiq.Policy.BLOCKS_PER_BATCH) {
           lastValidityCheckHeight = localHeight.value
           await Promise.all([checkRemoteValidity(), extendValidity()])
-          retryStrayHtlcs().catch(error => logger.error('Error retrying deferred stray HTLC recovery', error))
         }
 
         if (localHeight.value % 10 === 0)

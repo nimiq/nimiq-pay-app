@@ -56,6 +56,7 @@ export const useSyncRemoteSigners = defineStore('sync-remote-signers', () => {
   const reportedStrayRecoveries = new Set<string>()
   const strayHtlcs = shallowReactive(new Map<string, StrayHtlc>())
   let isRetryingStrayHtlcs = false
+  let isRecoveringStrays = false
   const { getBalance } = useNimiqNetwork()
   const { consensus, headTimestamp } = storeToRefs(useNimiqNetwork())
   const { isSendingTx } = storeToRefs(useLocks())
@@ -256,31 +257,39 @@ export const useSyncRemoteSigners = defineStore('sync-remote-signers', () => {
         strayHtlcs.set(htlc.address, htlc)
       }
     }
-    for (const target of strays.sort((a, b) => a.timeout - b.timeout)) {
-      if (isTransactionPending.value || isSendingTx.value || !isWalletContextCurrent(context)
-        || remoteSignerStore.remoteAddress?.toUserFriendlyAddress() !== activeAddress) {
-        return 'unclear'
+    if (isRecoveringStrays)
+      return 'unclear'
+    isRecoveringStrays = true
+    try {
+      for (const target of strays.sort((a, b) => a.timeout - b.timeout)) {
+        if (isTransactionPending.value || isSendingTx.value || !isWalletContextCurrent(context)
+          || remoteSignerStore.remoteAddress?.toUserFriendlyAddress() !== activeAddress) {
+          return 'unclear'
+        }
+        logger.log('🧲 Recovering funded HTLC that is not the active signer', { target: { address: target.address, timeout: target.timeout }, activeAddress, funded: fundedCount })
+        const result = await recoverRemoteSigner({ address: target.address }, target.timeout)
+        logger.log('🧲 Stray HTLC recovery result', { address: target.address, result })
+        const reason = result.status === 'deferred' ? result.reason : undefined
+        const reportKey = `${target.address}:${result.status}:${reason}`
+        if (!reportedStrayRecoveries.has(reportKey)) {
+          reportedStrayRecoveries.add(reportKey)
+          trackStrayHtlcRecovery({ status: result.status, reason, funded_count: fundedCount, has_active: !!activeAddress })
+        }
+        if (result.status === 'submitted' || result.status === 'unknown') {
+          strayHtlcs.delete(target.address)
+          return 'recovering'
+        }
       }
-      logger.log('🧲 Recovering funded HTLC that is not the active signer', { target: { address: target.address, timeout: target.timeout }, activeAddress, funded: fundedCount })
-      const result = await recoverRemoteSigner({ address: target.address }, target.timeout)
-      logger.log('🧲 Stray HTLC recovery result', { address: target.address, result })
-      const reason = result.status === 'deferred' ? result.reason : undefined
-      const reportKey = `${target.address}:${result.status}:${reason}`
-      if (!reportedStrayRecoveries.has(reportKey)) {
-        reportedStrayRecoveries.add(reportKey)
-        trackStrayHtlcRecovery({ status: result.status, reason, funded_count: fundedCount, has_active: !!activeAddress })
-      }
-      if (result.status === 'submitted' || result.status === 'unknown') {
-        strayHtlcs.delete(target.address)
-        return 'recovering'
-      }
+      return undefined
     }
-    return undefined
+    finally {
+      isRecoveringStrays = false
+    }
   }
 
   async function retryStrayHtlcs() {
     const context = getWalletContext()
-    if (!context || isRetryingStrayHtlcs || isVerifyingRemoteSignersDb.value || strayHtlcs.size === 0)
+    if (!context || isRetryingStrayHtlcs || isRecoveringStrays || strayHtlcs.size === 0)
       return
     isRetryingStrayHtlcs = true
     try {
@@ -459,7 +468,7 @@ export const useSyncRemoteSigners = defineStore('sync-remote-signers', () => {
     if (isMockEnabled)
       return
 
-    if (isVerifyingRemoteSignersDb.value || isRetryingStrayHtlcs) {
+    if (isVerifyingRemoteSignersDb.value) {
       logger.log('Remote signer DB verification already running. Skipping duplicate run')
       return
     }
