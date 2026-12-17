@@ -780,7 +780,7 @@ onBeforeUnmount(() => {
           <img v-if="selectedEntry.app" class="size-9 rounded-[10px]" :src="logo(selectedEntry.app)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, selectedEntry.app.url)">
           <span v-else class="glyph"><IonIcon :icon="catalogIcon" /></span>
           <strong class="mr-auto truncate">{{ selectedEntry.app?.name ?? $t('Mini App Catalog') }}</strong>
-          <button class="info" :aria-label="$t('Details')" @click="browse('discover', selectedEntry.app)">
+          <button v-if="selectedEntry.app" class="info" :aria-label="$t('Details')" @click="browse('discover', selectedEntry.app)">
             <IonIcon :icon="informationCircleOutline" />
           </button>
         </header>
