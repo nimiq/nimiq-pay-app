@@ -61,7 +61,7 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
   const { htlcThreshold } = storeToRefs(useApp())
   const { isTransactionPending, nodesAreSynced, pendingRemoteDrainTxs, pendingTransactions, pendingHtlcCreationTransactions, htlcCanBeExtended, walletContextGeneration, htlcCheckHoldStartedAt, lastFundsBlockReason } = storeToRefs(useSyncState())
 
-  const { loadHtlcHistoryFlags, reportFundsBlocked } = useSyncState()
+  const { isCreationActivated, loadHtlcHistoryFlags, reportFundsBlocked } = useSyncState()
 
   watch(remoteBalance, (balance) => {
     if (balance > 0)
@@ -431,7 +431,7 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
         const validityEndHeight = hasValidityHeight ? validityStartHeight + Nimiq.Policy.TRANSACTION_VALIDITY_WINDOW_BLOCKS : undefined
         // Light clients only find an included transaction after the next macro block.
         const validityExpired = validityEndHeight !== undefined && lastMacroBlockHeight.value > validityEndHeight
-        if (hasValidityHeight && !validityExpired) {
+        if (hasValidityHeight && !validityExpired && pending.state !== 'included') {
           const hash = pending.transactionHash
           const row = persistedByHash.get(hash)
           const isResendDue = localHeight.value <= validityEndHeight!
@@ -461,13 +461,14 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
           if (!isHtlcContextCurrent(context))
             return
           if (!transaction) {
-            if (!validityExpired) {
+            if (!hasValidityHeight) {
               logger.warn('Cannot expire pending HTLC creation without validity height', {
                 hash: pending.transactionHash,
                 validityStartHeight,
               })
-              continue
             }
+            if (!validityExpired)
+              continue
             const currentWalletContext = getCurrentWalletContext(context)
             if (!currentWalletContext)
               return
@@ -529,9 +530,7 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
           const currentWalletContext = getCurrentWalletContext(context)
           if (!currentWalletContext)
             return
-          const alreadyActivated = pending.state === 'included' && remoteAddress.value
-            && (remoteAddress.value.toUserFriendlyAddress() === transaction.recipient
-              || (typeof transaction.timestamp === 'number' && start.value >= transaction.timestamp))
+          const alreadyActivated = pending.state === 'included' && isCreationActivated(transaction)
           if (!alreadyActivated && (transaction.state === 'included' || transaction.recipient)) {
             await activateRemoteSignerFromTransaction(transaction, currentWalletContext)
           }
