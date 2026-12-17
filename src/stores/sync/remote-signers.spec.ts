@@ -909,6 +909,41 @@ describe('useSyncRemoteSigners', () => {
       expect(state.sendTx).not.toHaveBeenCalled()
     })
 
+    it('retries a stray deferred by incomplete history on the next batch and shows it as recovering meanwhile', async () => {
+      mockAccounts({ [activeAddress]: htlcAccount(1_308_297), [strayAddress]: htlcAccount(126_617_808) })
+      mockRecoverableStray(126_617_808)
+      state.getAllTransactionsForAddress.mockResolvedValueOnce({ transactions: [], complete: false })
+      const { useSyncRemoteSigners } = await import('./remote-signers')
+      const store = useSyncRemoteSigners()
+
+      await store.verifyRemoteSignersDb({ discoveryResult: discovery([activeAddress, strayAddress]) })
+
+      expect(state.sendTx).not.toHaveBeenCalled()
+      expect(store.recoveringStrayBalance).toBe(126_617_808)
+
+      await store.retryStrayHtlcs()
+
+      expect(state.sendTx).toHaveBeenCalledOnce()
+      expect(state.sendTx.mock.calls[0][0].sender.toUserFriendlyAddress()).toBe(strayAddress)
+      expect(store.recoveringStrayBalance).toBe(0)
+    })
+
+    it('drops a stray from another wallet instead of retrying it', async () => {
+      mockAccounts({ [activeAddress]: htlcAccount(1_308_297), [strayAddress]: htlcAccount(126_617_808) })
+      mockRecoverableStray(126_617_808)
+      state.getAllTransactionsForAddress.mockResolvedValueOnce({ transactions: [], complete: false })
+      const { useSyncRemoteSigners } = await import('./remote-signers')
+      const store = useSyncRemoteSigners()
+      await store.verifyRemoteSignersDb({ discoveryResult: discovery([activeAddress, strayAddress]) })
+
+      state.localAddress = createAddress('NQ44 REPLACEMENT OWNER') as any
+      state.walletContextGeneration += 1
+      await store.retryStrayHtlcs()
+
+      expect(state.sendTx).not.toHaveBeenCalled()
+      expect(store.recoveringStrayBalance).toBe(0)
+    })
+
     it('defers an expired stray HTLC that already has an outgoing transaction', async () => {
       mockAccounts({ [strayAddress]: htlcAccount(56_000, { timeout: 150_000 }) })
       state.getBalance.mockResolvedValue({ data: 56_000, error: undefined })
@@ -1108,6 +1143,19 @@ describe('useSyncRemoteSigners', () => {
 
         expect(state.registerValidatedRemoteSigner).toHaveBeenCalledExactlyOnceWith({ address: strayAddress })
         expect(state.sendTx).toHaveBeenCalledOnce()
+      })
+
+      it('drains a listed HTLC without waiting for the local history scan', async () => {
+        state.scanLocalHtlcCreations.mockReturnValue(new Promise(() => {}))
+        state.listCosignerHtlcs.mockResolvedValue([strayAddress])
+        mockAccounts({ [strayAddress]: htlcAccount(126_617_808) })
+        mockRecoverableStray(126_617_808)
+        const { useSyncRemoteSigners } = await import('./remote-signers')
+
+        void useSyncRemoteSigners().verifyRemoteSignersDb()
+
+        await vi.waitFor(() => expect(state.sendTx).toHaveBeenCalledOnce())
+        expect(state.sendTx.mock.calls[0][0].sender.toUserFriendlyAddress()).toBe(strayAddress)
       })
 
       it('ignores a listed HTLC that the chain does not show as ours', async () => {

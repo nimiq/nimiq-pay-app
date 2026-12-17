@@ -34,7 +34,7 @@ export const useSyncLifecycle = defineStore('sync-lifecycle', () => {
   const { isProcessingRemote, isSendingTx, isSyncingWallets, headChangePendingDrainLock, headChangeUpdatesLock } = storeToRefs(useLocks())
   const { updateBalances } = useSyncBalances()
   const { handleFunds, checkRemoteValidity, extendValidity, checkHtlcState, checkExpiredSwapHtlcs, maybeCheckHtlcState } = useSyncHtlc()
-  const { verifyRemoteSignersDb } = useSyncRemoteSigners()
+  const { retryStrayHtlcs, verifyRemoteSignersDb } = useSyncRemoteSigners()
   const { updateSingleTransaction, updateTransactionHistory, updateTransactionsInDb } = useSyncTransactions()
   const syncState = useSyncState()
   const { pendingTransactions, pendingPaymentTransactions, pendingRemoteDrainTxs, isTransactionPending, isVerifyingRemoteSignersDb, nodesAreSynced, walletContextGeneration } = storeToRefs(syncState)
@@ -250,6 +250,7 @@ export const useSyncLifecycle = defineStore('sync-lifecycle', () => {
         if (localHeight.value - lastValidityCheckHeight >= Nimiq.Policy.BLOCKS_PER_BATCH) {
           lastValidityCheckHeight = localHeight.value
           await Promise.all([checkRemoteValidity(), extendValidity()])
+          retryStrayHtlcs().catch(error => logger.error('Error retrying deferred stray HTLC recovery', error))
         }
 
         if (localHeight.value % 10 === 0)
