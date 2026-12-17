@@ -1,0 +1,61 @@
+appId: ${APP_ID}
+name: Pay NIM from a nimiq link
+
+tags:
+  - franciscoTest
+  - quarantine
+  # CI skips it until the MAESTRO_TESTNET_WALLET_WORDS secret is set.
+  - needsTestnetWallet
+
+env:
+  # The testnet faucet (as in pay_nim_manual), so paid NIM goes back to it.
+  FAUCET_ADDRESS: NQ377C3VVMN8FRPNFXS9PLAGJMRE8SC6KUSQ
+  # Spelled without recovery-phrase words, like the link's split "messag" + "e" parameter: the
+  # run script refuses a wallet sharing a word with the suite text.
+  LINK_MEMO: Maestro QA ref 7f3k
+
+---
+# Scope (2.26.0): a nimiq: link with an amount and a message, opened while the app is unlocked,
+# lands on the payment preview with 1 NIM and the link's message. Pay always asks for the PIN on
+# a link-started payment, even right after unlock (manual payments skip it inside the 5 min
+# window, see pay_nim_manual). Paying sends it: the NIM balance drops by exactly 1 and the newest
+# history entry is a confirmed 1.0 NIM Payment to the faucet carrying the link's message.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow: ../../subflows/testnet_wallet_send.yaml
+
+# Like a link tapped in another app: Nimiq Pay is in the background when it arrives.
+# The iOS simulator asks "Open in Nimiq Pay?" for custom schemes (as in mini_apps_deeplinks), so
+# this can't pass there; BrowserStack's iPhones open the app directly.
+- pressKey: Home
+- openLink: ${'nimiq:' + FAUCET_ADDRESS + '?amount=1&messag' + 'e=' + encodeURIComponent(LINK_MEMO)}
+- extendedWaitUntil:
+    visible: ${output.pay.previewTitle}
+    timeout: 30000
+    label: The link opens the payment preview
+- assertVisible: ${output.withdraw.oneNimAmount}
+- assertVisible: ${LINK_MEMO}
+
+- tapOn:
+    text: ${output.pay.payBtn}
+    below: ${output.withdraw.oneNimAmount}
+- extendedWaitUntil:
+    visible: ${output.withdraw.pinTitle}
+    timeout: 30000
+    label: A link-started payment asks for the PIN
+- waitForAnimationToEnd
+- inputText: ${PIN}
+
+- extendedWaitUntil:
+    visible: ${output.expectedBalance}
+    timeout: 90000
+    label: The NIM balance dropped by exactly 1
+
+- runFlow:
+    file: ../../subflows/newest_tx_confirmed.yaml
+    env:
+      TX_TITLE: ${output.transaction.paymentTitle}
+- assertVisible: ${output.withdraw.oneNimAmount}
+- assertVisible: ${FAUCET_ADDRESS.substring(0, 4) + '\\.\\.\\.' + FAUCET_ADDRESS.substring(32)}
+- assertVisible: ${output.transaction.messageLabel}
+- assertVisible: ${LINK_MEMO}
