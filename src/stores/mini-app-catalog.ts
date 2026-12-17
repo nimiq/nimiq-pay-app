@@ -182,7 +182,6 @@ export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
   const fresh = shallowRef<MiniAppCatalog>()
   const catalog = computed(() => fresh.value ?? cached.value)
   const isLoading = ref(false)
-  const hasLoaded = ref(false)
   const hasRefreshError = ref(false)
   let loadingPromise: Promise<void> | undefined
 
@@ -209,12 +208,6 @@ export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
 
   const listings = computed(() => catalog.value.listings)
   const submissions = computed(() => catalog.value.submissions)
-  const cycles = computed(() => [...new Set(submissions.value.map(app => app.cycle))]
-    .sort((a, b) => competitionCycleNumber(b) - competitionCycleNumber(a)))
-  const newestCycle = computed(() => cycles.value[0])
-  const newestCycleApps = computed(() => newestCycle.value
-    ? submissions.value.filter(app => app.cycle === newestCycle.value)
-    : [])
 
   async function load() {
     if (fresh.value)
@@ -247,7 +240,6 @@ export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
       }
       finally {
         isLoading.value = false
-        hasLoaded.value = true
       }
     })()
 
@@ -262,11 +254,7 @@ export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
   return {
     listings,
     submissions,
-    cycles,
-    newestCycle,
-    newestCycleApps,
     isLoading,
-    hasLoaded,
     hasRefreshError,
     load,
   }

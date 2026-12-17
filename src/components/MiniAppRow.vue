@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { MiniAppMenuContext, RowDApp } from '@/stores/mini-apps'
-import { IonSkeletonText } from '@ionic/vue'
-import { useIntersectionObserver } from '@vueuse/core'
+import { Haptics, ImpactStyle } from '@capacitor/haptics'
+import { IonIcon, IonSkeletonText } from '@ionic/vue'
+import { onLongPress, useIntersectionObserver } from '@vueuse/core'
+import { heartOutline } from 'ionicons/icons'
 import { motion } from 'motion-v'
 import { computed, ref } from 'vue'
-import HorizontalEllipsisIcon from '@/components/icons/horizontal-ellipsis.vue'
 import LoadingSpinnerIcon from '@/components/icons/loading-spinner.vue'
 import MiniAppTypeBadge from '@/components/MiniAppTypeBadge.vue'
 import { applyIconFallback } from '@/lib/mini-app-icons'
+import { useApp } from '@/stores/app'
 import { useMiniApps } from '@/stores/mini-apps'
 
 const props = withDefaults(defineProps<{
@@ -20,7 +22,6 @@ const props = withDefaults(defineProps<{
   buttonTestid?: string
   subtitleTestid?: string
   iconLoadingTestid?: string
-  menuTestid?: string
   catalog?: boolean
   saves?: number
   highlight?: string
@@ -38,7 +39,11 @@ const emit = defineEmits<{
   (e: 'menu', context: MiniAppMenuContext): void
 }>()
 
+let held = false
+
 function onMenu() {
+  void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
+  held = true
   emit('menu', {
     app: { name: props.dapp.name, url: props.dapp.url, icon: props.dapp.icon },
     reportUrl: useMiniApps().getMiniAppReportUrl(props.dapp.url),
@@ -46,8 +51,10 @@ function onMenu() {
   })
 }
 
+const saveCount = computed(() => props.saves ? new Intl.NumberFormat(useApp().language, { notation: 'compact', maximumFractionDigits: 1 }).format(props.saves) : '')
 const matchIndex = computed(() => props.highlight ? props.dapp.name.toLowerCase().indexOf(props.highlight.toLowerCase()) : -1)
 const rootEl = ref<HTMLElement>()
+onLongPress(rootEl, () => !props.disabled && onMenu(), { delay: 450, distanceThreshold: 10 })
 const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
   if (entry?.isIntersecting) {
     void useMiniApps().ensureBestIcon(props.dapp.url)
@@ -57,7 +64,7 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
 </script>
 
 <template>
-  <div ref="rootEl" class="flex items-center gap-3">
+  <div ref="rootEl" class="flex items-center gap-3" @pointerdown="held = false" @click.capture="held && $event.stopPropagation()" @contextmenu.prevent>
     <component
       :is="tappable ? 'button' : 'div'"
       :type="tappable ? 'button' : undefined"
@@ -71,7 +78,7 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
         <img
           :src="dapp.icon"
           :alt="dapp.name"
-          class="w-14 h-14 rounded-2xl object-contain bg-white/10 transition-opacity pointer-events-none"
+          class="w-14 h-14 rounded-2xl object-contain bg-white outline outline-1 -outline-offset-1 outline-space/[0.06] transition-opacity pointer-events-none"
           :class="{ 'opacity-40': opening }"
           draggable="false"
           loading="lazy"
@@ -108,8 +115,8 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
           :animate="{ opacity: 1, y: 0 }"
           :transition="{ duration: 0.16, ease: 'easeOut' }"
         >
-          <template v-if="saves">
-            ♡ {{ saves }} ·
+          <template v-if="saveCount">
+            <IonIcon :icon="heartOutline" class="align-[-2px]" /> {{ saveCount }} ·
           </template>{{ dapp.description || dapp.url }}
         </motion.span>
       </div>
@@ -123,17 +130,6 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
       @click="emit('open')"
     >
       {{ $t('Open') }}
-    </button>
-    <button
-      type="button"
-      :data-testid="menuTestid"
-      :disabled="disabled"
-      aria-haspopup="menu"
-      :aria-label="`More actions for ${dapp.name}`"
-      class="shrink-0 -mr-2 grid place-items-center w-11 h-11 rounded-full text-space/40 transition-colors active:bg-space/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky disabled:opacity-40"
-      @click.stop="onMenu"
-    >
-      <HorizontalEllipsisIcon class="w-5 h-[5px]" />
     </button>
   </div>
 </template>

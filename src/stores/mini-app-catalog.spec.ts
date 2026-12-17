@@ -125,22 +125,6 @@ describe('unified Mini Apps catalog', () => {
     expect(store.submissions.map(app => app.name)).toEqual(['Roundtrip'])
   })
 
-  it('sorts cycles newest-first and preserves app order inside each cycle', async () => {
-    state.httpGet.mockResolvedValue(response([
-      remoteApp({ cycle: 'cycle2', name: 'First', url: 'https://first.example/' }),
-      remoteApp({ cycle: 'cycle1', name: 'Old', url: 'https://old.example/' }),
-      remoteApp({ cycle: 'cycle10', name: 'Newest', url: 'https://newest.example/' }),
-      remoteApp({ cycle: 'cycle2', name: 'Second', url: 'https://second.example/' }),
-    ]))
-    const { useMiniAppCatalog } = await import('./mini-app-catalog')
-    const store = useMiniAppCatalog()
-
-    await store.load()
-
-    expect(store.cycles).toEqual(['cycle10', 'cycle2', 'cycle1'])
-    expect(store.submissions.filter(app => app.cycle === 'cycle2').map(app => app.name)).toEqual(['First', 'Second'])
-  })
-
   it('uses the parent launch URL once and preserves every cycle, including history-only entries', async () => {
     const { parseMiniAppCatalog } = await import('./mini-app-catalog')
     const older = remoteApp({ cycle: 'cycle1', url: 'https://old.example/' })

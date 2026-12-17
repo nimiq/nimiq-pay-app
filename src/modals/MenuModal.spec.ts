@@ -176,6 +176,7 @@ describe('menuModal', () => {
     await wrapper.findAll('.menu-item').find(item => item.text() === 'Mini Apps')!.trigger('click')
 
     expect(showModal).toHaveBeenCalledWith('MiniApps', {
+      isFullscreen: true,
       analytics: {
         featureName: 'mini_apps',
         source: 'menu',

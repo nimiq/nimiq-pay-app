@@ -1,5 +1,5 @@
 import type { RowDApp } from '@/stores/mini-apps'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 import MiniAppRow from './MiniAppRow.vue'
 
@@ -15,7 +15,7 @@ interface RowProps {
   dapp: RowDApp
   removable?: boolean
   tappable?: boolean
-  menuTestid?: string
+  disabled?: boolean
   buttonTestid?: string
 }
 
@@ -34,34 +34,40 @@ const awesomeApp = { url: 'https://evm-mini-wallet.vercel.app/', name: 'EVM Mini
 const otherApp = { url: 'https://example.com/', name: 'Example', icon: '' }
 
 describe('miniAppRow', () => {
-  it('always shows the kebab (Share applies to every Mini App)', () => {
-    const reportable = mountRow({ dapp: awesomeApp, menuTestid: 'menu' })
-    expect(reportable.find('[data-testid="menu"]').exists()).toBe(true)
+  async function longPress(wrapper: ReturnType<typeof mountRow>) {
+    await flushPromises()
+    await wrapper.find('[data-testid="row"]').trigger('pointerdown')
+    await new Promise(resolve => setTimeout(resolve, 500))
+    await wrapper.find('[data-testid="row"]').trigger('click')
+  }
 
-    const plain = mountRow({ dapp: otherApp, menuTestid: 'menu' })
-    expect(plain.find('[data-testid="menu"]').exists()).toBe(true)
-  })
-
-  it('emits menu without a report url for non awesome-list apps', async () => {
-    const wrapper = mountRow({ dapp: otherApp, menuTestid: 'menu' })
-    await wrapper.find('[data-testid="menu"]').trigger('click')
+  it('opens the menu on long press instead of the row tap', async () => {
+    const wrapper = mountRow({ dapp: otherApp, buttonTestid: 'row' })
+    await longPress(wrapper)
 
     expect(wrapper.emitted('menu')?.[0]).toEqual([{
       app: { name: 'Example', url: 'https://example.com/', icon: '' },
       reportUrl: undefined,
       removable: false,
     }])
+    expect(wrapper.emitted('open')).toBeUndefined()
   })
 
-  it('emits menu with the report url and removable flag', async () => {
-    const wrapper = mountRow({ dapp: awesomeApp, removable: true, menuTestid: 'menu' })
-    await wrapper.find('[data-testid="menu"]').trigger('click')
+  it('passes the report url and removable flag to the menu', async () => {
+    const wrapper = mountRow({ dapp: awesomeApp, removable: true, buttonTestid: 'row' })
+    await longPress(wrapper)
 
     expect(wrapper.emitted('menu')?.[0]).toEqual([{
       app: { name: 'EVM Mini Wallet', url: 'https://evm-mini-wallet.vercel.app/', icon: '' },
       reportUrl: REPORT_URL,
       removable: true,
     }])
+  })
+
+  it('does not open the menu on a long press while disabled', async () => {
+    const wrapper = mountRow({ dapp: awesomeApp, disabled: true, buttonTestid: 'row' })
+    await longPress(wrapper)
+    expect(wrapper.emitted('menu')).toBeUndefined()
   })
 
   it('emits open when tappable and the row body is clicked', async () => {

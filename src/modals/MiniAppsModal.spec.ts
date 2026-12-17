@@ -284,9 +284,9 @@ function mountModal(component: Component = MiniAppsModal) {
       plugins: [createPinia()],
       mocks: { $t: translate },
       stubs: {
-        ModalTemplate: {
+        IonContent: {
           props: { scrollY: { type: Boolean, default: true } },
-          template: '<div data-testid="modal-template" :data-scroll-y="String(scrollY)"><slot name="leftButton" /><slot /></div>',
+          template: '<div data-testid="modal-template" :data-scroll-y="String(scrollY)"><slot /></div>',
         },
         IonSearchbar: IonSearchbarStub,
         IonBackButton: IonBackButtonStub,
@@ -301,6 +301,11 @@ function mountModal(component: Component = MiniAppsModal) {
       },
     },
   })
+}
+
+async function showAllApps(wrapper: ReturnType<typeof mountModal>) {
+  (wrapper.vm as unknown as { sort: string }).sort = 'name'
+  await flushPromises()
 }
 
 function toUrlTestId(url: string) {
@@ -416,6 +421,69 @@ describe('mini apps modal', () => {
     wrapper.unmount()
   })
 
+  function mountWithPayStats() {
+    const response = miniAppsResponse()
+    response.data.apps[1].description = 'Better rates than Uniswap'
+    for (const app of response.data.apps.slice(1, 3))
+      app.category = 'Shopping & deals'
+    capacitorHttpGet.mockResolvedValueOnce(response)
+    const stats = {
+      version: 1,
+      generatedAt: new Date().toISOString(),
+      apps: [
+        { id: 'evm/1inch', scope: 'evm/1inch', uniqueOpens7d: 100, opens7d: 100 },
+        { id: 'evm/uniswap', scope: 'evm/uniswap', uniqueOpens7d: 10, opens7d: 10 },
+      ],
+    }
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('stats.json')
+      ? Promise.resolve({ status: 200, json: () => Promise.resolve(stats), headers: new Headers() })
+      : Promise.resolve({ text: () => Promise.resolve('window.__provider = true') })))
+    return mountModal()
+  }
+
+  it('returns from See all to Discover and keeps Top 10 on category pages after sorting', async () => {
+    const wrapper = mountWithPayStats()
+    await flushPromises()
+    expect(wrapper.text()).toContain('Browse by category')
+    const seeAll = wrapper.findAll('.section-head button').find(button => button.text() === 'See all')!
+    await seeAll.trigger('click')
+    expect(wrapper.text()).not.toContain('Browse by category')
+    getHardwareBackHandler()?.(vi.fn())
+    await flushPromises()
+    expect(wrapper.text()).toContain('Browse by category')
+
+    await wrapper.findAll('.tabs button').find(button => button.text() === 'Pay')!.trigger('click')
+    expect(wrapper.text()).toContain('Top 10 in Pay')
+    const select = wrapper.get('.list-bar select')
+    await select.setValue('name')
+    expect(wrapper.text()).not.toContain('Top 10 in Pay')
+    await select.setValue('opens7d')
+    expect(wrapper.text()).toContain('Top 10 in Pay')
+    await select.setValue('name')
+    await wrapper.findAll('.tabs button')[0]!.trigger('click')
+    expect(wrapper.text()).toContain('Browse by category')
+
+    await wrapper.findAll('.section-head button').find(button => button.text() === 'See all')!.trigger('click')
+    await wrapper.get('[aria-label="All My Apps"]').trigger('click')
+    getHardwareBackHandler()?.(vi.fn())
+    await flushPromises()
+    expect(wrapper.text()).toContain('Browse by category')
+    wrapper.unmount()
+  })
+
+  it('keeps search relevance order when a group chip is selected', async () => {
+    const wrapper = mountWithPayStats()
+    await flushPromises()
+    await wrapper.get('[aria-label="Search"]').trigger('click')
+    await wrapper.get('input').setValue('Uniswap')
+    await flushPromises()
+    await wrapper.findAll('.chips button').find(button => button.text().startsWith('Pay'))!.trigger('click')
+    expect(wrapper.get('.top-result').text()).toContain('Uniswap')
+    expect(wrapper.get('.top-result').text()).not.toContain('1inch')
+    expect((wrapper.get('.list-bar select').element as HTMLSelectElement).value).toBe('default')
+    wrapper.unmount()
+  })
+
   it('keeps the Mini Apps modal open when hardware back closes an active Mini App', () => {
     miniAppActiveState.value = true
     const wrapper = mountModal()
@@ -444,10 +512,11 @@ describe('mini apps modal', () => {
   it('closes the action sheet before the Mini Apps modal on hardware back', async () => {
     const wrapper = mountModal()
     await flushPromises()
+    await showAllApps(wrapper)
     const processNextHandler = vi.fn()
     const hardwareBackHandler = getHardwareBackHandler()
-
-    await wrapper.find('[data-testid="dapp-menu-https-app-uniswap-org"]').trigger('click')
+    await wrapper.find('[data-testid="dapp-button-https-app-uniswap-org"]').trigger('pointerdown')
+    await new Promise(resolve => setTimeout(resolve, 500))
     expect(wrapper.findComponent(MiniAppActionsSheet).props('open')).toBe(true)
 
     hardwareBackHandler!(processNextHandler)
@@ -458,157 +527,20 @@ describe('mini apps modal', () => {
     wrapper.unmount()
   })
 
-  it('moves back one competition flow step on hardware back', async () => {
+  it('includes reachable entries in the app list and search, and hides untyped entries for EVM', async () => {
     const wrapper = mountModal()
     await flushPromises()
-    const processNextHandler = vi.fn()
-    const hardwareBackHandler = getHardwareBackHandler()
-
-    await wrapper.find('[data-testid="competition-spotlight"]').trigger('click')
-    await wrapper.find('[data-testid="competition-entry-0"]').trigger('click')
-    await flushPromises()
-
-    hardwareBackHandler!(processNextHandler)
-    await wrapper.vm.$nextTick()
-    expect(wrapper.find('[data-testid="mini-apps-flow-competition"]').attributes('aria-hidden')).toBe('false')
-
-    hardwareBackHandler!(processNextHandler)
-    await wrapper.vm.$nextTick()
-    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('false')
-    expect(processNextHandler).not.toHaveBeenCalled()
-    wrapper.unmount()
-  })
-
-  it('moves from Mini Apps to entries and detail, then returns one flow step at a time', async () => {
-    const wrapper = mountModal()
-    await flushPromises()
-
-    const spotlight = wrapper.find('[data-testid="competition-spotlight"]')
-    expect(spotlight.exists()).toBe(true)
-    expect(spotlight.text()).toContain('Cycle 2')
-    expect(spotlight.text()).toContain('1 entries')
-    const appsStep = wrapper.find('[data-testid="mini-apps-flow-apps"]').element as HTMLElement
-    appsStep.scrollTop = 96
-
-    await spotlight.trigger('click')
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('true')
-    expect(wrapper.find('[data-testid="mini-apps-flow-competition"]').attributes('aria-hidden')).toBe('false')
-    expect(wrapper.find('[data-testid="competition-submission-count"]').text()).toBe('1')
-    expect(trackFeatureOpened).toHaveBeenCalledWith(expect.objectContaining({
-      featureName: 'mini_apps',
-      source: 'competition_spotlight',
-      channel: 'flow',
-    }))
-
-    const competitionScroller = wrapper.find('.competition-scroll').element as HTMLElement
-    competitionScroller.scrollTop = 128
-    await wrapper.find('[data-testid="competition-entry-0"]').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="mini-apps-flow-competition"]').attributes('aria-hidden')).toBe('true')
-    expect(wrapper.find('[data-testid="mini-apps-flow-competition-detail"]').attributes('aria-hidden')).toBe('false')
-    expect(wrapper.find('[data-testid="competition-detail"]').text()).toContain('Track shared expenses and settle in NIM.')
-
-    await wrapper.find('[data-testid="competition-flow-back"]').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('true')
-    expect(wrapper.find('[data-testid="mini-apps-flow-competition"]').attributes('aria-hidden')).toBe('false')
-    expect(wrapper.find('[data-testid="mini-apps-flow-competition-detail"]').attributes('aria-hidden')).toBe('true')
-    expect(competitionScroller.scrollTop).toBe(128)
-
-    await wrapper.find('[data-testid="competition-flow-back"]').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').attributes('aria-hidden')).toBe('false')
-    expect(wrapper.find('[data-testid="mini-apps-flow-competition"]').attributes('aria-hidden')).toBe('true')
-    expect(appsStep.scrollTop).toBe(96)
-  })
-
-  it('registers every flow scroller with Ionic sheet gesture boundaries', async () => {
-    const wrapper = mountModal()
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="modal-template"]').attributes('data-scroll-y')).toBe('false')
-    expect(wrapper.find('[data-testid="mini-apps-flow-apps"]').classes()).toContain('ion-content-scroll-host')
-
-    await wrapper.find('[data-testid="competition-spotlight"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('.competition-scroll').classes()).toContain('ion-content-scroll-host')
-
-    await wrapper.find('[data-testid="competition-entry-0"]').trigger('click')
-    await flushPromises()
-    expect(wrapper.find('[data-testid="competition-detail-scroll"]').classes()).toContain('ion-content-scroll-host')
-  })
-
-  it('does not transform the shared ancestor of the independent vertical scrollers', async () => {
-    const wrapper = mountModal()
-    await flushPromises()
-
-    await wrapper.find('[data-testid="competition-spotlight"]').trigger('click')
-    await wrapper.find('[data-testid="competition-entry-0"]').trigger('click')
-    await flushPromises()
-
-    const flowTrack = wrapper.find('.mini-apps-flow').element.firstElementChild as HTMLElement
-    await vi.waitFor(() => {
-      expect(flowTrack.style.transform).toBe('')
-      expect(flowTrack.style.marginLeft).not.toBe('')
-    })
-  })
-
-  it('opens competition links and launches the selected entry from its detail step', async () => {
-    const wrapper = mountModal()
-    await flushPromises()
-
-    await wrapper.find('[data-testid="competition-spotlight"]').trigger('click')
-    await wrapper.find('[data-testid="competition-entry-0"]').trigger('click')
-    await flushPromises()
-
-    await wrapper.findAll('button').find(button => button.text().includes('Source code'))!.trigger('click')
-    expect(browserOpen).toHaveBeenCalledWith({
-      url: 'https://github.com/example/roundtrip',
-      toolbarColor: '#0582CA',
-    })
-
-    await wrapper.find('[data-testid="competition-open"]').trigger('click')
-    await flushPromises()
-
-    expect(openWebView).toHaveBeenCalledTimes(1)
-    expect(trackDAppOpened).toHaveBeenCalledWith('https://roundtrip.example/', 'Roundtrip', 'competition')
-  })
-
-  it('advances to competition while the feed is loading', async () => {
-    const competitionResponse = createDeferred<{ status: number, data: unknown }>()
-    capacitorHttpGet.mockReturnValueOnce(competitionResponse.promise)
-    const wrapper = mountModal()
-    await flushPromises()
-
-    await wrapper.find('[data-testid="competition-spotlight-loading"]').trigger('click')
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="mini-apps-flow-competition"]').attributes('aria-hidden')).toBe('false')
-    expect(wrapper.find('[data-testid="competition-loading"]').exists()).toBe(true)
-    competitionResponse.resolve(miniAppsResponse())
-    await flushPromises()
-  })
-
-  it('includes reachable entries in Discover and search, and hides untyped entries and the spotlight for EVM', async () => {
-    const wrapper = mountModal()
-    await flushPromises()
+    await showAllApps(wrapper)
 
     expect(capacitorHttpGet).toHaveBeenCalledOnce()
     expect(wrapper.find('[data-testid="dapp-button-https-roundtrip-example"]').exists()).toBe(true)
     await wrapper.find('input').setValue('Roundtrip')
     await flushPromises()
-    expect(wrapper.find('[data-testid="competition-spotlight"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="featured-dapp-button-https-roundtrip-example"]').exists()).toBe(true)
 
     await wrapper.find('input').setValue('')
     await wrapper.findAll('[role="radio"]').find(item => item.text() === 'EVM')!.trigger('click')
     await flushPromises()
-    expect(wrapper.find('[data-testid="competition-spotlight"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="dapp-button-https-roundtrip-example"]').exists()).toBe(false)
   })
 
@@ -618,6 +550,7 @@ describe('mini apps modal', () => {
 
     const wrapper = mountModal()
     await flushPromises()
+    await showAllApps(wrapper)
 
     const targetButton = wrapper.find('[data-testid="open-dapp-button-https-app-uniswap-org"]')
 
@@ -638,8 +571,9 @@ describe('mini apps modal', () => {
 
     const wrapper = mountModal()
     await flushPromises()
+    await showAllApps(wrapper)
 
-    const allButtons = wrapper.findAll('[data-testid^="open-dapp-button-"], [data-testid^="open-featured-dapp-button-"]')
+    const allButtons = wrapper.findAll('[data-testid^="open-dapp-button-"], [data-testid^="open-dapp-button-"]')
 
     await allButtons[0].trigger('click')
     await flushPromises()
@@ -658,6 +592,7 @@ describe('mini apps modal', () => {
 
     const wrapper = mountModal()
     await flushPromises()
+    await showAllApps(wrapper)
 
     const targetButton = wrapper.find('[data-testid="open-dapp-button-https-app-uniswap-org"]')
 
@@ -676,6 +611,7 @@ describe('mini apps modal', () => {
 
     const wrapper = mountModal()
     await flushPromises()
+    await showAllApps(wrapper)
 
     const targetButton = wrapper.find('[data-testid="open-dapp-button-https-app-uniswap-org"]')
 
@@ -697,12 +633,15 @@ describe('mini apps modal', () => {
 
     await flushPromises()
 
+    await showAllApps(wrapper)
+
     expect(wrapper.find(`[data-testid="dapp-button-${toUrlTestId(demoUrl)}"]`).exists()).toBe(true)
   })
 
   it('falls back through the Google favicon, then to the fallback icon, when image loading fails', async () => {
     const wrapper = mountModal()
     await flushPromises()
+    await showAllApps(wrapper)
 
     const uniswapIcon = wrapper.find('[data-testid="dapp-button-https-app-uniswap-org"] img')
     await uniswapIcon.trigger('error')
@@ -759,39 +698,28 @@ describe('mini apps modal', () => {
   it('shows app url when description metadata is unavailable', async () => {
     const wrapper = mountModal()
     await flushPromises()
+    await showAllApps(wrapper)
 
     const uniswapRow = wrapper.find('[data-testid="dapp-button-https-app-uniswap-org"]')
     expect(uniswapRow.exists()).toBe(true)
     expect(uniswapRow.text()).toContain('https://app.uniswap.org')
   })
 
-  it('separates featured and non-featured apps into distinct sections', async () => {
-    const wrapper = mountModal()
-    await flushPromises()
-
-    expect(wrapper.find('[data-testid="featured-dapp-button-https-evm-mini-wallet-vercel-app"]').exists()).toBe(true)
-
-    expect(wrapper.find('[data-testid="dapp-button-https-app-uniswap-org"]').exists()).toBe(true)
-
-    const headings = wrapper.findAll('p.text-lg.font-bold')
-    const headingTexts = headings.map(h => h.text())
-    expect(headingTexts).toContain('Featured Apps')
-    expect(headingTexts).toContain('All Apps')
-  })
-
   it('uses description from remote JSON when available', async () => {
     const wrapper = mountModal()
     await flushPromises()
+    await showAllApps(wrapper)
 
-    const featuredButton = wrapper.find('[data-testid="featured-dapp-button-https-evm-mini-wallet-vercel-app"]')
+    const featuredButton = wrapper.find('[data-testid="dapp-button-https-evm-mini-wallet-vercel-app"]')
     expect(featuredButton.text()).toContain('Test wallet')
   })
 
   it('keeps emitting miniapp_opened when opening an app from the marketplace', async () => {
     const wrapper = mountModal()
     await flushPromises()
+    await showAllApps(wrapper)
 
-    await wrapper.find('[data-testid="open-featured-dapp-button-https-evm-mini-wallet-vercel-app"]').trigger('click')
+    await wrapper.find('[data-testid="open-dapp-button-https-evm-mini-wallet-vercel-app"]').trigger('click')
     await flushPromises()
 
     expect(trackDAppOpened).toHaveBeenCalledWith('https://evm-mini-wallet.vercel.app/', 'EVM Mini Wallet', 'featured')
@@ -804,6 +732,7 @@ describe('mini apps modal', () => {
     const { useMiniApps } = await import('@/stores/mini-apps')
     const store = useMiniApps()
     store.addRecentlyViewed({ url: 'https://app.uniswap.org', name: 'Uniswap', icon: '' })
+    await wrapper.find('header.catalog-bar button[aria-label="Search"]').trigger('click')
     await flushPromises()
 
     const recentTestId = toUrlTestId('https://app.uniswap.org')
@@ -824,6 +753,7 @@ describe('mini apps modal', () => {
     const { useMiniApps } = await import('@/stores/mini-apps')
     const store = useMiniApps()
     store.addRecentlyViewed({ url: 'https://app.uniswap.org', name: 'Uniswap', icon: '' })
+    await wrapper.find('header.catalog-bar button[aria-label="Search"]').trigger('click')
     await flushPromises()
 
     const recentTestId = toUrlTestId('https://app.uniswap.org')
@@ -846,8 +776,8 @@ describe('mini apps modal', () => {
     await flushPromises()
 
     expect(wrapper.find('[data-testid="mini-apps-load-error"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="competition-spotlight"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="featured-dapp-button-https-evm-mini-wallet-vercel-app"]').exists()).toBe(true)
+    await showAllApps(wrapper)
+    expect(wrapper.find('[data-testid="dapp-button-https-evm-mini-wallet-vercel-app"]').exists()).toBe(true)
   })
 
   it('builds the report url only for awesome-list apps', async () => {
@@ -862,18 +792,24 @@ describe('mini apps modal', () => {
     expect(store.getMiniAppReportUrl('https://not-in-the-list.example/')).toBeUndefined()
   })
 
-  it('renders the kebab menu trigger on an awesome-list row', async () => {
+  it('lists recently viewed Mini Apps on the search screen, not on Discover', async () => {
     const wrapper = mountModal()
     await flushPromises()
+    const { useMiniApps } = await import('@/stores/mini-apps')
+    useMiniApps().addRecentlyViewed({ url: 'https://app.uniswap.org', name: 'Uniswap', icon: '' })
+    await flushPromises()
+    const recent = `[data-testid="recent-dapp-button-${toUrlTestId('https://app.uniswap.org')}"]`
 
-    expect(wrapper.find('[data-testid="featured-dapp-menu-https-evm-mini-wallet-vercel-app"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="dapp-menu-https-app-uniswap-org"]').exists()).toBe(true)
+    expect(wrapper.find(recent).exists()).toBe(false)
+    await wrapper.find('header.catalog-bar button[aria-label="Search"]').trigger('click')
+    expect(wrapper.find(recent).exists()).toBe(true)
   })
 
   it('seeds selected user language, fiat, network and app version into the mini-app preShowScript', async () => {
     const { useApp, Fiat } = await import('@/stores/app')
     const wrapper = mountModal()
     await flushPromises()
+    await showAllApps(wrapper)
     const app = useApp()
     app.language = 'es'
     app.selectedFiat = Fiat.EUR

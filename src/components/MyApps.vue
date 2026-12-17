@@ -497,15 +497,23 @@ function pickShape(size: TileSize) {
     showToast({ kind: 'resized', id: CATALOG, from })
 }
 
-async function browse(view: 'discover' | 'search' | 'saved' = 'discover', detail?: Listing, initialCategory?: typeof groups[number]) {
+async function browse(view: 'discover' | 'all' | 'search' | 'saved' = 'discover', detail?: Listing, initialCategory?: typeof groups[number]) {
+  if (browsing.value)
+    return
   deselect()
-  const modal = await showModal(Modal.MiniApps, {
-    componentProps: { view, detailId: detail?.id, initialCategory },
-    analytics: { featureName: 'mini_apps', source: 'my_apps' },
-  })
   browsing.value = true
-  await modal?.onDidDismiss()
-  browsing.value = false
+  try {
+    const modal = await showModal(Modal.MiniApps, {
+      isFullscreen: true,
+      push: true,
+      componentProps: { view, detailId: detail?.id, initialCategory },
+      analytics: { featureName: 'mini_apps', source: 'my_apps' },
+    })
+    await modal?.onDidDismiss()
+  }
+  finally {
+    browsing.value = false
+  }
 }
 
 async function land(id: string) {
@@ -633,7 +641,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </div>
-      <button v-if="library.size === 'portrait'" class="see-all" @click="tap(browse)">
+      <button v-if="library.size === 'portrait'" class="see-all" @click="tap(() => browse('all'))">
         {{ $t('See all {count} apps', { count: library.listings.size.toLocaleString() }) }}<IonIcon :icon="chevronForward" />
       </button>
       <div v-if="tile[1] === 4">
@@ -734,7 +742,7 @@ onBeforeUnmount(() => {
         :exit="app.showAnimations ? { opacity: 0, y: -12 } : undefined" :transition="transition"
       >
         <template v-if="dragging.id === CATALOG">
-          {{ $t('The catalog stays') }}
+          {{ $t("This card can't be removed") }}
         </template>
         <template v-else>
           <span class="bin">

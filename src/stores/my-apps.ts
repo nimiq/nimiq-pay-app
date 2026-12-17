@@ -171,22 +171,27 @@ export const useMyApps = defineStore('my-apps', () => {
   const stats = computed(() => snapshot.value?.apps ?? new Map<string, Stats>())
   const listings = computed(() => new Map(catalog.listings.map(app => [app.id, app])))
   const money = computed(() => [...listings.value.values()].filter(item => groupFor(item) !== 'Other apps'))
-  const trending = computed(() => money.value.filter(item => stats.value.get(item.id)?.uniqueOpens7d || stats.value.get(item.id)?.activeSaves)
-    .sort((a, b) => (stats.value.get(b.id)!.uniqueOpens7d ?? 0) - (stats.value.get(a.id)!.uniqueOpens7d ?? 0)
-      || (stats.value.get(b.id)!.activeSaves ?? 0) - (stats.value.get(a.id)!.activeSaves ?? 0)
-      || a.name.localeCompare(b.name))
-    .slice(0, 10))
-  const grid = computed(() => layout(library.value.shortcuts, library.value.size, listings.value))
-  const pages = computed(() => grid.value.pages)
-  const entries = computed(() => pages.value.flat())
-  const saved = computed(() => entries.value.flatMap(entry => entry.app ?? []))
+  function topOpened(items: Listing[]) {
+    return items.filter(item => stats.value.get(item.id)?.uniqueOpens7d || stats.value.get(item.id)?.activeSaves)
+      .sort((a, b) => (stats.value.get(b.id)!.uniqueOpens7d ?? 0) - (stats.value.get(a.id)!.uniqueOpens7d ?? 0)
+        || (stats.value.get(b.id)!.activeSaves ?? 0) - (stats.value.get(a.id)!.activeSaves ?? 0)
+        || a.name.localeCompare(b.name))
+      .slice(0, 10)
+  }
   const winners = computed(() => [...listings.value.values()]
     .flatMap(app => app.submissions.filter(submission => submission.award).map(submission => ({ app, cycle: competitionCycleNumber(submission.cycle) })))
     .sort((a, b) => b.cycle - a.cycle)
     .map(({ app }) => app))
+  const featured = computed(() => money.value.filter(app => app.featured))
+  const opened = computed(() => topOpened(money.value))
+  const trending = computed(() => opened.value.length ? opened.value : [...new Set([...featured.value, ...winners.value.filter(app => money.value.includes(app))])].slice(0, 10))
+  const grid = computed(() => layout(library.value.shortcuts, library.value.size, listings.value))
+  const pages = computed(() => grid.value.pages)
+  const entries = computed(() => pages.value.flat())
+  const saved = computed(() => entries.value.flatMap(entry => entry.app ?? []))
   const picks = computed(() => [...new Set([
-    ...money.value.filter(app => app.featured),
-    ...trending.value,
+    ...featured.value,
+    ...opened.value,
     ...winners.value,
   ])])
   const unsaved = computed(() => picks.value.filter(app => !saved.value.includes(app)))
@@ -571,7 +576,7 @@ export const useMyApps = defineStore('my-apps', () => {
     void flush()
   })
 
-  return { groupLabels, money, trending, page, arrival, pages, entries, adds: computed(() => grid.value.adds), fits, storageError, retryStorage, ready, saved, picks, promos, popular, stats, listings, size: computed(() => library.value.size), toggle, resize, move, shift, arrangement, restore, metric, endSession }
+  return { groupLabels, money, trending, topOpened, page, arrival, pages, entries, adds: computed(() => grid.value.adds), fits, storageError, retryStorage, ready, saved, picks, promos, popular, stats, listings, size: computed(() => library.value.size), toggle, resize, move, shift, arrangement, restore, metric, endSession }
 })
 
 export function artwork(app: Listing) {
