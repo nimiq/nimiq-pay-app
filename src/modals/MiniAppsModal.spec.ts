@@ -256,30 +256,9 @@ const IonBackButtonStub = defineComponent({
   template: '<button v-bind="$attrs" @click="$emit(\'click\', $event)">Back</button>',
 })
 
-const SwipeToDeleteRowStub = defineComponent({
-  inheritAttrs: false,
-  props: {
-    disabled: { type: Boolean, default: false },
-    deleteLabel: { type: String, default: 'Delete' },
-    deleteTestid: { type: String, default: undefined },
-  },
-  emits: ['delete', 'launch'],
-  template: `
-    <div>
-      <button
-        v-if="deleteTestid"
-        type="button"
-        :data-testid="deleteTestid"
-        :aria-label="deleteLabel"
-        @click="$emit('delete')"
-      >Delete</button>
-      <div @click="$emit('launch')"><slot /></div>
-    </div>
-  `,
-})
-
-function mountModal(component: Component = MiniAppsModal) {
+function mountModal(component: Component = MiniAppsModal, props: Record<string, unknown> = {}) {
   return mount(component, {
+    props,
     global: {
       plugins: [createPinia()],
       mocks: { $t: translate },
@@ -297,7 +276,6 @@ function mountModal(component: Component = MiniAppsModal) {
         AnimatePresence: {
           template: '<div><slot /></div>',
         },
-        SwipeToDeleteRow: SwipeToDeleteRowStub,
       },
     },
   })
@@ -410,6 +388,11 @@ describe('mini apps modal', () => {
     await save.trigger('click')
     expect(save.attributes('aria-pressed')).toBe('true')
     expect(wrapper.text()).toContain('Added to My Apps')
+    await save.trigger('click')
+    expect(save.attributes('aria-pressed')).toBe('false')
+    expect(wrapper.text()).toContain('Removed from My Apps')
+    await wrapper.get('.notice .action').trigger('click')
+    expect(save.attributes('aria-pressed')).toBe('true')
     getHardwareBackHandler()?.(vi.fn())
     await flushPromises()
     expect(wrapper.find('[data-testid="detail-heart"]').exists()).toBe(false)
@@ -418,6 +401,41 @@ describe('mini apps modal', () => {
     await wrapper.get('[aria-label="All My Apps"]').trigger('click')
     expect(wrapper.text()).toContain('Roundtrip')
     expect(wrapper.text()).not.toContain('Uniswap')
+    wrapper.unmount()
+  })
+
+  it('returns to the group list after See all from a detail opened by My Apps', async () => {
+    const wrapper = mountModal(MiniAppsModal, { view: 'discover', detailId: 'evm/1inch' })
+    await flushPromises()
+    await wrapper.get('.detail .section-head button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.detail').exists()).toBe(false)
+    await wrapper.get('[data-testid="dapp-button-https-app-uniswap-org"]').trigger('click')
+    expect(wrapper.get('.detail').text()).toContain('Uniswap')
+    await wrapper.get('.detail .glass').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.detail').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Uniswap')
+    wrapper.unmount()
+  })
+
+  it('counts and opens every app of a matching type, not only the search hits', async () => {
+    const response = miniAppsResponse()
+    for (const app of response.data.apps.slice(1, 3))
+      app.category = 'Games'
+    capacitorHttpGet.mockResolvedValueOnce(response)
+    const wrapper = mountModal()
+    await flushPromises()
+    await wrapper.get('[aria-label="Search"]').trigger('click')
+    await wrapper.get('input').setValue('games')
+    await flushPromises()
+    const row = wrapper.get('.type-row')
+    expect(row.text()).toContain('2 apps')
+    await row.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('1inch')
+    expect(wrapper.text()).toContain('Uniswap')
+    expect(wrapper.text()).not.toContain('Polymarket')
     wrapper.unmount()
   })
 
@@ -480,7 +498,7 @@ describe('mini apps modal', () => {
     await wrapper.findAll('.chips button').find(button => button.text().startsWith('Pay'))!.trigger('click')
     expect(wrapper.get('.top-result').text()).toContain('Uniswap')
     expect(wrapper.get('.top-result').text()).not.toContain('1inch')
-    expect((wrapper.get('.list-bar select').element as HTMLSelectElement).value).toBe('default')
+    expect(wrapper.find('.list-bar').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -725,7 +743,7 @@ describe('mini apps modal', () => {
     expect(trackDAppOpened).toHaveBeenCalledWith('https://evm-mini-wallet.vercel.app/', 'EVM Mini Wallet', 'featured')
   })
 
-  it('removes a recently-viewed entry when its delete option is clicked', async () => {
+  it('clears recently opened Mini Apps from the search screen', async () => {
     const wrapper = mountModal()
     await flushPromises()
 
@@ -738,12 +756,24 @@ describe('mini apps modal', () => {
     const recentTestId = toUrlTestId('https://app.uniswap.org')
     expect(wrapper.find(`[data-testid="recent-dapp-button-${recentTestId}"]`).exists()).toBe(true)
 
-    await wrapper.find(`[data-testid="recent-dapp-delete-${recentTestId}"]`).trigger('click')
+    await wrapper.findAll('.search-head button')[0]!.trigger('click')
     await flushPromises()
 
     expect(wrapper.find(`[data-testid="recent-dapp-button-${recentTestId}"]`).exists()).toBe(false)
-    expect(store.recentlyViewedDApps.find(d => d.url === 'https://app.uniswap.org')).toBeUndefined()
+    expect(store.recentlyViewedDApps).toEqual([])
     expect(openWebView).not.toHaveBeenCalled()
+  })
+
+  it('remembers submitted searches on the search screen', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
+    await wrapper.get('header.catalog-bar button[aria-label="Search"]').trigger('click')
+    await wrapper.get('input').setValue('Uniswap')
+    await wrapper.get('input').trigger('keydown.enter')
+    await wrapper.get('input').setValue('')
+    await flushPromises()
+    expect(wrapper.text()).toContain('Recent searches')
+    expect(wrapper.find('.chips').text()).toContain('Uniswap')
   })
 
   it('still launches the mini-app when a recently-viewed row body is clicked', async () => {

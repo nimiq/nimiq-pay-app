@@ -112,6 +112,19 @@ export const useMiniApps = defineStore('mini-apps', () => {
     { writeDefaults: false },
   )
 
+  const recentSearches = useStorageAsync<string[]>(
+    'miniAppRecentSearches',
+    [],
+    kv(),
+    { writeDefaults: false },
+  )
+
+  function addRecentSearch(term: string) {
+    const value = term.trim()
+    if (value)
+      recentSearches.value = [value, ...recentSearches.value.filter(item => item.toLowerCase() !== value.toLowerCase())].slice(0, MAX_RECENT_DISPLAY)
+  }
+
   const deviceIdConsent = useStorageAsync<Record<string, true>>(
     'miniAppDeviceIdConsent',
     {},
@@ -163,6 +176,11 @@ export const useMiniApps = defineStore('mini-apps', () => {
     if (filtered.length === current.length)
       return
     recentlyViewedDApps.value = filtered
+  }
+
+  function clearRecentlyViewed() {
+    recentDescriptionCache.clear()
+    recentlyViewedDApps.value = []
   }
 
   const trustedUrls = computed(() => {
@@ -304,6 +322,9 @@ export const useMiniApps = defineStore('mini-apps', () => {
     recentDAppsWithDescriptions,
     addRecentlyViewed,
     removeRecentlyViewed,
+    clearRecentlyViewed,
+    recentSearches,
+    addRecentSearch,
     isTrustedMiniAppUrl,
     iconForUrl,
     ensureBestIcon,

@@ -23,6 +23,8 @@ const props = withDefaults(defineProps<{
   subtitleTestid?: string
   iconLoadingTestid?: string
   catalog?: boolean
+  play?: boolean
+  featured?: boolean
   saves?: number
   highlight?: string
 }>(), {
@@ -74,11 +76,11 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
       :disabled="tappable && disabled"
       @click="tappable && (catalog ? emit('details') : emit('open'))"
     >
-      <div class="relative w-14 h-14 shrink-0">
+      <div class="relative shrink-0" :class="featured ? 'w-[72px] h-[72px]' : 'w-14 h-14'">
         <img
           :src="dapp.icon"
           :alt="dapp.name"
-          class="w-14 h-14 rounded-2xl object-contain bg-white outline outline-1 -outline-offset-1 outline-space/[0.06] transition-opacity pointer-events-none"
+          class="w-full h-full rounded-2xl object-contain bg-white outline outline-1 -outline-offset-1 outline-space/[0.06] transition-opacity pointer-events-none"
           :class="{ 'opacity-40': opening }"
           draggable="false"
           loading="lazy"
@@ -99,7 +101,7 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
         <MiniAppTypeBadge v-if="dapp.type" :type="dapp.type" />
       </div>
       <div class="flex flex-col min-w-0">
-        <span class="font-bold text-base truncate">
+        <span class="font-bold truncate" :class="featured ? 'text-lg' : 'text-base'">
           <template v-if="highlight && matchIndex >= 0">
             {{ dapp.name.slice(0, matchIndex) }}<span class="text-sky">{{ dapp.name.slice(matchIndex, matchIndex + highlight.length) }}</span>{{ dapp.name.slice(matchIndex + highlight.length) }}
           </template>
@@ -126,10 +128,11 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
       v-if="catalog" :data-testid="`open-${buttonTestid}`" type="button"
       :aria-label="$t('Open {name}', { name: dapp.name })"
       :disabled="disabled"
-      class="text-sky bg-space/5 rounded-full py-2 px-3 text-sm font-bold"
+      class="rounded-full py-1.5 px-4 text-[15px] leading-5 font-bold"
+      :class="featured ? 'text-white bg-sky' : 'text-sky bg-space/5'"
       @click="emit('open')"
     >
-      {{ $t('Open') }}
+      {{ play ? $t('Play') : $t('Open') }}
     </button>
   </div>
 </template>
