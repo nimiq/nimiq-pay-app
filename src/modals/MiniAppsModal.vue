@@ -742,7 +742,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
               </div>
               <div class="rail recent">
                 <button
-                  v-for="dapp in filteredRecent" :key="dapp.url" v-hold="(event: PointerEvent) => holdMenu(dapp, event)" :data-testid="`recent-dapp-button-${dapp.testId}`"
+                  v-for="dapp in filteredRecent" :key="dapp.url" v-hold="(event: PointerEvent) => holdMenu(dapp, event, 'recent')" :data-testid="`recent-dapp-button-${dapp.testId}`"
                   :disabled="isOpeningAny" @click="openMiniApp(dapp.url, dapp.name, 'recent')"
                 >
                   <MiniAppIcon :src="dapp.icon" :url="dapp.url" />
@@ -1018,7 +1018,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
       <MiniAppDetail
         v-if="detail" :key="detail.id" v-model:dark="detailDark" v-model:pinned="pinned" :listing="detail" :offset="detailOffset" :transition="flowTransition"
         @back="back" @open="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')" @toggle="toggleSave(detail, 'detail')"
-        @details="showDetails" @show-group="showGroup" @menu="holdMenu"
+        @details="showDetails" @show-group="showGroup" @menu="(app, event) => holdMenu(app, event, 'detail')"
       />
     </AnimatePresence>
     <AnimatePresence mode="wait">
