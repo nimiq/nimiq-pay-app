@@ -20,6 +20,7 @@ import { useDevice } from '@/composables/useDevice'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { useModal } from '@/composables/useModal'
 import { i18n } from '@/i18n/i18n-setup'
+import { trackMyAppsDetailViewed, trackMyAppsMetric } from '@/lib/analytics'
 import { shareMiniApp } from '@/lib/mini-app-deeplink'
 import { applyIconFallback } from '@/lib/mini-app-icons'
 import { launchMiniApp, openingMiniAppUrl, warmUpWeb3ProviderScript } from '@/lib/mini-app-launcher'
@@ -127,11 +128,19 @@ const hero = computed(() => topPicks.value[heroPosition.value])
 const showHero = computed(() => browse.value && !!hero.value && !isFilterActive.value && !selectedType.value)
 const browsing = computed(() => browse.value && !detail.value)
 const bar = ref<HTMLElement>()
+const tabsNav = ref<HTMLElement>()
+const tabX = ref<number>()
+const { width: tabsWidth } = useElementSize(tabsNav)
+watch([tabsNav, tabsWidth, category, language], () => {
+  const button = tabsNav.value?.querySelector<HTMLElement>('[aria-pressed=true]')
+  tabX.value = button?.offsetWidth ? button.offsetLeft + button.offsetWidth / 2 - 11 : undefined
+}, { flush: 'post' })
 const heroCard = ref<HTMLElement>()
 const { height: barHeight } = useElementSize(bar, undefined, { box: 'border-box' })
 const { height: heroHeight } = useElementSize(heroCard, undefined, { box: 'border-box' })
 const { y: scrolled } = useScroll(catalogScroll)
 const solid = computed(() => !showHero.value || scrolled.value > heroHeight.value - barHeight.value - 24)
+const frosted = computed(() => scrolled.value > 0)
 const compact = computed(() => new Intl.NumberFormat(language.value, { notation: 'compact', maximumFractionDigits: 1 }))
 const curated = computed(() => !category.value && !library.topOpened(library.money).length)
 const ranks = computed(() => category.value ? library.topOpened(current.value.flatMap(app => app.id ? library.listings.get(app.id) ?? [] : [])) : library.trending)
@@ -212,7 +221,10 @@ const growing = computed(() => library.money.filter(app => ['Save', 'Earn'].incl
 const newest = computed(() => library.money.filter(app => dates.value.has(app.id)).sort((a, b) => dates.value.get(b.id)! - dates.value.get(a.id)!))
 const thisWeek = computed(() => newest.value.filter(app => dates.value.get(app.id)! >= Date.now() - 7 * 86400_000))
 const fresh = computed(() => {
-  const apps = (thisWeek.value.length ? thisWeek.value : newest.value).slice(0, 12)
+  const apps = (thisWeek.value.length ? thisWeek.value : newest.value).slice(0, 12).map(app => ({
+    ...app,
+    row: { name: app.name, url: app.url, icon: app.logo || store.iconForUrl(app.url), description: app.submissions[0]?.tagline || app.description, type: app.type ?? undefined },
+  }))
   return Array.from({ length: Math.ceil(apps.length / 3) }, (_, i) => apps.slice(i * 3, i * 3 + 3))
 })
 // Keep native webview and action sheet navigation ahead of Ionic's modal dismissal.
@@ -318,6 +330,12 @@ watch(category, (value) => {
   heroIndex.value = 0
   if (!value && browse.value)
     library.metric({ event: 'catalog_view', tab: 'discover' })
+  else if (value)
+    trackMyAppsMetric({ event: 'catalog_view', tab: value })
+}, { immediate: true })
+watch(detailId, (id) => {
+  if (id)
+    trackMyAppsDetailViewed(id)
 }, { immediate: true })
 watch([category, browse], () => {
   sort.value = 'default'
@@ -325,11 +343,14 @@ watch([category, browse], () => {
 watch(typeFilter, () => {
   selectedType.value = ''
 })
-watch([selectedType, category, searchQuery, typeFilter, sort, savedOnly], () => {
+const listInputs = [selectedType, category, searchQuery, typeFilter, sort, savedOnly]
+watch(listInputs, () => {
   limit.value = 20
+})
+watch(listInputs, () => {
   if (catalogScroll.value)
     catalogScroll.value.scrollTop = 0
-})
+}, { flush: 'post' })
 const tab = computed(() => category.value ? groups.indexOf(category.value) + 1 : 0)
 watch(() => [tab.value, browse.value, searching.value, savedOnly.value, sort.value, selectedType.value, typeFilter.value] as const, (now, before) => {
   const body = catalogScroll.value?.querySelector('.catalog-body')
@@ -585,7 +606,7 @@ function openMenu(context: MiniAppMenuContext) {
         class="ion-content-scroll-host mini-apps-flow-step h-full overflow-y-auto"
         :class="{ 'bg-[#f8f8f8]': browse }"
       >
-        <header v-if="browse" ref="bar" class="catalog-bar" :class="{ solid, frosted: scrolled > 0 }">
+        <header v-if="browse" ref="bar" class="catalog-bar" :class="{ solid, frosted }">
           <div class="flex items-center gap-2">
             <button class="round" :aria-label="$t('Back')" @click="back">
               <IonIcon :icon="chevronBack" />
@@ -600,15 +621,14 @@ function openMenu(context: MiniAppMenuContext) {
               <IonIcon :icon="heartOutline" />
             </button>
           </div>
-          <nav class="tabs">
+          <nav ref="tabsNav" class="tabs">
             <button :aria-pressed="!category" @click="category = ''; sort = 'default'; typeFilter = 'all'">
               {{ $t('Discover') }}
-              <motion.span v-if="!category" :layout-id="showAnimations ? 'catalog-tab' : undefined" :transition="flowTransition" />
             </button>
             <button v-for="group in groups.slice(0, 3)" :key="group" :aria-pressed="category === group" @click="category = group">
               {{ library.groupLabels[group] }}
-              <motion.span v-if="category === group" :layout-id="showAnimations ? 'catalog-tab' : undefined" :transition="flowTransition" />
             </button>
+            <span v-if="tabX !== undefined" class="tab-line" :class="{ animated: showAnimations }" :style="{ transform: `translateX(${tabX}px)` }" />
           </nav>
         </header>
         <div v-if="showHero && hero" ref="heroCard" class="shrink-0" :style="{ marginTop: `-${barHeight}px` }">
@@ -616,12 +636,7 @@ function openMenu(context: MiniAppMenuContext) {
             :key="hero.id" v-impression :data-app-id="hero.id" data-rail-id="hero" :data-position="heroPosition" class="hero" :class="{ animated: showAnimations }"
             @pointerdown="stopHero()" @click="library.metric({ event: 'tap', appId: hero.id, railId: 'hero', position: heroPosition })"
           >
-            <motion.img
-              :src="artwork(hero)" alt="" referrerpolicy="no-referrer"
-              :initial="showAnimations ? { opacity: 0.5, scale: 1.035 } : false"
-              :animate="{ opacity: 1, scale: 1 }" :transition="flowTransition"
-              @error="applyIconFallback($event, hero.url)"
-            />
+            <img :src="artwork(hero)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, hero.url)">
             <span class="badge">{{ category ? $t('Featured in {group}', { group: library.groupLabels[category] }) : library.groupLabels[groupFor(hero)] }}</span>
             <button class="hero-title" @click="showDetails(hero.id)">
               <strong>{{ hero.name }}</strong>
@@ -639,12 +654,11 @@ function openMenu(context: MiniAppMenuContext) {
               <button class="primary" :disabled="isOpeningAny" @click="openMiniApp(hero.url, hero.name, 'featured', hero, 'hero')">
                 <IonIcon v-if="hero.category === 'Games'" :icon="play" />{{ hero.category === 'Games' ? $t('Play') : $t('Open') }}
               </button>
-              <motion.button
-                :while-press="showAnimations ? { scale: 0.82 } : undefined" :transition="flowTransition"
-                class="round" :class="{ kept: selectedIds.has(hero.id) }" :aria-pressed="selectedIds.has(hero.id)" :aria-label="$t('My Apps')" :disabled="!library.ready" @click="toggleSave(hero, 'hero')"
+              <button
+                class="round" :class="{ kept: selectedIds.has(hero.id), press: showAnimations }" :aria-pressed="selectedIds.has(hero.id)" :aria-label="$t('My Apps')" :disabled="!library.ready" @click="toggleSave(hero, 'hero')"
               >
                 <IonIcon :icon="selectedIds.has(hero.id) ? heart : heartOutline" />
-              </motion.button>
+              </button>
               <button class="round" :aria-label="$t('About')" @click="showDetails(hero.id)">
                 <IonIcon :icon="informationCircleOutline" />
               </button>
@@ -819,16 +833,17 @@ function openMenu(context: MiniAppMenuContext) {
               </div>
               <div class="rail">
                 <div v-for="(column, c) in fresh" :key="c" class="fresh">
-                  <MiniAppRow
-                    v-for="(app, i) in column" :key="app.id" v-impression :data-app-id="app.id" data-rail-id="new" :data-position="c * 3 + i"
-                    :dapp="{ name: app.name, url: app.url, icon: app.logo || store.iconForUrl(app.url), description: app.submissions[0]?.tagline || app.description, type: app.type ?? undefined }"
-                    :catalog="true"
-                    :opening="isOpeningUrl(app.url)"
-                    :disabled="isOpeningAny"
-                    @open="openMiniApp(app.url, app.name, 'featured', app, 'rail')"
-                    @details="library.metric({ event: 'tap', appId: app.id, railId: 'new', position: c * 3 + i }); showDetails(app.id)"
-                    @menu="openMenu"
-                  />
+                  <div v-for="(app, i) in column" :key="app.id" v-impression :data-app-id="app.id" data-rail-id="new" :data-position="c * 3 + i">
+                    <MiniAppRow
+                      :dapp="app.row"
+                      :catalog="true"
+                      :opening="isOpeningUrl(app.url)"
+                      :disabled="isOpeningAny"
+                      @open="openMiniApp(app.url, app.name, 'featured', app, 'rail')"
+                      @details="library.metric({ event: 'tap', appId: app.id, railId: 'new', position: c * 3 + i }); showDetails(app.id)"
+                      @menu="openMenu"
+                    />
+                  </div>
                 </div>
               </div>
             </section>
@@ -1008,12 +1023,11 @@ function openMenu(context: MiniAppMenuContext) {
             <button class="open" :disabled="isOpeningAny" @click="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')">
               <IonIcon v-if="detail.category === 'Games'" :icon="play" />{{ detail.category === 'Games' ? $t('Play') : $t('Open') }}
             </button>
-            <motion.button
-              :while-press="showAnimations ? { scale: 0.82 } : undefined" :transition="flowTransition"
-              class="round heart" :class="{ kept: selectedIds.has(detail.id) }" data-testid="detail-heart" :aria-label="$t('My Apps')" :aria-pressed="selectedIds.has(detail.id)" :disabled="!library.ready" @click="toggleSave(detail, 'detail')"
+            <button
+              class="round heart" :class="{ kept: selectedIds.has(detail.id), press: showAnimations }" data-testid="detail-heart" :aria-label="$t('My Apps')" :aria-pressed="selectedIds.has(detail.id)" :disabled="!library.ready" @click="toggleSave(detail, 'detail')"
             >
               <IonIcon :icon="selectedIds.has(detail.id) ? heart : heartOutline" />
-            </motion.button>
+            </button>
           </div>
           <p v-if="selectedIds.has(detail.id)" class="hint">
             <IonIcon :icon="heart" class="text-[#ff6b3d]" />{{ $t('In your My Apps, page {page}', { page: pageOf(detail.id) }) }}
@@ -1072,7 +1086,7 @@ function openMenu(context: MiniAppMenuContext) {
         </div>
       </motion.section>
     </AnimatePresence>
-    <AnimatePresence>
+    <AnimatePresence mode="wait">
       <motion.aside
         v-if="detail && pinned" key="detail-bar" class="detail-bar"
         :initial="showAnimations ? { y: '100%' } : false" :animate="{ y: 0 }" :exit="showAnimations ? { y: '100%' } : undefined" :transition="flowTransition"
@@ -1153,13 +1167,14 @@ function openMenu(context: MiniAppMenuContext) {
 .catalog-bar h1 { color: inherit; }
 .catalog-bar .round { width: 34px; height: 34px; font-size: 18px; background: #ffffff26; }
 .catalog-bar.solid .round { background: #1f23480f; }
-.tabs { display: flex; gap: 24px; padding: 8px 8px 0; }
+.tabs { position: relative; display: flex; gap: 24px; padding: 8px 8px 0; }
 .tabs button { position: relative; font-size: 16px; font-weight: 700; padding: 6px 0 10px; color: #ffffff99; transition: color .2s ease-out; }
 .tabs button[aria-pressed=true] { color: white; }
 .solid .tabs button { color: #1f23487a; }
 .solid .tabs button[aria-pressed=true] { color: #1f2348; }
-.tabs button span { position: absolute; left: 50%; bottom: 2px; width: 22px; margin-left: -11px; height: 3px; border-radius: 2px; background: white; }
-.solid .tabs button span { background: #0582ca; }
+.tab-line { position: absolute; left: 0; bottom: 2px; width: 22px; height: 3px; border-radius: 2px; background: white; }
+.tab-line.animated { transition: transform .22s ease-out; }
+.solid .tab-line { background: #0582ca; }
 .chips, .rail { overflow-x: auto; scrollbar-width: none; align-items: stretch; scroll-snap-type: x proximity; }
 .rail { margin: 0 -24px; padding: 0 24px; scroll-padding: 0 24px; gap: 14px; }
 .rail > * { scroll-snap-align: start; }
@@ -1170,6 +1185,8 @@ function openMenu(context: MiniAppMenuContext) {
 .round { display: grid; place-items: center; flex: none; background: #1f23480c; border-radius: 50%; width: 40px; height: 40px; font-size: 20px; }
 .hero { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 12px; flex-shrink: 0; min-height: min(660px, 88dvh); padding: 0 24px 60px; background: #1f2348; color: white; text-align: left; }
 .hero > img { position: absolute; inset: 0 0 auto; width: 100%; height: 68%; object-fit: cover; }
+.hero.animated > img { animation: hero-art .22s ease-out; }
+@keyframes hero-art { from { opacity: .5; transform: scale(1.035); } }
 .hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, #1f2348 0, #1f234866 14%, #1f234800 30%, #1f234800 42%, #1f2348d9 62%, #1f2348 72%); }
 .hero > :not(img) { position: relative; z-index: 1; }
 .badge { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 4px 8px; border-radius: 6px; background: #0582ca; }
@@ -1256,6 +1273,8 @@ function openMenu(context: MiniAppMenuContext) {
 .open { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; height: 52px; padding: 0 24px; border-radius: 999px; background: var(--radial-gradient-light-blue); color: white; font-size: 17px; font-weight: 700; }
 .open:disabled { opacity: .6; }
 .heart { width: 52px; height: 52px; font-size: 22px; background: #ffffff24; color: white; transition: background-color .2s ease-out, color .2s ease-out; }
+.press { transition: transform .22s ease-out, background-color .2s ease-out, color .2s ease-out; }
+.press:active:not(:disabled) { transform: scale(.82); }
 .heart.kept ion-icon { animation: pop .35s cubic-bezier(0.175,0.885,0.32,1.275); }
 @keyframes pop { from { transform: scale(.4); } }
 .heart.kept { background: white; color: #ff6b3d; }

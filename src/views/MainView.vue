@@ -60,10 +60,11 @@ const { isProcessingRemote, isSyncingWallets, isConsensusNeeded, isScannerActive
 const { localBalance } = storeToRefs(useLocalWallet())
 
 const homeOutlet = ref<InstanceType<typeof IonRouterOutlet>>()
-const pageOffset = () => -(library?.page ?? 0) * window.innerWidth
+let viewportWidth = window.innerWidth
+const pageOffset = () => -(library?.page ?? 0) * viewportWidth
 const pagerOffset = useMotionValue(pageOffset())
-const appsPanelX = useTransform(pagerOffset, offset => Math.max(offset + window.innerWidth, 0))
-const appsPagesX = useTransform(pagerOffset, offset => Math.min(offset + window.innerWidth, 0))
+const appsPanelX = useTransform(pagerOffset, offset => Math.max(offset + viewportWidth, 0))
+const appsPagesX = useTransform(pagerOffset, offset => Math.min(offset + viewportWidth, 0))
 const sliding = ref(false)
 let swipe: { x: number, y: number, page: number, origin: number, locked: boolean, samples: { x: number, time: number }[], listeners: AbortController } | undefined
 useMotionValueEvent(pagerOffset, 'change', (offset) => {
@@ -90,6 +91,7 @@ function settlePager(velocity = pagerOffset.getVelocity()) {
 }
 watch(() => library?.page, () => swipe?.locked || settlePager(), { flush: 'sync' })
 useEventListener(window, 'resize', () => {
+  viewportWidth = window.innerWidth
   if (swipe?.locked)
     return
   pagerOffset.jump(pageOffset())
@@ -117,7 +119,7 @@ function startPageSwipe(event: TouchEvent) {
     || (node.scrollWidth > node.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(node).overflowX))))) {
     return
   }
-  const page = Math.max(0, Math.min(library.pages.length, Math.round(-pagerOffset.get() / window.innerWidth)))
+  const page = Math.max(0, Math.min(library.pages.length, Math.round(-pagerOffset.get() / viewportWidth)))
   swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY, page, origin: 0, locked: false, samples: [], listeners: new AbortController() }
   const { signal } = swipe.listeners
   event.target?.addEventListener('touchend', event => finishPageSwipe(event as TouchEvent), { signal })
@@ -145,7 +147,7 @@ function movePageSwipe(event: TouchEvent) {
   }
   event.preventDefault()
   swipe.samples = [...swipe.samples.filter(sample => event.timeStamp - sample.time < 100), { x: event.touches[0].clientX, time: event.timeStamp }]
-  const min = -library.pages.length * window.innerWidth
+  const min = -library.pages.length * viewportWidth
   const offset = swipe.origin + dx
   pagerOffset.set(offset > 0 ? offset / 4 : offset < min ? min + (offset - min) / 4 : offset)
 }
@@ -157,7 +159,7 @@ function finishPageSwipe(event: TouchEvent) {
   const first = samples.find(sample => event.timeStamp - sample.time < 100) ?? samples[0]
   const elapsed = event.timeStamp - first.time
   const velocity = elapsed > 0 ? (event.changedTouches[0].clientX - first.x) / elapsed * 1000 : 0
-  const position = -pagerOffset.get() / window.innerWidth
+  const position = -pagerOffset.get() / viewportWidth
   const target = Math.abs(velocity) > 300 ? (velocity < 0 ? Math.ceil(position) : Math.floor(position)) : Math.round(position)
   endPageSwipe(Math.max(0, page - 1, Math.min(library.pages.length, page + 1, target)), velocity)
 }

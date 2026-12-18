@@ -12,6 +12,7 @@ import ArrowUpRightIcon from '@/components/icons/arrow-up-right.vue'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { Modal, useModal } from '@/composables/useModal'
 import { i18n } from '@/i18n/i18n-setup'
+import { trackMyAppsLayoutChanged } from '@/lib/analytics'
 import { shareMiniApp } from '@/lib/mini-app-deeplink'
 import { applyIconFallback } from '@/lib/mini-app-icons'
 import { cancelMiniAppLaunch, launchMiniApp, openingMiniAppUrl } from '@/lib/mini-app-launcher'
@@ -370,6 +371,10 @@ function move(event: PointerEvent) {
   }
 }
 
+function placement(items: ReturnType<typeof library.arrangement>) {
+  return items.map(item => `${item.id}:${!!item.breakBefore}`).join()
+}
+
 function release(event?: PointerEvent) {
   clearTimeout(timer)
   clearTimeout(edgeTimer)
@@ -386,6 +391,8 @@ function release(event?: PointerEvent) {
     }
     if (dropped)
       remove(id, order)
+    else if (placement(library.arrangement()) !== placement(order))
+      trackMyAppsLayoutChanged({ action: 'reorder', appId: id })
     dragging.value = undefined
     overRemove.value = false
     deselect()
@@ -394,8 +401,11 @@ function release(event?: PointerEvent) {
     const { id, from } = resizing.value
     resizing.value = undefined
     frame.value = undefined
-    if (library.entries.find(entry => entry.id === id)?.size !== from)
+    const size = library.entries.find(entry => entry.id === id)?.size
+    if (size !== from) {
       showToast({ kind: 'resized', id, from })
+      trackMyAppsLayoutChanged({ action: 'resize', appId: id, size })
+    }
   }
   pressed = undefined
 }
@@ -493,8 +503,10 @@ function pickShape(size: TileSize) {
   library.resize(size)
   selected.value = CATALOG
   card.value = false
-  if (library.size !== from)
+  if (library.size !== from) {
     showToast({ kind: 'resized', id: CATALOG, from })
+    trackMyAppsLayoutChanged({ action: 'resize', appId: CATALOG, size: library.size })
+  }
 }
 
 async function browse(view: 'discover' | 'all' | 'search' | 'saved' = 'discover', detail?: Listing, initialCategory?: typeof groups[number]) {

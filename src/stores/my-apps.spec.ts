@@ -13,6 +13,8 @@ const request = vi.fn()
 const getInfo = vi.fn()
 const preferences = new Map<string, string>()
 const flags = reactive({ myAppsDefaults: [] as string[] })
+const { trackMyAppsMetric } = vi.hoisted(() => ({ trackMyAppsMetric: vi.fn() }))
+vi.mock('@/lib/analytics', () => ({ trackMyAppsMetric }))
 vi.mock('./app', () => ({ kv: () => storage }))
 vi.mock('./feature-flags', () => ({ useFeatureFlags: () => flags }))
 vi.mock('@capacitor/preferences', () => ({ Preferences: {
@@ -255,6 +257,22 @@ describe('my Apps', () => {
     expect(parseSnapshot({ ...data, apps: [...data.apps, ...data.apps] }, now)).toBeUndefined()
     data.apps[0].activeSaves = 9
     expect(parseSnapshot(data, now)).toBeUndefined()
+  })
+
+  it('reports adds, removes and metrics to PostHog when stats reporting is off', async () => {
+    trackMyAppsMetric.mockReset()
+    const store = useMyApps()
+    await flushPromises()
+    store.toggle(shop, 'detail')
+    store.toggle(shop, 'my_apps')
+    store.metric({ event: 'search', hasResults: false })
+    await flushPromises()
+    expect(trackMyAppsMetric.mock.calls.map(([metric]) => metric)).toEqual([
+      { event: 'add', appId: shop, source: 'detail' },
+      { event: 'remove', appId: shop, source: 'my_apps' },
+      { event: 'search', hasResults: false },
+    ])
+    expect(request.mock.calls.some(([, init]) => init.method === 'POST')).toBe(false)
   })
 
   it('skips reporting in native debug builds with the production bundle ID', async () => {

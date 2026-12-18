@@ -8,6 +8,7 @@ import * as v from 'valibot'
 import { computed, onScopeDispose, ref, shallowRef, watchEffect } from 'vue'
 import { i18n } from '@/i18n/i18n-setup'
 import { isTestnet } from '@/lib'
+import { trackMyAppsMetric } from '@/lib/analytics'
 import { sha256Hex } from '@/lib/crypto'
 import { getDeviceIdentifier } from '@/lib/device-identifier'
 import { kv } from './app'
@@ -42,7 +43,7 @@ export const CATALOG = 'catalog'
 export const COLUMNS = 4
 export const ROWS = 6
 export type Source = 'my_apps' | 'catalog_tile' | 'hero' | 'rail' | 'search' | 'see_all' | 'detail' | 'recent' | 'keep_close'
-type Metric
+export type MyAppsMetric
   = | { event: 'open' | 'add' | 'remove', appId: string, source: Source }
     | { event: 'search', hasResults: boolean }
     | { event: 'impression' | 'tap', appId: string, railId: 'hero' | 'trending' | 'play_earn' | 'new', position: number }
@@ -366,7 +367,8 @@ export const useMyApps = defineStore('my-apps', () => {
     }
   }
 
-  function metric(event: Metric) {
+  function metric(event: MyAppsMetric) {
+    trackMyAppsMetric(event)
     if (!reporting)
       return
     const scope = 'appId' in event ? stats.value.get(event.appId)?.scope : undefined
@@ -387,8 +389,8 @@ export const useMyApps = defineStore('my-apps', () => {
     if (reporting) {
       state.pending = state.pending.filter(item => item.appId !== appId)
       state.pending.push({ appId, changedAt, action, scope: scope ?? previous?.scope ?? stats.value.get(appId)?.scope })
-      metric({ event: action === 'remove' ? 'remove' : 'add', appId, source })
     }
+    metric({ event: action === 'remove' ? 'remove' : 'add', appId, source })
     return changedAt
   }
 

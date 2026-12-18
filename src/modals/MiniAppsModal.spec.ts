@@ -95,6 +95,8 @@ const {
   trackDAppClosed,
   trackFeatureOpened,
   trackDAppOpened,
+  trackMyAppsDetailViewed,
+  trackMyAppsMetric,
 } = vi.hoisted(() => ({
   openWebView: vi.fn(() => Promise.resolve({ id: 'main-webview' })),
   browserOpen: vi.fn(() => Promise.resolve()),
@@ -112,6 +114,8 @@ const {
   trackDAppClosed: vi.fn(),
   trackFeatureOpened: vi.fn(),
   trackDAppOpened: vi.fn(),
+  trackMyAppsDetailViewed: vi.fn(),
+  trackMyAppsMetric: vi.fn(),
   isDevState: { value: false },
   miniAppActiveState: { value: false },
   capacitorHttpGet: vi.fn((_options?: { url: string }): Promise<{ status: number, data: unknown }> => Promise.resolve({ status: 200, data: {} })),
@@ -214,6 +218,8 @@ vi.mock('@/lib/analytics', () => ({
   trackDAppClosed,
   trackFeatureOpened,
   trackDAppOpened,
+  trackMyAppsDetailViewed,
+  trackMyAppsMetric,
 }))
 
 vi.mock('@/lib', () => ({
@@ -332,6 +338,8 @@ describe('mini apps modal', () => {
     trackDAppClosed.mockReset()
     trackFeatureOpened.mockReset()
     trackDAppOpened.mockReset()
+    trackMyAppsDetailViewed.mockReset()
+    trackMyAppsMetric.mockReset()
     isDevState.value = false
     miniAppActiveState.value = false
     capacitorHttpGet.mockReset()
@@ -401,6 +409,18 @@ describe('mini apps modal', () => {
     await wrapper.get('[aria-label="All My Apps"]').trigger('click')
     expect(wrapper.text()).toContain('Roundtrip')
     expect(wrapper.text()).not.toContain('Uniswap')
+    wrapper.unmount()
+  })
+
+  it('reports catalog tabs and app details to PostHog', async () => {
+    const wrapper = mountModal(MiniAppsModal, { view: 'discover', detailId: 'evm/1inch' })
+    await flushPromises()
+    expect(trackMyAppsDetailViewed).toHaveBeenCalledWith('evm/1inch')
+    expect(trackMyAppsMetric).toHaveBeenCalledWith({ event: 'catalog_view', tab: 'discover' })
+    await wrapper.get('.detail .glass').trigger('click')
+    await flushPromises()
+    await wrapper.findAll('.tabs button').find(button => button.text() === 'Pay')!.trigger('click')
+    expect(trackMyAppsMetric).toHaveBeenCalledWith({ event: 'catalog_view', tab: 'Pay' })
     wrapper.unmount()
   })
 

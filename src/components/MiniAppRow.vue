@@ -2,10 +2,10 @@
 import type { MiniAppMenuContext, RowDApp } from '@/stores/mini-apps'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { IonIcon, IonSkeletonText } from '@ionic/vue'
-import { onLongPress, useIntersectionObserver } from '@vueuse/core'
+import { onLongPress } from '@vueuse/core'
 import { heartOutline } from 'ionicons/icons'
 import { motion } from 'motion-v'
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import LoadingSpinnerIcon from '@/components/icons/loading-spinner.vue'
 import MiniAppTypeBadge from '@/components/MiniAppTypeBadge.vue'
 import { applyIconFallback } from '@/lib/mini-app-icons'
@@ -53,16 +53,40 @@ function onMenu() {
   })
 }
 
-const saveCount = computed(() => props.saves ? new Intl.NumberFormat(useApp().language, { notation: 'compact', maximumFractionDigits: 1 }).format(props.saves) : '')
+const saveCount = computed(() => {
+  if (!props.saves)
+    return ''
+  const language = useApp().language
+  const format = compactFormats.get(language) ?? new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 })
+  compactFormats.set(language, format)
+  return format.format(props.saves)
+})
 const matchIndex = computed(() => props.highlight ? props.dapp.name.toLowerCase().indexOf(props.highlight.toLowerCase()) : -1)
 const rootEl = ref<HTMLElement>()
 onLongPress(rootEl, () => !props.disabled && onMenu(), { delay: 450, distanceThreshold: 10 })
-const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
-  if (entry?.isIntersecting) {
-    void useMiniApps().ensureBestIcon(props.dapp.url)
-    stop()
-  }
-})
+onMounted(() => observeIcon(rootEl.value!, () => void useMiniApps().ensureBestIcon(props.dapp.url)))
+onBeforeUnmount(() => iconObserver?.unobserve(rootEl.value!))
+</script>
+
+<script lang="ts">
+const compactFormats = new Map<string, Intl.NumberFormat>()
+const iconRequests = new WeakMap<Element, () => void>()
+let iconObserver: IntersectionObserver | undefined
+
+function observeIcon(element: Element, request: () => void) {
+  iconObserver ??= typeof IntersectionObserver === 'undefined'
+    ? undefined
+    : new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting)
+            continue
+          iconRequests.get(entry.target)?.()
+          iconObserver?.unobserve(entry.target)
+        }
+      })
+  iconRequests.set(element, request)
+  iconObserver?.observe(element)
+}
 </script>
 
 <template>
@@ -108,19 +132,16 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
           <template v-else>{{ dapp.name }}</template>
         </span>
         <IonSkeletonText v-if="descriptionLoading" :animated="true" class="h-4 w-3/4 rounded" />
-        <motion.span
+        <span
           v-else
           :key="dapp.description || dapp.url"
           :data-testid="subtitleTestid"
-          class="text-sm text-space/50 truncate"
-          :initial="{ opacity: 0, y: 4 }"
-          :animate="{ opacity: 1, y: 0 }"
-          :transition="{ duration: 0.16, ease: 'easeOut' }"
+          class="subtitle text-sm text-space/50 truncate"
         >
           <template v-if="saveCount">
             <IonIcon :icon="heartOutline" class="align-[-2px]" /> {{ saveCount }} ·
           </template>{{ dapp.description || dapp.url }}
-        </motion.span>
+        </span>
       </div>
     </component>
 
@@ -136,3 +157,8 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
     </button>
   </div>
 </template>
+
+<style scoped>
+.subtitle { animation: subtitle-in 0.16s ease-out; }
+@keyframes subtitle-in { from { opacity: 0; transform: translateY(4px); } }
+</style>
