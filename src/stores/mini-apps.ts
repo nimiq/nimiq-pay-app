@@ -9,6 +9,7 @@ import { kv, kvPreferences } from '@/stores/app'
 import { useMiniAppCatalog } from '@/stores/mini-app-catalog'
 
 const REPORT_BASE = 'https://nimpay.app/miniapps'
+const ABUSE_REPORT_FORM = 'https://github.com/nimiq/awesome/issues/new'
 
 const BEST_ICON_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -32,10 +33,11 @@ export interface RowDApp {
   type?: MiniAppType
 }
 
+export type MiniAppMenuApp = Pick<RowDApp, 'name' | 'url' | 'icon'>
+
 export interface MiniAppMenuContext {
-  app: Pick<RowDApp, 'name' | 'url' | 'icon'>
-  reportUrl?: string
-  removable: boolean
+  app: MiniAppMenuApp
+  anchor: DOMRect
 }
 
 type SearchedDescriptionState = 'loading' | 'done'
@@ -218,6 +220,10 @@ export const useMiniApps = defineStore('mini-apps', () => {
     return logo || bestIcons.value[origin]?.url || getFaviconUrl(url)
   }
 
+  function logoFor(app: { logo: string, url: string }): string {
+    return app.logo || iconForUrl(app.url)
+  }
+
   async function ensureBestIcon(url: string) {
     const origin = safeOrigin(url)
     const checkedAt = bestIcons.value[origin]?.checkedAt ?? 0
@@ -237,10 +243,12 @@ export const useMiniApps = defineStore('mini-apps', () => {
     }
   }
 
-  function getMiniAppReportUrl(url: string): string | undefined {
+  function getMiniAppReportUrl(url: string): string {
     const target = stripTrailingSlash(url)
     const remote = curatedApps.value.find(r => stripTrailingSlash(r.url) === target)
-    return remote ? `${REPORT_BASE}/${remote.type}/${remote.slug}/report` : undefined
+    if (remote)
+      return `${REPORT_BASE}/${remote.type}/${remote.slug}/report`
+    return `${ABUSE_REPORT_FORM}?${new URLSearchParams({ template: 'report-abuse.yml', listing_type: 'Mini app', target: url })}`
   }
 
   const recentDAppsForDisplay = computed(() => recentlyViewedDApps.value.slice(0, MAX_RECENT_DISPLAY))
@@ -327,6 +335,7 @@ export const useMiniApps = defineStore('mini-apps', () => {
     addRecentSearch,
     isTrustedMiniAppUrl,
     iconForUrl,
+    logoFor,
     ensureBestIcon,
     getMiniAppReportUrl,
     deviceIdConsent,

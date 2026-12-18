@@ -347,16 +347,8 @@ export type Web3RequestType
     | `nimiq_staking_${string}`
     | 'request_device_identifier'
 
-export function trackMyAppsMetric({ event, ...props }: MyAppsMetric): void {
-  capture(`my_apps_${event}`, Object.fromEntries(Object.entries(props).map(([key, value]) => [key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`), value])))
-}
-
-export function trackMyAppsDetailViewed(appId: string): void {
-  capture('my_apps_detail_viewed', { app_id: appId })
-}
-
-export function trackMyAppsLayoutChanged(props: { action: 'reorder' | 'resize', appId: string, size?: TileSize }): void {
-  capture('my_apps_layout_changed', { action: props.action, app_id: props.appId, ...(props.size ? { size: props.size } : {}) })
+export function trackMyAppsMetric({ event, ...props }: MyAppsMetric | { event: 'detail_viewed', appId: string } | { event: 'layout_changed', action: 'reorder' | 'resize', appId: string, size?: TileSize }): void {
+  capture(`my_apps_${event}`, Object.fromEntries(Object.entries(props).flatMap(([key, value]) => value === undefined ? [] : [[key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`), value]])))
 }
 
 export function trackDAppOpened(url: string, name: string, source: DAppOpenSource): void {

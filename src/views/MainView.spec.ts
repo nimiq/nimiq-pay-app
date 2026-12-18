@@ -146,6 +146,14 @@ vi.mock('@/components/icons/WorldIcon.vue', () => ({
   }),
 }))
 
+vi.mock('@/components/MyApps.vue', () => ({
+  __esModule: true,
+  default: defineComponent({
+    name: 'MyApps',
+    template: '<div data-testid="my-apps" />',
+  }),
+}))
+
 vi.mock('@/components/PaymentRequestDetectedNotification.vue', () => ({
   default: defineComponent({
     name: 'PaymentRequestDetectedNotification',

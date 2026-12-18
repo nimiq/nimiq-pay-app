@@ -273,7 +273,7 @@ describe('useMiniApps remote catalog', () => {
     expect(store.nonFeaturedDApps).toMatchObject([{ name: entry.name, icon: entry.logo, type: undefined }])
     expect(store.iconForUrl(url)).toBe(entry.logo)
     expect(store.isTrustedMiniAppUrl(url)).toBe(false)
-    expect(store.getMiniAppReportUrl(url)).toBeUndefined()
+    expect(store.getMiniAppReportUrl(url)).toBe(`https://github.com/nimiq/awesome/issues/new?template=report-abuse.yml&listing_type=Mini+app&target=${encodeURIComponent(url)}`)
     expect(store.isTrustedMiniAppUrl(remoteApp.url)).toBe(true)
     expect(store.getMiniAppReportUrl(remoteApp.url)).toBe('https://nimpay.app/miniapps/nimiq/cinima/report')
   })

@@ -11,7 +11,6 @@ import {
   trackDeepLinkReplayedAfterUnlock,
   trackFeatureOpened,
   trackFundsBlocked,
-  trackMyAppsLayoutChanged,
   trackMyAppsMetric,
   trackPaymentFailed,
   trackPaymentUnknown,
@@ -335,7 +334,7 @@ describe('core analytics events', () => {
   it('captures My Apps events with snake_case properties', () => {
     trackMyAppsMetric({ event: 'impression', appId: 'nimiq/nimshop', railId: 'play_earn', position: 2 })
     trackMyAppsMetric({ event: 'first_session_end', added: true, firstAddSource: 'hero' })
-    trackMyAppsLayoutChanged({ action: 'reorder', appId: 'nimiq/nimshop' })
+    trackMyAppsMetric({ event: 'layout_changed', action: 'reorder', appId: 'nimiq/nimshop' })
 
     expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
       { event: 'my_apps_impression', properties: { app_id: 'nimiq/nimshop', rail_id: 'play_earn', position: 2 } },

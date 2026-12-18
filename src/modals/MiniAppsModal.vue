@@ -2,37 +2,46 @@
 import type { TypeFilterValue } from '@/components/MiniAppTypeFilter.vue'
 import type { DAppOpenSource } from '@/lib/analytics'
 import type { Listing } from '@/stores/mini-app-catalog'
-import type { DApp, MiniAppMenuContext, MiniAppType } from '@/stores/mini-apps'
-import type { Group, Source } from '@/stores/my-apps'
+import type { DApp, MiniAppMenuApp, MiniAppMenuContext, MiniAppType } from '@/stores/mini-apps'
+import type { Group, MyAppsMetric, Source } from '@/stores/my-apps'
 import { SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core'
+import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { EdgeToEdge } from '@capawesome/capacitor-android-edge-to-edge-support'
 import { IonButton, IonContent, IonIcon, IonSearchbar, IonSkeletonText, useBackButton } from '@ionic/vue'
-import { useElementSize, useEventListener, useIntervalFn, useScroll, useTimeoutFn } from '@vueuse/core'
-import { chevronBack, chevronForward, closeCircle, gridOutline, heart, heartOutline, informationCircleOutline, play, searchOutline, shareOutline, timeOutline } from 'ionicons/icons'
+import { createReusableTemplate, useElementSize, useEventListener, useTimeoutFn } from '@vueuse/core'
+import { chevronBack, chevronDown, chevronForward, closeCircle, gridOutline, heart, heartOutline, searchOutline, timeOutline } from 'ionicons/icons'
 import { animate, AnimatePresence, motion, stagger } from 'motion-v'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import MiniAppActionsSheet from '@/components/MiniAppActionsSheet.vue'
+import CatalogHero from '@/components/CatalogHero.vue'
+import MiniAppDetail from '@/components/MiniAppDetail.vue'
+import MiniAppHeartButton from '@/components/MiniAppHeartButton.vue'
+import MiniAppIcon from '@/components/MiniAppIcon.vue'
+import MiniAppMenu from '@/components/MiniAppMenu.vue'
 import MiniAppRow from '@/components/MiniAppRow.vue'
+import MiniAppSaveCount from '@/components/MiniAppSaveCount.vue'
 import MiniAppTypeFilter from '@/components/MiniAppTypeFilter.vue'
+import RoundIconButton from '@/components/RoundIconButton.vue'
+import { vHold } from '@/composables/hold'
 import { useDevice } from '@/composables/useDevice'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { useModal } from '@/composables/useModal'
 import { i18n } from '@/i18n/i18n-setup'
-import { trackMyAppsDetailViewed, trackMyAppsMetric } from '@/lib/analytics'
-import { shareMiniApp } from '@/lib/mini-app-deeplink'
-import { applyIconFallback } from '@/lib/mini-app-icons'
+import { trackMyAppsMetric } from '@/lib/analytics'
 import { launchMiniApp, openingMiniAppUrl, warmUpWeb3ProviderScript } from '@/lib/mini-app-launcher'
 import { useApp } from '@/stores/app'
+import { useMiniAppCatalog } from '@/stores/mini-app-catalog'
 import { useMiniApps } from '@/stores/mini-apps'
-import { artwork, groupFor, groups, useMyApps } from '@/stores/my-apps'
+import { artwork, groupFor, groups, tagline, useMyApps } from '@/stores/my-apps'
 import { normalizeMiniAppUrl, useMiniAppSearch } from './mini-app-search'
 
 type InAppDAppSource = Exclude<DAppOpenSource, 'deeplink'>
+type RailId = Extract<MyAppsMetric, { railId: unknown }>['railId']
 
 const props = defineProps<{ initialCategory?: Group, view?: 'discover' | 'all' | 'search' | 'saved', detailId?: string }>()
 const store = useMiniApps()
+const catalog = useMiniAppCatalog()
 const { popularDApps, featuredDApps, nonFeaturedDApps, isLoading, hasLoadError, descriptionTexts, recentDAppsWithDescriptions, recentSearches } = storeToRefs(store)
 const { searchedDescriptions, ensureDescription, loadRemoteApps } = store
 
@@ -43,7 +52,8 @@ const appStore = useApp()
 const { language, selectedFiat, showAnimations } = storeToRefs(appStore)
 const flowTransition = computed(() => ({ duration: showAnimations.value ? 0.22 : 0, ease: 'easeOut' as const }))
 
-const menuOpen = ref(false)
+const menu = ref<{ app: MiniAppMenuApp, listing?: Listing, source: Source, anchor: DOMRect, x?: number }>()
+const [DefineSectionHead, ReuseSectionHead] = createReusableTemplate<{ title: string, sub?: string, action?: string, onAction?: () => void }>()
 
 const searchQuery = ref('')
 const isSearching = computed(() => !!searchQuery.value.trim())
@@ -60,6 +70,7 @@ const isOpeningAny = computed(() => openingMiniAppUrl.value !== null)
 
 const library = useMyApps()
 const savedOnly = ref(props.view === 'saved')
+const freshOnly = ref(false)
 const normalizedSearchUrl = computed(() => savedOnly.value ? undefined : normalizeMiniAppUrl(searchQuery.value))
 const detailHistory: string[] = []
 const detailOffset = ref(0)
@@ -81,28 +92,34 @@ const { start: hideKeep } = useTimeoutFn(() => {
     library.metric({ event: 'try', appId: keep.value.id, step: 'dismissed' })
   keep.value = undefined
 }, 6000, { immediate: false })
-const heroIndex = ref(0)
 const sort = ref<'default' | 'name' | 'new' | 'opens7d'>(props.view === 'all' ? 'name' : 'default')
 const limit = ref(20)
 const searchbar = ref()
 const catalogScroll = ref<HTMLElement>()
-const { pause: stopHero } = useIntervalFn(() => {
-  if (showAnimations.value && !document.hidden && !detail.value && !isMiniAppActive.value)
-    heroIndex.value++
-}, 6000)
 const selectedIds = computed(() => new Set(library.saved.map(app => app.id)))
-const collectionTerm = ref('')
-const collections = computed(() => [
-  { title: i18n.t('Pay your bills with NIM'), blurb: i18n.t('Airtime, power and TV'), term: 'bills' },
-  { title: i18n.t('Gift cards & travel'), blurb: i18n.t('eSIMs, vouchers and top-ups'), term: 'gift cards' },
-  { title: i18n.t('Grow your NIM'), blurb: i18n.t('Staking, cashback and rewards'), term: 'staking' },
-].flatMap(({ title, blurb, term }) => {
-  const apps = library.money.filter(item => [item.name, item.description, item.submissions[0]?.tagline].join(' ').toLowerCase().includes(term))
-  return apps.length ? [{ title, blurb, term, ids: new Set(apps.map(item => item.id)), art: artwork(apps[0]!) }] : []
+const collectionId = ref('')
+const dates = computed(() => {
+  const result = new Map<string, number>()
+  for (const app of library.listings.values()) {
+    const dates = app.submissions.flatMap(entry => entry.submittedAt ? [Date.parse(entry.submittedAt)] : [])
+    if (dates.length)
+      result.set(app.id, Math.min(...dates))
+  }
+  return result
+})
+const newest = computed(() => [...library.listings.values()].filter(app => dates.value.has(app.id)).sort((a, b) => dates.value.get(b.id)! - dates.value.get(a.id)!))
+const thisWeek = computed(() => newest.value.filter(app => dates.value.get(app.id)! >= Date.now() - 7 * 86400_000))
+const freshest = computed(() => thisWeek.value.length ? thisWeek.value : newest.value)
+const collections = computed(() => catalog.collections.flatMap(({ id, title, description, apps }) => {
+  const items = apps.flatMap(app => library.listings.get(app) ?? [])
+  return items.length ? [{ id, title, description, ids: new Set(items.map(item => item.id)), art: artwork(items[0]!) }] : []
 }))
+const dappsById = computed(() => new Map([...popularDApps.value].reverse().flatMap(app => app.id ? [[app.id, app] as const] : [])))
 const inCatalog = computed(() => {
-  const collection = collections.value.find(item => item.term === collectionTerm.value)
-  const apps = collection ? popularDApps.value.filter(item => item.id && collection.ids.has(item.id)) : searchHits.value
+  const collection = collections.value.find(item => item.id === collectionId.value)
+  const apps = freshOnly.value
+    ? freshest.value.flatMap(item => dappsById.value.get(item.id) ?? [])
+    : collection ? popularDApps.value.filter(item => item.id && collection.ids.has(item.id)) : searchHits.value
   return apps.filter(item => matchesType(item) && (!savedOnly.value || (item.id && selectedIds.value.has(item.id))))
 })
 const grouped = computed(() => {
@@ -114,18 +131,24 @@ const grouped = computed(() => {
   return result
 })
 const current = computed(() => category.value ? grouped.value.get(category.value)! : inCatalog.value)
-const types = computed(() => [...new Set(current.value.flatMap(app => (app.id && library.listings.get(app.id)?.category) || []))].sort())
+const typeCounts = computed(() => {
+  const counts = new Map<string, number>()
+  for (const app of current.value) {
+    const type = app.id && library.listings.get(app.id)?.category
+    if (type)
+      counts.set(type, (counts.get(type) ?? 0) + 1)
+  }
+  return new Map([...counts].sort(([a], [b]) => a < b ? -1 : 1))
+})
 const matching = computed(() => selectedType.value ? current.value.filter(item => item.id && library.listings.get(item.id)?.category === selectedType.value) : current.value)
-const browse = computed(() => !searching.value && !isSearching.value && !savedOnly.value)
+const browse = computed(() => !searching.value && !isSearching.value && !savedOnly.value && !freshOnly.value)
 const discover = computed(() => browse.value && !category.value && !isFilterActive.value && sort.value === 'default')
 const topPicks = computed(() => {
   if (!category.value)
     return library.picks.slice(0, 5)
   return current.value.flatMap(app => app.id ? library.listings.get(app.id) ?? [] : []).slice(0, 5)
 })
-const heroPosition = computed(() => heroIndex.value % topPicks.value.length)
-const hero = computed(() => topPicks.value[heroPosition.value])
-const showHero = computed(() => browse.value && !!hero.value && !isFilterActive.value && !selectedType.value)
+const showHero = computed(() => browse.value && !!topPicks.value.length && !isFilterActive.value && !selectedType.value)
 const browsing = computed(() => browse.value && !detail.value)
 const bar = ref<HTMLElement>()
 const tabsNav = ref<HTMLElement>()
@@ -136,13 +159,15 @@ watch([tabsNav, tabsWidth, category, language], () => {
   tabX.value = button?.offsetWidth ? button.offsetLeft + button.offsetWidth / 2 - 11 : undefined
 }, { flush: 'post' })
 const heroCard = ref<HTMLElement>()
+const catalogBody = ref<HTMLElement>()
+const tabOrder: (Group | '')[] = ['', ...groups.slice(0, 3)]
+let touch: { x: number, y: number } | undefined
 const { height: barHeight } = useElementSize(bar, undefined, { box: 'border-box' })
 const { height: heroHeight } = useElementSize(heroCard, undefined, { box: 'border-box' })
-const { y: scrolled } = useScroll(catalogScroll)
+const scrolled = shallowRef(0)
 const solid = computed(() => !showHero.value || scrolled.value > heroHeight.value - barHeight.value - 24)
 const frosted = computed(() => scrolled.value > 0)
-const compact = computed(() => new Intl.NumberFormat(language.value, { notation: 'compact', maximumFractionDigits: 1 }))
-const curated = computed(() => !category.value && !library.topOpened(library.money).length)
+const curated = computed(() => !category.value && !library.opened.length)
 const ranks = computed(() => category.value ? library.topOpened(current.value.flatMap(app => app.id ? library.listings.get(app.id) ?? [] : [])) : library.trending)
 const tiles = computed(() => [...grouped.value].map(([group, items]) => {
   const top = items.find(app => app.id && library.listings.has(app.id))
@@ -162,21 +187,12 @@ useEventListener(modal, 'ionModalDidPresent', () => {
     searchbar.value?.$el?.setFocus?.()
 })
 useEventListener(modal, 'ionModalWillDismiss', () => presented.value = false)
-const detailHero = ref<HTMLElement>()
-const detailActions = ref<HTMLElement>()
 const detailDark = ref(true)
 const pinned = ref(false)
-const aboutOpen = ref(false)
 watch(detailId, () => {
   detailDark.value = true
   pinned.value = false
-  aboutOpen.value = false
 })
-function onDetailScroll(event: Event) {
-  const top = (event.target as HTMLElement).getBoundingClientRect().top
-  pinned.value = (detailActions.value?.getBoundingClientRect().bottom ?? Infinity) < top
-  detailDark.value = (detailHero.value?.getBoundingClientRect().bottom ?? 0) > top + 64
-}
 const darkBar = computed(() => presented.value && !isMiniAppActive.value && (detail.value ? detailDark.value : browsing.value && showHero.value && !solid.value))
 async function paintStatusBar(dark: boolean) {
   if (useDevice().isWeb)
@@ -191,51 +207,24 @@ async function paintStatusBar(dark: boolean) {
 watch(darkBar, dark => void paintStatusBar(dark), { immediate: true })
 onBeforeUnmount(() => void paintStatusBar(false))
 function saves(id: string) {
-  return library.stats.get(id)?.activeSaves
+  return library.stats.get(id)?.activeSaves ?? 0
 }
-function logo(app: Listing) {
-  return app.logo || store.iconForUrl(app.url)
-}
-function pageOf(id: string) {
-  return (library.entries.find(entry => entry.id === id)?.page ?? -1) + 1
-}
-function host(url: string) {
-  try {
-    return new URL(url).host
-  }
-  catch {
-    return url
-  }
-}
-const typeCounts = computed(() => new Map(types.value.map(type => [type, current.value.filter(app => app.id && library.listings.get(app.id)?.category === type).length])))
-const dates = computed(() => {
-  const result = new Map<string, number>()
-  for (const app of library.listings.values()) {
-    const dates = app.submissions.flatMap(entry => entry.submittedAt ? [Date.parse(entry.submittedAt)] : [])
-    if (dates.length)
-      result.set(app.id, Math.min(...dates))
-  }
-  return result
-})
 const growing = computed(() => library.money.filter(app => ['Save', 'Earn'].includes(groupFor(app))).slice(0, 10))
-const newest = computed(() => library.money.filter(app => dates.value.has(app.id)).sort((a, b) => dates.value.get(b.id)! - dates.value.get(a.id)!))
-const thisWeek = computed(() => newest.value.filter(app => dates.value.get(app.id)! >= Date.now() - 7 * 86400_000))
 const fresh = computed(() => {
-  const apps = (thisWeek.value.length ? thisWeek.value : newest.value).slice(0, 12).map(app => ({
+  const apps = freshest.value.slice(0, 12).map(app => ({
     ...app,
-    row: { name: app.name, url: app.url, icon: app.logo || store.iconForUrl(app.url), description: app.submissions[0]?.tagline || app.description, type: app.type ?? undefined },
+    row: { name: app.name, url: app.url, icon: store.logoFor(app), description: tagline(app), type: app.type ?? undefined },
   }))
   return Array.from({ length: Math.ceil(apps.length / 3) }, (_, i) => apps.slice(i * 3, i * 3 + 3))
 })
-// Keep native webview and action sheet navigation ahead of Ionic's modal dismissal.
 const { unregister: unregisterHardwareBack } = useBackButton(101, (processNextHandler) => {
   if (isMiniAppActive.value)
     return
-  if (menuOpen.value)
-    menuOpen.value = false
+  if (menu.value)
+    menu.value = undefined
   else if (keep.value)
     keep.value = undefined
-  else if (detailId.value || category.value || searching.value || savedOnly.value)
+  else if (detailId.value || category.value || searching.value || savedOnly.value || freshOnly.value)
     back()
   else if (sort.value !== 'default')
     back()
@@ -274,18 +263,20 @@ const ranked = computed(() => {
   return apps.sort((a, b) => (score(b) ?? -1) - (score(a) ?? -1) || a.name.localeCompare(b.name))
 })
 const impressions = new Set<string>()
+function seen(appId: string, railId: RailId, position: number) {
+  const key = `${railId}/${appId}`
+  if (impressions.has(key))
+    return
+  impressions.add(key)
+  library.metric({ event: 'impression', appId, railId, position })
+}
 const observer = typeof IntersectionObserver === 'undefined'
   ? undefined
   : new IntersectionObserver((entries) => {
       for (const entry of entries) {
-        if (entry.intersectionRatio < 0.5)
-          continue
-        const { appId, railId, position } = (entry.target as HTMLElement).dataset
-        const key = `${railId}/${appId}`
-        if (!appId || impressions.has(key) || (railId !== 'hero' && railId !== 'trending' && railId !== 'play_earn' && railId !== 'new'))
-          continue
-        impressions.add(key)
-        library.metric({ event: 'impression', appId, railId, position: Number(position) })
+        const { appId, railId, position } = (entry.target as HTMLElement).dataset as { appId?: string, railId: RailId, position: string }
+        if (appId && entry.intersectionRatio >= 0.5)
+          seen(appId, railId, Number(position))
       }
     }, { threshold: 0.5 })
 onBeforeUnmount(() => observer?.disconnect())
@@ -320,30 +311,64 @@ const sections = computed(() => {
   if (isSearching.value && !savedOnly.value && sort.value === 'default') {
     return [{ kind: 'top', apps: ranked.value.slice(0, 1).map((app) => {
       const listing = app.id ? library.listings.get(app.id) : undefined
-      return listing ? { ...app, description: [library.groupLabels[groupFor(listing)], listing.category].filter(Boolean).join(' · ') } : app
+      return listing ? { ...app, description: library.kind(listing) } : app
     }) }, { kind: 'results', apps: ranked.value.slice(1) }]
   }
   return [{ kind: 'list', apps: ranked.value }]
 })
 watch(category, (value) => {
   selectedType.value = ''
-  heroIndex.value = 0
   if (!value && browse.value)
     library.metric({ event: 'catalog_view', tab: 'discover' })
-  else if (value)
+  else if (value && !freshOnly.value)
     trackMyAppsMetric({ event: 'catalog_view', tab: value })
 }, { immediate: true })
 watch(detailId, (id) => {
   if (id)
-    trackMyAppsDetailViewed(id)
+    trackMyAppsMetric({ event: 'detail_viewed', appId: id })
 }, { immediate: true })
+watch(category, (value, previous) => {
+  if (!showAnimations.value || previous === undefined || !browse.value)
+    return
+  const from = `translateX(${Math.sign(groups.findIndex(group => group === value) - groups.findIndex(group => group === previous)) * 28}px)`
+  for (const element of [heroCard.value, catalogBody.value])
+    element?.animate([{ transform: from, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
+}, { flush: 'post' })
 watch([category, browse], () => {
-  sort.value = 'default'
+  if (!freshOnly.value)
+    sort.value = 'default'
 })
+
+function showTab(group: Group | '') {
+  category.value = group
+  sort.value = 'default'
+  if (!group)
+    typeFilter.value = 'all'
+}
+
+function startSwipe(event: TouchEvent) {
+  const target = event.target as Element
+  touch = browse.value && tabOrder.includes(category.value) && event.touches.length === 1 && !target.closest('.rail, .chips, .tabs, .hero')
+    ? { x: event.touches[0].clientX, y: event.touches[0].clientY }
+    : undefined
+}
+
+function endSwipe(event: TouchEvent) {
+  if (!touch)
+    return
+  const dx = event.changedTouches[0].clientX - touch.x
+  const dy = event.changedTouches[0].clientY - touch.y
+  touch = undefined
+  if (menu.value || Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5)
+    return
+  const next = tabOrder[tabOrder.indexOf(category.value) + (dx < 0 ? 1 : -1)]
+  if (next !== undefined)
+    showTab(next)
+}
 watch(typeFilter, () => {
   selectedType.value = ''
 })
-const listInputs = [selectedType, category, searchQuery, typeFilter, sort, savedOnly]
+const listInputs = [selectedType, category, searchQuery, typeFilter, sort, savedOnly, freshOnly]
 watch(listInputs, () => {
   limit.value = 20
 })
@@ -370,8 +395,8 @@ watch(() => [tab.value, browse.value, searching.value, savedOnly.value, sort.val
   )
 }, { flush: 'post' })
 watch(searchQuery, (query) => {
-  if (query !== collectionTerm.value)
-    collectionTerm.value = ''
+  if (query !== collections.value.find(item => item.id === collectionId.value)?.title)
+    collectionId.value = ''
   if (query)
     searching.value = true
   selectedType.value = ''
@@ -385,7 +410,7 @@ watch(sorts, (available) => {
 
 function searched(hasResults: boolean) {
   library.metric({ event: 'search', hasResults })
-  if (!savedOnly.value && !normalizedSearchUrl.value && !collectionTerm.value)
+  if (!savedOnly.value && !normalizedSearchUrl.value && !collectionId.value)
     store.addRecentSearch(searchQuery.value)
 }
 
@@ -466,10 +491,14 @@ function back() {
     searchQuery.value = ''
     category.value = ''
   }
-  else if (category.value) {
+  else if (freshOnly.value) {
+    freshOnly.value = false
     category.value = ''
   }
-  else if (sort.value !== 'default') {
+  else if (category.value === 'Other apps') {
+    category.value = ''
+  }
+  else if (sort.value !== 'default' && !category.value) {
     sort.value = 'default'
   }
   else {
@@ -487,7 +516,7 @@ function search() {
 }
 
 function viewAdded() {
-  library.page = toast.value ? pageOf(toast.value.item.id) : library.page
+  library.page = toast.value ? library.pageOf(toast.value.item.id) : library.page
   void closeModal()
 }
 
@@ -497,6 +526,7 @@ async function showGroup(group: Group, type = '') {
   detailId.value = undefined
   searching.value = false
   savedOnly.value = false
+  freshOnly.value = false
   searchQuery.value = ''
   await nextTick()
   category.value = group
@@ -504,24 +534,6 @@ async function showGroup(group: Group, type = '') {
   selectedType.value = type
 }
 
-const screens = computed(() => detail.value?.media?.screenshots ?? detail.value?.submissions[0]?.screenshots ?? [])
-const about = computed(() => detail.value ? detail.value.media?.description || detail.value.submissions[0]?.description || detail.value.description || detail.value.url : '')
-const facts = computed(() => {
-  const item = detail.value
-  if (!item)
-    return []
-  const network = item.type ? [[i18n.t('Pay with'), item.type === 'nimiq' ? 'NIM' : 'USDT'], [i18n.t('Network'), item.type === 'nimiq' ? 'Nimiq' : 'EVM']] : []
-  return [[i18n.t('Category'), library.groupLabels[groupFor(item)]], ...network]
-})
-const related = computed(() => {
-  const item = detail.value
-  if (!item)
-    return []
-  return [...library.listings.values()]
-    .filter(app => app.id !== item.id && groupFor(app) === groupFor(item))
-    .sort((a, b) => Number(b.category === item.category) - Number(a.category === item.category))
-    .slice(0, 6)
-})
 const typeRows = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
   const rows = new Map<string, { type: string, group: Group, count: number }>()
@@ -544,7 +556,7 @@ const searchedUrlApp = computed(() => {
   if (!url)
     return undefined
 
-  const matchedFeaturedApp = popularDApps.value.find(dapp => normalizeMiniAppUrl(dapp.url) === url)
+  const matchedFeaturedApp = popularDApps.value.find(dapp => urlKey(dapp.url).normalized === url)
   const fallbackTitle = new URL(url).hostname
 
   return {
@@ -562,14 +574,30 @@ watch(normalizedSearchUrl, (url) => {
     void ensureDescription(url)
 }, { immediate: true })
 
+const urlKeys = new Map<string, { normalized?: string, testId: string }>()
+function urlKey(url: string) {
+  let key = urlKeys.get(url)
+  if (!key) {
+    const normalized = normalizeMiniAppUrl(url)
+    key = { normalized, testId: (normalized || url).replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase() }
+    urlKeys.set(url, key)
+  }
+  return key
+}
+
 function isOpeningUrl(url: string): boolean {
-  const normalizedUrl = normalizeMiniAppUrl(url)
-  return !!normalizedUrl && openingMiniAppUrl.value === normalizedUrl
+  const { normalized } = urlKey(url)
+  return !!normalized && openingMiniAppUrl.value === normalized
 }
 
 function toUrlTestId(url: string): string {
-  const normalizedUrl = normalizeMiniAppUrl(url) || url
-  return normalizedUrl.replace(/[^a-z0-9]+/gi, '-').replace(/^-+|-+$/g, '').toLowerCase()
+  return urlKey(url).testId
+}
+
+const listingByUrl = computed(() => new Map([...library.listings.values()].reverse().map(item => [urlKey(item.url).normalized, item] as const)))
+function listingFor(url: string) {
+  const { normalized } = urlKey(url)
+  return normalized ? listingByUrl.value.get(normalized) : undefined
 }
 
 async function openMiniApp(url?: string, title?: string, source: InAppDAppSource = 'search', listing?: Listing, placement: Source = 'search') {
@@ -584,45 +612,59 @@ async function openMiniApp(url?: string, title?: string, source: InAppDAppSource
     source,
     description: listing?.description ?? resolved?.description,
     icon: listing?.logo || undefined,
-    ...reporting(listing ?? [...library.listings.values()].find(item => normalizeMiniAppUrl(item.url) === normalizeMiniAppUrl(targetUrl)), source === 'recent' ? 'recent' : placement),
+    ...reporting(listing ?? listingFor(targetUrl), source === 'recent' ? 'recent' : placement),
     language: language.value,
     userFiat: selectedFiat.value,
   })
 }
 
-const menuContext = ref<MiniAppMenuContext | null>(null)
+function openMenu({ app, anchor }: MiniAppMenuContext, x?: number, source: Source = savedOnly.value ? 'my_apps' : searching.value || isSearching.value ? 'search' : discover.value ? 'rail' : 'see_all') {
+  void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
+  menu.value = { app, anchor, x, listing: listingFor(app.url), source }
+}
 
-function openMenu(context: MiniAppMenuContext) {
-  menuContext.value = context
-  menuOpen.value = true
+function holdMenu(item: Listing | MiniAppMenuApp, { clientX, clientY }: PointerEvent, source?: Source) {
+  const icon = 'submissions' in item ? store.logoFor(item) : item.icon
+  openMenu({ app: { name: item.name, url: item.url, icon }, anchor: new DOMRect(clientX, clientY - 24, 0, 48) }, clientX, source)
+}
+
+function toggleFromMenu(listing: Listing, source: Source) {
+  menu.value = undefined
+  toggleSave(listing, source)
 }
 </script>
 
 <template>
+  <DefineSectionHead v-slot="{ title, sub, action, onAction }">
+    <div class="section-head">
+      <h2>{{ title }}</h2>
+      <button v-if="action" @click="onAction?.()">
+        {{ action }}
+      </button>
+    </div>
+    <p v-if="sub" class="section-sub">
+      {{ sub }}
+    </p>
+  </DefineSectionHead>
   <IonContent :scroll-y="false" class="text-center">
     <div v-show="!detail" class="mini-apps-flow h-full w-full overflow-hidden">
       <section
         ref="catalogScroll" data-testid="mini-apps-flow-apps"
         class="ion-content-scroll-host mini-apps-flow-step h-full overflow-y-auto"
         :class="{ 'bg-[#f8f8f8]': browse }"
+        @touchstart.passive="startSwipe" @touchend="endSwipe" @touchcancel="touch = undefined" @scroll.passive="scrolled = ($event.target as HTMLElement).scrollTop"
       >
         <header v-if="browse" ref="bar" class="catalog-bar" :class="{ solid, frosted }">
           <div class="flex items-center gap-2">
-            <button class="round" :aria-label="$t('Back')" @click="back">
-              <IonIcon :icon="chevronBack" />
-            </button>
-            <h1 class="mr-auto truncate text-xl font-bold leading-tight">
+            <RoundIconButton :icon="chevronBack" :label="$t('Back')" @click="back" />
+            <h1 class="ml-1.5 mr-auto truncate text-xl font-bold leading-tight">
               {{ category ? library.groupLabels[category] : $t('Mini App Catalog') }}
             </h1>
-            <button class="round" :aria-label="$t('Search')" @click="search">
-              <IonIcon :icon="searchOutline" />
-            </button>
-            <button class="round" :aria-label="$t('All My Apps')" @click="savedOnly = true; category = ''; typeFilter = 'all'; selectedType = ''">
-              <IonIcon :icon="heartOutline" />
-            </button>
+            <RoundIconButton :icon="searchOutline" :label="$t('Search')" @click="search" />
+            <RoundIconButton :icon="heartOutline" :label="$t('All My Apps')" @click="savedOnly = true; category = ''; typeFilter = 'all'; selectedType = ''" />
           </div>
           <nav ref="tabsNav" class="tabs">
-            <button :aria-pressed="!category" @click="category = ''; sort = 'default'; typeFilter = 'all'">
+            <button :aria-pressed="!category" @click="showTab('')">
               {{ $t('Discover') }}
             </button>
             <button v-for="group in groups.slice(0, 3)" :key="group" :aria-pressed="category === group" @click="category = group">
@@ -631,52 +673,45 @@ function openMenu(context: MiniAppMenuContext) {
             <span v-if="tabX !== undefined" class="tab-line" :class="{ animated: showAnimations }" :style="{ transform: `translateX(${tabX}px)` }" />
           </nav>
         </header>
-        <div v-if="showHero && hero" ref="heroCard" class="shrink-0" :style="{ marginTop: `-${barHeight}px` }">
-          <article
-            :key="hero.id" v-impression :data-app-id="hero.id" data-rail-id="hero" :data-position="heroPosition" class="hero" :class="{ animated: showAnimations }"
-            @pointerdown="stopHero()" @click="library.metric({ event: 'tap', appId: hero.id, railId: 'hero', position: heroPosition })"
-          >
-            <img :src="artwork(hero)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, hero.url)">
-            <span class="badge">{{ category ? $t('Featured in {group}', { group: library.groupLabels[category] }) : library.groupLabels[groupFor(hero)] }}</span>
-            <button class="hero-title" @click="showDetails(hero.id)">
-              <strong>{{ hero.name }}</strong>
-              <span class="line-clamp-2">{{ hero.submissions[0]?.tagline || hero.description }}</span>
-            </button>
-            <p class="meta">
-              <template v-if="saves(hero.id)">
-                <IonIcon :icon="heart" class="text-[#ff6b3d]" />{{ compact.format(saves(hero.id)!) }} ·
-              </template>
-              {{ library.groupLabels[groupFor(hero)] }}<template v-if="hero.category">
-                · {{ hero.category }}
-              </template>
-            </p>
-            <div class="flex gap-3 items-center">
-              <button class="primary" :disabled="isOpeningAny" @click="openMiniApp(hero.url, hero.name, 'featured', hero, 'hero')">
-                <IonIcon v-if="hero.category === 'Games'" :icon="play" />{{ hero.category === 'Games' ? $t('Play') : $t('Open') }}
-              </button>
-              <button
-                class="round" :class="{ kept: selectedIds.has(hero.id), press: showAnimations }" :aria-pressed="selectedIds.has(hero.id)" :aria-label="$t('My Apps')" :disabled="!library.ready" @click="toggleSave(hero, 'hero')"
-              >
-                <IonIcon :icon="selectedIds.has(hero.id) ? heart : heartOutline" />
-              </button>
-              <button class="round" :aria-label="$t('About')" @click="showDetails(hero.id)">
-                <IonIcon :icon="informationCircleOutline" />
-              </button>
-            </div>
-            <div class="thumbs" @click.stop>
-              <button v-for="(app, i) in topPicks" :key="app.id" :aria-label="app.name" :aria-pressed="hero === app" @click="heroIndex = i">
-                <img :src="artwork(app)" alt="" loading="lazy" referrerpolicy="no-referrer" @error="applyIconFallback($event, app.url)">
-              </button>
-            </div>
-          </article>
+        <div v-show="showHero" ref="heroCard" class="shrink-0" :style="{ marginTop: `-${barHeight}px` }">
+          <CatalogHero
+            :picks="topPicks" :category="category" :paused="!!detail" :swipeable="!menu && tabOrder.includes(category)"
+            @details="showDetails" @open="app => openMiniApp(app.url, app.name, 'featured', app, 'hero')" @toggle="app => toggleSave(app, 'hero')"
+            @menu="(app, event) => holdMenu(app, event, 'hero')" @impression="(appId, position) => seen(appId, 'hero', position)"
+          />
         </div>
-        <div class="catalog-body flex min-h-full w-full flex-col gap-5 px-6 pb-8 text-left" :class="showHero ? 'sheet' : browse ? 'pt-4' : 'top'">
-          <div v-if="savedOnly" class="saved-head">
-            <button class="round" :aria-label="$t('Back')" @click="back">
-              <IonIcon :icon="chevronBack" />
-            </button>
-            <h1>{{ $t('All My Apps') }}</h1>
+        <div ref="catalogBody" class="catalog-body flex min-h-full w-full flex-col gap-5 px-6 pb-8 text-left" :class="showHero ? 'sheet' : browse ? 'pt-4' : 'top'">
+          <div v-if="savedOnly || freshOnly" class="saved-head" :class="{ inline: freshOnly }">
+            <RoundIconButton :icon="chevronBack" :label="$t('Back')" @click="back" />
+            <h1>{{ savedOnly ? $t('All My Apps') : thisWeek.length ? $t('New this week') : $t('Recently added') }}</h1>
           </div>
+          <template v-if="freshOnly">
+            <div class="chips">
+              <button :aria-pressed="!category" @click="category = ''">
+                {{ $t('All') }}
+              </button>
+              <button v-for="group in groups" :key="group" :aria-pressed="group === category" @click="category = group">
+                {{ group === 'Other apps' ? $t('Other') : library.groupLabels[group] }}
+              </button>
+            </div>
+            <div class="fresh-bar">
+              <span>{{ matching.length }} {{ matching.length === 1 ? $t('app') : $t('apps') }}</span>
+              <label>
+                <select v-model="sort" :aria-label="$t('Sort')">
+                  <option value="default">
+                    {{ $t('Newest') }}
+                  </option>
+                  <option v-if="sorts.opens7d" value="opens7d">
+                    {{ $t('Most opened') }}
+                  </option>
+                  <option value="name">
+                    {{ $t('A to Z') }}
+                  </option>
+                </select>
+                <IonIcon :icon="chevronDown" aria-hidden="true" />
+              </label>
+            </div>
+          </template>
           <div v-show="searching || savedOnly" class="flex gap-3 items-center">
             <IonSearchbar
               ref="searchbar"
@@ -707,10 +742,10 @@ function openMenu(context: MiniAppMenuContext) {
               </div>
               <div class="rail recent">
                 <button
-                  v-for="dapp in filteredRecent" :key="dapp.url" :data-testid="`recent-dapp-button-${dapp.testId}`"
+                  v-for="dapp in filteredRecent" :key="dapp.url" v-hold="(event: PointerEvent) => holdMenu(dapp, event)" :data-testid="`recent-dapp-button-${dapp.testId}`"
                   :disabled="isOpeningAny" @click="openMiniApp(dapp.url, dapp.name, 'recent')"
                 >
-                  <img :src="dapp.icon" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, dapp.url)">
+                  <MiniAppIcon :src="dapp.icon" :url="dapp.url" />
                   <span>{{ dapp.name }}</span>
                 </button>
               </div>
@@ -761,45 +796,36 @@ function openMenu(context: MiniAppMenuContext) {
             </div>
           </template>
           <section v-if="browse && !isFilterActive && !selectedType && sort === 'default' && ranks.length">
-            <div class="section-head">
-              <h2>{{ category ? $t('Top 10 in {group}', { group: library.groupLabels[category] }) : curated ? $t('Top picks') : $t('Trending now') }}</h2>
-              <button v-if="!category && sorts.opens7d" @click="sort = 'opens7d'">
-                {{ $t('See all') }}
-              </button>
-            </div>
-            <p class="section-sub">
-              {{ category ? $t('Most opened this week') : curated ? $t('Hand-picked to pay, save and earn') : $t('Most opened to pay, save and earn') }}
-            </p>
+            <ReuseSectionHead
+              :title="category ? $t('Top 10 in {group}', { group: library.groupLabels[category] }) : curated ? $t('Top picks') : $t('Trending now')"
+              :sub="category ? $t('Most opened this week') : curated ? $t('Hand-picked to pay, save and earn') : $t('Most opened to pay, save and earn')"
+              :action="!category && sorts.opens7d ? $t('See all') : undefined" :on-action="() => sort = 'opens7d'"
+            />
             <div class="rail">
-              <button v-for="(app, i) in ranks" :key="app.id" v-impression :data-app-id="app.id" data-rail-id="trending" :data-position="i" class="rank" @click="library.metric({ event: 'tap', appId: app.id, railId: 'trending', position: i }); showDetails(app.id)">
+              <button v-for="(app, i) in ranks" :key="app.id" v-impression v-hold="(event: PointerEvent) => holdMenu(app, event)" :data-app-id="app.id" data-rail-id="trending" :data-position="i" class="rank" @click="library.metric({ event: 'tap', appId: app.id, railId: 'trending', position: i }); showDetails(app.id)">
                 <span class="rank-number" aria-hidden="true">{{ i + 1 }}</span>
-                <img :src="artwork(app)" alt="" loading="lazy" referrerpolicy="no-referrer" :class="{ contain: artwork(app) === app.logo }" @error="applyIconFallback($event, app.url)">
+                <MiniAppIcon :src="artwork(app)" :url="app.url" loading="lazy" :class="{ contain: artwork(app) === app.logo }" />
                 <strong>{{ app.name }}</strong>
                 <small>
-                  <template v-if="saves(app.id)"><IonIcon :icon="selectedIds.has(app.id) ? heart : heartOutline" :class="{ 'text-[#ff6b3d]': selectedIds.has(app.id) }" />{{ compact.format(saves(app.id)!) }} · </template>{{ app.submissions[0]?.tagline || app.description }}
+                  <MiniAppSaveCount :count="saves(app.id)" :saved="selectedIds.has(app.id)" /> · {{ tagline(app) }}
                 </small>
               </button>
             </div>
           </section>
-          <template v-if="discover">
+          <template v-if="discover && !isLoading">
             <section v-if="growing.length">
-              <div class="section-head">
-                <h2>{{ $t('Make your money work') }}</h2>
-                <button @click="category = 'Earn'">
-                  {{ $t('See {group}', { group: library.groupLabels.Earn }) }}
-                </button>
-              </div>
-              <p class="section-sub">
-                {{ $t('Earn rewards and save with NIM') }}
-              </p>
+              <ReuseSectionHead
+                :title="$t('Make your money work')" :sub="$t('Earn rewards and save with NIM')"
+                :action="$t('See {group}', { group: library.groupLabels.Earn })" :on-action="() => category = 'Earn'"
+              />
               <div class="rail">
-                <article v-for="(app, i) in growing" :key="app.id" v-impression :data-app-id="app.id" data-rail-id="play_earn" :data-position="i" class="wide">
-                  <img :src="artwork(app)" alt="" loading="lazy" referrerpolicy="no-referrer" @error="applyIconFallback($event, app.url)">
+                <article v-for="(app, i) in growing" :key="app.id" v-impression v-hold="(event: PointerEvent) => holdMenu(app, event)" :data-app-id="app.id" data-rail-id="play_earn" :data-position="i" class="wide">
+                  <MiniAppIcon :src="artwork(app)" :url="app.url" loading="lazy" />
                   <button class="wide-title" @click="library.metric({ event: 'tap', appId: app.id, railId: 'play_earn', position: i }); showDetails(app.id)">
-                    <img :src="app.logo || store.iconForUrl(app.url)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, app.url)">
+                    <MiniAppIcon :src="store.logoFor(app)" :url="app.url" />
                     <span class="min-w-0">
                       <strong>{{ app.name }}</strong>
-                      <small>{{ app.submissions[0]?.tagline || app.description }}</small>
+                      <small>{{ tagline(app) }}</small>
                     </span>
                   </button>
                   <button class="open" :disabled="isOpeningAny" @click="openMiniApp(app.url, app.name, 'featured', app, 'rail')">
@@ -809,29 +835,19 @@ function openMenu(context: MiniAppMenuContext) {
               </div>
             </section>
             <section v-if="collections.length">
-              <div class="section-head">
-                <h2>{{ $t('Collections') }}</h2>
-              </div>
-              <p class="section-sub">
-                {{ $t('Hand-picked by the Nimiq team') }}
-              </p>
+              <ReuseSectionHead :title="$t('Collections')" :sub="$t('Hand-picked by the Nimiq team')" />
               <div class="flex flex-col gap-3">
-                <button v-for="collection in collections" :key="collection.term" class="collection" @click="collectionTerm = collection.term; searchQuery = collection.term">
+                <button v-for="collection in collections" :key="collection.id" class="collection" @click="collectionId = collection.id; searchQuery = collection.title">
                   <img :src="collection.art" alt="" loading="lazy" referrerpolicy="no-referrer">
                   <small>{{ $t('Collection') }}</small>
                   <strong>{{ collection.title }}</strong>
-                  <span>{{ collection.ids.size }} {{ collection.ids.size === 1 ? $t('app') : $t('apps') }} · {{ collection.blurb }}</span>
+                  <span>{{ collection.ids.size }} {{ collection.ids.size === 1 ? $t('app') : $t('apps') }} · {{ collection.description }}</span>
                 </button>
               </div>
             </section>
             <section v-if="fresh.length">
-              <div class="section-head">
-                <h2>{{ thisWeek.length ? $t('New this week') : $t('Recently added') }}</h2>
-                <button v-if="sorts.new" @click="sort = 'new'">
-                  {{ $t('See all') }}
-                </button>
-              </div>
-              <div class="rail">
+              <ReuseSectionHead :title="thisWeek.length ? $t('New this week') : $t('Recently added')" :action="$t('See all')" :on-action="() => freshOnly = true" />
+              <div class="rail snap">
                 <div v-for="(column, c) in fresh" :key="c" class="fresh">
                   <div v-for="(app, i) in column" :key="app.id" v-impression :data-app-id="app.id" data-rail-id="new" :data-position="c * 3 + i">
                     <MiniAppRow
@@ -848,9 +864,7 @@ function openMenu(context: MiniAppMenuContext) {
               </div>
             </section>
             <section>
-              <div class="section-head">
-                <h2>{{ $t('Browse by category') }}</h2>
-              </div>
+              <ReuseSectionHead :title="$t('Browse by category')" />
               <div class="tiles">
                 <button v-for="tile in tiles" :key="tile.group" @click="category = tile.group">
                   <span class="min-w-0">
@@ -872,12 +886,12 @@ function openMenu(context: MiniAppMenuContext) {
               {{ blurbs[category] }}
             </p>
           </div>
-          <div v-if="(category || selectedType) && types.length" class="chips">
+          <div v-if="(category || selectedType) && typeCounts.size && !freshOnly" class="chips">
             <button :aria-pressed="!selectedType" @click="selectedType = ''">
               {{ $t('All') }} <span>{{ current.length }}</span>
             </button>
-            <button v-for="type in types" :key="type" :aria-pressed="type === selectedType" @click="selectedType = type">
-              {{ type }} <span>{{ typeCounts.get(type) }}</span>
+            <button v-for="[type, count] in typeCounts" :key="type" :aria-pressed="type === selectedType" @click="selectedType = type">
+              {{ type }} <span>{{ count }}</span>
             </button>
           </div>
           <div v-if="browse && !discover" class="list-bar">
@@ -926,10 +940,15 @@ function openMenu(context: MiniAppMenuContext) {
           />
 
           <template v-if="isLoading">
-            <p class="text-lg font-bold text-space text-left">
-              Featured Apps
-            </p>
-            <div class="flex flex-col gap-4">
+            <div v-if="discover" class="flex flex-col gap-4" aria-hidden="true">
+              <IonSkeletonText :animated="true" class="m-0 h-[280px] w-full rounded-3xl" />
+              <IonSkeletonText :animated="true" class="m-0 mt-2 h-5 w-2/5 rounded" />
+              <div class="-mr-6 flex gap-3.5 overflow-hidden">
+                <IonSkeletonText v-for="i in 3" :key="i" :animated="true" class="m-0 h-[176px] w-[136px] shrink-0 rounded-2xl" />
+              </div>
+              <IonSkeletonText :animated="true" class="m-0 mt-2 h-5 w-1/3 rounded" />
+            </div>
+            <div class="flex flex-col gap-4" aria-hidden="true">
               <div v-for="i in 3" :key="i" class="flex items-center gap-3">
                 <IonSkeletonText :animated="true" class="w-14 h-14 rounded-full shrink-0" />
                 <div class="flex flex-col gap-1 flex-1">
@@ -951,7 +970,7 @@ function openMenu(context: MiniAppMenuContext) {
             </div>
           </template>
 
-          <template v-else-if="!discover && (browse || savedOnly || isSearching)">
+          <template v-else-if="!discover && (browse || savedOnly || freshOnly || isSearching)">
             <template v-for="section in sections" :key="section.kind">
               <template v-if="section.apps.length">
                 <p v-if="section.kind !== 'list'" class="text-lg font-bold text-space text-left">
@@ -965,7 +984,8 @@ function openMenu(context: MiniAppMenuContext) {
                     :catalog="!!dapp.id"
                     :play="!!dapp.id && library.listings.get(dapp.id)?.category === 'Games'"
                     :featured="section.kind === 'top'"
-                    :saves="dapp.id && section.kind !== 'top' ? library.stats.get(dapp.id)?.activeSaves : undefined"
+                    :saves="dapp.id && section.kind !== 'top' ? saves(dapp.id) : undefined"
+                    :saved="!!dapp.id && selectedIds.has(dapp.id)"
                     :highlight="searchQuery.trim()"
                     :opening="isOpeningUrl(dapp.url)"
                     :disabled="isOpeningAny"
@@ -995,110 +1015,23 @@ function openMenu(context: MiniAppMenuContext) {
     </div>
 
     <AnimatePresence>
-      <motion.section
-        v-if="detail" :key="detail.id" class="detail ion-content-scroll-host" :class="{ animated: showAnimations }"
-        :initial="showAnimations && detailOffset ? { x: detailOffset, opacity: 0.65 } : false"
-        :animate="{ x: 0, opacity: 1 }" :exit="showAnimations ? { opacity: 0, scale: 0.97 } : undefined" :transition="flowTransition"
-        @scroll.passive="onDetailScroll"
-      >
-        <div class="scrim" :class="{ show: !detailDark }" />
-        <article ref="detailHero" class="detail-hero">
-          <img class="art" :src="artwork(detail)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, detail.url)">
-          <div class="detail-top">
-            <button class="round glass" :aria-label="$t('Back')" @click="back">
-              <IonIcon :icon="chevronBack" />
-            </button>
-            <button class="round glass" :aria-label="$t('Share')" @click="shareMiniApp(detail)">
-              <IonIcon :icon="shareOutline" />
-            </button>
-          </div>
-          <div class="identity">
-            <img :src="logo(detail)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, detail.url)">
-            <span class="min-w-0">
-              <strong>{{ detail.name }}</strong>
-              <small>{{ library.groupLabels[groupFor(detail)] }}<template v-if="detail.category"> · {{ detail.category }}</template></small>
-            </span>
-          </div>
-          <div ref="detailActions" class="actions">
-            <button class="open" :disabled="isOpeningAny" @click="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')">
-              <IonIcon v-if="detail.category === 'Games'" :icon="play" />{{ detail.category === 'Games' ? $t('Play') : $t('Open') }}
-            </button>
-            <button
-              class="round heart" :class="{ kept: selectedIds.has(detail.id), press: showAnimations }" data-testid="detail-heart" :aria-label="$t('My Apps')" :aria-pressed="selectedIds.has(detail.id)" :disabled="!library.ready" @click="toggleSave(detail, 'detail')"
-            >
-              <IonIcon :icon="selectedIds.has(detail.id) ? heart : heartOutline" />
-            </button>
-          </div>
-          <p v-if="selectedIds.has(detail.id)" class="hint">
-            <IonIcon :icon="heart" class="text-[#ff6b3d]" />{{ $t('In your My Apps, page {page}', { page: pageOf(detail.id) }) }}
-          </p>
-          <p v-else-if="saves(detail.id)" class="hint">
-            <IonIcon :icon="heartOutline" />{{ $t('{count} people keep it in My Apps', { count: compact.format(saves(detail.id)!) }) }}
-          </p>
-        </article>
-        <div class="detail-body">
-          <dl class="facts">
-            <div v-for="[label, value] in facts" :key="label">
-              <dt>{{ label }}</dt><dd>{{ value }}</dd>
-            </div>
-          </dl>
-          <div v-if="screens.length" class="rail shots">
-            <img v-for="url in screens" :key="url" :src="url" :alt="detail.name" referrerpolicy="no-referrer" loading="lazy" @error="($event.target as HTMLImageElement).hidden = true">
-          </div>
-          <h2>{{ $t('About') }}</h2>
-          <p class="about" :class="{ open: aboutOpen }">
-            {{ about }}
-          </p>
-          <button v-if="!aboutOpen && about.length > 140" class="more" @click="aboutOpen = true">
-            {{ $t('Read more') }}
-          </button>
-          <template v-if="related.length">
-            <div class="section-head">
-              <h2>{{ $t('You might also like') }}</h2>
-              <button @click="showGroup(groupFor(detail))">
-                {{ $t('See all') }}
-              </button>
-            </div>
-            <div class="rail">
-              <button v-for="app in related" :key="app.id" class="like" @click="showDetails(app.id)">
-                <img :src="artwork(app)" alt="" loading="lazy" referrerpolicy="no-referrer" :class="{ contain: artwork(app) === app.logo }" @error="applyIconFallback($event, app.url)">
-                <span class="like-title">
-                  <img :src="logo(app)" alt="" loading="lazy" referrerpolicy="no-referrer" @error="applyIconFallback($event, app.url)">
-                  <span class="min-w-0">
-                    <strong>{{ app.name }}</strong>
-                    <small>{{ library.groupLabels[groupFor(app)] }}<template v-if="app.category"> · {{ app.category }}</template></small>
-                  </span>
-                </span>
-              </button>
-            </div>
-          </template>
-          <h2>{{ $t('Information') }}</h2>
-          <dl class="info">
-            <div v-if="detail.developer || detail.submissions[0]?.githubLogin">
-              <dt>{{ $t('Developer') }}</dt><dd>{{ detail.developer || detail.submissions[0]?.githubLogin }}</dd>
-            </div>
-            <div><dt>{{ $t('Website') }}</dt><dd>{{ host(detail.url) }}</dd></div>
-            <div v-if="detail.type">
-              <dt>{{ $t('Network') }}</dt><dd>{{ detail.type === 'nimiq' ? 'Nimiq' : 'EVM' }}</dd>
-            </div>
-            <div><dt>{{ $t('Category') }}</dt><dd>{{ library.groupLabels[groupFor(detail)] }}</dd></div>
-          </dl>
-        </div>
-      </motion.section>
+      <MiniAppDetail
+        v-if="detail" :key="detail.id" v-model:dark="detailDark" v-model:pinned="pinned" :listing="detail" :offset="detailOffset" :transition="flowTransition"
+        @back="back" @open="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')" @toggle="toggleSave(detail, 'detail')"
+        @details="showDetails" @show-group="showGroup" @menu="holdMenu"
+      />
     </AnimatePresence>
     <AnimatePresence mode="wait">
       <motion.aside
         v-if="detail && pinned" key="detail-bar" class="detail-bar"
         :initial="showAnimations ? { y: '100%' } : false" :animate="{ y: 0 }" :exit="showAnimations ? { y: '100%' } : undefined" :transition="flowTransition"
       >
-        <img :src="logo(detail)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, detail.url)">
+        <MiniAppIcon :src="store.logoFor(detail)" :url="detail.url" />
         <span class="min-w-0 mr-auto">
           <strong>{{ detail.name }}</strong>
           <small>{{ detail.category || library.groupLabels[groupFor(detail)] }}</small>
         </span>
-        <button class="round heart" :class="{ kept: selectedIds.has(detail.id) }" :aria-label="$t('My Apps')" :aria-pressed="selectedIds.has(detail.id)" :disabled="!library.ready" @click="toggleSave(detail, 'detail')">
-          <IonIcon :icon="selectedIds.has(detail.id) ? heart : heartOutline" />
-        </button>
+        <MiniAppHeartButton class="heart" :kept="selectedIds.has(detail.id)" :disabled="!library.ready" @click="toggleSave(detail, 'detail')" />
         <button class="open" :disabled="isOpeningAny" @click="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')">
           {{ detail.category === 'Games' ? $t('Play') : $t('Open') }}
         </button>
@@ -1111,7 +1044,7 @@ function openMenu(context: MiniAppMenuContext) {
         :animate="{ y: 0, opacity: 1 }" :exit="showAnimations ? { y: 16, opacity: 0 } : undefined" :transition="flowTransition"
       >
         <template v-if="keep">
-          <img :src="logo(keep)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, keep.url)">
+          <MiniAppIcon :src="store.logoFor(keep)" :url="keep.url" />
           <span class="min-w-0 mr-auto">
             <strong>{{ $t('Keep {name} close', { name: keep.name }) }}</strong>
             <small>{{ $t('Add it to My Apps') }}</small>
@@ -1121,10 +1054,10 @@ function openMenu(context: MiniAppMenuContext) {
           </button>
         </template>
         <template v-else-if="toast">
-          <img :src="logo(toast.item)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, toast.item.url)">
+          <MiniAppIcon :src="store.logoFor(toast.item)" :url="toast.item.url" />
           <span class="min-w-0 mr-auto">
             <strong>{{ toast.order ? $t('Removed from My Apps') : $t('Added to My Apps') }}</strong>
-            <small>{{ toast.order ? $t('{name} is no longer in My Apps', { name: toast.item.name }) : $t('{name} is on page {page} of My Apps', { name: toast.item.name, page: pageOf(toast.item.id) }) }}</small>
+            <small>{{ toast.order ? $t('{name} is no longer in My Apps', { name: toast.item.name }) : $t('{name} is on page {page} of My Apps', { name: toast.item.name, page: library.pageOf(toast.item.id) }) }}</small>
           </span>
           <button class="action" @click="toast.order ? undo() : viewAdded()">
             {{ toast.order ? $t('Undo') : $t('View') }}
@@ -1132,10 +1065,16 @@ function openMenu(context: MiniAppMenuContext) {
         </template>
       </motion.aside>
     </AnimatePresence>
-    <MiniAppActionsSheet
-      v-model:open="menuOpen"
-      :context="menuContext"
-    />
+    <div v-if="menu" class="menu-layer" @click="menu = undefined" />
+    <AnimatePresence>
+      <MiniAppMenu
+        v-if="menu" :key="menu.app.url" :app="menu.app" :anchor="menu.anchor" :x="menu.x"
+        :save="menu.listing && (selectedIds.has(menu.listing.id) ? 'remove' : 'add')" :details="!!menu.listing"
+        @details="menu.listing && showDetails(menu.listing.id); menu = undefined"
+        @toggle="menu.listing && toggleFromMenu(menu.listing, menu.source)"
+        @close="menu = undefined"
+      />
+    </AnimatePresence>
   </IonContent>
 </template>
 
@@ -1151,7 +1090,7 @@ function openMenu(context: MiniAppMenuContext) {
 
 .mini-app-searchbar :deep(.searchbar-input) { padding-inline: 42px 40px; }
 
-.mini-apps-flow, .detail, .detail-bar, .notice { --ionicon-stroke-width: 48px; }
+.mini-apps-flow, .detail-bar, .notice { --ionicon-stroke-width: 48px; }
 
 .mini-apps-flow-step {
   scrollbar-width: none;
@@ -1161,66 +1100,43 @@ function openMenu(context: MiniAppMenuContext) {
   display: none;
 }
 .chips, .rail { display: flex; align-items: center; gap: 10px; }
-.catalog-bar { position: sticky; top: 0; z-index: 5; padding: calc(var(--ion-safe-area-top, 0px) + 12px) 16px 0; color: white; text-align: left; transition: background-color .2s ease-out, color .2s ease-out, box-shadow .2s ease-out; }
+.catalog-bar { position: sticky; top: 0; z-index: 5; padding: calc(var(--ion-safe-area-top, 0px) + 20px) 16px 0; color: white; text-align: left; transition: background-color .2s ease-out, color .2s ease-out, box-shadow .2s ease-out; }
 .catalog-bar.frosted { background: #1f2348e0; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
-.catalog-bar.solid { background: #f8f8f8; color: #1f2348; box-shadow: 0 1px 0 #1f234814; }
+.catalog-bar.solid { background: #f8f8f8; color: #1f2348; box-shadow: 0 1px 0 #1f234814, 0 6px 18px -6px #1f234829; }
 .catalog-bar h1 { color: inherit; }
 .catalog-bar .round { width: 34px; height: 34px; font-size: 18px; background: #ffffff26; }
 .catalog-bar.solid .round { background: #1f23480f; }
-.tabs { position: relative; display: flex; gap: 24px; padding: 8px 8px 0; }
+.tabs { position: relative; display: flex; gap: 24px; padding: 8px 8px 2px; }
 .tabs button { position: relative; font-size: 16px; font-weight: 700; padding: 6px 0 10px; color: #ffffff99; transition: color .2s ease-out; }
 .tabs button[aria-pressed=true] { color: white; }
 .solid .tabs button { color: #1f23487a; }
 .solid .tabs button[aria-pressed=true] { color: #1f2348; }
-.tab-line { position: absolute; left: 0; bottom: 2px; width: 22px; height: 3px; border-radius: 2px; background: white; }
+.tab-line { position: absolute; left: 0; bottom: 4px; width: 22px; height: 3px; border-radius: 2px; background: white; }
 .tab-line.animated { transition: transform .22s ease-out; }
 .solid .tab-line { background: #0582ca; }
 .chips, .rail { overflow-x: auto; scrollbar-width: none; align-items: stretch; scroll-snap-type: x proximity; }
 .rail { margin: 0 -24px; padding: 0 24px; scroll-padding: 0 24px; gap: 14px; }
 .rail > * { scroll-snap-align: start; }
-.chips button, .secondary, .primary, .pill { flex: none; border-radius: 30px; background: #1f23480c; font-weight: 700; padding: 8px 16px; font-size: 14px; }
+.rail.snap { scroll-snap-type: x mandatory; }
+.rail.snap > * { scroll-snap-stop: always; }
+.chips button, .pill { flex: none; border-radius: 30px; background: #1f23480c; font-weight: 700; padding: 8px 16px; font-size: 14px; }
 .chips button span { margin-left: 2px; font-weight: 600; opacity: .55; }
 .chips button[aria-pressed=true] { background: #1f2348; color: white; }
-.primary { display: inline-flex; align-items: center; gap: 6px; background: #0582ca; color: white; padding: 12px 28px; font-size: 17px; }
-.round { display: grid; place-items: center; flex: none; background: #1f23480c; border-radius: 50%; width: 40px; height: 40px; font-size: 20px; }
-.hero { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 12px; flex-shrink: 0; min-height: min(660px, 88dvh); padding: 0 24px 60px; background: #1f2348; color: white; text-align: left; }
-.hero > img { position: absolute; inset: 0 0 auto; width: 100%; height: 68%; object-fit: cover; }
-.hero.animated > img { animation: hero-art .22s ease-out; }
-@keyframes hero-art { from { opacity: .5; transform: scale(1.035); } }
-.hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, #1f2348 0, #1f234866 14%, #1f234800 30%, #1f234800 42%, #1f2348d9 62%, #1f2348 72%); }
-.hero > :not(img) { position: relative; z-index: 1; }
-.badge { font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; padding: 4px 8px; border-radius: 6px; background: #0582ca; }
-.hero-title { display: flex; flex-direction: column; gap: 6px; text-align: left; font-size: 16px; color: #ffffffd9; }
-.hero-title strong { font-size: 44px; line-height: 1.05; letter-spacing: -0.02em; color: white; overflow-wrap: anywhere; }
-.meta { display: flex; align-items: center; gap: 4px; font-size: 14px; color: #ffffffa6; }
-.hero .round { width: 48px; height: 48px; font-size: 22px; background: #ffffff24; color: white; }
-.hero .round.kept { background: white; color: #ff6b3d; }
-.thumbs { display: flex; gap: 12px; margin-top: 8px; }
-.thumbs button { width: 56px; height: 56px; padding: 0; border-radius: 14px; overflow: hidden; opacity: .7; transition: opacity .2s ease-out, box-shadow .2s ease-out, transform .35s cubic-bezier(0.2,0,0,1); }
-.thumbs button[aria-pressed=true] { opacity: 1; box-shadow: 0 0 0 2px #1f2348, 0 0 0 4px white; transform: scale(1.08); }
-.hero.animated :is(.badge, .hero-title, .meta) { animation: rise .5s cubic-bezier(0.2,0,0,1) both; }
-.hero.animated .hero-title { animation-delay: 60ms; }
-.hero.animated .meta { animation-delay: 120ms; }
-@keyframes rise { from { opacity: 0; transform: translateY(14px); } }
-.detail.animated :is(.identity, .actions, .hint, .facts, .shots) { animation: rise .45s cubic-bezier(0.2,0,0,1) both; }
-.detail.animated .actions { animation-delay: 50ms; }
-.detail.animated .hint { animation-delay: 100ms; }
-.detail.animated .facts { animation-delay: 150ms; }
-.detail.animated .shots { animation-delay: 200ms; }
-.thumbs img, .rank img, .tiles img { background: white; outline: 1px solid #1f23480f; outline-offset: -1px; }
-.thumbs img { width: 100%; height: 100%; object-fit: cover; }
+.round { background: #1f23480c; }
+.rank img, .tiles img { background: white; outline: 1px solid #1f23480f; outline-offset: -1px; }
 .sheet { position: relative; z-index: 2; margin-top: -28px; padding-top: 28px; border-radius: 28px 28px 0 0; background: #f8f8f8; }
 .catalog-body > section { margin-bottom: 12px; }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .section-head h2 { font-size: 20px; font-weight: 800; }
 .section-head button { font-size: 15px; font-weight: 700; color: #0582ca; }
 .section-sub { margin: 2px 0 14px; font-size: 14px; color: #1f234885; }
+.section-head + :is(.rail, .tiles) { margin-top: 14px; }
 .rank { position: relative; flex: none; width: 180px; padding-left: 52px; text-align: left; }
-.rank-number { position: absolute; left: -4px; top: 36px; font-size: 148px; font-weight: 800; line-height: 1; letter-spacing: -0.04em; color: #f8f8f8; -webkit-text-stroke: 2px #1f234840; }
+.rank-number { position: absolute; left: -4px; top: 36px; font-size: 148px; font-weight: 800; line-height: 1; letter-spacing: -0.04em; color: #f8f8f8; -webkit-text-stroke: 4px #babbc6; paint-order: stroke fill; }
 .rank img { position: relative; width: 128px; height: 176px; border-radius: 16px; object-fit: cover; margin-bottom: 10px; box-shadow: 0 1.5px 3px #1f23480d, 0 6px 18px #1f234814; }
 .rank img.contain { object-fit: contain; padding: 24px 16px; }
 .rank strong, .rank small { position: relative; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rank small { display: flex; align-items: center; gap: 3px; font-size: 13px; color: #1f234885; }
+.rank small { font-size: 13px; color: #1f234885; }
 .wide { position: relative; flex: none; width: 290px; height: 172px; overflow: hidden; border-radius: 18px; display: flex; align-items: flex-end; gap: 10px; padding: 14px; color: white; background: #1f2348; }
 .wide > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wide::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #1f234800 35%, #1f2348e6 100%); }
@@ -1235,11 +1151,11 @@ function openMenu(context: MiniAppMenuContext) {
 .collection::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #1f2348f2 0%, #1f2348b3 55%, #1f234833 100%); }
 .collection > :not(img) { position: relative; z-index: 1; }
 .collection small { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #ffffffb3; }
-.collection strong, .detail h2 { font-size: 20px; font-weight: 800; }
+.collection strong { font-size: 20px; font-weight: 800; }
 .collection span { font-size: 14px; color: #ffffffbf; }
 .fresh { flex: none; width: 86%; display: flex; flex-direction: column; gap: 12px; }
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.tiles button { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 12px 16px; border-radius: 16px; background: white; text-align: left; box-shadow: 0 0.34px 2px rgba(0,0,0,0.03), 0 1.5px 3px rgba(0,0,0,0.05), 0 4px 16px rgba(0,0,0,0.07); }
+.tiles button { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 12px 12px 16px; border-radius: 16px; background: white; text-align: left; box-shadow: theme('boxShadow.card'); }
 .tiles strong, .tiles small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tiles small { font-size: 13px; color: #1f234885; }
 .tiles img { width: 48px; height: 48px; flex: none; border-radius: 12px; object-fit: cover; }
@@ -1252,57 +1168,14 @@ function openMenu(context: MiniAppMenuContext) {
 .footer { display: grid; gap: 4px; padding: 24px 12px 8px; text-align: center; }
 .footer strong { font-size: 16px; color: #1f2348b3; }
 .footer span { font-size: 14px; color: #1f234885; }
-.text-red { color: #ec4664; }
 .top-result { background: white; border-radius: 16px; box-shadow: 0 3px 14px #1f234815; padding: 14px; }
-.top { padding-top: calc(var(--ion-safe-area-top, 0px) + 16px); }
-.detail { position: absolute; inset: 0; z-index: 3; background: #f8f8f8; overflow-y: auto; text-align: left; scrollbar-width: none; }
-.detail::-webkit-scrollbar { display: none; }
-.scrim { position: sticky; top: 0; z-index: 4; height: var(--ion-safe-area-top, 0px); margin-bottom: calc(-1 * var(--ion-safe-area-top, 0px)); background: #f8f8f8; opacity: 0; transition: opacity .2s ease-out; }
-.scrim.show { opacity: 1; box-shadow: 0 1px 0 #1f234814; }
-.detail-hero { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 22px; min-height: min(540px, 66dvh); padding: calc(var(--ion-safe-area-top, 0px) + 72px) 24px 60px; background: #1f2348; color: white; }
-.detail-hero > .art { position: absolute; inset: 0 0 auto; width: 100%; height: 64%; object-fit: cover; }
-.detail-hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, #1f234899 0, #1f234800 20%, #1f234800 34%, #1f2348e0 54%, #1f2348 64%); }
-.detail-hero > :not(.art) { position: relative; z-index: 1; }
-.detail-hero > .detail-top { position: absolute; top: calc(var(--ion-safe-area-top, 0px) + 12px); left: 16px; right: 16px; display: flex; justify-content: space-between; }
-.glass { width: 40px; height: 40px; font-size: 20px; background: #ffffff2e; color: white; }
-.identity { display: flex; align-items: center; gap: 12px; }
-.identity > img { width: 70px; height: 70px; flex: none; border-radius: 18px; background: white; object-fit: contain; }
-.identity strong { display: block; font-size: 36px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; overflow-wrap: anywhere; }
-.identity small { display: block; margin-top: 2px; font-size: 15px; color: #ffffffb3; }
-.actions { display: flex; align-items: center; gap: 12px; }
+.top { padding-top: calc(var(--ion-safe-area-top, 0px) + 24px); }
 .open { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; height: 52px; padding: 0 24px; border-radius: 999px; background: var(--radial-gradient-light-blue); color: white; font-size: 17px; font-weight: 700; }
 .open:disabled { opacity: .6; }
-.heart { width: 52px; height: 52px; font-size: 22px; background: #ffffff24; color: white; transition: background-color .2s ease-out, color .2s ease-out; }
-.press { transition: transform .22s ease-out, background-color .2s ease-out, color .2s ease-out; }
-.press:active:not(:disabled) { transform: scale(.82); }
-.heart.kept ion-icon { animation: pop .35s cubic-bezier(0.175,0.885,0.32,1.275); }
+.round.heart { width: 52px; height: 52px; font-size: 22px; background: #ffffff24; color: white; transition: background-color .2s ease-out, color .2s ease-out; }
+.heart.kept :deep(ion-icon) { animation: pop .35s cubic-bezier(0.175,0.885,0.32,1.275); }
 @keyframes pop { from { transform: scale(.4); } }
 .heart.kept { background: white; color: #ff6b3d; }
-.hint { display: flex; align-items: center; gap: 6px; margin-top: -10px; font-size: 14px; color: #ffffffb3; }
-.detail-body { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 12px; margin-top: -28px; padding: 24px 24px calc(var(--ion-safe-area-bottom, 0px) + 112px); border-radius: 28px 28px 0 0; background: #f8f8f8; }
-.detail-body > * { flex: none; }
-.detail-body h2 { margin-top: 20px; font-size: 18px; font-weight: 800; }
-.detail-body .section-head { margin-top: 20px; }
-.detail-body .section-head h2 { margin-top: 0; }
-.facts { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 10px 0; border-radius: 16px; background: white; text-align: center; box-shadow: 0 0.34px 2px rgba(0,0,0,0.03), 0 1.5px 3px rgba(0,0,0,0.05), 0 4px 16px rgba(0,0,0,0.07); }
-.facts div + div { border-left: 1px solid #1f234814; }
-.facts dt { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #1f234880; }
-.facts dd { margin-top: 2px; font-size: 16px; font-weight: 700; }
-.shots { margin-top: 18px; }
-.shots img { flex: none; height: 288px; max-width: 80%; border-radius: 16px; object-fit: contain; }
-.about { font-size: 15px; color: #1f2348b3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.about.open { display: block; }
-.more { align-self: flex-start; margin-top: -6px; font-size: 15px; font-weight: 700; color: #0582ca; }
-.like { flex: none; width: 220px; text-align: left; }
-.like > img { width: 100%; height: 124px; border-radius: 16px; object-fit: cover; background: white; outline: 1px solid #1f23480f; outline-offset: -1px; }
-.like > img.contain { object-fit: contain; padding: 24px; }
-.like-title { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-.like-title img { width: 22px; height: 22px; flex: none; border-radius: 6px; background: white; object-fit: contain; }
-.like-title strong, .like-title small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.like-title small { font-size: 13px; color: #1f234885; }
-.info div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid #1f234814; }
-.info dt { color: #1f234880; }
-.info dd { font-weight: 700; text-align: right; overflow-wrap: anywhere; }
 .detail-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 14px 20px calc(var(--ion-safe-area-bottom, 0px) + 14px); border-radius: 24px 24px 0 0; background: white; text-align: left; box-shadow: 0 0 4px rgba(31,35,72,0.03), 0 0 12px rgba(31,35,72,0.05), 0 0 32px rgba(31,35,72,0.06), 0 0 80px rgba(31,35,72,0.07); }
 .detail-bar > img { width: 32px; height: 32px; flex: none; border-radius: 8px; object-fit: contain; }
 .detail-bar strong, .detail-bar small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1321,6 +1194,13 @@ function openMenu(context: MiniAppMenuContext) {
 .saved-head { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
 .saved-head .round { width: 36px; height: 36px; font-size: 18px; }
 .saved-head h1 { font-size: 24px; font-weight: 800; line-height: 1.2; }
+.saved-head.inline { flex-direction: row; align-items: center; gap: 14px; }
+.saved-head.inline h1 { font-size: 22px; font-weight: 700; }
+.fresh-bar { display: flex; align-items: center; justify-content: space-between; margin: -6px 0 -4px; font-size: 14px; font-weight: 600; color: #1f234885; }
+.fresh-bar label { position: relative; display: inline-flex; align-items: center; gap: 4px; color: #0582ca; font-weight: 700; }
+.fresh-bar select { appearance: none; background: transparent; outline: none; text-align: right; }
+.fresh-bar ion-icon { font-size: 14px; }
+.menu-layer { position: absolute; inset: 0; z-index: 24; background: #1f234826; }
 .saved-count { display: flex; align-items: center; gap: 6px; margin-bottom: -4px; font-size: 14px; font-weight: 600; color: #1f234885; }
 .mini-app-searchbar.filled { background: #1f23480c; }
 .mini-app-searchbar.searchbar-has-focus:not(.filled) { border-color: #0582ca; }

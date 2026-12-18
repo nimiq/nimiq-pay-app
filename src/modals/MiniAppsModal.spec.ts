@@ -3,9 +3,10 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent } from 'vue'
-import MiniAppActionsSheet from '@/components/MiniAppActionsSheet.vue'
+import MiniAppMenu from '@/components/MiniAppMenu.vue'
 import { openingMiniAppUrl } from '@/lib/mini-app-launcher'
 import { useMiniApps } from '@/stores/mini-apps'
+import { useMyApps } from '@/stores/my-apps'
 import MiniAppsModal from './MiniAppsModal.vue'
 
 function createDeferred<T = void>() {
@@ -80,6 +81,7 @@ const {
   browserOpen,
   capacitorHttpGet,
   clearAllCookies,
+  closeModal,
   fetchBestIcon,
   fetchPageDescription,
   getFaviconUrl,
@@ -95,13 +97,13 @@ const {
   trackDAppClosed,
   trackFeatureOpened,
   trackDAppOpened,
-  trackMyAppsDetailViewed,
   trackMyAppsMetric,
 } = vi.hoisted(() => ({
   openWebView: vi.fn(() => Promise.resolve({ id: 'main-webview' })),
   browserOpen: vi.fn(() => Promise.resolve()),
   addListener: vi.fn(() => Promise.resolve({ remove: vi.fn() })),
   clearAllCookies: vi.fn(() => Promise.resolve()),
+  closeModal: vi.fn(() => Promise.resolve()),
   setToast: vi.fn(),
   loggerError: vi.fn(),
   loggerLog: vi.fn(),
@@ -114,7 +116,6 @@ const {
   trackDAppClosed: vi.fn(),
   trackFeatureOpened: vi.fn(),
   trackDAppOpened: vi.fn(),
-  trackMyAppsDetailViewed: vi.fn(),
   trackMyAppsMetric: vi.fn(),
   isDevState: { value: false },
   miniAppActiveState: { value: false },
@@ -218,7 +219,6 @@ vi.mock('@/lib/analytics', () => ({
   trackDAppClosed,
   trackFeatureOpened,
   trackDAppOpened,
-  trackMyAppsDetailViewed,
   trackMyAppsMetric,
 }))
 
@@ -240,7 +240,7 @@ vi.mock('@/composables/useModal', () => ({
   Modal: {},
   useModal: () => ({
     showModal: vi.fn(() => Promise.resolve()),
-    closeModal: vi.fn(() => Promise.resolve()),
+    closeModal,
     closeAllModals: vi.fn(() => Promise.resolve()),
   }),
 }))
@@ -310,6 +310,7 @@ function getHardwareBackHandler() {
 
 describe('mini apps modal', () => {
   beforeEach(() => {
+    Element.prototype.animate = vi.fn()
     openingMiniAppUrl.value = null
 
     openWebView.mockReset()
@@ -320,6 +321,7 @@ describe('mini apps modal', () => {
     addListener.mockImplementation(() => Promise.resolve({ remove: vi.fn() }))
     clearAllCookies.mockReset()
     clearAllCookies.mockImplementation(() => Promise.resolve())
+    closeModal.mockClear()
     setToast.mockReset()
     loggerError.mockReset()
     loggerLog.mockReset()
@@ -338,7 +340,6 @@ describe('mini apps modal', () => {
     trackDAppClosed.mockReset()
     trackFeatureOpened.mockReset()
     trackDAppOpened.mockReset()
-    trackMyAppsDetailViewed.mockReset()
     trackMyAppsMetric.mockReset()
     isDevState.value = false
     miniAppActiveState.value = false
@@ -361,19 +362,22 @@ describe('mini apps modal', () => {
     wrapper.unmount()
   })
 
-  it('opens the same financial listings counted by a collection, including tagline matches', async () => {
+  it('shows the catalog collections with the listings they name', async () => {
     const response = miniAppsResponse()
-    response.data.apps[0].description = 'Staking'
-    Object.assign(response.data.apps.at(-1)!.submissions[0], { category: 'Earn', tagline: 'Staking with friends' })
+    Object.assign(response.data, { collections: [
+      { id: 'grow', title: 'Grow your NIM', description: 'Staking and rewards', apps: ['competition/cycle2/builder', 'evm/1inch', 'evm/removed'] },
+      { id: 'gone', title: 'Gone', description: 'No listed apps left', apps: ['evm/removed'] },
+      { id: '', title: 'Broken', description: 'Invalid entry', apps: ['evm/1inch'] },
+    ] })
     capacitorHttpGet.mockResolvedValueOnce(response)
     const wrapper = mountModal()
     await flushPromises()
-    const collection = wrapper.get('.collection')
-    expect(collection.text()).toContain('1 app')
-    await collection.trigger('click')
+    const collections = wrapper.findAll('.collection')
+    expect(collections.map(item => item.get('strong').text())).toEqual(['Grow your NIM'])
+    expect(collections[0]!.text()).toContain('2 apps · Staking and rewards')
+    await collections[0]!.trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('Roundtrip')
-    expect(wrapper.text()).not.toContain('EVM Mini Wallet')
+    expect(wrapper.findAllComponents({ name: 'MiniAppRow' }).map(row => row.props('dapp').name).sort()).toEqual(['1inch', 'Roundtrip'])
     wrapper.unmount()
   })
 
@@ -415,12 +419,99 @@ describe('mini apps modal', () => {
   it('reports catalog tabs and app details to PostHog', async () => {
     const wrapper = mountModal(MiniAppsModal, { view: 'discover', detailId: 'evm/1inch' })
     await flushPromises()
-    expect(trackMyAppsDetailViewed).toHaveBeenCalledWith('evm/1inch')
+    expect(trackMyAppsMetric).toHaveBeenCalledWith({ event: 'detail_viewed', appId: 'evm/1inch' })
     expect(trackMyAppsMetric).toHaveBeenCalledWith({ event: 'catalog_view', tab: 'discover' })
     await wrapper.get('.detail .glass').trigger('click')
     await flushPromises()
     await wrapper.findAll('.tabs button').find(button => button.text() === 'Pay')!.trigger('click')
     expect(trackMyAppsMetric).toHaveBeenCalledWith({ event: 'catalog_view', tab: 'Pay' })
+    wrapper.unmount()
+  })
+
+  it('switches catalog tabs with a horizontal swipe, but not on the tab bar', async () => {
+    const wrapper = mountWithPayStats()
+    await flushPromises()
+    const tab = () => wrapper.get('.tabs [aria-pressed=true]').text()
+    async function swipe(selector: string, from: number, to: number) {
+      await wrapper.get(selector).trigger('touchstart', { touches: [{ clientX: from, clientY: 400 }] })
+      await wrapper.get(selector).trigger('touchend', { changedTouches: [{ clientX: to, clientY: 410 }] })
+      await flushPromises()
+    }
+    await swipe('.tabs', 300, 100)
+    expect(tab()).toBe('Discover')
+    await wrapper.get('.hero-title').trigger('pointerdown')
+    await new Promise(resolve => setTimeout(resolve, 500))
+    expect(wrapper.find('[role=dialog]').exists()).toBe(true)
+    await swipe('.footer', 300, 100)
+    expect(tab()).toBe('Discover')
+    await wrapper.get('.menu-layer').trigger('click')
+    await swipe('.footer', 300, 100)
+    expect(tab()).toBe('Pay')
+    await swipe('.list-bar', 100, 300)
+    expect(tab()).toBe('Discover')
+    await swipe('.footer', 100, 300)
+    expect(tab()).toBe('Discover')
+    wrapper.unmount()
+  })
+
+  it('stays on Other apps when swiping, since it has no tab', async () => {
+    const response = miniAppsResponse()
+    for (const app of response.data.apps.slice(1, 3))
+      app.category = 'Games'
+    capacitorHttpGet.mockResolvedValueOnce(response)
+    const wrapper = mountModal(MiniAppsModal, { view: 'discover' })
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text().includes('Other apps'))!.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('All other apps')
+    await wrapper.get('.list-bar').trigger('touchstart', { touches: [{ clientX: 300, clientY: 400 }] })
+    await wrapper.get('.list-bar').trigger('touchend', { changedTouches: [{ clientX: 100, clientY: 410 }] })
+    await flushPromises()
+    expect(wrapper.text()).toContain('All other apps')
+    wrapper.unmount()
+  })
+
+  it('opens the app menu on a long press of the hero instead of its details', async () => {
+    const wrapper = mountWithPayStats()
+    await flushPromises()
+    const title = wrapper.get('.hero-title')
+    const name = title.get('strong').text()
+    await title.trigger('pointerdown')
+    await new Promise(resolve => setTimeout(resolve, 500))
+    await title.trigger('click')
+    expect(wrapper.find('.detail').exists()).toBe(false)
+    expect(wrapper.findComponent(MiniAppMenu).props()).toMatchObject({ app: { name }, details: true })
+    const saved = wrapper.findComponent(MiniAppMenu).props('save') === 'remove'
+    await wrapper.get('[data-testid="mini-app-toggle-action"]').trigger('click')
+    await flushPromises()
+    expect(useMyApps().saved.some(app => app.name === name)).toBe(!saved)
+    wrapper.unmount()
+  })
+
+  it('returns to the Discover sections from a sorted list', async () => {
+    const wrapper = mountModal(MiniAppsModal, { view: 'all' })
+    await flushPromises()
+    expect(wrapper.find('.list-bar').exists()).toBe(true)
+    await wrapper.get('.tabs button').trigger('click')
+    expect(wrapper.find('.list-bar').exists()).toBe(false)
+    expect(wrapper.text()).toContain('Browse by category')
+    wrapper.unmount()
+  })
+
+  it('removes an app from My Apps through the All My Apps menu', async () => {
+    const wrapper = mountModal(MiniAppsModal, { view: 'saved' })
+    await flushPromises()
+    const library = useMyApps()
+    library.toggle('evm/1inch', 'detail')
+    await flushPromises()
+    const row = wrapper.findComponent({ name: 'MiniAppRow' })
+    row.vm.$emit('menu', { app: { name: '1inch', url: row.props('dapp').url, icon: '' }, anchor: new DOMRect() })
+    await flushPromises()
+    expect(wrapper.findComponent(MiniAppMenu).props('save')).toBe('remove')
+    await wrapper.get('[data-testid="mini-app-toggle-action"]').trigger('click')
+    await flushPromises()
+    expect(library.saved).toEqual([])
+    expect(wrapper.text()).toContain('Undo')
     wrapper.unmount()
   })
 
@@ -509,6 +600,79 @@ describe('mini apps modal', () => {
     wrapper.unmount()
   })
 
+  function mountWithNewApps(categories = ['Shopping & deals', 'Shopping & deals']) {
+    const response = miniAppsResponse()
+    const [submission] = response.data.apps[7]!.submissions
+    for (const [i, app] of response.data.apps.slice(1, 1 + categories.length).entries())
+      Object.assign(app, { category: categories[i], submissions: [{ ...submission, submittedAt: new Date().toISOString() }] })
+    capacitorHttpGet.mockResolvedValueOnce(response)
+    return mountModal()
+  }
+
+  it('opens Recently added as its own page with heart counts, and returns to Discover', async () => {
+    const wrapper = mountWithNewApps()
+    await flushPromises()
+    const rows = () => wrapper.findAllComponents({ name: 'MiniAppRow' })
+    expect(rows().map(row => row.props('saves'))).toEqual([undefined, undefined])
+    await wrapper.findAll('.section-head').find(head => head.text().includes('New this week'))!.get('button').trigger('click')
+    expect(wrapper.get('.saved-head').text()).toContain('New this week')
+    expect(wrapper.find('.hero').exists()).toBe(false)
+    expect(rows().map(row => [row.props('dapp').name, row.props('saves')])).toEqual([['1inch', 0], ['Uniswap', 0]])
+    getHardwareBackHandler()?.(vi.fn())
+    await flushPromises()
+    expect(wrapper.text()).toContain('Browse by category')
+    expect(closeModal).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('leaves the Recently added page for the group tab from a detail See all', async () => {
+    const wrapper = mountWithNewApps()
+    await flushPromises()
+    await wrapper.findAll('.section-head').find(head => head.text().includes('New this week'))!.get('button').trigger('click')
+    wrapper.findComponent({ name: 'MiniAppRow' }).vm.$emit('details')
+    await flushPromises()
+    await wrapper.get('.detail .section-head button').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.saved-head').exists()).toBe(false)
+    expect(wrapper.get('.tabs [aria-pressed=true]').text()).toBe('Pay')
+    wrapper.unmount()
+  })
+
+  it('keeps the Recently added sort across group chips, including Other', async () => {
+    const wrapper = mountWithNewApps(['Shopping & deals', 'Games'])
+    await flushPromises()
+    await wrapper.findAll('.section-head').find(head => head.text().includes('New this week'))!.get('button').trigger('click')
+    const chips = () => wrapper.findAll('.chips button')
+    expect(chips().map(chip => chip.text())).toEqual(['All', 'Pay', 'Save', 'Earn', 'Other'])
+    await wrapper.get('.fresh-bar select').setValue('name')
+    await chips().find(chip => chip.text() === 'Other')!.trigger('click')
+    expect(wrapper.get('.fresh-bar').text()).toContain('1 app')
+    expect(wrapper.findAllComponents({ name: 'MiniAppRow' }).map(row => row.props('dapp').name)).toEqual(['Uniswap'])
+    expect((wrapper.get('.fresh-bar select').element as HTMLSelectElement).value).toBe('name')
+    getHardwareBackHandler()?.(vi.fn())
+    await flushPromises()
+    expect(wrapper.text()).toContain('Browse by category')
+    wrapper.unmount()
+  })
+
+  it('shows skeletons instead of empty Discover sections while the catalog loads', async () => {
+    capacitorHttpGet.mockReturnValueOnce(new Promise(() => {}))
+    const wrapper = mountModal()
+    await flushPromises()
+    expect(wrapper.findAll('.skeleton').length).toBeGreaterThan(5)
+    expect(wrapper.text()).not.toContain('Browse by category')
+    wrapper.unmount()
+  })
+
+  it('closes the catalog on back from the Pay tab', async () => {
+    const wrapper = mountWithPayStats()
+    await flushPromises()
+    await wrapper.findAll('.tabs button').find(button => button.text() === 'Pay')!.trigger('click')
+    getHardwareBackHandler()?.(vi.fn())
+    expect(closeModal).toHaveBeenCalledOnce()
+    wrapper.unmount()
+  })
+
   it('keeps search relevance order when a group chip is selected', async () => {
     const wrapper = mountWithPayStats()
     await flushPromises()
@@ -519,6 +683,7 @@ describe('mini apps modal', () => {
     expect(wrapper.get('.top-result').text()).toContain('Uniswap')
     expect(wrapper.get('.top-result').text()).not.toContain('1inch')
     expect(wrapper.find('.list-bar').exists()).toBe(false)
+    expect(trackMyAppsMetric).toHaveBeenCalledWith({ event: 'catalog_view', tab: 'Pay' })
     wrapper.unmount()
   })
 
@@ -555,12 +720,12 @@ describe('mini apps modal', () => {
     const hardwareBackHandler = getHardwareBackHandler()
     await wrapper.find('[data-testid="dapp-button-https-app-uniswap-org"]').trigger('pointerdown')
     await new Promise(resolve => setTimeout(resolve, 500))
-    expect(wrapper.findComponent(MiniAppActionsSheet).props('open')).toBe(true)
+    expect(wrapper.findComponent(MiniAppMenu).props('app')).toMatchObject({ name: 'Uniswap' })
 
     hardwareBackHandler!(processNextHandler)
     await wrapper.vm.$nextTick()
 
-    expect(wrapper.findComponent(MiniAppActionsSheet).props('open')).toBe(false)
+    expect(wrapper.findComponent(MiniAppMenu).exists()).toBe(false)
     expect(processNextHandler).not.toHaveBeenCalled()
     wrapper.unmount()
   })
@@ -830,7 +995,7 @@ describe('mini apps modal', () => {
     expect(wrapper.find('[data-testid="dapp-button-https-evm-mini-wallet-vercel-app"]').exists()).toBe(true)
   })
 
-  it('builds the report url only for awesome-list apps', async () => {
+  it('builds the nimpay.app report url for awesome-list apps and the abuse form for others', async () => {
     mountModal()
     await flushPromises()
 
@@ -839,7 +1004,7 @@ describe('mini apps modal', () => {
 
     expect(store.getMiniAppReportUrl('https://evm-mini-wallet.vercel.app/')).toBe('https://nimpay.app/miniapps/evm/evm-mini-wallet/report')
     expect(store.getMiniAppReportUrl('https://evm-mini-wallet.vercel.app')).toBe('https://nimpay.app/miniapps/evm/evm-mini-wallet/report')
-    expect(store.getMiniAppReportUrl('https://not-in-the-list.example/')).toBeUndefined()
+    expect(store.getMiniAppReportUrl('https://not-in-the-list.example/')).toBe('https://github.com/nimiq/awesome/issues/new?template=report-abuse.yml&listing_type=Mini+app&target=https%3A%2F%2Fnot-in-the-list.example%2F')
   })
 
   it('lists recently viewed Mini Apps on the search screen, not on Discover', async () => {

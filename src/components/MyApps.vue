@@ -3,22 +3,26 @@ import type { MotionValue } from 'motion-v'
 import type { Listing } from '@/stores/mini-app-catalog'
 import type { Entry, TileSize } from '@/stores/my-apps'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
-import { IonIcon, useBackButton } from '@ionic/vue'
+import { IonIcon, IonSkeletonText, useBackButton } from '@ionic/vue'
 import { createReusableTemplate, promiseTimeout, unrefElement, until, useIntervalFn, useTimeoutFn } from '@vueuse/core'
-import { add, card as cardIcon, chevronForward, close, grid, gridOutline, heart, heartOutline, informationCircleOutline, search, server, shareOutline, trashOutline, trendingUp } from 'ionicons/icons'
+import { add, card as cardIcon, chevronForward, grid, gridOutline, heart, heartOutline, search, server, trendingUp } from 'ionicons/icons'
 import { animate, AnimatePresence, motion, useMotionValue } from 'motion-v'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import CatalogWidgetSheet from '@/components/CatalogWidgetSheet.vue'
 import ArrowUpRightIcon from '@/components/icons/arrow-up-right.vue'
+import MiniAppIcon from '@/components/MiniAppIcon.vue'
+import MiniAppLaunchSplash from '@/components/MiniAppLaunchSplash.vue'
+import MiniAppMenu from '@/components/MiniAppMenu.vue'
+import RoundIconButton from '@/components/RoundIconButton.vue'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { Modal, useModal } from '@/composables/useModal'
 import { i18n } from '@/i18n/i18n-setup'
-import { trackMyAppsLayoutChanged } from '@/lib/analytics'
-import { shareMiniApp } from '@/lib/mini-app-deeplink'
-import { applyIconFallback } from '@/lib/mini-app-icons'
-import { cancelMiniAppLaunch, launchMiniApp, openingMiniAppUrl } from '@/lib/mini-app-launcher'
+import { trackMyAppsMetric } from '@/lib/analytics'
+import { CATALOG_ICON } from '@/lib/mini-app-icons'
+import { launchMiniApp, openingMiniAppUrl } from '@/lib/mini-app-launcher'
 import { useApp } from '@/stores/app'
 import { useMiniApps } from '@/stores/mini-apps'
-import { artwork, CATALOG, COLUMNS, dimensions, groupFor, groups, ROWS, useMyApps } from '@/stores/my-apps'
+import { artwork, CATALOG, COLUMNS, dimensions, groupFor, groups, ROWS, sizeLabel, tagline, useMyApps } from '@/stores/my-apps'
 
 defineProps<{ offset: MotionValue<number> }>()
 const emit = defineEmits<{ home: [] }>()
@@ -27,8 +31,6 @@ const catalog = useMiniApps()
 const library = useMyApps()
 const { showModal } = useModal()
 const [DefineEntry, ReuseEntry] = createReusableTemplate<{ entry: Entry }>()
-const shapes = ['icon', 'featured', 'banner', 'large'] as const
-const catalogIcon = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="2.5" y="2.5" width="8.5" height="8.5" rx="2.6"/><rect x="13" y="2.5" width="8.5" height="8.5" rx="2.6"/><rect x="2.5" y="13" width="8.5" height="8.5" rx="2.6"/><rect x="13" y="16" width="8.5" height="2.5" rx="1.25"/><rect x="16" y="13" width="2.5" height="8.5" rx="1.25"/></svg>'
 const openIcon = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path class="ionicon-fill-none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M1.3 8.7 8.7 1.3M3 1.3h5.7V7"/></svg>'
 const categoryIcons = { 'Pay': cardIcon, 'Save': server, 'Earn': trendingUp, 'Other apps': grid } as const
 const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const
@@ -36,7 +38,7 @@ type Toast = { kind: 'removed', id: string, name: string, order: ReturnType<type
 
 const selected = ref<string>()
 const card = ref(false)
-const cardStyle = ref<Record<string, string>>({})
+const cardAnchor = shallowRef<{ rect: DOMRect, gap: number }>()
 const sheet = ref(false)
 const dragging = ref<{ id: string, order: ReturnType<typeof library.arrangement>, width: number, height: number, dx: number, dy: number }>()
 const ghostX = useMotionValue(0)
@@ -54,14 +56,13 @@ const section = ref()
 const sectionElement = computed(() => unrefElement(section) as HTMLElement | undefined)
 const gridElement = ref<HTMLElement>()
 const slide = ref(0)
+const slideStep = ref(1)
+let swipeStart: number | undefined
 const justAdded = ref<Listing>()
 const browsing = ref(false)
 const arriving = ref(new Set<string>())
 const landing = ref<string>()
 const launching = ref<{ app: Listing, icon: DOMRect }>()
-const stalled = ref(false)
-const launchTransition = { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const }
-const returnTransition = { duration: 0.2, ease: [0.4, 0, 0.8, 0.6] as const }
 
 const layout = computed(() => library.pages.map(page => page.map(entry => entry.id).join()).join('|'))
 const selectedEntry = computed(() => library.entries.find(entry => entry.id === selected.value))
@@ -87,22 +88,34 @@ const entryTransition = computed(() => app.showAnimations
 const landTransition = computed(() => ({ ...entryTransition.value, type: 'spring' as const, stiffness: 420, damping: 15, opacity: { duration: 0.18, ease: 'easeOut' as const } }))
 
 const { start: nextPick } = useTimeoutFn(() => {
+  slideStep.value = 1
   justAdded.value = undefined
 }, 1700, { immediate: false })
-const { start: watchLaunch, stop: forgetLaunch } = useTimeoutFn(() => {
-  stalled.value = true
-}, 4000, { immediate: false })
 const { start: hideToast } = useTimeoutFn(() => {
   toast.value = undefined
 }, 5000, { immediate: false })
-const { pause } = useIntervalFn(() => {
-  if (app.showAnimations && !document.hidden && !selected.value && !sheet.value && !isMiniAppActive.value && library.page === 1)
+const { pause, resume } = useIntervalFn(() => {
+  if (app.showAnimations && !document.hidden && !selected.value && !sheet.value && !isMiniAppActive.value && library.page === 1) {
+    slideStep.value = 1
     slide.value++
+  }
 }, 6000)
 
 let pressed: { x: number, y: number, id: string, armed: boolean } | undefined
 let held = false
 let timer: ReturnType<typeof setTimeout>
+
+function swipePromo(event: TouchEvent) {
+  const dx = event.changedTouches[0].clientX - (swipeStart ?? event.changedTouches[0].clientX)
+  swipeStart = undefined
+  if (Math.abs(dx) < 32 || justAdded.value || held)
+    return
+  pause()
+  slideStep.value = dx < 0 ? 1 : -1
+  slide.value += dx < 0 ? 1 : library.promos.length - 1
+}
+
+let dragFrame: { box: DOMRect, scroll: number, metrics: NonNullable<ReturnType<typeof pageMetrics>> } | undefined
 let edge = 0
 let edgeTimer: ReturnType<typeof setTimeout>
 let lastTarget: string | undefined
@@ -110,11 +123,17 @@ let reorderTimer: ReturnType<typeof setTimeout>
 let arrivals = Promise.resolve()
 
 watch(() => library.page, (page, previous) => {
-  if (!page && previous)
+  if (!page && previous) {
     library.endSession()
+    sheet.value = false
+    resume()
+  }
   if (!dragging.value)
     deselect()
 }, { flush: 'sync' })
+watch([() => library.page, () => library.pages.length, gridElement], ([page]) => {
+  gridElement.value?.querySelectorAll<HTMLElement>('.shortcuts').forEach((element, index) => element.inert = index !== page - 1)
+}, { flush: 'post', immediate: true })
 
 watch(() => library.arrival, (next) => {
   if (!next || !library.page)
@@ -124,34 +143,13 @@ watch(() => library.arrival, (next) => {
   arrivals = arrivals.then(() => land(next.id))
 })
 
-watch([openingMiniAppUrl, isMiniAppActive], ([opening, active]) => {
-  if (!opening && !active)
-    launching.value = undefined
-})
-
-watch(() => !!launching.value && !!openingMiniAppUrl.value, (waiting) => {
-  stalled.value = false
-  if (waiting)
-    watchLaunch()
-  else
-    forgetLaunch()
-})
-
 watch(layout, (current) => {
   if (toast.value?.kind === 'removed' && toast.value.layout !== current)
     toast.value = undefined
 })
 
-function logo(item: Listing) {
-  return item.logo || catalog.iconForUrl(item.url)
-}
-
 function isIcon(entry: Entry) {
   return entry.size === 'icon'
-}
-
-function label(size: TileSize) {
-  return dimensions[size].join(' × ')
 }
 
 function deselect() {
@@ -172,7 +170,7 @@ function tap(action: () => void) {
 
 function sectionPoint(x: number, y: number) {
   const box = sectionElement.value!.getBoundingClientRect()
-  return { x: x - box.left, y: y - box.top + sectionElement.value!.scrollTop, box }
+  return { x: x - box.left, y: y - box.top + sectionElement.value!.scrollTop }
 }
 
 function pageMetrics(index = library.page - 1) {
@@ -199,19 +197,8 @@ function entryRect(entry: Entry) {
 
 function anchorCard() {
   const rect = selectedEntry.value && entryRect(selectedEntry.value)
-  if (!rect || !sectionElement.value)
-    return
-  const start = sectionPoint(rect.left, rect.top)
-  const end = sectionPoint(rect.right, rect.bottom)
-  const width = start.box.width - 32
-  const caret = Math.max(28, Math.min(width - 28, (start.x + end.x) / 2 - 16))
-  const below = rect.bottom + 200 < start.box.bottom - 56
-  cardStyle.value = {
-    'width': `${width}px`,
-    'left': '16px',
-    '--caret': `${caret}px`,
-    ...(below ? { top: `${end.y + 24}px`, transformOrigin: `${caret}px top` } : { top: `${start.y - 24}px`, translate: '0 -100%', transformOrigin: `${caret}px bottom` }),
-  }
+  if (rect)
+    cardAnchor.value = { rect: new DOMRect(rect.left, rect.top, rect.width, rect.height), gap: isIcon(selectedEntry.value!) ? 12 : 24 }
 }
 
 function press(event: PointerEvent, id: string) {
@@ -250,8 +237,11 @@ function press(event: PointerEvent, id: string) {
 function startDrag(event: PointerEvent) {
   const entry = library.entries.find(item => item.id === pressed?.id)
   const rect = entry && entryRect(entry)
-  if (!rect)
+  const metrics = pageMetrics()
+  if (!rect || !metrics)
     return
+  dragFrame = { box: sectionElement.value!.getBoundingClientRect(), scroll: sectionElement.value!.scrollTop, metrics }
+  held = true
   dragging.value = { id: entry.id, order: library.arrangement(), width: rect.width, height: rect.height, dx: event.clientX - rect.left, dy: event.clientY - rect.top }
   card.value = false
   lastTarget = entry.id
@@ -261,11 +251,11 @@ function startDrag(event: PointerEvent) {
 
 function drag(event: PointerEvent) {
   const item = dragging.value!
-  if (trashing.value)
+  if (trashing.value || !dragFrame)
     return
-  const point = sectionPoint(event.clientX, event.clientY)
-  ghostX.set(point.x - item.dx)
-  ghostY.set(point.y - item.dy)
+  const { box, scroll, metrics } = dragFrame
+  ghostX.set(event.clientX - box.left - item.dx)
+  ghostY.set(event.clientY - box.top + scroll - item.dy)
   const zone = sectionElement.value?.querySelector('.remove-zone')?.getBoundingClientRect()
   overRemove.value = item.id !== CATALOG && !!zone
     && Math.hypot(Math.max(zone.left - event.clientX, 0, event.clientX - zone.right), Math.max(zone.top - event.clientY, 0, event.clientY - zone.bottom)) < 40
@@ -281,9 +271,6 @@ function drag(event: PointerEvent) {
     lastTarget = undefined
     return
   }
-  const metrics = pageMetrics()
-  if (!metrics)
-    return
   const column = Math.floor((event.clientX - metrics.rect.left) / (metrics.width + metrics.gapX))
   const row = Math.floor((event.clientY - metrics.rect.top) / (metrics.height + metrics.gapY))
   if (column < 0 || column >= COLUMNS || row < 0 || row >= ROWS)
@@ -316,6 +303,7 @@ function startResize(event: PointerEvent, handle: string) {
   const rect = selectedEntry.value && entryRect(selectedEntry.value)
   if (!rect || !library.ready)
     return
+  held = true
   clearTimeout(timer)
   pressed = undefined
   card.value = false
@@ -348,7 +336,7 @@ function resize(event: PointerEvent) {
   const pixels = { width: width * (metrics.width + metrics.gapX) - metrics.gapX, height: height * (metrics.height + metrics.gapY) - metrics.gapY }
   const corner = sectionPoint(area.handle.includes('w') ? area.right - pixels.width : area.left, area.handle.includes('n') ? area.bottom - pixels.height : area.top)
   frame.value = {
-    label: label(wanted),
+    label: sizeLabel(wanted),
     full: fitting !== wanted,
     style: { left: `${corner.x}px`, top: `${corner.y}px`, width: `${pixels.width}px`, height: `${pixels.height}px` },
   }
@@ -389,10 +377,14 @@ function release(event?: PointerEvent) {
       void trash()
       return
     }
-    if (dropped)
+    if (dropped) {
       remove(id, order)
-    else if (placement(library.arrangement()) !== placement(order))
-      trackMyAppsLayoutChanged({ action: 'reorder', appId: id })
+    }
+    else {
+      if (placement(library.arrangement()) !== placement(order))
+        trackMyAppsMetric({ event: 'layout_changed', action: 'reorder', appId: id })
+      void library.persist()
+    }
     dragging.value = undefined
     overRemove.value = false
     deselect()
@@ -404,7 +396,7 @@ function release(event?: PointerEvent) {
     const size = library.entries.find(entry => entry.id === id)?.size
     if (size !== from) {
       showToast({ kind: 'resized', id, from })
-      trackMyAppsLayoutChanged({ action: 'resize', appId: id, size })
+      trackMyAppsMetric({ event: 'layout_changed', action: 'resize', appId: id, size })
     }
   }
   pressed = undefined
@@ -505,7 +497,7 @@ function pickShape(size: TileSize) {
   card.value = false
   if (library.size !== from) {
     showToast({ kind: 'resized', id: CATALOG, from })
-    trackMyAppsLayoutChanged({ action: 'resize', appId: CATALOG, size: library.size })
+    trackMyAppsMetric({ event: 'layout_changed', action: 'resize', appId: CATALOG, size: library.size })
   }
 }
 
@@ -530,7 +522,7 @@ async function browse(view: 'discover' | 'all' | 'search' | 'saved' = 'discover'
 
 async function land(id: string) {
   await until(() => !browsing.value && !isMiniAppActive.value).toBe(true)
-  const page = (library.entries.find(entry => entry.id === id)?.page ?? -1) + 1
+  const page = library.pageOf(id)
   if (page && library.page && page !== library.page) {
     library.page = page
     if (app.showAnimations)
@@ -545,10 +537,6 @@ async function land(id: string) {
     landing.value = undefined
 }
 
-function logoFrom(icon: DOMRect) {
-  return { x: icon.left + icon.width / 2 - window.innerWidth / 2, y: icon.top + icon.height / 2 - window.innerHeight * 0.42, scale: icon.width / 84 }
-}
-
 function launch(item: Listing) {
   deselect()
   const entry = library.entries.find(candidate => candidate.app === item)
@@ -558,7 +546,7 @@ function launch(item: Listing) {
   void launchMiniApp({
     url: item.url,
     title: item.name,
-    icon: logo(item),
+    icon: catalog.logoFor(item),
     description: item.description,
     source: 'my_apps',
     language: app.language,
@@ -569,11 +557,9 @@ function launch(item: Listing) {
     launching.value = undefined
 }
 
-const { unregister } = useBackButton(10, () => {
-  if (stalled.value) {
-    cancelMiniAppLaunch()
-    return
-  }
+const { unregister } = useBackButton(10, (processNextHandler) => {
+  if (!library.page)
+    return processNextHandler()
   if (isMiniAppActive.value)
     return
   if (sheet.value)
@@ -594,12 +580,12 @@ onBeforeUnmount(() => {
 <template>
   <DefineEntry v-slot="{ entry }">
     <button v-if="!entry.app && library.size === 'icon'" class="shortcut" @click="tap(browse)">
-      <span class="glyph"><IonIcon :icon="catalogIcon" /></span>
+      <span class="glyph"><IonIcon :icon="CATALOG_ICON" /></span>
       <span class="truncate w-full">{{ $t('Catalog') }}</span>
     </button>
     <div v-else-if="!entry.app" class="catalog" :class="[library.size, { narrow: !wide }]">
       <button class="tile-title" @click="tap(browse)">
-        <span class="glyph"><IonIcon :icon="catalogIcon" /></span>
+        <span class="glyph"><IonIcon :icon="CATALOG_ICON" /></span>
         <span class="min-w-0">
           <strong class="block truncate">{{ wide ? $t('Mini App Catalog') : $t('Catalog') }}</strong>
           <small class="truncate">{{ wide ? $t('Add apps to pay, save and earn') : $t('Add apps') }}</small>
@@ -607,22 +593,22 @@ onBeforeUnmount(() => {
         <IonIcon :icon="openIcon" class="jump" />
       </button>
       <template v-if="tile[1] > 1">
-        <div v-if="pick" class="promo">
+        <div v-if="pick" class="promo" data-no-page-swipe @touchstart.passive="swipeStart = $event.touches[0].clientX" @touchend="swipePromo">
           <motion.button
             :key="pick.id" class="absolute inset-0 w-full text-left"
-            :initial="app.showAnimations ? { opacity: 0.45, x: 10 } : false"
+            :initial="app.showAnimations ? { opacity: 0.45, x: 10 * slideStep } : false"
             :animate="{ opacity: 1, x: 0 }" :transition="transition"
             @click="tap(() => browse('discover', pick))"
           >
-            <img v-if="artwork(pick)" :src="artwork(pick)" alt="" class="w-full h-full object-cover" referrerpolicy="no-referrer" @error="applyIconFallback($event, pick.url)">
+            <MiniAppIcon v-if="artwork(pick)" :src="artwork(pick)" :url="pick.url" class="w-full h-full object-cover" />
             <span class="shade" />
             <span class="promo-name">
               <small v-if="wide">{{ badge }} · {{ library.groupLabels[groupFor(pick)] }}</small>
               <strong class="block truncate">{{ pick.name }}</strong>
-              <span v-if="wide && tile[1] > 2" class="tagline">{{ pick.submissions[0]?.tagline || pick.description }}</span>
+              <span v-if="wide && tile[1] > 2" class="tagline">{{ tagline(pick) }}</span>
             </span>
           </motion.button>
-          <button class="dots" :aria-label="$t('Next')" @pointerdown.stop="pause" @click="slide++">
+          <button class="dots" :aria-label="$t('Next')" @pointerdown.stop="pause" @click="slideStep = 1; slide++">
             <span v-for="(item, index) in library.promos" :key="item.id" :class="{ active: index === slide % library.promos.length }" />
           </button>
           <motion.button
@@ -632,6 +618,9 @@ onBeforeUnmount(() => {
           >
             <IonIcon :icon="justAdded ? heart : heartOutline" :class="{ 'text-red': justAdded }" /><span v-if="wide">{{ justAdded ? $t('Added') : $t('Add') }}</span>
           </motion.button>
+        </div>
+        <div v-else-if="catalog.isLoading" class="promo loading" aria-hidden="true">
+          <IonSkeletonText :animated="true" class="absolute inset-0 m-0 size-full" />
         </div>
         <button v-else class="promo flex items-center justify-center gap-2 text-white" @click="tap(browse)">
           <IonIcon :icon="add" />{{ $t('Explore') }}
@@ -643,7 +632,7 @@ onBeforeUnmount(() => {
           <div v-for="item in library.popular" :key="item.id" class="popular-app">
             <span class="relative">
               <button :aria-label="item.name" @click="tap(() => browse('discover', item))">
-                <img :src="logo(item)" alt="" draggable="false" referrerpolicy="no-referrer" @error="applyIconFallback($event, item.url)">
+                <MiniAppIcon :src="catalog.logoFor(item)" :url="item.url" draggable="false" />
               </button>
               <button class="plus" :aria-label="$t('Add {name}', { name: item.name })" @click="tap(() => library.toggle(item.id, 'catalog_tile'))">
                 <IonIcon :icon="add" />
@@ -672,23 +661,23 @@ onBeforeUnmount(() => {
       :disabled="!!openingMiniAppUrl" @click="tap(() => launch(entry.app!))"
     >
       <span class="tile-title">
-        <img class="logo" :src="logo(entry.app)" alt="" draggable="false" referrerpolicy="no-referrer" @error="applyIconFallback($event, entry.app.url)">
+        <MiniAppIcon class="logo" :src="catalog.logoFor(entry.app)" :url="entry.app.url" draggable="false" />
         <span class="min-w-0">
           <strong class="block truncate">{{ entry.app.name }}</strong>
-          <small class="truncate">{{ entry.app.submissions[0]?.tagline || entry.app.description }}</small>
+          <small class="truncate">{{ tagline(entry.app) }}</small>
         </span>
         <IonIcon :icon="openIcon" class="jump" />
       </span>
-      <img
+      <MiniAppIcon
         v-if="entry.rows > 1" class="shot" :class="{ contain: artwork(entry.app) === entry.app.logo }" :src="artwork(entry.app)"
-        alt="" draggable="false" referrerpolicy="no-referrer" @error="applyIconFallback($event, entry.app.url)"
-      >
-      <p v-if="entry.rows > 2 && entry.app.submissions[0]?.tagline && entry.app.description !== entry.app.submissions[0].tagline" class="about">
+        :url="entry.app.url" draggable="false"
+      />
+      <p v-if="entry.rows > 2 && tagline(entry.app) !== entry.app.description" class="about">
         {{ entry.app.description }}
       </p>
     </button>
     <button v-else class="shortcut" :disabled="!!openingMiniAppUrl" @click="tap(() => launch(entry.app!))">
-      <img :src="logo(entry.app)" alt="" draggable="false" referrerpolicy="no-referrer" @error="applyIconFallback($event, entry.app.url)">
+      <MiniAppIcon :src="catalog.logoFor(entry.app)" :url="entry.app.url" draggable="false" />
       <span class="truncate w-full">{{ entry.app.name }}</span>
     </button>
   </DefineEntry>
@@ -699,29 +688,26 @@ onBeforeUnmount(() => {
     :data-no-page-swipe="card || sheet || dragging || resizing ? '' : undefined"
     @pointerdown.capture="held = false" @pointerdown="down" @pointermove="move" @pointerup="release" @pointercancel="release" @contextmenu.prevent
   >
-    <header class="flex items-center gap-2 mx-1.5 mb-3">
+    <header class="flex items-center gap-2 mx-1.5 mb-5">
       <h1 class="text-2xl font-bold mr-auto">
         {{ $t('My Apps') }}
       </h1>
-      <button class="circle" :aria-label="$t('Search')" @click="browse('search')">
-        <IonIcon :icon="search" />
-      </button>
-      <button class="circle" :aria-label="$t('Saved')" @click="browse('saved')">
-        <IonIcon :icon="heartOutline" />
-      </button>
+      <RoundIconButton class="circle" :icon="search" :label="$t('Search')" @click="browse('search')" />
+      <RoundIconButton class="circle" :icon="heartOutline" :label="$t('Saved')" @click="browse('saved')" />
     </header>
     <button v-if="library.storageError" class="text-red py-2" @click="library.retryStorage()">
       {{ $t('Could not sync My Apps on this device. Try again') }}
     </button>
     <div v-if="library.ready" ref="gridElement" class="pages">
       <motion.div class="flex h-full gap-[32px]" :style="{ x: offset }">
-        <div v-for="(page, pageIndex) in library.pages" :key="pageIndex" class="shortcuts" :inert="pageIndex !== library.page - 1">
+        <div v-for="(page, pageIndex) in library.pages" :key="pageIndex" class="shortcuts">
           <motion.div
             v-for="entry in page" :key="entry.id" :data-entry="entry.id"
             class="entry" :class="{ lifted: selected === entry.id && !dragging, spot: dragging?.id === entry.id, app: isIcon(entry) }"
             :style="{ gridColumn: `${entry.column + 1} / span ${entry.columns}`, gridRow: `${entry.row + 1} / span ${entry.rows}` }"
             :data-no-page-swipe="selected === entry.id ? '' : undefined"
             :layout="app.showAnimations && dragging?.id !== entry.id ? (isIcon(entry) ? 'position' : true) : false"
+            :layout-dependency="[entry.column, entry.row, entry.columns, entry.rows].join()"
             :initial="false"
             :animate="arriving.has(entry.id) ? { scale: 0.4, opacity: 0 } : { scale: selected === entry.id && !dragging ? (isIcon(entry) ? 1.06 : 1.015) : 1, opacity: 1 }"
             :transition="landing === entry.id ? landTransition : entryTransition"
@@ -790,39 +776,24 @@ onBeforeUnmount(() => {
     </div>
 
     <AnimatePresence>
-      <motion.div
-        v-if="card && selectedEntry" :key="selectedEntry.id" class="card" role="dialog" :style="cardStyle"
-        :initial="app.showAnimations ? { opacity: 0, scale: 0.94 } : false" :animate="{ opacity: 1, scale: 1 }"
-        :exit="app.showAnimations ? { opacity: 0, scale: 0.97 } : undefined" :transition="transition"
+      <MiniAppMenu
+        v-if="card && selectedEntry && cardAnchor" :key="selectedEntry.id" :anchor="cardAnchor.rect" :x="cardAnchor.rect.x + cardAnchor.rect.width / 2" :gap="cardAnchor.gap" :inset="56"
+        :app="selectedEntry.app && { name: selectedEntry.app.name, url: selectedEntry.app.url, icon: catalog.logoFor(selectedEntry.app) }"
+        :title="$t('Mini App Catalog')" save="remove" :details="!!selectedEntry.app"
+        @details="browse('discover', selectedEntry.app)" @toggle="discard(selectedEntry.id)" @close="deselect()"
       >
-        <span class="caret" :class="{ up: !cardStyle.translate }" />
-        <header class="flex items-center gap-3">
-          <img v-if="selectedEntry.app" class="size-9 rounded-[10px]" :src="logo(selectedEntry.app)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, selectedEntry.app.url)">
-          <span v-else class="glyph"><IonIcon :icon="catalogIcon" /></span>
-          <strong class="mr-auto truncate">{{ selectedEntry.app?.name ?? $t('Mini App Catalog') }}</strong>
-          <button v-if="selectedEntry.app" class="info" :aria-label="$t('Details')" @click="browse('discover', selectedEntry.app)">
-            <IonIcon :icon="informationCircleOutline" />
+        <template v-if="!selectedEntry.app" #glyph>
+          <span class="glyph"><IonIcon :icon="CATALOG_ICON" /></span>
+        </template>
+        <template v-if="!selectedEntry.app" #actions>
+          <button class="action" @click="browse()">
+            <ArrowUpRightIcon class="size-[22px]" />{{ $t('Open') }}
           </button>
-        </header>
-        <div class="actions">
-          <template v-if="selectedEntry.app">
-            <button class="action" @click="shareMiniApp(selectedEntry.app); deselect()">
-              <IonIcon :icon="shareOutline" />{{ $t('Share') }}
-            </button>
-            <button class="action text-red" @click="discard(selectedEntry.id)">
-              <IonIcon :icon="trashOutline" />{{ $t('Remove') }}
-            </button>
-          </template>
-          <template v-else>
-            <button class="action" @click="browse()">
-              <ArrowUpRightIcon class="size-[22px]" />{{ $t('Open') }}
-            </button>
-            <button class="action" @click="card = false; sheet = true">
-              <IonIcon :icon="gridOutline" />{{ $t('Widgets') }}
-            </button>
-          </template>
-        </div>
-      </motion.div>
+          <button class="action" @click="card = false; sheet = true">
+            <IonIcon :icon="gridOutline" />{{ $t('Widgets') }}
+          </button>
+        </template>
+      </MiniAppMenu>
     </AnimatePresence>
 
     <AnimatePresence>
@@ -831,10 +802,10 @@ onBeforeUnmount(() => {
         :initial="app.showAnimations ? { y: 12, opacity: 0 } : false"
         :animate="{ y: 0, opacity: 1 }" :exit="app.showAnimations ? { y: 12, opacity: 0 } : undefined" :transition="transition"
       >
-        <span v-if="toast.id === CATALOG" class="glyph"><IonIcon :icon="catalogIcon" /></span>
-        <img v-else-if="toastApp" class="toast-logo" :src="logo(toastApp)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, toastApp.url)">
+        <span v-if="toast.id === CATALOG" class="glyph"><IonIcon :icon="CATALOG_ICON" /></span>
+        <MiniAppIcon v-else-if="toastApp" class="toast-logo" :src="catalog.logoFor(toastApp)" :url="toastApp.url" />
         <strong v-if="toast.kind === 'resized'" class="min-w-0 mr-auto truncate">
-          {{ toast.id === CATALOG ? $t('The catalog is now {size}', { size: label(library.size) }) : $t('{name} is now {size}', { name: toastApp?.name, size: label(resizedEntry?.size ?? 'icon') }) }}
+          {{ toast.id === CATALOG ? $t('The catalog is now {size}', { size: sizeLabel(library.size) }) : $t('{name} is now {size}', { name: toastApp?.name, size: sizeLabel(resizedEntry?.size ?? 'icon') }) }}
         </strong>
         <strong v-else-if="toast.kind === 'removed'" class="min-w-0 mr-auto truncate">{{ $t('{name} removed', { name: toast.name }) }}</strong>
         <strong v-else class="min-w-0 mr-auto truncate">{{ $t('Added to My Apps') }}</strong>
@@ -844,87 +815,17 @@ onBeforeUnmount(() => {
       </motion.div>
     </AnimatePresence>
 
-    <motion.div
-      v-if="sheet" class="sheet absolute inset-0 z-30 bg-space/40 flex items-end"
-      :initial="app.showAnimations ? { opacity: 0 } : false" :animate="{ opacity: 1 }" :transition="transition"
-      @click.self="sheet = false"
-    >
-      <motion.div
-        class="options" role="dialog" aria-modal="true"
-        :initial="app.showAnimations ? { y: 36 } : false" :animate="{ y: 0 }" :transition="transition"
-      >
-        <header class="flex items-start gap-3 mb-4">
-          <span class="mr-auto">
-            <strong class="block">{{ $t('Catalog widgets') }}</strong>
-            <small>{{ $t('Pick how the catalog shows on your page') }}</small>
-          </span>
-          <button class="circle" :aria-label="$t('Close')" @click="sheet = false">
-            <IonIcon :icon="close" />
-          </button>
-        </header>
-        <div class="grid grid-cols-2 gap-3">
-          <button
-            v-for="shape in shapes" :key="shape" class="preview" :class="shape"
-            :aria-pressed="shape === library.size" :disabled="shape !== library.size && !library.fits(shape)" @click="pickShape(shape)"
-          >
-            <span v-if="shape === library.size" class="badge">{{ $t('On your page') }}</span>
-            <span class="flex gap-2 items-center"><span class="glyph"><IonIcon :icon="catalogIcon" /></span>{{ $t('Catalog') }}</span>
-            <img v-if="(shape === 'featured' || shape === 'large') && pick" :src="artwork(pick)" class="rounded-xl h-16 w-full object-cover mt-2" alt="" referrerpolicy="no-referrer">
-            <strong class="block mt-2">{{ { icon: $t('Icon'), featured: $t('Featured'), banner: $t('Banner'), large: $t('Featured') }[shape] }} · {{ label(shape) }}</strong>
-            <small>{{ { icon: $t('Just the catalog'), featured: $t('A money app to add'), banner: $t('Opens the catalog'), large: $t('A money app to add') }[shape] }}</small>
-          </button>
-        </div>
-      </motion.div>
-    </motion.div>
+    <CatalogWidgetSheet v-if="sheet" :pick="pick" :transition="transition" @pick="pickShape" @close="sheet = false" />
   </motion.section>
 
-  <Teleport to="body">
-    <AnimatePresence>
-      <motion.div
-        v-if="launching" key="launch" class="launch" :style="{ zIndex: 99997 }"
-        :initial="{ opacity: 0 }" :animate="{ opacity: 1, transition: { duration: 0.14, ease: 'easeOut' } }" :exit="{ opacity: 0, transition: { duration: 0.2, ease: 'easeIn' } }"
-      >
-        <AnimatePresence>
-          <motion.div
-            v-if="stalled" key="stalled" class="launch-stalled"
-            :initial="{ opacity: 0, y: 8 }" :animate="{ opacity: 1, y: 0 }" :exit="{ opacity: 0 }" :transition="{ duration: 0.2, ease: 'easeOut' }"
-          >
-            <small>{{ $t('Taking longer than usual') }}</small>
-            <button class="launch-close" @click="cancelMiniAppLaunch()">
-              <IonIcon :icon="close" />{{ $t('Close') }}
-            </button>
-          </motion.div>
-        </AnimatePresence>
-        <motion.strong class="launch-name" :initial="{ opacity: 0, y: 6 }" :animate="{ opacity: 1, y: 0, transition: { duration: 0.16, delay: 0.1 } }" :exit="{ opacity: 0, transition: { duration: 0.08 } }">
-          {{ launching.app.name }}
-        </motion.strong>
-      </motion.div>
-      <motion.span
-        v-if="launching" key="launch-logo" class="launch-logo" :style="{ zIndex: 99998 }" aria-hidden="true"
-        :initial="logoFrom(launching.icon)" :animate="{ x: 0, y: 0, scale: 1, transition: launchTransition }" :exit="{ ...logoFrom(launching.icon), transition: returnTransition }"
-      >
-        <motion.i
-          class="launch-ring" :initial="{ scale: 0.94, opacity: 0 }" :animate="{ scale: 1.25, opacity: [0.5, 0] }"
-          :transition="{ duration: 1.2, ease: 'easeOut', delay: 0.35, repeat: Infinity }"
-        />
-        <img :src="logo(launching.app)" alt="" referrerpolicy="no-referrer" @error="applyIconFallback($event, launching.app.url)">
-      </motion.span>
-    </AnimatePresence>
-  </Teleport>
+  <MiniAppLaunchSplash v-model="launching" />
 </template>
 
 <style scoped>
-.launch { position: fixed; inset: 0; background: #f8f8f9; color: #1f2348; }
-.launch-logo { position: fixed; left: calc(50% - 42px); top: calc(42% - 42px); width: 84px; height: 84px; pointer-events: none; will-change: transform; }
-.launch-logo img { position: relative; width: 100%; height: 100%; border-radius: 24%; object-fit: contain; background: white; box-shadow: 0 8px 24px #1f23481f; }
-.launch-ring { position: absolute; inset: -6px; border-radius: 30%; border: 2px solid #0582ca; }
-.launch-stalled { position: absolute; left: 24px; right: 24px; top: calc(42% + 96px); display: flex; flex-direction: column; align-items: center; gap: 14px; }
-.launch-close { display: flex; align-items: center; gap: 6px; padding: 10px 18px; border-radius: 999px; background: #1f23480f; font-size: 15px; font-weight: 600; --ionicon-stroke-width: 48px; }
-.launch-name { position: absolute; left: 24px; right: 24px; top: calc(42% + 58px); text-align: center; font-size: 18px; font-weight: bold; }
 .library { background: #f8f8f9; padding: calc(var(--ion-safe-area-top, 0px) + 28px) 16px 54px; color: #1f2348; user-select: none; }
 .text-red { color: #da334d; }
-.circle, .jump, .glyph, .placeholder { flex: none; display: grid; place-items: center; border-radius: 50%; }
-.circle { background: #1f23480f; width: 40px; height: 40px; font-size: 20px; --ionicon-stroke-width: 48px; }
+.jump, .glyph, .placeholder { flex: none; display: grid; place-items: center; border-radius: 50%; }
+.circle { background: #1f23480f; }
 .pages { height: calc(100% - 58px); }
 .shortcuts { flex: none; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); grid-template-rows: repeat(6,minmax(78px,1fr)); gap: 16px 10px; }
 .entry { position: relative; min-width: 0; min-height: 0; touch-action: none; }
@@ -967,7 +868,7 @@ onBeforeUnmount(() => {
 .mark.s::after { translate: 0 -0.75px; }
 .mark.e::after { translate: -0.75px 0; }
 .mark.w::after { translate: 0.75px 0; }
-.catalog, .widget, .options, .toast, .preview, .card { background: white; border-radius: 24px; box-shadow: 0 3px 13px #1f234813, 0 1px 3px #1f23480d; padding: 14px; }
+.catalog, .widget, .toast { background: white; border-radius: 24px; box-shadow: 0 3px 13px #1f234813, 0 1px 3px #1f23480d; padding: 14px; }
 .catalog, .widget { display: flex; flex-direction: column; gap: 10px; overflow: hidden; transition: box-shadow 0.2s ease-out; }
 .widget { width: 100%; height: 100%; text-align: left; }
 .logo { flex: none; width: 52px; height: 52px; border-radius: 24%; object-fit: contain; background: white; box-shadow: 0 1px 4px #1f23481f; pointer-events: none; }
@@ -982,12 +883,13 @@ onBeforeUnmount(() => {
 .glyph { width: 52px; height: 52px; background: linear-gradient(140deg,#0582ca,#2858dc); border-radius: 24%; color: white; font-size: 21px; }
 .jump { background: #0582ca18; color: #0582ca; margin-left: auto; padding: 10.5px; font-size: 10px; }
 small { display: block; color: #1f234880; font-size: 13px; }
-.narrow .glyph, .card .glyph, .options .glyph { width: 40px; height: 40px; font-size: 16px; }
+.narrow .glyph, .card .glyph { width: 40px; height: 40px; font-size: 16px; }
 .narrow .tile-title { gap: 7px; font-size: 15px; }
 .narrow .jump { padding: 7px; font-size: 8px; }
 .compact .glyph { width: 34px; height: 34px; }
 :is(.catalog, .widget).compact { padding: 10px 12px; }
 .promo { background: linear-gradient(120deg,#1f2348,#0582ca); position: relative; border-radius: 16px; flex: 1; min-height: 72px; overflow: hidden; }
+.promo.loading { background: none; }
 .shade { position: absolute; inset: 0; background: linear-gradient(60deg,#131a3bea, #131a3b22); }
 .promo-name { position: absolute; bottom: 10px; left: 12px; right: 88px; color: white; font-size: 20px; }
 .promo-name small { color: white; background: #0582ca; display: inline-block; padding: 2px 6px; text-transform: uppercase; border-radius: 9px; font-weight: bold; font-size: 9px; }
@@ -1035,20 +937,6 @@ small { display: block; color: #1f234880; font-size: 13px; }
 .resize-frame.full { border-color: #da334d; background: #da334d0f; }
 .resize-frame span { position: absolute; left: 50%; bottom: -14px; translate: -50% 0; padding: 4px 10px; border-radius: 999px; background: #0582ca; color: white; font-size: 12px; font-weight: bold; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .resize-frame.full span { background: #da334d; }
-.card { position: absolute; z-index: 25; padding: 0; border-radius: 24px; box-shadow: 0 14px 36px #1f23482e, 0 2px 8px #1f234814; }
-.card header { padding: 14px 16px; }
-.caret { position: absolute; left: var(--caret); width: 18px; height: 18px; margin-left: -9px; rotate: 45deg; border-radius: 3px; background: #f1f1f4; bottom: -7px; }
-.caret.up { background: white; bottom: auto; top: -7px; }
-.info { display: grid; place-items: center; width: 36px; height: 36px; margin: -6px -6px -6px 0; font-size: 24px; color: #1f234899; }
-.actions { position: relative; display: flex; background: #f1f1f4; border-radius: 0 0 24px 24px; padding: 6px; }
-.action { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 12px; border-radius: 16px; flex: 1; font-size: 15px; font-weight: 600; }
-.action ion-icon { font-size: 22px; --ionicon-stroke-width: 40px; }
-.options { width: 100%; padding: 22px 22px 44px; border-radius: 24px 24px 0 0; max-height: 100%; overflow: auto; }
-.preview { position: relative; border: 2px solid transparent; text-align: left; transition: opacity 0.15s ease-out; }
-.preview:is(.banner,.large) { grid-column: span 2; }
-.preview[aria-pressed=true] { border-color: #0582ca; }
-.preview:disabled { opacity: 0.4; }
-.badge { position: absolute; top: 10px; right: 10px; padding: 2px 8px; border-radius: 999px; background: #0582ca; color: white; font-size: 11px; font-weight: bold; }
 .toast { position: absolute; z-index: 20; bottom: 44px; left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 16px 15px 12px; border-radius: 20px; box-shadow: 0 12px 32px #1f23481c, 0 2px 6px #1f23480d; }
 .toast strong { font-size: 16px; }
 .toast button { font-size: 15px; }

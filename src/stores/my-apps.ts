@@ -189,6 +189,12 @@ export const useMyApps = defineStore('my-apps', () => {
   const grid = computed(() => layout(library.value.shortcuts, library.value.size, listings.value))
   const pages = computed(() => grid.value.pages)
   const entries = computed(() => pages.value.flat())
+  function pageOf(id: string) {
+    return (entries.value.find(entry => entry.id === id)?.page ?? -1) + 1
+  }
+  function kind(app: Listing) {
+    return [groupLabels.value[groupFor(app)], app.category].filter(Boolean).join(' · ')
+  }
   const saved = computed(() => entries.value.flatMap(entry => entry.app ?? []))
   const picks = computed(() => [...new Set([
     ...featured.value,
@@ -255,15 +261,20 @@ export const useMyApps = defineStore('my-apps', () => {
     if (!reporting || sending || !ready.value || disposed || storageError.value)
       return
     sending = true
+    let sent = false
     try {
       const now = Date.now()
       const state = library.value
+      const count = state.pending.length
       state.pending = state.pending.filter(change => change.changedAt > now - WEEK)
+      let changed = state.pending.length !== count
       for (const item of state.shortcuts) {
         if (!item.savedAt || !listings.value.has(item.id) || state.pending.some(change => change.appId === item.id))
           continue
-        if (!item.refreshedAt || now - item.refreshedAt >= WEEK)
+        if (!item.refreshedAt || now - item.refreshedAt >= WEEK) {
           state.pending.push({ appId: item.id, action: 'refresh', changedAt: Math.max(now, (state.lastChanged ?? 0) + 1) })
+          changed = true
+        }
       }
       if (!state.pending.length)
         return
@@ -271,9 +282,12 @@ export const useMyApps = defineStore('my-apps', () => {
         if (change.rejected && change.changedAt > now) {
           change.changedAt = Math.max(now, (state.lastChanged ?? 0) + 1)
           delete change.rejected
+          changed = true
         }
       }
-      await persist()
+      if (changed)
+        await persist()
+      sent = true
       for (const change of [...state.pending]) {
         const scope = stats.value.get(change.appId)?.scope ?? change.scope
         if (!scope || !state.pending.includes(change) || disposed || storageError.value)
@@ -286,7 +300,6 @@ export const useMyApps = defineStore('my-apps', () => {
           continue
         if (response.status === 400) {
           change.rejected = true
-          await persist()
           continue
         }
         if (response.status === 422) {
@@ -302,11 +315,12 @@ export const useMyApps = defineStore('my-apps', () => {
           item.scope = scope
         }
         state.pending = state.pending.filter(entry => entry !== change)
-        await persist()
       }
     }
     catch {}
     finally {
+      if (sent)
+        await persist()
       sending = false
       clearTimeout(retry)
       retry = undefined
@@ -438,7 +452,6 @@ export const useMyApps = defineStore('my-apps', () => {
     if (item.breakBefore && items[index])
       items[index].breakBefore = false
     items.splice(index, 0, item)
-    void persist()
   }
 
   function shift(appId: string, step: number) {
@@ -449,11 +462,10 @@ export const useMyApps = defineStore('my-apps', () => {
     const before = library.value.shortcuts
     library.value.shortcuts = before.map(item => ({ ...item }))
     move(appId, step < 0 ? target?.at(-1)?.id : target?.[0]?.id, step > 0)
-    const pageOf = (id?: string) => entries.value.find(entry => entry.id === id)?.page
-    const landed = pageOf(appId)
-    if (landed === undefined || (target?.length ? pageOf(target[0].id) !== landed : landed === from)) {
+    const pageIndex = (id?: string) => entries.value.find(entry => entry.id === id)?.page
+    const landed = pageIndex(appId)
+    if (landed === undefined || (target?.length ? pageIndex(target[0].id) !== landed : landed === from)) {
       library.value.shortcuts = before
-      void persist()
       return
     }
     return landed
@@ -522,7 +534,8 @@ export const useMyApps = defineStore('my-apps', () => {
 
   async function load() {
     try {
-      const raw = await storage.getItem(KEY)
+      const reportable = import.meta.env.PROD && !isTestnet && Capacitor.DEBUG === false
+      const [raw, info] = await Promise.all([storage.getItem(KEY), reportable ? App.getInfo().catch(() => undefined) : undefined])
       if (raw)
         library.value = JSON.parse(raw)
       if (!library.value.shortcuts.some(item => item.id === CATALOG))
@@ -534,7 +547,7 @@ export const useMyApps = defineStore('my-apps', () => {
           delete item.size
       }
       library.value.defaults ??= [DEFAULT_APP]
-      reporting = import.meta.env.PROD && !isTestnet && Capacitor.DEBUG === false && (await App.getInfo().catch(() => undefined))?.id === 'com.nimiq.pay'
+      reporting = reportable && info?.id === 'com.nimiq.pay'
       ready.value = true
       storageError.value = false
     }
@@ -578,8 +591,16 @@ export const useMyApps = defineStore('my-apps', () => {
     void flush()
   })
 
-  return { groupLabels, money, trending, topOpened, page, arrival, pages, entries, adds: computed(() => grid.value.adds), fits, storageError, retryStorage, ready, saved, picks, promos, popular, stats, listings, size: computed(() => library.value.size), toggle, resize, move, shift, arrangement, restore, metric, endSession }
+  return { groupLabels, money, opened, trending, topOpened, page, arrival, pages, entries, pageOf, kind, adds: computed(() => grid.value.adds), fits, storageError, retryStorage, ready, saved, picks, promos, popular, stats, listings, size: computed(() => library.value.size), toggle, resize, move, shift, arrangement, restore, persist, metric, endSession }
 })
+
+export function sizeLabel(size: TileSize) {
+  return dimensions[size].join(' × ')
+}
+
+export function tagline(app: Listing) {
+  return app.submissions[0]?.tagline || app.description
+}
 
 export function artwork(app: Listing) {
   return app.media?.wide ?? app.media?.cover ?? app.submissions[0]?.thumbnail ?? app.submissions[0]?.screenshots[0] ?? app.logo

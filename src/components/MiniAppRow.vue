@@ -1,23 +1,19 @@
 <script setup lang="ts">
 import type { MiniAppMenuContext, RowDApp } from '@/stores/mini-apps'
-import { Haptics, ImpactStyle } from '@capacitor/haptics'
-import { IonIcon, IonSkeletonText } from '@ionic/vue'
-import { onLongPress } from '@vueuse/core'
-import { heartOutline } from 'ionicons/icons'
+import { IonSkeletonText } from '@ionic/vue'
 import { motion } from 'motion-v'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import LoadingSpinnerIcon from '@/components/icons/loading-spinner.vue'
+import MiniAppIcon from '@/components/MiniAppIcon.vue'
+import MiniAppSaveCount from '@/components/MiniAppSaveCount.vue'
 import MiniAppTypeBadge from '@/components/MiniAppTypeBadge.vue'
-import { applyIconFallback } from '@/lib/mini-app-icons'
-import { useApp } from '@/stores/app'
+import { vHold } from '@/composables/hold'
 import { useMiniApps } from '@/stores/mini-apps'
 
 const props = withDefaults(defineProps<{
   dapp: RowDApp
   opening?: boolean
   disabled?: boolean
-  removable?: boolean
-  tappable?: boolean
   descriptionLoading?: boolean
   buttonTestid?: string
   subtitleTestid?: string
@@ -26,12 +22,11 @@ const props = withDefaults(defineProps<{
   play?: boolean
   featured?: boolean
   saves?: number
+  saved?: boolean
   highlight?: string
 }>(), {
   opening: false,
   disabled: false,
-  removable: false,
-  tappable: true,
   descriptionLoading: false,
 })
 
@@ -41,35 +36,23 @@ const emit = defineEmits<{
   (e: 'menu', context: MiniAppMenuContext): void
 }>()
 
-let held = false
-
 function onMenu() {
-  void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
-  held = true
+  if (props.disabled)
+    return
   emit('menu', {
     app: { name: props.dapp.name, url: props.dapp.url, icon: props.dapp.icon },
-    reportUrl: useMiniApps().getMiniAppReportUrl(props.dapp.url),
-    removable: props.removable,
+    anchor: rootEl.value!.getBoundingClientRect(),
   })
 }
 
-const saveCount = computed(() => {
-  if (!props.saves)
-    return ''
-  const language = useApp().language
-  const format = compactFormats.get(language) ?? new Intl.NumberFormat(language, { notation: 'compact', maximumFractionDigits: 1 })
-  compactFormats.set(language, format)
-  return format.format(props.saves)
-})
 const matchIndex = computed(() => props.highlight ? props.dapp.name.toLowerCase().indexOf(props.highlight.toLowerCase()) : -1)
 const rootEl = ref<HTMLElement>()
-onLongPress(rootEl, () => !props.disabled && onMenu(), { delay: 450, distanceThreshold: 10 })
+const iconLoaded = ref(false)
 onMounted(() => observeIcon(rootEl.value!, () => void useMiniApps().ensureBestIcon(props.dapp.url)))
 onBeforeUnmount(() => iconObserver?.unobserve(rootEl.value!))
 </script>
 
 <script lang="ts">
-const compactFormats = new Map<string, Intl.NumberFormat>()
 const iconRequests = new WeakMap<Element, () => void>()
 let iconObserver: IntersectionObserver | undefined
 
@@ -90,28 +73,28 @@ function observeIcon(element: Element, request: () => void) {
 </script>
 
 <template>
-  <div ref="rootEl" class="flex items-center gap-3" @pointerdown="held = false" @click.capture="held && $event.stopPropagation()" @contextmenu.prevent>
-    <component
-      :is="tappable ? 'button' : 'div'"
-      :type="tappable ? 'button' : undefined"
+  <div ref="rootEl" v-hold="onMenu" class="flex items-center gap-3">
+    <button
+      type="button"
       :data-testid="buttonTestid"
       class="flex items-center gap-3 flex-1 min-w-0 text-left transition-opacity select-none"
-      :class="{ 'opacity-50': disabled, 'cursor-not-allowed': tappable && disabled }"
-      :disabled="tappable && disabled"
-      @click="tappable && (catalog ? emit('details') : emit('open'))"
+      :class="{ 'opacity-50 cursor-not-allowed': disabled }"
+      :disabled="disabled"
+      @click="catalog ? emit('details') : emit('open')"
     >
       <div class="relative shrink-0" :class="featured ? 'w-[72px] h-[72px]' : 'w-14 h-14'">
-        <img
+        <IonSkeletonText v-if="!iconLoaded" :animated="true" class="absolute inset-0 m-0 size-full rounded-2xl" />
+        <MiniAppIcon
           :src="dapp.icon"
+          :url="dapp.url"
           :alt="dapp.name"
           class="w-full h-full rounded-2xl object-contain bg-white outline outline-1 -outline-offset-1 outline-space/[0.06] transition-opacity pointer-events-none"
-          :class="{ 'opacity-40': opening }"
+          :class="{ 'opacity-40': opening, 'opacity-0': !iconLoaded }"
           draggable="false"
           loading="lazy"
           decoding="async"
-          referrerpolicy="no-referrer"
-          @error="applyIconFallback($event, dapp.url)"
-        >
+          @load="iconLoaded = true"
+        />
         <motion.div
           v-if="opening"
           :data-testid="iconLoadingTestid"
@@ -138,12 +121,12 @@ function observeIcon(element: Element, request: () => void) {
           :data-testid="subtitleTestid"
           class="subtitle text-sm text-space/50 truncate"
         >
-          <template v-if="saveCount">
-            <IonIcon :icon="heartOutline" class="align-[-2px]" /> {{ saveCount }} ·
+          <template v-if="saves !== undefined">
+            <MiniAppSaveCount :count="saves" :saved="saved" /> ·
           </template>{{ dapp.description || dapp.url }}
         </span>
       </div>
-    </component>
+    </button>
 
     <button
       v-if="catalog" :data-testid="`open-${buttonTestid}`" type="button"

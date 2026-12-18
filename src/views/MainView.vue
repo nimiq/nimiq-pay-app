@@ -65,7 +65,8 @@ const pageOffset = () => -(library?.page ?? 0) * viewportWidth
 const pagerOffset = useMotionValue(pageOffset())
 const appsPanelX = useTransform(pagerOffset, offset => Math.max(offset + viewportWidth, 0))
 const appsPagesX = useTransform(pagerOffset, offset => Math.min(offset + viewportWidth, 0))
-const sliding = ref(false)
+const appsMounted = ref(false)
+onMounted(() => setTimeout(() => appsMounted.value = true, 1500))
 let swipe: { x: number, y: number, page: number, origin: number, locked: boolean, samples: { x: number, time: number }[], listeners: AbortController } | undefined
 useMotionValueEvent(pagerOffset, 'change', (offset) => {
   if (homeOutlet.value)
@@ -76,17 +77,14 @@ function settlePager(velocity = pagerOffset.getVelocity()) {
   const target = pageOffset()
   if (!showAnimations.value) {
     pagerOffset.jump(target)
-    sliding.value = false
     return
   }
-  sliding.value = true
   animate(pagerOffset, target, {
     type: 'spring',
     stiffness: 380,
     damping: 40,
     restDelta: 0.5,
     velocity,
-    onComplete: () => sliding.value = !!swipe?.locked,
   })
 }
 watch(() => library?.page, () => swipe?.locked || settlePager(), { flush: 'sync' })
@@ -95,7 +93,6 @@ useEventListener(window, 'resize', () => {
   if (swipe?.locked)
     return
   pagerOffset.jump(pageOffset())
-  sliding.value = false
 })
 
 function endPageSwipe(page?: number, velocity?: number) {
@@ -115,10 +112,8 @@ function startPageSwipe(event: TouchEvent) {
   endPageSwipe()
   if (!library || isScannerActive.value || event.touches.length !== 1)
     return
-  if (event.composedPath().some(node => node instanceof HTMLElement && (node.hasAttribute('data-no-page-swipe')
-    || (node.scrollWidth > node.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(node).overflowX))))) {
+  if (event.composedPath().some(node => node instanceof HTMLElement && node.hasAttribute('data-no-page-swipe')))
     return
-  }
   const page = Math.max(0, Math.min(library.pages.length, Math.round(-pagerOffset.get() / viewportWidth)))
   swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY, page, origin: 0, locked: false, samples: [], listeners: new AbortController() }
   const { signal } = swipe.listeners
@@ -136,12 +131,14 @@ function movePageSwipe(event: TouchEvent) {
   if (!swipe.locked) {
     if (Math.hypot(dx, dy) < 4)
       return
-    if (Math.abs(dx) <= Math.abs(dy) || !event.cancelable)
+    if (Math.abs(dx) <= Math.abs(dy) || !event.cancelable || event.composedPath().some(node => node instanceof HTMLElement
+      && node.scrollWidth > node.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(node).overflowX))) {
       return endPageSwipe()
+    }
     pagerOffset.stop()
     swipe.origin = pagerOffset.get() - dx
     swipe.locked = true
-    sliding.value = true
+    appsMounted.value = true
     // Ionic's tap-click clears the pressed state of .ion-activatable elements on this event
     document.dispatchEvent(new CustomEvent('ionGestureCaptured'))
   }
@@ -479,8 +476,8 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
 <template>
   <IonPage class="touch-pan-y" @touchstart.passive="startPageSwipe" @touchmove="movePageSwipe">
     <IonTabs>
-      <IonRouterOutlet v-show="!isScannerActive && (!showingApps || sliding)" ref="homeOutlet" />
-      <motion.div v-if="(showingApps || sliding) && !isScannerActive" class="absolute inset-0" :style="{ x: appsPanelX }">
+      <IonRouterOutlet v-show="!isScannerActive" ref="homeOutlet" :inert="showingApps" />
+      <motion.div v-if="library && (appsMounted || showingApps) && !isScannerActive" class="absolute inset-0" :inert="!showingApps" :style="{ x: appsPanelX }">
         <MyApps :offset="appsPagesX" @home="library && (library.page = 0)" />
       </motion.div>
       <div class="absolute left-0 w-full bottom-0">
