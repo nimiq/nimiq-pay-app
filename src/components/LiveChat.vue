@@ -146,7 +146,7 @@ async function openChatLink(url: string) {
 </script>
 
 <template>
-  <div class="overlay" :class="{ visible: shown }">
+  <div data-no-page-swipe class="overlay" :class="{ visible: shown }">
     <div class="shrink-0 w-6 h-6 ml-24 border-[12px] border-l-transparent border-r-transparent border-t-transparent border-b-white" />
     <div class="bg-white rounded-2xl overflow-hidden flex flex-col flex-1 min-h-0 relative">
       <IonToolbar>

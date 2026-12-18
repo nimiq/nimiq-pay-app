@@ -20,6 +20,7 @@ import { useNotifications } from '@/composables/useNotifications'
 import { usePolygonSync } from '@/composables/usePolygonSync'
 import { toCoins } from '@/composables/usePrice'
 import { i18n } from '@/i18n/i18n-setup'
+import { isMiniAppsEnabled } from '@/lib'
 import { trackUpdatingConnection } from '@/lib/analytics'
 import { initializeFlow } from '@/lib/flows'
 import { FlowName } from '@/lib/flows/steps.types'
@@ -299,7 +300,7 @@ onMounted(() => {
         </div>
       </motion.div>
     </IonHeader>
-    <IonContent class="ion-padding scroll-smooth">
+    <IonContent class="ion-padding scroll-smooth" :class="{ 'with-page-switch': isMiniAppsEnabled }">
       <IonRefresher slot="fixed" @ion-refresh="handleRefresh($event)">
         <IonRefresherContent />
       </IonRefresher>
@@ -381,5 +382,13 @@ ion-header {
 
 ion-content {
   --background: var(--colors-gray);
+}
+
+ion-content.with-page-switch {
+  --padding-bottom: calc(var(--ion-padding, 16px) + 36px);
+}
+
+ion-content.with-page-switch::part(scroll) {
+  touch-action: pan-y;
 }
 </style>

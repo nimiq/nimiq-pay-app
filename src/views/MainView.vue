@@ -4,9 +4,10 @@ import { App } from '@capacitor/app'
 import { Clipboard } from '@capacitor/clipboard'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { IonPage, IonRouterOutlet, IonTabs } from '@ionic/vue'
-import { refDebounced, refThrottled, until, useSwipe } from '@vueuse/core'
+import { refDebounced, refThrottled, until, useEventListener, useSwipe } from '@vueuse/core'
+import { animate, motion, useMotionValue, useMotionValueEvent, useTransform } from 'motion-v'
 import { storeToRefs } from 'pinia'
-import { computed, markRaw, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
+import { computed, defineAsyncComponent, markRaw, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import AlertIcon from '@/components/icons/alert.vue'
 import InfoIcon from '@/components/icons/info.vue'
@@ -18,7 +19,7 @@ import { useDevice } from '@/composables/useDevice'
 import { useLogger } from '@/composables/useLogger'
 import { useNotifications } from '@/composables/useNotifications'
 import { i18n } from '@/i18n/i18n-setup'
-import { debounceDelay, debounceMaxWait, isTestnet } from '@/lib'
+import { debounceDelay, debounceMaxWait, isMiniAppsEnabled, isTestnet } from '@/lib'
 import { trackFundsProcessing } from '@/lib/analytics'
 import { Chain } from '@/lib/assets'
 import { addressesEqual } from '@/lib/ethereum'
@@ -29,6 +30,7 @@ import { useConn } from '@/stores/conn'
 import { useFeatureFlags } from '@/stores/feature-flags'
 import { useLocalWallet } from '@/stores/local-wallet'
 import { useLocks } from '@/stores/locks'
+import { useMyApps } from '@/stores/my-apps'
 import { useNimiqNetwork } from '@/stores/nimiq-network'
 import { usePoints } from '@/stores/points'
 import { usePolygonUsdt } from '@/stores/polygon-usdt'
@@ -38,9 +40,15 @@ import { useSync } from '@/stores/sync'
 const logger = useLogger('HomeView')
 
 const router = useRouter()
-
+const MyApps = defineAsyncComponent(() => import('@/components/MyApps.vue'))
+const library = isMiniAppsEnabled ? useMyApps() : undefined
+const showingApps = computed(() => !!library?.page)
+watch(() => library?.pages.length, (count) => {
+  if (library && count && library.page > count)
+    library.page = count
+})
 const { isRemoteOk, isHtlcActive, remoteBalance, hasHtlcExpired } = storeToRefs(useRemoteSigner())
-const { phoneNumberVerified, displayedPaymentRequests, isNimiqAsset, htlcThreshold } = storeToRefs(useApp())
+const { phoneNumberVerified, displayedPaymentRequests, isNimiqAsset, htlcThreshold, showAnimations } = storeToRefs(useApp())
 const { isCryptocityPointsEnabled, isUsdtMaintenanceActive, usdtMaintenanceNotice } = storeToRefs(useFeatureFlags())
 const { locked, dbExists } = storeToRefs(useConn())
 const { pointsBalance } = storeToRefs(usePoints())
@@ -50,6 +58,108 @@ const { balance: polygonBalance, consensus: polygonConsensus } = storeToRefs(use
 const { isTransactionPending, hasPendingHtlcCreation, pendingHtlcCreationTransactions, htlcCanBeExtended, blocksUntilNextMacroBlock, htlcHistoryChecked, htlcCheckHoldStartedAt, lastFundsBlockReason } = storeToRefs(useSync())
 const { isProcessingRemote, isSyncingWallets, isConsensusNeeded, isScannerActive } = storeToRefs(useLocks())
 const { localBalance } = storeToRefs(useLocalWallet())
+
+const homeOutlet = ref<InstanceType<typeof IonRouterOutlet>>()
+const viewportWidth = useMotionValue(window.innerWidth)
+const pageOffset = () => -(library?.page ?? 0) * viewportWidth.get()
+const pagerOffset = useMotionValue(pageOffset())
+const appsPanelX = useTransform([pagerOffset, viewportWidth], ([offset, width]: number[]) => Math.max(offset + width, 0))
+const appsPagesX = useTransform([pagerOffset, viewportWidth], ([offset, width]: number[]) => Math.min(offset + width, 0))
+const appsMounted = ref(false)
+onMounted(() => setTimeout(() => appsMounted.value = true, 1500))
+let swipe: { x: number, y: number, page: number, origin: number, locked: boolean, samples: { x: number, time: number }[], listeners: AbortController } | undefined
+useMotionValueEvent(pagerOffset, 'change', (offset) => {
+  if (homeOutlet.value)
+    homeOutlet.value.$el.style.transform = offset ? `translate3d(${offset}px, 0, 0)` : ''
+})
+
+function settlePager(velocity = pagerOffset.getVelocity()) {
+  const target = pageOffset()
+  if (!showAnimations.value) {
+    pagerOffset.jump(target)
+    return
+  }
+  animate(pagerOffset, target, {
+    type: 'spring',
+    stiffness: 380,
+    damping: 40,
+    restDelta: 0.5,
+    velocity,
+  })
+}
+watch(() => library?.page, () => swipe?.locked || settlePager(), { flush: 'sync' })
+useEventListener(window, 'resize', () => {
+  viewportWidth.set(window.innerWidth)
+  if (swipe?.locked)
+    return
+  pagerOffset.jump(pageOffset())
+})
+
+function endPageSwipe(page?: number, velocity?: number) {
+  if (!swipe)
+    return
+  const { locked, listeners } = swipe
+  listeners.abort()
+  swipe = undefined
+  if (!locked || !library)
+    return
+  if (page !== undefined)
+    library.page = page
+  settlePager(velocity)
+}
+
+function startPageSwipe(event: TouchEvent) {
+  endPageSwipe()
+  if (!library || isScannerActive.value || event.touches.length !== 1)
+    return
+  if (event.composedPath().some(node => node instanceof HTMLElement && node.hasAttribute('data-no-page-swipe')))
+    return
+  const page = Math.max(0, Math.min(library.pages.length, Math.round(-pagerOffset.get() / viewportWidth.get())))
+  swipe = { x: event.touches[0].clientX, y: event.touches[0].clientY, page, origin: 0, locked: false, samples: [], listeners: new AbortController() }
+  const { signal } = swipe.listeners
+  event.target?.addEventListener('touchend', event => finishPageSwipe(event as TouchEvent), { signal })
+  event.target?.addEventListener('touchcancel', () => endPageSwipe(), { signal })
+}
+
+function movePageSwipe(event: TouchEvent) {
+  if (!swipe || !library)
+    return
+  if ((event.target as Element).closest('[data-no-page-swipe]'))
+    return endPageSwipe()
+  const dx = event.touches[0].clientX - swipe.x
+  const dy = event.touches[0].clientY - swipe.y
+  if (!swipe.locked) {
+    if (Math.hypot(dx, dy) < 4)
+      return
+    if (Math.abs(dx) <= Math.abs(dy) || !event.cancelable || event.composedPath().some(node => node instanceof HTMLElement
+      && node.scrollWidth > node.clientWidth && ['auto', 'scroll'].includes(getComputedStyle(node).overflowX))) {
+      return endPageSwipe()
+    }
+    pagerOffset.stop()
+    swipe.origin = pagerOffset.get() - dx
+    swipe.locked = true
+    appsMounted.value = true
+    // Ionic's tap-click clears the pressed state of .ion-activatable elements on this event
+    document.dispatchEvent(new CustomEvent('ionGestureCaptured'))
+  }
+  event.preventDefault()
+  swipe.samples = [...swipe.samples.filter(sample => event.timeStamp - sample.time < 100), { x: event.touches[0].clientX, time: event.timeStamp }]
+  const min = -library.pages.length * viewportWidth.get()
+  const offset = swipe.origin + dx
+  pagerOffset.set(offset > 0 ? offset / 4 : offset < min ? min + (offset - min) / 4 : offset)
+}
+
+function finishPageSwipe(event: TouchEvent) {
+  if (!swipe?.locked || !library || (event.target as Element).closest('[data-no-page-swipe]'))
+    return endPageSwipe()
+  const { page, samples } = swipe
+  const first = samples.find(sample => event.timeStamp - sample.time < 100) ?? samples[0]
+  const elapsed = event.timeStamp - first.time
+  const velocity = elapsed > 0 ? (event.changedTouches[0].clientX - first.x) / elapsed * 1000 : 0
+  const position = -pagerOffset.get() / viewportWidth.get()
+  const target = Math.abs(velocity) > 300 ? (velocity < 0 ? Math.ceil(position) : Math.floor(position)) : Math.round(position)
+  endPageSwipe(Math.max(0, page - 1, Math.min(library.pages.length, page + 1, target)), velocity)
+}
 
 const isFirstRender = ref(true)
 
@@ -186,6 +296,7 @@ const isStatusMessageShownDebounced = refThrottled(isStatusMessageShown, debounc
 
 const prNotificationRef = ref<HTMLDivElement | null>(null)
 const detectedPaymentRequest = ref<string | null>('')
+const isMessageAboveFooter = computed(() => !!detectedPaymentRequest.value || (!showingApps.value && (isStatusMessageShownDebounced.value || isConsensusMessageShownDebounced.value)))
 const { lengthX, isSwiping } = useSwipe(prNotificationRef, {
   threshold: 10,
   onSwipe: () => {
@@ -363,16 +474,17 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
 </script>
 
 <template>
-  <IonPage>
+  <IonPage class="touch-pan-y" @touchstart.passive="startPageSwipe" @touchmove="movePageSwipe">
     <IonTabs>
-      <IonRouterOutlet v-show="!isScannerActive" />
-      <div
-        class="absolute left-0 w-full bottom-0"
-      >
+      <IonRouterOutlet v-show="!isScannerActive" ref="homeOutlet" :inert="showingApps" />
+      <motion.div v-if="library && (appsMounted || showingApps) && !isScannerActive" class="absolute inset-0" :inert="!showingApps" :style="{ x: appsPanelX }">
+        <MyApps :offset="appsPagesX" @home="library && (library.page = 0)" />
+      </motion.div>
+      <div class="absolute left-0 w-full bottom-0">
         <Transition name="slide-left" style="--slide-left-distance: 100vw">
           <div
             v-if="detectedPaymentRequest"
-            ref="prNotificationRef"
+            ref="prNotificationRef" data-no-page-swipe
             class="w-full px-2 py-3"
             :class="{ 'transition-all': !isSwiping }"
           >
@@ -382,7 +494,7 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
 
         <Transition name="slide-fade">
           <StatusMessage
-            v-if="isStatusMessageShownDebounced"
+            v-if="!showingApps && isStatusMessageShownDebounced"
             :message="statusMessageText"
             :text-color="statusMessageTextColorDebounced"
             :bg-color="statusMessageBgColorDebounced"
@@ -393,7 +505,7 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
         </Transition>
 
         <Transition name="slide-fade">
-          <div v-if="isConsensusMessageShownDebounced" class="flex justify-center items-center font-semibold gap-2 pt-3 bg-white">
+          <div v-if="!showingApps && isConsensusMessageShownDebounced" class="flex justify-center items-center font-semibold gap-2 pt-3 bg-white" :class="{ 'drop-shadow-[0_-3px_7px_rgb(31_35_72/0.08)]': isMiniAppsEnabled }">
             <!-- Using rem breaks the svg in iOS -->
             <WorldIcon class="size-[16px]" />
             <span class="text-space/50">
@@ -403,7 +515,7 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
         </Transition>
       </div>
 
-      <TheHomeFooter :is-payment-disabled="isPaymentDisabled" />
+      <TheHomeFooter :is-payment-disabled="isPaymentDisabled" :hide-page-switch="isMessageAboveFooter" :page="library?.page" :page-count="library?.pages.length" @page="library && (library.page = $event)" />
     </IonTabs>
   </IonPage>
 </template>

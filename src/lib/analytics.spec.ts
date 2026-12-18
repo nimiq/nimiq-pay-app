@@ -11,6 +11,7 @@ import {
   trackDeepLinkReplayedAfterUnlock,
   trackFeatureOpened,
   trackFundsBlocked,
+  trackMyAppsMetric,
   trackPaymentFailed,
   trackPaymentUnknown,
   trackSwapFailed,
@@ -328,6 +329,18 @@ describe('core analytics events', () => {
         channel: 'modal',
       },
     })
+  })
+
+  it('captures My Apps events with snake_case properties', () => {
+    trackMyAppsMetric({ event: 'impression', appId: 'nimiq/nimshop', railId: 'play_earn', position: 2 })
+    trackMyAppsMetric({ event: 'first_session_end', added: true, firstAddSource: 'hero' })
+    trackMyAppsMetric({ event: 'layout_changed', action: 'reorder', appId: 'nimiq/nimshop' })
+
+    expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
+      { event: 'my_apps_impression', properties: { app_id: 'nimiq/nimshop', rail_id: 'play_earn', position: 2 } },
+      { event: 'my_apps_first_session_end', properties: { added: true, first_add_source: 'hero' } },
+      { event: 'my_apps_layout_changed', properties: { action: 'reorder', app_id: 'nimiq/nimshop' } },
+    ])
   })
 
   it('captures wallet lifecycle events with the expected payloads', () => {

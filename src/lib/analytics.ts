@@ -1,5 +1,6 @@
 import type { TypedDataFundsAccessKind } from '@/composables/useMiniAppHost'
 import type { CplRecipientCheck, StepName } from '@/lib/flows/steps.types'
+import type { MyAppsMetric, TileSize } from '@/stores/my-apps'
 import type { TargetedRemoteSignerRecoveryResult } from '@/stores/sync/remote-signers'
 import type { PaymentMethod, Rail, TransactionSendResult, UserReceiptTransaction } from '@/types/transactions'
 import { Device } from '@capacitor/device'
@@ -27,7 +28,7 @@ export function reportCriticalError(error: unknown, context?: Record<string, unk
   reportException(err, { message: err.message, name: err.name, properties: context })
 }
 
-export type DAppOpenSource = 'featured' | 'recent' | 'search' | 'deeplink' | 'competition' | 'resume'
+export type DAppOpenSource = 'my_apps' | 'featured' | 'recent' | 'search' | 'deeplink' | 'resume'
 
 export type AppOpenSource = 'cold_start' | 'resume'
 
@@ -345,6 +346,10 @@ export type Web3RequestType
     | 'nimiq_send_transaction'
     | `nimiq_staking_${string}`
     | 'request_device_identifier'
+
+export function trackMyAppsMetric({ event, ...props }: MyAppsMetric | { event: 'detail_viewed', appId: string } | { event: 'layout_changed', action: 'reorder' | 'resize', appId: string, size?: TileSize }): void {
+  capture(`my_apps_${event}`, Object.fromEntries(Object.entries(props).flatMap(([key, value]) => value === undefined ? [] : [[key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`), value]])))
+}
 
 export function trackDAppOpened(url: string, name: string, source: DAppOpenSource): void {
   capture('miniapp_opened', { dapp_url: url, dapp_name: name, source })

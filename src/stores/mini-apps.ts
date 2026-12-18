@@ -9,12 +9,14 @@ import { kv, kvPreferences } from '@/stores/app'
 import { useMiniAppCatalog } from '@/stores/mini-app-catalog'
 
 const REPORT_BASE = 'https://nimpay.app/miniapps'
+const ABUSE_REPORT_FORM = 'https://github.com/nimiq/awesome/issues/new'
 
 const BEST_ICON_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000
 
 export type MiniAppType = 'nimiq' | 'evm'
 
 export interface DApp {
+  id?: string
   name: string
   url: string
   icon: string
@@ -31,10 +33,11 @@ export interface RowDApp {
   type?: MiniAppType
 }
 
+export type MiniAppMenuApp = Pick<RowDApp, 'name' | 'url' | 'icon'>
+
 export interface MiniAppMenuContext {
-  app: Pick<RowDApp, 'name' | 'url' | 'icon'>
-  reportUrl?: string
-  removable: boolean
+  app: MiniAppMenuApp
+  anchor: DOMRect
 }
 
 type SearchedDescriptionState = 'loading' | 'done'
@@ -78,7 +81,8 @@ export const useMiniApps = defineStore('mini-apps', () => {
 
   const curatedApps = computed(() => catalog.listings.filter(app => app.availability === 'listed'))
   const baseDApps = computed(() => {
-    const apps = catalog.listings.map(({ name, url, featured, type, logo, description }) => ({
+    const apps = catalog.listings.map(({ id, name, url, featured, type, logo, description }) => ({
+      id,
       name,
       url,
       featured,
@@ -88,6 +92,7 @@ export const useMiniApps = defineStore('mini-apps', () => {
     }))
     if (isDev && !isMockEnabled) {
       apps.unshift({
+        id: '',
         name: 'Demo App',
         url: `http://${__VITE_SERVER_IP__}:5174/`,
         featured: false,
@@ -108,6 +113,19 @@ export const useMiniApps = defineStore('mini-apps', () => {
     kv(),
     { writeDefaults: false },
   )
+
+  const recentSearches = useStorageAsync<string[]>(
+    'miniAppRecentSearches',
+    [],
+    kv(),
+    { writeDefaults: false },
+  )
+
+  function addRecentSearch(term: string) {
+    const value = term.trim()
+    if (value)
+      recentSearches.value = [value, ...recentSearches.value.filter(item => item.toLowerCase() !== value.toLowerCase())].slice(0, MAX_RECENT_DISPLAY)
+  }
 
   const deviceIdConsent = useStorageAsync<Record<string, true>>(
     'miniAppDeviceIdConsent',
@@ -162,6 +180,11 @@ export const useMiniApps = defineStore('mini-apps', () => {
     recentlyViewedDApps.value = filtered
   }
 
+  function clearRecentlyViewed() {
+    recentDescriptionCache.clear()
+    recentlyViewedDApps.value = []
+  }
+
   const trustedUrls = computed(() => {
     const set = new Set<string>()
     for (const r of curatedApps.value)
@@ -197,6 +220,10 @@ export const useMiniApps = defineStore('mini-apps', () => {
     return logo || bestIcons.value[origin]?.url || getFaviconUrl(url)
   }
 
+  function logoFor(app: { logo: string, url: string }): string {
+    return app.logo || iconForUrl(app.url)
+  }
+
   async function ensureBestIcon(url: string) {
     const origin = safeOrigin(url)
     const checkedAt = bestIcons.value[origin]?.checkedAt ?? 0
@@ -216,10 +243,12 @@ export const useMiniApps = defineStore('mini-apps', () => {
     }
   }
 
-  function getMiniAppReportUrl(url: string): string | undefined {
+  function getMiniAppReportUrl(url: string): string {
     const target = stripTrailingSlash(url)
     const remote = curatedApps.value.find(r => stripTrailingSlash(r.url) === target)
-    return remote ? `${REPORT_BASE}/${remote.type}/${remote.slug}/report` : undefined
+    if (remote)
+      return `${REPORT_BASE}/${remote.type}/${remote.slug}/report`
+    return `${ABUSE_REPORT_FORM}?${new URLSearchParams({ template: 'report-abuse.yml', listing_type: 'Mini app', target: url })}`
   }
 
   const recentDAppsForDisplay = computed(() => recentlyViewedDApps.value.slice(0, MAX_RECENT_DISPLAY))
@@ -301,8 +330,12 @@ export const useMiniApps = defineStore('mini-apps', () => {
     recentDAppsWithDescriptions,
     addRecentlyViewed,
     removeRecentlyViewed,
+    clearRecentlyViewed,
+    recentSearches,
+    addRecentSearch,
     isTrustedMiniAppUrl,
     iconForUrl,
+    logoFor,
     ensureBestIcon,
     getMiniAppReportUrl,
     deviceIdConsent,

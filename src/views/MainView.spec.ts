@@ -1,5 +1,5 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { computed, defineComponent, ref } from 'vue'
 import { Asset, Chain } from '@/lib/assets'
 
@@ -49,6 +49,7 @@ const libState = vi.hoisted(() => ({
   isTestnet: false,
 }))
 const capture = vi.hoisted(() => vi.fn())
+const windowListeners = vi.hoisted(() => new Map<string, () => void>())
 const capacitor = vi.hoisted(() => ({
   addListener: vi.fn(),
   removeListener: vi.fn(),
@@ -110,6 +111,11 @@ vi.mock('@vueuse/core', async () => {
     until: () => ({
       toBe: (value: unknown) => (value === 'established' && consensusWait.promise) || Promise.resolve(),
     }),
+    useEventListener: (target: unknown, event: string, handler: () => void) => {
+      if (target === window)
+        windowListeners.set(event, handler)
+      return () => {}
+    },
     useSwipe: () => ({
       lengthX: ref(0),
       isSwiping: ref(false),
@@ -145,6 +151,14 @@ vi.mock('@/components/icons/WorldIcon.vue', () => ({
   }),
 }))
 
+vi.mock('@/components/MyApps.vue', () => ({
+  __esModule: true,
+  default: defineComponent({
+    name: 'MyApps',
+    template: '<div data-testid="my-apps" />',
+  }),
+}))
+
 vi.mock('@/components/PaymentRequestDetectedNotification.vue', () => ({
   default: defineComponent({
     name: 'PaymentRequestDetectedNotification',
@@ -164,6 +178,8 @@ vi.mock('@/components/StatusMessage.vue', () => ({
   }),
 }))
 
+vi.mock('@/stores/my-apps', () => ({ useMyApps: () => ({ page: 0, pages: [[]] }) }))
+
 vi.mock('@/components/TheHomeFooter.vue', () => ({
   default: defineComponent({
     props: {
@@ -171,8 +187,9 @@ vi.mock('@/components/TheHomeFooter.vue', () => ({
         type: Boolean,
         required: true,
       },
+      hidePageSwitch: Boolean,
     },
-    template: '<div data-testid="home-footer" :data-disabled="String(isPaymentDisabled)" />',
+    template: '<div data-testid="home-footer" :data-disabled="String(isPaymentDisabled)" :data-hide-page-switch="String(hidePageSwitch)" />',
   }),
 }))
 
@@ -206,6 +223,7 @@ vi.mock('@/i18n/i18n-setup', () => ({
 
 vi.mock('@/lib', () => ({
   isDev: false,
+  isMiniAppsEnabled: true,
   debounceDelay: 0,
   debounceMaxWait: 0,
   get isTestnet() {
@@ -366,6 +384,27 @@ describe('mainView', () => {
     device.isIOS = false
   })
 
+  it('moves the mounted My Apps panel with the viewport width while on Home', async () => {
+    const initialWidth = window.innerWidth
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+      window.innerWidth = initialWidth
+    })
+    window.innerWidth = 400
+    const wrapper = await mountComponent()
+    await vi.advanceTimersByTimeAsync(1500)
+    vi.useRealTimers()
+    const panel = () => wrapper.get('[data-testid="my-apps"]').element.parentElement!
+    await vi.waitFor(() => expect(panel().style.transform).toContain('400px'))
+
+    window.innerWidth = 800
+    windowListeners.get('resize')!()
+
+    await vi.waitFor(() => expect(panel().style.transform).toContain('800px'))
+    wrapper.unmount()
+  })
+
   it('only loads Points after the feature flag is enabled', async () => {
     phoneNumberVerified.value = true
     await mountComponent()
@@ -430,9 +469,11 @@ describe('mainView', () => {
     isConsensusDelayed.value = true
     await flushPromises()
     expect(wrapper.text()).toContain('Establishing consensus...')
+    expect(wrapper.get('[data-testid="home-footer"]').attributes('data-hide-page-switch')).toBe('true')
 
     consensus.value = 'established'
     await vi.waitFor(() => expect(wrapper.text()).not.toContain('Establishing consensus...'))
+    expect(wrapper.get('[data-testid="home-footer"]').attributes('data-hide-page-switch')).toBe('false')
   })
 
   it('keeps the Pay entry point enabled when USDT balance exists without a NIM deposit', async () => {

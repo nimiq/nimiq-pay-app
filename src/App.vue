@@ -190,7 +190,7 @@ App.addListener('resume', async () => {
   }
 
   void Posthog.reloadFeatureFlags()
-    .then(() => Promise.all([useFeatureFlags().refreshUsdtMaintenance(), useFeatureFlags().refreshCryptocityPoints()]))
+    .then(() => Promise.all([useFeatureFlags().refreshUsdtMaintenance(), useFeatureFlags().refreshCryptocityPoints(), useFeatureFlags().refreshMyAppsDefaults()]))
     .catch(error => logger.error('Failed to reload feature flags', error))
 
   const { getStatus } = useRemoteSignerApi()

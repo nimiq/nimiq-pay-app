@@ -37,7 +37,6 @@ function remoteApp(overrides: Record<string, unknown> = {}) {
     thumbnail: 'https://assets.example/thumbnail.png',
     screenshots: ['https://assets.example/one.png', 'not-a-url', 'https://assets.example/two.png'],
     login: 'builder',
-    xAccount: 'roundtrip',
     teamName: 'Roundtrip Team',
     teamMembers: ['Ada', '', 123],
     submittedAt: '2026-07-10T12:36:19.329Z',
@@ -64,6 +63,14 @@ function response(submissions: unknown[]) {
   return { status: 200, data: { version: 1, apps: [{ ...entry, submissions }] } }
 }
 
+function submissionNames(store: { listings: { submissions: { name: string }[] }[] }) {
+  return store.listings.flatMap(app => app.submissions.map(submission => submission.name))
+}
+
+function cache(name: string) {
+  state.preferences.set('miniAppsCatalogV1', JSON.stringify(response([remoteApp({ name })]).data))
+}
+
 describe('unified Mini Apps catalog', () => {
   beforeEach(() => {
     state.httpGet.mockReset()
@@ -79,23 +86,16 @@ describe('unified Mini Apps catalog', () => {
 
     await store.load()
 
-    expect(store.submissions).toEqual([{
+    expect(store.listings[0]?.submissions).toEqual([{
       cycle: 'cycle1',
       name: 'Roundtrip',
       category: 'Productivity',
       tagline: 'Split the trip. Settle in a tap.',
       description: 'Track shared expenses and settle in NIM.',
-      pricing: 'Free',
       url: 'https://roundtrip.example/',
-      repositoryUrl: 'https://github.com/example/roundtrip',
-      videoUrl: 'https://youtu.be/example',
-      icon: 'https://assets.example/icon.png',
       thumbnail: 'https://assets.example/thumbnail.png',
       screenshots: ['https://assets.example/one.png', 'https://assets.example/two.png'],
       githubLogin: 'builder',
-      xAccount: 'roundtrip',
-      teamName: 'Roundtrip Team',
-      teamMembers: ['Ada'],
       submittedAt: '2026-07-10T12:36:19.329Z',
     }])
   })
@@ -111,7 +111,7 @@ describe('unified Mini Apps catalog', () => {
 
     await store.load()
 
-    expect(store.submissions.map(app => app.name)).toEqual(['Roundtrip'])
+    expect(submissionNames(store)).toEqual(['Roundtrip'])
   })
 
   it('drops entries whose Mini App URL is cleartext http', async () => {
@@ -124,26 +124,10 @@ describe('unified Mini Apps catalog', () => {
 
     await store.load()
 
-    expect(store.submissions.map(app => app.name)).toEqual(['Roundtrip'])
+    expect(submissionNames(store)).toEqual(['Roundtrip'])
   })
 
-  it('sorts cycles newest-first and preserves app order inside each cycle', async () => {
-    state.httpGet.mockResolvedValue(response([
-      remoteApp({ cycle: 'cycle2', name: 'First', url: 'https://first.example/' }),
-      remoteApp({ cycle: 'cycle1', name: 'Old', url: 'https://old.example/' }),
-      remoteApp({ cycle: 'cycle10', name: 'Newest', url: 'https://newest.example/' }),
-      remoteApp({ cycle: 'cycle2', name: 'Second', url: 'https://second.example/' }),
-    ]))
-    const { useMiniAppCatalog } = await import('./mini-app-catalog')
-    const store = useMiniAppCatalog()
-
-    await store.load()
-
-    expect(store.cycles).toEqual(['cycle10', 'cycle2', 'cycle1'])
-    expect(store.submissions.filter(app => app.cycle === 'cycle2').map(app => app.name)).toEqual(['First', 'Second'])
-  })
-
-  it('uses the parent launch URL once and preserves every cycle, including history-only entries', async () => {
+  it('uses the parent launch URL once and preserves every cycle', async () => {
     const { parseMiniAppCatalog } = await import('./mini-app-catalog')
     const older = remoteApp({ cycle: 'cycle1', url: 'https://old.example/' })
     const latest = remoteApp({ cycle: 'cycle2' })
@@ -159,8 +143,17 @@ describe('unified Mini Apps catalog', () => {
     })
 
     expect(catalog?.listings).toMatchObject([{ id: 'nimiq/roundtrip', url: entry.url, media, submissions: [{ cycle: 'cycle2' }, { cycle: 'cycle1' }] }])
-    expect(catalog?.submissions.map(app => app.name)).toEqual(['Roundtrip', 'Roundtrip', 'Unavailable', 'Unconfirmed'])
-    expect(catalog?.submissions[1].url).toBe(older.url)
+    expect(catalog?.listings[0]?.submissions[1]?.url).toBe(older.url)
+  })
+
+  it('keeps the apps when collections are malformed', async () => {
+    const { parseMiniAppCatalog } = await import('./mini-app-catalog')
+    const apps = [{ ...entry, submissions: [remoteApp()] }]
+    const grow = { id: 'grow', title: 'Grow your NIM', description: 'Staking', apps: [entry.id] }
+
+    for (const collections of [null, {}, 'grow'])
+      expect(parseMiniAppCatalog({ version: 1, apps, collections })).toMatchObject({ listings: [{ id: entry.id }], collections: [] })
+    expect(parseMiniAppCatalog({ version: 1, apps, collections: [grow, { ...grow, title: 'Again' }, { id: 'empty' }] })?.collections).toEqual([grow])
   })
 
   it('shares one request across consumers and restores the unified cache offline', async () => {
@@ -179,7 +172,6 @@ describe('unified Mini Apps catalog', () => {
     const offline = useMiniAppCatalog()
     await offline.load()
     expect(offline.listings).toEqual(store.listings)
-    expect(offline.submissions).toEqual(store.submissions)
     expect(offline.hasRefreshError).toBe(true)
   })
 
@@ -197,79 +189,43 @@ describe('unified Mini Apps catalog', () => {
   })
 
   it('replaces cached data after a successful refresh', async () => {
-    state.preferences.set('miniAppsCompetitionFeed', JSON.stringify({
-      apps: [{
-        cycle: 'cycle1',
-        name: 'Cached',
-        category: 'Games',
-        tagline: 'Cached',
-        description: 'Cached',
-        url: 'https://cached.example/',
-        icon: 'https://cached.example/icon.png',
-        screenshots: [],
-        teamMembers: [],
-      }],
-    }))
+    cache('Cached')
     state.httpGet.mockResolvedValue(response([remoteApp({ cycle: 'cycle2', name: 'Fresh' })]))
     const { useMiniAppCatalog } = await import('./mini-app-catalog')
     const store = useMiniAppCatalog()
 
-    await vi.waitFor(() => expect(store.submissions.map(app => app.name)).toEqual(['Cached']))
+    await vi.waitFor(() => expect(submissionNames(store)).toEqual(['Cached']))
     await store.load()
 
-    expect(store.submissions.map(app => app.name)).toEqual(['Fresh'])
+    expect(submissionNames(store)).toEqual(['Fresh'])
     expect(JSON.parse(state.preferences.get('miniAppsCatalogV1') ?? '{}').apps[0].submissions[0].name).toBe('Fresh')
   })
 
   it('falls back to cache when refresh fails', async () => {
-    state.preferences.set('miniAppsCompetitionFeed', JSON.stringify({
-      apps: [{
-        cycle: 'cycle1',
-        name: 'Cached',
-        category: 'Games',
-        tagline: 'Cached',
-        description: 'Cached',
-        url: 'https://cached.example/',
-        icon: 'https://cached.example/icon.png',
-        screenshots: [],
-        teamMembers: [],
-      }],
-    }))
+    cache('Cached')
     state.httpGet.mockRejectedValue(new Error('offline'))
     const { useMiniAppCatalog } = await import('./mini-app-catalog')
     const store = useMiniAppCatalog()
 
-    await vi.waitFor(() => expect(store.submissions.map(app => app.name)).toEqual(['Cached']))
+    await vi.waitFor(() => expect(submissionNames(store)).toEqual(['Cached']))
     await store.load()
 
-    expect(store.submissions.map(app => app.name)).toEqual(['Cached'])
+    expect(submissionNames(store)).toEqual(['Cached'])
     expect(store.hasRefreshError).toBe(true)
   })
 
   it('keeps cached data when every remote entry is malformed', async () => {
-    state.preferences.set('miniAppsCompetitionFeed', JSON.stringify({
-      apps: [{
-        cycle: 'cycle1',
-        name: 'Cached',
-        category: 'Games',
-        tagline: 'Cached',
-        description: 'Cached',
-        url: 'https://cached.example/',
-        icon: 'https://cached.example/icon.png',
-        screenshots: [],
-        teamMembers: [],
-      }],
-    }))
+    cache('Cached')
     state.httpGet.mockResolvedValue(response([
       remoteApp({ name: '', url: 'javascript:alert(1)' }),
     ]))
     const { useMiniAppCatalog } = await import('./mini-app-catalog')
     const store = useMiniAppCatalog()
 
-    await vi.waitFor(() => expect(store.submissions.map(app => app.name)).toEqual(['Cached']))
+    await vi.waitFor(() => expect(submissionNames(store)).toEqual(['Cached']))
     await store.load()
 
-    expect(store.submissions.map(app => app.name)).toEqual(['Cached'])
+    expect(submissionNames(store)).toEqual(['Cached'])
     expect(store.hasRefreshError).toBe(true)
   })
 
@@ -284,7 +240,7 @@ describe('unified Mini Apps catalog', () => {
     await store.load()
 
     expect(state.httpGet).toHaveBeenCalledTimes(2)
-    expect(store.submissions.map(app => app.name)).toEqual(['Roundtrip'])
+    expect(submissionNames(store)).toEqual(['Roundtrip'])
     expect(store.hasRefreshError).toBe(false)
   })
 })
