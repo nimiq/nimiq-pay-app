@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { App } from '@capacitor/app'
-import { SystemBars, SystemBarsStyle } from '@capacitor/core'
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core'
 import { ScreenOrientation } from '@capacitor/screen-orientation'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { EdgeToEdge } from '@capawesome/capacitor-android-edge-to-edge-support'
@@ -22,6 +22,7 @@ import { trackCurrentAppOpen } from '@/lib/analytics'
 import { DEFERRED_DEEPLINK_HELD_AT_KEY, DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID, shouldPreserveMiniAppSession, shouldReloadAppAfterBackground, takeDeferredDeepLink } from '@/lib/app-resume'
 import { isDev } from '@/lib/index'
 import { isMockEnabled } from '@/lib/mock-mode'
+import { StatusBarColor } from '@/lib/status-bar-color'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
 import { useFeatureFlags } from '@/stores/feature-flags'
@@ -59,6 +60,8 @@ onMounted(async () => {
 
   if (!useDevice().isWeb) {
     try {
+      if (Capacitor.isPluginAvailable('StatusBarColor'))
+        await StatusBarColor.setColor({ color: '#00000000' })
       await StatusBar.setBackgroundColor({ color: '#F8F8F8' })
       await StatusBar.setStyle({ style: Style.Light })
       await SystemBars.setStyle({ style: SystemBarsStyle.Light })

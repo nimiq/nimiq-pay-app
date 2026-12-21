@@ -131,6 +131,7 @@ vi.mock('@capacitor/core', () => ({
   CapacitorHttp: {
     get: capacitorHttpGet,
   },
+  registerPlugin: () => ({}),
 }))
 
 vi.mock('@capacitor/browser', () => ({

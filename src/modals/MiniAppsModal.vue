@@ -4,7 +4,7 @@ import type { DAppOpenSource } from '@/lib/analytics'
 import type { Listing } from '@/stores/mini-app-catalog'
 import type { DApp, MiniAppMenuApp, MiniAppMenuContext, MiniAppType } from '@/stores/mini-apps'
 import type { Group, MyAppsMetric, Source } from '@/stores/my-apps'
-import { SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core'
+import { Capacitor, SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { IonButton, IonContent, IonIcon, IonSearchbar, IonSkeletonText, useBackButton } from '@ionic/vue'
@@ -29,6 +29,7 @@ import { useModal } from '@/composables/useModal'
 import { i18n } from '@/i18n/i18n-setup'
 import { trackMyAppsMetric } from '@/lib/analytics'
 import { launchMiniApp, openingMiniAppUrl, warmUpWeb3ProviderScript } from '@/lib/mini-app-launcher'
+import { StatusBarColor } from '@/lib/status-bar-color'
 import { useApp } from '@/stores/app'
 import { useMiniAppCatalog } from '@/stores/mini-app-catalog'
 import { useMiniApps } from '@/stores/mini-apps'
@@ -193,17 +194,20 @@ watch(detailId, () => {
   pinned.value = false
 })
 const darkBar = computed(() => presented.value && !isMiniAppActive.value && (detail.value ? detailDark.value : browsing.value && showHero.value && !solid.value))
-async function paintStatusBar(dark: boolean) {
-  if (!useDevice().isIOS)
+let statusBarPaint = Promise.resolve()
+function paintStatusBar(dark: boolean) {
+  const { isWeb, isAndroid } = useDevice()
+  if (isWeb || (isAndroid && !Capacitor.isPluginAvailable('StatusBarColor')))
     return
-  try {
+  statusBarPaint = statusBarPaint.then(async () => {
     await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light })
     await SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light, bar: SystemBarType.StatusBar })
-  }
-  catch {}
+    if (isAndroid)
+      await StatusBarColor.setColor({ color: dark ? '#1F2348' : '#00000000' })
+  }).catch(() => {})
 }
-watch(darkBar, dark => void paintStatusBar(dark), { immediate: true })
-onBeforeUnmount(() => void paintStatusBar(false))
+watch(darkBar, paintStatusBar, { immediate: true })
+onBeforeUnmount(() => paintStatusBar(false))
 function saves(id: string) {
   return library.stats.get(id)?.activeSaves ?? 0
 }
