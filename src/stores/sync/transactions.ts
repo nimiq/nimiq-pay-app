@@ -65,7 +65,7 @@ export const useSyncTransactions = defineStore('sync-transactions', () => {
   const { isUpdatingTransactions } = storeToRefs(useLocks())
   const { pendingTransactions, pendingRemoteDrainTxs, isTransactionPending, walletContextGeneration } = storeToRefs(useSyncState())
   const {
-    saveTransactions,
+    saveNewTransactions,
     toUnknownPaymentToMerchantTransaction,
     updateTransactionCashbackClaimed,
     updateTransactionStatus,
@@ -334,7 +334,7 @@ export const useSyncTransactions = defineStore('sync-transactions', () => {
             isComplete = false
           if (!isLocalCurrent())
             return
-          if (!await saveTransactions(stakingTxs))
+          if (!await saveNewTransactions(stakingTxs))
             isComplete = false
           const ownHtlcSenders = new Set<string>()
           for (const tx of page) {
@@ -489,7 +489,7 @@ export const useSyncTransactions = defineStore('sync-transactions', () => {
           const swapTxs = await Promise.all(htlcSwapTxs.map(tx => toSwapTransaction(tx, { remoteSigner }, isCurrent)))
           if (!isCurrent())
             return
-          const isSaved = await saveTransactions([
+          const isSaved = await saveNewTransactions([
             ...swapTxs.filter(tx => tx !== undefined),
             ...withdrawalTxs.map(tx => toWithdrawalTransaction(tx, { remoteSigner })),
             ...stakingTxs.map(tx => toStakingTransaction(tx)),

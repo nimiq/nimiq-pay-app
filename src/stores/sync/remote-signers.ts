@@ -3,6 +3,7 @@ import type { RemoteSigner } from '@/lib/sql-queries'
 import type { RemoteSignerDiscoveryResult, ValidatedRemoteSigner, WalletContext } from '@/stores/remote-signer'
 import type { TransactionSendResult } from '@/types/transactions'
 import { defineStore, storeToRefs } from 'pinia'
+import { computed, shallowReactive } from 'vue'
 import { useLogger } from '@/composables/useLogger'
 import { i18n } from '@/i18n/i18n-setup'
 import { trackStrayHtlcRecovery, trackSyncSlow } from '@/lib/analytics'
@@ -31,6 +32,13 @@ export type TargetedRemoteSignerRecoveryResult
     | { status: 'deferred', reason: 'wallet-busy' | 'history-incomplete' | 'outgoing-transaction' | 'no-consensus' }
     | { status: 'rejected', reason: string }
 
+interface StrayHtlc {
+  address: string
+  timeout: number
+  balance: number
+  context: WalletContext
+}
+
 function hasOutgoingTransactionForExactTarget(
   transactions: PlainTransactionDetails[],
   targetAddress: string,
@@ -46,6 +54,9 @@ export const useSyncRemoteSigners = defineStore('sync-remote-signers', () => {
   let syncSlowReported = false
   let incompleteSince: number | undefined
   const reportedStrayRecoveries = new Set<string>()
+  const strayHtlcs = shallowReactive(new Map<string, StrayHtlc>())
+  let isRetryingStrayHtlcs = false
+  let isRecoveringStrays = false
   const { getBalance } = useNimiqNetwork()
   const { consensus, headTimestamp } = storeToRefs(useNimiqNetwork())
   const { isSendingTx } = storeToRefs(useLocks())
@@ -64,6 +75,13 @@ export const useSyncRemoteSigners = defineStore('sync-remote-signers', () => {
     isWalletContextCurrent,
     registerValidatedRemoteSigner,
   } = remoteSignerStore
+  const recoveringStrayBalance = computed(() => {
+    const activeAddress = remoteSignerStore.remoteAddress?.toUserFriendlyAddress()
+    const draining = new Set(pendingRemoteDrainTxs.value.map(transaction => transaction.sender))
+    return [...strayHtlcs.values()]
+      .filter(htlc => isWalletContextCurrent(htlc.context) && htlc.address !== activeAddress && !draining.has(htlc.address))
+      .reduce((sum, htlc) => sum + htlc.balance, 0)
+  })
 
   async function drainRemoteSigner(
     { address, end, proofSize = 0 }: Pick<RemoteSigner, 'address' | 'end'> & Partial<Pick<RemoteSigner, 'proofSize'>>,
@@ -180,97 +198,152 @@ export const useSyncRemoteSigners = defineStore('sync-remote-signers', () => {
     return { status: 'rejected', reason: result.error }
   }
 
-  async function recoverStrayFundedHtlc(
-    discovery: Pick<RemoteSignerDiscoveryResult, 'createdHtlcs' | 'historyComplete'>,
-    context: WalletContext,
-    listedHtlcs: string[] = [],
-  ): Promise<'recovering' | 'clean' | 'unclear'> {
-    const storedAddresses = (await getAllRemoteSigners()).map(signer => signer.address.toUserFriendlyAddress())
-    if (!isWalletContextCurrent(context))
-      return 'unclear'
-    const addresses = [...new Set([...discovery.createdHtlcs, ...storedAddresses])]
-    const lookedUp = new Set([...addresses, ...listedHtlcs])
-    let complete = discovery.historyComplete
-    if (lookedUp.size === 0)
-      return complete ? 'clean' : 'unclear'
-
+  async function lookUpFundedHtlcs(addresses: string[], context: WalletContext): Promise<{ funded: StrayHtlc[], complete: boolean } | undefined> {
+    if (addresses.length === 0)
+      return { funded: [], complete: true }
     try {
       await promiseWithTimeout(context.client.waitForConsensusEstablished(), STRAY_HTLC_LOOKUP_TIMEOUT_MS)
     }
     catch {
       logger.log('Consensus unavailable. Delaying stray HTLC sweep')
-      return 'unclear'
+      return undefined
     }
     if (!isWalletContextCurrent(context))
-      return 'unclear'
+      return undefined
 
-    const creating = new Set(pendingHtlcCreationTransactions.value.map(transaction => transaction.recipient))
-    const funded: { address: string, timeout: number }[] = []
-
-    async function lookUpFunded(lookupAddresses: string[]) {
-      const found: typeof funded = []
-      for (let offset = 0; offset < lookupAddresses.length; offset += STRAY_HTLC_BATCH_SIZE) {
-        const batch = lookupAddresses.slice(offset, offset + STRAY_HTLC_BATCH_SIZE)
-        let accounts: PlainAccount[]
-        try {
-          accounts = await promiseWithTimeout(
-            context.client.getAccounts(batch.map(address => Nimiq.Address.fromString(address))),
-            STRAY_HTLC_LOOKUP_TIMEOUT_MS,
-          )
-        }
-        catch (error) {
-          logger.error('Error getting accounts for stray HTLC sweep', error)
-          complete = false
-          continue
-        }
-        if (!isWalletContextCurrent(context))
-          return undefined
-        accounts.forEach((account, index) => {
-          if (account.type === 'htlc'
-            && account.balance > 0
-            && account.sender === context.owner
-            && isCosignerAddress(account.recipient)) {
-            found.push({ address: batch[index], timeout: account.timeout })
-          }
-        })
+    const funded: StrayHtlc[] = []
+    let complete = true
+    for (let offset = 0; offset < addresses.length; offset += STRAY_HTLC_BATCH_SIZE) {
+      const batch = addresses.slice(offset, offset + STRAY_HTLC_BATCH_SIZE)
+      let accounts: PlainAccount[]
+      try {
+        accounts = await promiseWithTimeout(
+          context.client.getAccounts(batch.map(address => Nimiq.Address.fromString(address))),
+          STRAY_HTLC_LOOKUP_TIMEOUT_MS,
+        )
       }
-      funded.push(...found)
-      return found
+      catch (error) {
+        logger.error('Error getting accounts for stray HTLC sweep', error)
+        complete = false
+        continue
+      }
+      if (!isWalletContextCurrent(context))
+        return undefined
+      accounts.forEach((account, index) => {
+        if (account.type === 'htlc'
+          && account.balance > 0
+          && account.sender === context.owner
+          && isCosignerAddress(account.recipient)) {
+          funded.push({ address: batch[index], timeout: account.timeout, balance: account.balance, context })
+        }
+        else {
+          strayHtlcs.delete(batch[index])
+        }
+      })
     }
+    return { funded, complete }
+  }
 
-    async function recoverStrays(candidates: typeof funded): Promise<'recovering' | 'unclear' | undefined> {
-      const activeAddress = remoteSignerStore.remoteAddress?.toUserFriendlyAddress()
-      const strays = candidates.filter(htlc => htlc.address !== activeAddress && !creating.has(htlc.address))
+  async function recoverStrays(candidates: StrayHtlc[], context: WalletContext, fundedCount: number): Promise<'recovering' | 'unclear' | undefined> {
+    const activeAddress = remoteSignerStore.remoteAddress?.toUserFriendlyAddress()
+    const creating = new Set(pendingHtlcCreationTransactions.value.map(transaction => transaction.recipient))
+    const strays: StrayHtlc[] = []
+    for (const htlc of candidates) {
+      if (htlc.address === activeAddress || creating.has(htlc.address)) {
+        strayHtlcs.delete(htlc.address)
+      }
+      else {
+        strays.push(htlc)
+        strayHtlcs.set(htlc.address, htlc)
+      }
+    }
+    if (isRecoveringStrays)
+      return 'unclear'
+    isRecoveringStrays = true
+    try {
       for (const target of strays.sort((a, b) => a.timeout - b.timeout)) {
         if (isTransactionPending.value || isSendingTx.value || !isWalletContextCurrent(context)
           || remoteSignerStore.remoteAddress?.toUserFriendlyAddress() !== activeAddress) {
           return 'unclear'
         }
-        logger.log('🧲 Recovering funded HTLC that is not the active signer', { target, activeAddress, funded: funded.length })
+        logger.log('🧲 Recovering funded HTLC that is not the active signer', { target: { address: target.address, timeout: target.timeout }, activeAddress, funded: fundedCount })
         const result = await recoverRemoteSigner({ address: target.address }, target.timeout)
         logger.log('🧲 Stray HTLC recovery result', { address: target.address, result })
         const reason = result.status === 'deferred' ? result.reason : undefined
         const reportKey = `${target.address}:${result.status}:${reason}`
         if (!reportedStrayRecoveries.has(reportKey)) {
           reportedStrayRecoveries.add(reportKey)
-          trackStrayHtlcRecovery({ status: result.status, reason, funded_count: funded.length, has_active: !!activeAddress })
+          trackStrayHtlcRecovery({ status: result.status, reason, funded_count: fundedCount, has_active: !!activeAddress })
         }
-        if (result.status === 'submitted' || result.status === 'unknown')
+        if (result.status === 'submitted' || result.status === 'unknown') {
+          strayHtlcs.delete(target.address)
           return 'recovering'
+        }
       }
       return undefined
     }
+    finally {
+      isRecoveringStrays = false
+    }
+  }
 
-    const foundKnown = await lookUpFunded([...lookedUp])
-    if (!foundKnown)
+  async function retryStrayHtlcs() {
+    const context = getWalletContext()
+    if (!context || isRetryingStrayHtlcs || isRecoveringStrays || strayHtlcs.size === 0)
+      return
+    isRetryingStrayHtlcs = true
+    try {
+      const lookup = await lookUpFundedHtlcs([...strayHtlcs.keys()], context)
+      if (lookup)
+        await recoverStrays(lookup.funded, context, lookup.funded.length)
+    }
+    finally {
+      isRetryingStrayHtlcs = false
+    }
+  }
+
+  async function recoverStrayFundedHtlc(
+    context: WalletContext,
+    listedHtlcs: string[],
+    discoveryResult?: Pick<RemoteSignerDiscoveryResult, 'createdHtlcs' | 'historyComplete'>,
+  ): Promise<'recovering' | 'clean' | 'unclear'> {
+    const storedAddresses = (await getAllRemoteSigners()).map(signer => signer.address.toUserFriendlyAddress())
+    if (!isWalletContextCurrent(context))
       return 'unclear'
-    const recovering = await recoverStrays(foundKnown)
-    if (recovering)
-      return recovering
+    const lookedUp = new Set<string>()
+    const funded: StrayHtlc[] = []
+    let complete = true
+
+    async function sweep(addresses: string[]) {
+      const fresh = [...new Set(addresses)].filter(address => !lookedUp.has(address))
+      fresh.forEach(address => lookedUp.add(address))
+      const lookup = await lookUpFundedHtlcs(fresh, context)
+      if (!lookup)
+        return 'unclear'
+      complete &&= lookup.complete
+      funded.push(...lookup.funded)
+      return recoverStrays(lookup.funded, context, funded.length)
+    }
+
+    const knownSweep = await sweep([...storedAddresses, ...listedHtlcs])
+    if (knownSweep)
+      return knownSweep
+
+    const discovery = discoveryResult ?? await scanLocalHtlcCreations().then(scan => scan && {
+      createdHtlcs: scan.creations.map(transaction => transaction.recipient),
+      historyComplete: scan.historyComplete,
+    })
+    if (!discovery || !isWalletContextCurrent(context))
+      return 'unclear'
+    complete &&= discovery.historyComplete
+    const createdSweep = await sweep(discovery.createdHtlcs)
+    if (createdSweep)
+      return createdSweep
 
     // Extensions are created by an HTLC, not the local wallet, so local history misses them and a fresh
     // database has not stored them yet.
     if (!(await loadHtlcHistoryFlags()).walked) {
+      const addresses = [...new Set([...discovery.createdHtlcs, ...storedAddresses])]
       const known = new Set(addresses)
       for (let index = 0; index < addresses.length; index++) {
         const history = await getAllTransactionsForAddress(Nimiq.Address.fromString(addresses[index]))
@@ -285,12 +358,9 @@ export const useSyncRemoteSigners = defineStore('sync-remote-signers', () => {
           }
         }
       }
-      const foundExtensions = await lookUpFunded(addresses.filter(address => !lookedUp.has(address)))
-      if (!foundExtensions)
-        return 'unclear'
-      const recoveringExtension = await recoverStrays(foundExtensions)
-      if (recoveringExtension)
-        return recoveringExtension
+      const extensionSweep = await sweep(addresses)
+      if (extensionSweep)
+        return extensionSweep
     }
 
     const activeAddress = remoteSignerStore.remoteAddress?.toUserFriendlyAddress()
@@ -417,13 +487,10 @@ export const useSyncRemoteSigners = defineStore('sync-remote-signers', () => {
     }, VERIFY_WEDGED_MS)
     let result: RemoteSignerDiscoveryResult | undefined
     try {
-      const listing = remoteSignerStore.listCosignerHtlcs()
-      const scan = discoveryResult ? undefined : await scanLocalHtlcCreations()
-      const listed = await listing
-      const sweepInput = discoveryResult ?? (scan && { createdHtlcs: scan.creations.map(transaction => transaction.recipient), historyComplete: scan.historyComplete })
-      const sweepContext = scan?.context ?? remoteSignerStore.getWalletContext()
-      const sweep = sweepContext && sweepInput
-        ? await recoverStrayFundedHtlc(sweepInput, sweepContext, listed).catch((error) => {
+      const listed = await remoteSignerStore.listCosignerHtlcs() ?? []
+      const sweepContext = remoteSignerStore.getWalletContext()
+      const sweep = sweepContext
+        ? await recoverStrayFundedHtlc(sweepContext, listed, discoveryResult).catch((error) => {
             logger.error('Error while sweeping for stray funded HTLCs', error)
             return 'unclear' as const
           })
@@ -480,6 +547,8 @@ export const useSyncRemoteSigners = defineStore('sync-remote-signers', () => {
   return {
     drainRemoteSigner,
     recoverRemoteSigner,
+    recoveringStrayBalance,
+    retryStrayHtlcs,
     verifyRemoteSignersDb,
   }
 })

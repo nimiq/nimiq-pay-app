@@ -1491,6 +1491,22 @@ describe('useSyncHtlc', () => {
       expect(useSyncState().pendingHtlcCreationTransactions).toEqual([])
     })
 
+    it('activates an included extension from HTLC history while the light client cannot find it yet', async () => {
+      state.height = 200
+      state.lastMacroBlockHeight = 120
+      const extension = { transactionHash: 'extension', sender: 'NQ11 TEST REMOTE ADDRESS', recipient: 'NQ34 TEST EXTENSION', state: 'included', timestamp: 200_000, validityStartHeight: 150 }
+      state.query.mockResolvedValue([{ hash: 'extension', sender: extension.sender, recipient: extension.recipient, status: 'included', timestamp: 200_000, validityStartHeight: 150 }])
+      state.client.getTransaction.mockRejectedValue(new Error('Transaction not found'))
+      state.findTransactionInHistory.mockResolvedValue(extension as any)
+      const { useSyncHtlc } = await import('./htlc')
+
+      await useSyncHtlc().checkHtlcState()
+
+      expect(state.findTransactionInHistory).toHaveBeenCalledOnce()
+      expect(state.activateRemoteSignerFromTransaction).toHaveBeenCalledWith(extension, expect.anything())
+      expect(state.client.sendTransaction).not.toHaveBeenCalled()
+    })
+
     it.each(['included', 'confirmed', 'invalidated'])('resolves legacy creation from %s HTLC address history without a height', async (status) => {
       const transaction = { transactionHash: 'legacy', sender: 'NQ00 TEST LOCAL ADDRESS', recipient: 'NQ22 CHILD', state: status, timestamp: 123_456, validityStartHeight: 100 }
       state.query.mockResolvedValue([{ hash: 'legacy', sender: transaction.sender, recipient: transaction.recipient, status: 'pending', validityStartHeight: null }])
