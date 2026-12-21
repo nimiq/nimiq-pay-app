@@ -5,7 +5,7 @@ import { fetchBestIcon } from '@/lib/site-metadata'
 
 const { env, httpGet, preferencesGet } = vi.hoisted(() => ({
   env: { isDev: false, isMockEnabled: false },
-  httpGet: vi.fn((_options?: unknown): Promise<{ status: number, data: unknown }> => Promise.resolve({ status: 200, data: { nimiq: [], evm: [] } })),
+  httpGet: vi.fn((_options?: unknown): Promise<{ status: number, data: unknown }> => Promise.resolve({ status: 200, data: { version: 1, apps: [] } })),
   preferencesGet: vi.fn((_options: { key: string }): Promise<{ value: string | null }> => Promise.resolve({ value: null })),
 }))
 
@@ -204,7 +204,7 @@ describe('useMiniApps.addRecentlyViewed hostname dedupe', () => {
 })
 
 describe('useMiniApps remote catalog', () => {
-  const remoteApp = { name: 'Cinima', url: 'https://cinima.example/', description: 'Movies', logo: '', source: null, developer: null, featured: true, slug: 'cinima', type: 'nimiq' }
+  const remoteApp = { id: 'nimiq/cinima', availability: 'listed', submissions: [], category: 'Social', name: 'Cinima', url: 'https://cinima.example/', description: 'Movies', logo: '', source: null, developer: null, featured: true, slug: 'cinima', type: 'nimiq' }
 
   beforeEach(() => {
     env.isDev = false
@@ -226,7 +226,7 @@ describe('useMiniApps remote catalog', () => {
     expect(store.isLoading).toBe(false)
     expect(store.hasLoadError).toBe(true)
 
-    httpGet.mockResolvedValueOnce({ status: 200, data: { nimiq: [remoteApp], evm: [] } })
+    httpGet.mockResolvedValueOnce({ status: 200, data: { version: 1, apps: [remoteApp] } })
     await store.loadRemoteApps()
 
     expect(store.hasLoadError).toBe(false)
@@ -243,15 +243,43 @@ describe('useMiniApps remote catalog', () => {
     const store = useMiniApps()
     await flushPromises()
 
-    resolveCache({ value: JSON.stringify([remoteApp]) })
+    const legacyApp = { name: 'Cinima', url: 'https://cinima.example/', type: 'nimiq', slug: 'cinima', logo: '', description: 'Movies', featured: true }
+    resolveCache({ value: JSON.stringify([legacyApp]) })
     await flushPromises()
 
     expect(store.hasLoadError).toBe(false)
     expect(store.allDApps.map(d => d.name)).toEqual(['Cinima'])
   })
 
+  it('lists reachable competition entries without granting curated trust or report links', async () => {
+    const url = 'https://roundtrip.example/'
+    const entry = {
+      ...remoteApp,
+      id: 'competition/cycle2/builder',
+      type: null,
+      name: 'Roundtrip',
+      featured: false,
+      availability: 'reachable',
+      category: null,
+      url,
+      logo: 'https://assets.example/icon.png',
+      submissions: [{ name: 'Roundtrip', cycle: 'cycle2', category: 'Pay', tagline: 'Split costs', description: 'Travel', url }],
+    }
+    httpGet.mockResolvedValue({ status: 200, data: { version: 1, apps: [remoteApp, entry] } })
+    const { useMiniApps } = await import('./mini-apps')
+    const store = useMiniApps()
+    await flushPromises()
+
+    expect(store.nonFeaturedDApps).toMatchObject([{ name: entry.name, icon: entry.logo, type: undefined }])
+    expect(store.iconForUrl(url)).toBe(entry.logo)
+    expect(store.isTrustedMiniAppUrl(url)).toBe(false)
+    expect(store.getMiniAppReportUrl(url)).toBeUndefined()
+    expect(store.isTrustedMiniAppUrl(remoteApp.url)).toBe(true)
+    expect(store.getMiniAppReportUrl(remoteApp.url)).toBe('https://nimpay.app/miniapps/nimiq/cinima/report')
+  })
+
   it('does not refetch once the catalog loaded', async () => {
-    httpGet.mockResolvedValue({ status: 200, data: { nimiq: [remoteApp], evm: [] } })
+    httpGet.mockResolvedValue({ status: 200, data: { version: 1, apps: [remoteApp] } })
     const { useMiniApps } = await import('./mini-apps')
     const store = useMiniApps()
     await flushPromises()
@@ -261,10 +289,10 @@ describe('useMiniApps remote catalog', () => {
   })
 
   it('uses the listing logo for a deep link path on a listed origin', async () => {
-    httpGet.mockResolvedValue({ status: 200, data: { nimiq: [
+    httpGet.mockResolvedValue({ status: 200, data: { version: 1, apps: [
       { ...remoteApp, logo: 'https://cinima.example/logo.png' },
-      { ...remoteApp, url: 'https://cinima.example/tickets', slug: 'tickets', logo: 'https://cinima.example/tickets.png' },
-    ], evm: [] } })
+      { ...remoteApp, url: 'https://cinima.example/tickets', id: 'nimiq/tickets', slug: 'tickets', logo: 'https://cinima.example/tickets.png' },
+    ] } })
     const { useMiniApps } = await import('./mini-apps')
     const store = useMiniApps()
     await flushPromises()
@@ -276,10 +304,10 @@ describe('useMiniApps remote catalog', () => {
   })
 
   it('prefers the exact listing logo over a same-origin listing', async () => {
-    httpGet.mockResolvedValue({ status: 200, data: { nimiq: [
-      { ...remoteApp, url: 'https://cinima.example/tickets', slug: 'tickets', logo: 'https://cinima.example/tickets.png' },
+    httpGet.mockResolvedValue({ status: 200, data: { version: 1, apps: [
+      { ...remoteApp, url: 'https://cinima.example/tickets', id: 'nimiq/tickets', slug: 'tickets', logo: 'https://cinima.example/tickets.png' },
       { ...remoteApp, logo: 'https://cinima.example/logo.png' },
-    ], evm: [] } })
+    ] } })
     const { useMiniApps } = await import('./mini-apps')
     const store = useMiniApps()
     await flushPromises()
@@ -288,9 +316,9 @@ describe('useMiniApps remote catalog', () => {
   })
 
   it('ignores a same-origin listing whose path is not a prefix of the URL', async () => {
-    httpGet.mockResolvedValue({ status: 200, data: { nimiq: [
-      { ...remoteApp, url: 'https://cinima.example/tickets', slug: 'tickets', logo: 'https://cinima.example/tickets.png' },
-    ], evm: [] } })
+    httpGet.mockResolvedValue({ status: 200, data: { version: 1, apps: [
+      { ...remoteApp, url: 'https://cinima.example/tickets', id: 'nimiq/tickets', slug: 'tickets', logo: 'https://cinima.example/tickets.png' },
+    ] } })
     const { useMiniApps } = await import('./mini-apps')
     const store = useMiniApps()
     await flushPromises()
@@ -342,7 +370,7 @@ describe('useMiniApps.ensureBestIcon', () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(NOW)
     httpGet.mockReset()
-    httpGet.mockResolvedValue({ status: 200, data: { nimiq: [], evm: [] } })
+    httpGet.mockResolvedValue({ status: 200, data: { version: 1, apps: [] } })
     preferencesGet.mockReset()
     preferencesGet.mockResolvedValue({ value: null })
     fetchIcon.mockReset()

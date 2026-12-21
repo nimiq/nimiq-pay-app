@@ -27,45 +27,50 @@ function miniAppsResponse(): { status: number, data: unknown } {
   return {
     status: 200,
     data: {
-      nimiq: [],
-      evm: [
-        { name: 'EVM Mini Wallet', url: 'https://evm-mini-wallet.vercel.app/', type: 'evm', description: 'Test wallet', logo: '', source: null, developer: null, featured: true, slug: 'evm-mini-wallet' },
-        { name: '1inch', url: 'https://1inch.com/', type: 'evm', description: '', logo: '', source: null, developer: null, featured: false, slug: '1inch' },
-        { name: 'Uniswap', url: 'https://app.uniswap.org', type: 'evm', description: '', logo: '', source: null, developer: null, featured: false, slug: 'uniswap' },
-        { name: 'Polymarket', url: 'https://polymarket.com', type: 'evm', description: '', logo: '', source: null, developer: null, featured: false, slug: 'polymarket' },
-        { name: 'OpenSea', url: 'https://opensea.io', type: 'evm', description: '', logo: '', source: null, developer: null, featured: false, slug: 'opensea' },
-        { name: 'Aave', url: 'https://app.aave.com', type: 'evm', description: '', logo: '', source: null, developer: null, featured: false, slug: 'aave' },
-        { name: 'DappRadar', url: 'https://dappradar.com', type: 'evm', description: '', logo: '', source: null, developer: null, featured: false, slug: 'dappradar' },
+      version: 1,
+      apps: [
+        ...[
+          { name: 'EVM Mini Wallet', url: 'https://evm-mini-wallet.vercel.app/', type: 'evm', description: 'Test wallet', logo: '', source: null, developer: null, featured: true, slug: 'evm-mini-wallet' },
+          { name: '1inch', url: 'https://1inch.com/', type: 'evm', description: '', logo: '', source: null, developer: null, featured: false, slug: '1inch' },
+          { name: 'Uniswap', url: 'https://app.uniswap.org', type: 'evm', description: '', logo: '', source: null, developer: null, featured: false, slug: 'uniswap' },
+          { name: 'Polymarket', url: 'https://polymarket.com', type: 'evm', description: '', logo: '', source: null, developer: null, featured: false, slug: 'polymarket' },
+          { name: 'OpenSea', url: 'https://opensea.io', type: 'evm', description: '', logo: '', source: null, developer: null, featured: false, slug: 'opensea' },
+          { name: 'Aave', url: 'https://app.aave.com', type: 'evm', description: '', logo: '', source: null, developer: null, featured: false, slug: 'aave' },
+          { name: 'DappRadar', url: 'https://dappradar.com', type: 'evm', description: '', logo: '', source: null, developer: null, featured: false, slug: 'dappradar' },
+        ].map(app => ({ ...app, id: `evm/${app.slug}`, category: 'On-chain services', availability: 'listed', submissions: [] })),
+        {
+          id: 'competition/cycle2/builder',
+          slug: 'builder',
+          name: 'Roundtrip',
+          url: 'https://roundtrip.example/',
+          type: null,
+          availability: 'reachable',
+          description: 'Split the trip. Settle in a tap.',
+          category: 'Productivity',
+          logo: 'https://assets.example/icon.png',
+          source: 'https://github.com/example/roundtrip',
+          developer: '@builder',
+          featured: false,
+          submissions: [{
+            cycle: 'cycle2',
+            name: 'Roundtrip',
+            category: 'Productivity',
+            tagline: 'Split the trip. Settle in a tap.',
+            description: 'Track shared expenses and settle in NIM.',
+            pricing: 'Free',
+            url: 'https://roundtrip.example/',
+            source: 'https://github.com/example/roundtrip',
+            video: null,
+            icon: 'https://assets.example/icon.png',
+            thumbnail: 'https://assets.example/thumbnail.png',
+            screenshots: [],
+            login: 'builder',
+            teamName: null,
+            teamMembers: [],
+            submittedAt: '2026-07-10T12:36:19.329Z',
+          }],
+        },
       ],
-    },
-  }
-}
-
-function competitionFeedResponse(): { status: number, data: unknown } {
-  return {
-    status: 200,
-    data: {
-      generated_at: '2026-07-22T11:22:14.251Z',
-      commit: '457ce53',
-      apps: [{
-        cycle: 'cycle2',
-        app_name: 'Roundtrip',
-        category: 'Productivity',
-        tagline: 'Split the trip. Settle in a tap.',
-        description: 'Track shared expenses and settle in NIM.',
-        pricing: 'Free',
-        url: 'https://roundtrip.example/',
-        repo_url: 'https://github.com/example/roundtrip',
-        video_url: null,
-        icon: 'https://assets.example/icon.png',
-        thumbnail: 'https://assets.example/thumbnail.png',
-        screenshots: [],
-        github_login: 'builder',
-        x_account: null,
-        team_name: null,
-        team_members: [],
-        submitted_at: '2026-07-10T12:36:19.329Z',
-      }],
     },
   }
 }
@@ -347,9 +352,7 @@ describe('mini apps modal', () => {
     isDevState.value = false
     miniAppActiveState.value = false
     capacitorHttpGet.mockReset()
-    capacitorHttpGet.mockImplementation(options => Promise.resolve(
-      options?.url.includes('miniappscompetition-submissions') ? competitionFeedResponse() : miniAppsResponse(),
-    ))
+    capacitorHttpGet.mockResolvedValue(miniAppsResponse())
 
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ text: () => Promise.resolve('window.__provider = true') })))
   })
@@ -519,10 +522,7 @@ describe('mini apps modal', () => {
 
   it('advances to competition while the feed is loading', async () => {
     const competitionResponse = createDeferred<{ status: number, data: unknown }>()
-    const defaultResponse = capacitorHttpGet.getMockImplementation()!
-    capacitorHttpGet.mockImplementation(options => options?.url.includes('miniappscompetition-submissions')
-      ? competitionResponse.promise
-      : defaultResponse(options))
+    capacitorHttpGet.mockReturnValueOnce(competitionResponse.promise)
     const wrapper = mountModal()
     await flushPromises()
 
@@ -531,23 +531,26 @@ describe('mini apps modal', () => {
 
     expect(wrapper.find('[data-testid="mini-apps-flow-competition"]').attributes('aria-hidden')).toBe('false')
     expect(wrapper.find('[data-testid="competition-loading"]').exists()).toBe(true)
-    competitionResponse.resolve({ status: 200, data: { apps: [] } })
+    competitionResponse.resolve(miniAppsResponse())
     await flushPromises()
   })
 
-  it('keeps competition entries out of search and hides the spotlight for EVM', async () => {
+  it('includes reachable entries in Discover and search, and hides untyped entries and the spotlight for EVM', async () => {
     const wrapper = mountModal()
     await flushPromises()
 
+    expect(capacitorHttpGet).toHaveBeenCalledOnce()
+    expect(wrapper.find('[data-testid="dapp-button-https-roundtrip-example"]').exists()).toBe(true)
     await wrapper.find('input').setValue('Roundtrip')
     await flushPromises()
     expect(wrapper.find('[data-testid="competition-spotlight"]').exists()).toBe(false)
-    expect(wrapper.find('[data-testid="dapp-button-https-roundtrip-example"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="featured-dapp-button-https-roundtrip-example"]').exists()).toBe(true)
 
     await wrapper.find('input').setValue('')
     await wrapper.findAll('[role="radio"]').find(item => item.text() === 'EVM')!.trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="competition-spotlight"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="dapp-button-https-roundtrip-example"]').exists()).toBe(false)
   })
 
   it('blocks repeated taps while first open is pending', async () => {
@@ -768,10 +771,7 @@ describe('mini apps modal', () => {
   })
 
   it('shows a retry after the catalog fetch fails and loads the list on retry', async () => {
-    const defaultResponse = capacitorHttpGet.getMockImplementation()!
-    capacitorHttpGet.mockImplementation(options => options?.url.includes('nimiq-mini-apps.json')
-      ? Promise.reject(new Error('offline'))
-      : defaultResponse(options))
+    capacitorHttpGet.mockRejectedValueOnce(new Error('offline'))
     const wrapper = mountModal()
     await flushPromises()
 
@@ -779,11 +779,11 @@ describe('mini apps modal', () => {
     const error = wrapper.find('[data-testid="mini-apps-load-error"]')
     expect(error.exists()).toBe(true)
 
-    capacitorHttpGet.mockImplementation(defaultResponse)
     await error.find('ion-button').trigger('click')
     await flushPromises()
 
     expect(wrapper.find('[data-testid="mini-apps-load-error"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="competition-spotlight"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="featured-dapp-button-https-evm-mini-wallet-vercel-app"]').exists()).toBe(true)
   })
 

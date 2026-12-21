@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TypeFilterValue } from '@/components/MiniAppTypeFilter.vue'
 import type { DAppOpenSource } from '@/lib/analytics'
-import type { CompetitionMiniApp } from '@/stores/competition-mini-apps'
+import type { CompetitionMiniApp } from '@/stores/mini-app-catalog'
 import type { MiniAppMenuContext, MiniAppType } from '@/stores/mini-apps'
 import { Browser } from '@capacitor/browser'
 import { IonBackButton, IonButton, IonButtons, IonSearchbar, IonSkeletonText, useBackButton } from '@ionic/vue'
@@ -21,7 +21,7 @@ import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { trackFeatureOpened } from '@/lib/analytics'
 import { launchMiniApp, openingMiniAppUrl, warmUpWeb3ProviderScript } from '@/lib/mini-app-launcher'
 import { kvPreferences, useApp } from '@/stores/app'
-import { useCompetitionMiniApps } from '@/stores/competition-mini-apps'
+import { useMiniAppCatalog } from '@/stores/mini-app-catalog'
 import { useMiniApps } from '@/stores/mini-apps'
 import { normalizeMiniAppUrl, useMiniAppSearch } from './mini-app-search'
 
@@ -30,12 +30,11 @@ type InAppDAppSource = Exclude<DAppOpenSource, 'deeplink' | 'competition'>
 const store = useMiniApps()
 const { popularDApps, featuredDApps, nonFeaturedDApps, isLoading, hasLoadError, descriptionTexts, recentDAppsWithDescriptions } = storeToRefs(store)
 const { searchedDescriptions, ensureDescription, loadRemoteApps } = store
-const competitionStore = useCompetitionMiniApps()
 const {
   newestCycle: competitionNewestCycle,
   newestCycleApps: competitionNewestCycleApps,
   isLoading: isCompetitionLoading,
-} = storeToRefs(competitionStore)
+} = storeToRefs(useMiniAppCatalog())
 
 const recentDAppsWithTestIds = computed(() =>
   (recentDAppsWithDescriptions.value ?? []).map(dapp => ({ ...dapp, testId: toUrlTestId(dapp.url) })),
