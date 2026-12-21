@@ -824,12 +824,14 @@ describe('mini apps modal', () => {
     await wrapper.get('[data-testid="featured-dapp-button-https-roundtrip-example"]').trigger('click')
     const open = wrapper.get('.detail .actions .open')
     expect(open.find('.spinner').exists()).toBe(false)
+    expect(open.get('span').classes()).not.toContain('opacity-0')
 
     await open.trigger('click')
     await flushPromises()
 
     expect(open.attributes('aria-busy')).toBe('true')
     expect(open.find('.spinner').exists()).toBe(true)
+    expect(open.get('span').classes()).toContain('opacity-0')
 
     deferred.resolve({ id: 'main-webview' })
     await flushPromises()

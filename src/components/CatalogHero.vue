@@ -86,9 +86,11 @@ function endSwipe(event: TouchEvent) {
       {{ library.kind(hero) }}
     </p>
     <div class="flex gap-3 items-center">
-      <button class="primary" :disabled="openingMiniAppUrl !== null" :aria-busy="isOpeningMiniApp(hero.url)" @click="emit('open', hero)">
-        <LoadingSpinnerIcon v-if="isOpeningMiniApp(hero.url)" class="size-[18px]" />
-        <IonIcon v-else-if="hero.category === 'Games'" :icon="play" />{{ hero.category === 'Games' ? $t('Play') : $t('Open') }}
+      <button class="primary relative" :disabled="openingMiniAppUrl !== null" :aria-busy="isOpeningMiniApp(hero.url)" @click="emit('open', hero)">
+        <LoadingSpinnerIcon v-if="isOpeningMiniApp(hero.url)" class="absolute inset-0 m-auto size-[18px]" />
+        <span class="inline-flex items-center gap-1.5" :class="{ 'opacity-0': isOpeningMiniApp(hero.url) }">
+          <IonIcon v-if="hero.category === 'Games'" :icon="play" />{{ hero.category === 'Games' ? $t('Play') : $t('Open') }}
+        </span>
       </button>
       <MiniAppHeartButton :kept="kept" :class="{ press: app.showAnimations }" :disabled="!library.ready" @click="emit('toggle', hero)" />
       <RoundIconButton :icon="informationCircleOutline" :label="$t('About')" @click="emit('details', hero.id)" />

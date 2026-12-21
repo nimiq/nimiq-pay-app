@@ -87,9 +87,11 @@ const related = computed(() => {
         </span>
       </div>
       <div ref="actions" class="actions">
-        <button class="open" :disabled="openingMiniAppUrl !== null" :aria-busy="isOpeningMiniApp(listing.url)" @click="emit('open')">
-          <LoadingSpinnerIcon v-if="isOpeningMiniApp(listing.url)" class="size-[18px]" />
-          <IonIcon v-else-if="listing.category === 'Games'" :icon="play" />{{ listing.category === 'Games' ? $t('Play') : $t('Open') }}
+        <button class="open relative" :disabled="openingMiniAppUrl !== null" :aria-busy="isOpeningMiniApp(listing.url)" @click="emit('open')">
+          <LoadingSpinnerIcon v-if="isOpeningMiniApp(listing.url)" class="absolute inset-0 m-auto size-[18px]" />
+          <span class="inline-flex items-center gap-1.5" :class="{ 'opacity-0': isOpeningMiniApp(listing.url) }">
+            <IonIcon v-if="listing.category === 'Games'" :icon="play" />{{ listing.category === 'Games' ? $t('Play') : $t('Open') }}
+          </span>
         </button>
         <MiniAppHeartButton
           class="heart" :kept="kept" :class="{ press: app.showAnimations }" data-testid="detail-heart" :disabled="!library.ready" @click="emit('toggle')"

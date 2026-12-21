@@ -835,8 +835,9 @@ function toggleFromMenu(listing: Listing, source: Source) {
                         <small>{{ tagline(app) }}</small>
                       </span>
                     </button>
-                    <button class="open" :disabled="isOpeningAny" :aria-busy="isOpeningUrl(app.url)" @click="openMiniApp(app.url, app.name, 'featured', app, 'rail')">
-                      <LoadingSpinnerIcon v-if="isOpeningUrl(app.url)" class="size-4" />{{ $t('Open') }}
+                    <button class="open relative" :disabled="isOpeningAny" :aria-busy="isOpeningUrl(app.url)" @click="openMiniApp(app.url, app.name, 'featured', app, 'rail')">
+                      <LoadingSpinnerIcon v-if="isOpeningUrl(app.url)" class="absolute inset-0 m-auto size-4" />
+                      <span :class="{ 'opacity-0': isOpeningUrl(app.url) }">{{ $t('Open') }}</span>
                     </button>
                   </article>
                 </div>
@@ -1039,8 +1040,9 @@ function toggleFromMenu(listing: Listing, source: Source) {
             <small>{{ detail.category || library.groupLabels[groupFor(detail)] }}</small>
           </span>
           <MiniAppHeartButton class="heart" :kept="selectedIds.has(detail.id)" :disabled="!library.ready" @click="toggleSave(detail, 'detail')" />
-          <button class="open" :disabled="isOpeningAny" :aria-busy="isOpeningUrl(detail.url)" @click="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')">
-            <LoadingSpinnerIcon v-if="isOpeningUrl(detail.url)" class="size-4" />{{ detail.category === 'Games' ? $t('Play') : $t('Open') }}
+          <button class="open relative" :disabled="isOpeningAny" :aria-busy="isOpeningUrl(detail.url)" @click="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')">
+            <LoadingSpinnerIcon v-if="isOpeningUrl(detail.url)" class="absolute inset-0 m-auto size-4" />
+            <span :class="{ 'opacity-0': isOpeningUrl(detail.url) }">{{ detail.category === 'Games' ? $t('Play') : $t('Open') }}</span>
           </button>
         </motion.aside>
       </AnimatePresence>
