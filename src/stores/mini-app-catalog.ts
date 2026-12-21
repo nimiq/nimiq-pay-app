@@ -17,6 +17,7 @@ export interface CompetitionMiniApp {
   thumbnail?: string
   screenshots: string[]
   githubLogin?: string
+  xAccount?: string
   submittedAt?: string
   award?: string
 }
@@ -118,6 +119,7 @@ function parseCompetitionApp(value: unknown): CompetitionMiniApp | undefined {
     thumbnail: httpUrl(item.thumbnail),
     screenshots: urlArray(item.screenshots),
     githubLogin: stringValue(item.login),
+    xAccount: stringValue(item.xAccount),
     submittedAt: isoDate(item.submittedAt),
     award: item.award && typeof item.award === 'object' ? stringValue((item.award as Record<string, unknown>).title) : undefined,
   }

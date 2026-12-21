@@ -66,6 +66,7 @@ function miniAppsResponse() {
             thumbnail: 'https://assets.example/thumbnail.png',
             screenshots: [],
             login: 'builder',
+            xAccount: 'roundtrip_app',
             teamName: null,
             teamMembers: [],
             submittedAt: '2026-07-10T12:36:19.329Z',
@@ -396,6 +397,8 @@ describe('mini apps modal', () => {
     getHardwareBackHandler()?.(vi.fn())
     await flushPromises()
     expect(wrapper.get('.detail').text()).toContain('Track shared expenses')
+    await wrapper.get('.detail .info .link').trigger('click')
+    expect(browserOpen).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://x.com/roundtrip_app' }))
     const save = wrapper.get('[data-testid="detail-heart"]')
     await save.trigger('click')
     expect(save.attributes('aria-pressed')).toBe('true')

@@ -2,6 +2,7 @@
 import type { Transition } from 'motion-v'
 import type { Listing } from '@/stores/mini-app-catalog'
 import type { Group } from '@/stores/my-apps'
+import { Browser } from '@capacitor/browser'
 import { IonIcon } from '@ionic/vue'
 import { useIntersectionObserver } from '@vueuse/core'
 import { chevronBack, heart, heartOutline, play, shareOutline } from 'ionicons/icons'
@@ -44,6 +45,7 @@ useIntersectionObserver(actions, (entries) => {
 const kept = computed(() => library.saved.some(item => item.id === props.listing.id))
 const saves = computed(() => library.stats.get(props.listing.id)?.activeSaves ?? 0)
 const screens = computed(() => props.listing.media?.screenshots ?? props.listing.submissions[0]?.screenshots ?? [])
+const xAccount = computed(() => props.listing.submissions.find(submission => submission.xAccount)?.xAccount)
 const about = computed(() => props.listing.media?.description || props.listing.submissions[0]?.description || props.listing.description || props.listing.url)
 const facts = computed(() => {
   const item = props.listing
@@ -136,6 +138,14 @@ const related = computed(() => {
         <div v-if="listing.developer || listing.submissions[0]?.githubLogin">
           <dt>{{ $t('Developer') }}</dt><dd>{{ listing.developer || listing.submissions[0]?.githubLogin }}</dd>
         </div>
+        <div v-if="xAccount">
+          <dt>X</dt>
+          <dd>
+            <button type="button" class="link" @click="Browser.open({ url: `https://x.com/${encodeURIComponent(xAccount)}`, toolbarColor: '#0582CA' })">
+              @{{ xAccount }}
+            </button>
+          </dd>
+        </div>
         <div><dt>{{ $t('Website') }}</dt><dd>{{ safeHostname(listing.url) }}</dd></div>
         <div v-if="listing.type">
           <dt>{{ $t('Network') }}</dt><dd>{{ listing.type === 'nimiq' ? 'Nimiq' : 'EVM' }}</dd>
@@ -205,4 +215,5 @@ const related = computed(() => {
 .info div { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid #1f234814; }
 .info dt { color: #1f234880; }
 .info dd { font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.info .link { color: #0582ca; }
 </style>
