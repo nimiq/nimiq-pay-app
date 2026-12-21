@@ -825,7 +825,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.library { background: #f8f8f9; padding: calc(var(--ion-safe-area-top, 0px) + 28px) 16px 54px; color: #1f2348; user-select: none; }
+.library { background: #f8f8f9; padding: calc(var(--ion-safe-area-top, 0px) + 12px) 16px 54px; color: #1f2348; user-select: none; }
 .text-red { color: #da334d; }
 .jump, .glyph, .placeholder { flex: none; display: grid; place-items: center; border-radius: 50%; }
 .circle { background: #1f23480f; }

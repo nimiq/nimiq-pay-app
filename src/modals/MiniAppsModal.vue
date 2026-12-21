@@ -688,7 +688,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
             />
           </div>
           <div ref="catalogBody" class="catalog-body flex min-h-full w-full flex-col gap-5 px-6 text-left" :class="showHero ? 'sheet' : browse ? 'pt-4' : 'top'">
-            <div v-if="savedOnly || freshOnly" class="saved-head" :class="{ inline: freshOnly }">
+            <div v-if="savedOnly || freshOnly" class="saved-head">
               <RoundIconButton :icon="chevronBack" :label="$t('Back')" @click="back" />
               <h1>{{ savedOnly ? $t('All My Apps') : thisWeek.length ? $t('New this week') : $t('Recently added') }}</h1>
             </div>
@@ -1203,11 +1203,9 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .notice .action { flex: none; padding: 8px 16px; border-radius: 999px; background: #ffffff26; font-weight: 700; }
 .notice button:focus-visible { outline: 2px solid #ffffff80; outline-offset: 2px; }
 .notice .add { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 8px 16px; border-radius: 999px; background: white; color: #0582ca; font-weight: 700; }
-.saved-head { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.saved-head { display: flex; align-items: center; gap: 14px; }
 .saved-head .round { width: 36px; height: 36px; font-size: 18px; }
-.saved-head h1 { font-size: 24px; font-weight: 800; line-height: 1.2; }
-.saved-head.inline { flex-direction: row; align-items: center; gap: 14px; }
-.saved-head.inline h1 { font-size: 22px; font-weight: 700; }
+.saved-head h1 { font-size: 22px; font-weight: 700; line-height: 1.2; }
 .fresh-bar { display: flex; align-items: center; justify-content: space-between; margin: -6px 0 -4px; font-size: 14px; font-weight: 600; color: #1f234885; }
 .fresh-bar label { position: relative; display: inline-flex; align-items: center; gap: 4px; color: #0582ca; font-weight: 700; }
 .fresh-bar select { appearance: none; background: transparent; outline: none; text-align: right; }
