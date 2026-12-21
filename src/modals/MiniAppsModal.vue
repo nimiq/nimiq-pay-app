@@ -7,7 +7,6 @@ import type { Group, MyAppsMetric, Source } from '@/stores/my-apps'
 import { SystemBars, SystemBarsStyle, SystemBarType } from '@capacitor/core'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { StatusBar, Style } from '@capacitor/status-bar'
-import { EdgeToEdge } from '@capawesome/capacitor-android-edge-to-edge-support'
 import { IonButton, IonContent, IonIcon, IonSearchbar, IonSkeletonText, useBackButton } from '@ionic/vue'
 import { createReusableTemplate, useElementSize, useEventListener, useTimeoutFn } from '@vueuse/core'
 import { chevronBack, chevronDown, chevronForward, closeCircle, gridOutline, heart, heartOutline, searchOutline, timeOutline } from 'ionicons/icons'
@@ -195,12 +194,11 @@ watch(detailId, () => {
 })
 const darkBar = computed(() => presented.value && !isMiniAppActive.value && (detail.value ? detailDark.value : browsing.value && showHero.value && !solid.value))
 async function paintStatusBar(dark: boolean) {
-  if (useDevice().isWeb)
+  if (!useDevice().isIOS)
     return
   try {
     await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light })
     await SystemBars.setStyle({ style: dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light, bar: SystemBarType.StatusBar })
-    await EdgeToEdge.setStatusBarColor({ color: dark ? '#1F2348' : '#F8F8F8' })
   }
   catch {}
 }
