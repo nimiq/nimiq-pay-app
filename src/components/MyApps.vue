@@ -16,6 +16,7 @@ import MiniAppMenu from '@/components/MiniAppMenu.vue'
 import RoundIconButton from '@/components/RoundIconButton.vue'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { Modal, useModal } from '@/composables/useModal'
+import { useSwipeDismiss } from '@/composables/useSwipeDismiss'
 import { i18n } from '@/i18n/i18n-setup'
 import { trackMyAppsMetric } from '@/lib/analytics'
 import { CATALOG_ICON } from '@/lib/mini-app-icons'
@@ -94,6 +95,7 @@ const { start: nextPick } = useTimeoutFn(() => {
 const { start: hideToast } = useTimeoutFn(() => {
   toast.value = undefined
 }, 5000, { immediate: false })
+const toastSwipe = useSwipeDismiss(() => toast.value = undefined)
 const { pause, resume } = useIntervalFn(() => {
   if (app.showAnimations && !document.hidden && !selected.value && !sheet.value && !isMiniAppActive.value && library.page === 1) {
     slideStep.value = 1
@@ -798,9 +800,10 @@ onBeforeUnmount(() => {
 
     <AnimatePresence>
       <motion.div
-        v-if="toast" key="toast" class="toast"
+        v-if="toast" key="toast" class="toast" data-no-page-swipe
         :initial="app.showAnimations ? { y: 12, opacity: 0 } : false"
-        :animate="{ y: 0, opacity: 1 }" :exit="app.showAnimations ? { y: 12, opacity: 0 } : undefined" :transition="transition"
+        :animate="{ y: 0, opacity: 1 }" :exit="app.showAnimations ? toastSwipe.exit({ y: 12, opacity: 0 }) : undefined" :transition="transition"
+        drag="x" drag-snap-to-origin @drag-end="toastSwipe.endSwipe"
       >
         <span v-if="toast.id === CATALOG" class="glyph"><IonIcon :icon="CATALOG_ICON" /></span>
         <MiniAppIcon v-else-if="toastApp" class="toast-logo" :src="catalog.logoFor(toastApp)" :url="toastApp.url" />

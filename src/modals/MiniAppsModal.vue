@@ -26,6 +26,7 @@ import { vHold } from '@/composables/hold'
 import { useDevice } from '@/composables/useDevice'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { useModal } from '@/composables/useModal'
+import { useSwipeDismiss } from '@/composables/useSwipeDismiss'
 import { i18n } from '@/i18n/i18n-setup'
 import { trackMyAppsMetric } from '@/lib/analytics'
 import { launchMiniApp, openingMiniAppUrl, warmUpWeb3ProviderScript } from '@/lib/mini-app-launcher'
@@ -87,11 +88,13 @@ const toast = ref<{ item: Listing, order?: ReturnType<typeof library.arrangement
 const { start: hideToast } = useTimeoutFn(() => {
   toast.value = undefined
 }, 4000, { immediate: false })
-const { start: hideKeep } = useTimeoutFn(() => {
+function dismissKeep() {
   if (keep.value)
     library.metric({ event: 'try', appId: keep.value.id, step: 'dismissed' })
   keep.value = undefined
-}, 6000, { immediate: false })
+}
+const { start: hideKeep } = useTimeoutFn(dismissKeep, 6000, { immediate: false })
+const noticeSwipe = useSwipeDismiss(() => keep.value ? dismissKeep() : toast.value = undefined)
 const sort = ref<'default' | 'name' | 'new' | 'opens7d'>(props.view === 'all' ? 'name' : 'default')
 const limit = ref(20)
 const searchbar = ref()
@@ -649,434 +652,437 @@ function toggleFromMenu(listing: Listing, source: Source) {
     </p>
   </DefineSectionHead>
   <IonContent :scroll-y="false" class="text-center">
-    <div v-show="!detail" class="mini-apps-flow absolute inset-0 overflow-hidden">
-      <section
-        ref="catalogScroll" data-testid="mini-apps-flow-apps"
-        class="ion-content-scroll-host mini-apps-flow-step h-full overflow-y-auto"
-        :class="{ 'bg-[#f8f8f8]': browse }"
-        @touchstart.passive="startSwipe" @touchend="endSwipe" @touchcancel="touch = undefined" @scroll.passive="scrolled = ($event.target as HTMLElement).scrollTop"
-      >
-        <header v-if="browse" ref="bar" class="catalog-bar" :class="{ solid, frosted }">
-          <div class="flex items-center gap-2">
-            <RoundIconButton :icon="chevronBack" :label="$t('Back')" @click="back" />
-            <h1 class="ml-1.5 mr-auto truncate text-xl font-bold leading-tight">
-              {{ category ? library.groupLabels[category] : $t('Mini App Catalog') }}
-            </h1>
-            <RoundIconButton :icon="searchOutline" :label="$t('Search')" @click="search" />
-            <RoundIconButton :icon="heartOutline" :label="$t('All My Apps')" @click="savedOnly = true; category = ''; typeFilter = 'all'; selectedType = ''" />
-          </div>
-          <nav ref="tabsNav" class="tabs">
-            <button :aria-pressed="!category" @click="showTab('')">
-              {{ $t('Discover') }}
-            </button>
-            <button v-for="group in groups.slice(0, 3)" :key="group" :aria-pressed="category === group" @click="category = group">
-              {{ library.groupLabels[group] }}
-            </button>
-            <span v-if="tabX !== undefined" class="tab-line" :class="{ animated: showAnimations }" :style="{ transform: `translateX(${tabX}px)` }" />
-          </nav>
-        </header>
-        <div v-show="showHero" ref="heroCard" class="shrink-0" :style="{ marginTop: `-${barHeight}px` }">
-          <CatalogHero
-            :picks="topPicks" :category="category" :paused="!!detail" :swipeable="!menu && tabOrder.includes(category)"
-            @details="showDetails" @open="app => openMiniApp(app.url, app.name, 'featured', app, 'hero')" @toggle="app => toggleSave(app, 'hero')"
-            @menu="(app, event) => holdMenu(app, event, 'hero')" @impression="(appId, position) => seen(appId, 'hero', position)"
-          />
-        </div>
-        <div ref="catalogBody" class="catalog-body flex min-h-full w-full flex-col gap-5 px-6 text-left" :class="showHero ? 'sheet' : browse ? 'pt-4' : 'top'">
-          <div v-if="savedOnly || freshOnly" class="saved-head" :class="{ inline: freshOnly }">
-            <RoundIconButton :icon="chevronBack" :label="$t('Back')" @click="back" />
-            <h1>{{ savedOnly ? $t('All My Apps') : thisWeek.length ? $t('New this week') : $t('Recently added') }}</h1>
-          </div>
-          <template v-if="freshOnly">
-            <div class="chips">
-              <button :aria-pressed="!category" @click="category = ''">
-                {{ $t('All') }}
+    <div class="absolute inset-0">
+      <div v-show="!detail" class="mini-apps-flow absolute inset-0 overflow-hidden">
+        <section
+          ref="catalogScroll" data-testid="mini-apps-flow-apps"
+          class="ion-content-scroll-host mini-apps-flow-step h-full overflow-y-auto"
+          :class="{ 'bg-[#f8f8f8]': browse }"
+          @touchstart.passive="startSwipe" @touchend="endSwipe" @touchcancel="touch = undefined" @scroll.passive="scrolled = ($event.target as HTMLElement).scrollTop"
+        >
+          <header v-if="browse" ref="bar" class="catalog-bar" :class="{ solid, frosted }">
+            <div class="flex items-center gap-2">
+              <RoundIconButton :icon="chevronBack" :label="$t('Back')" @click="back" />
+              <h1 class="ml-1.5 mr-auto truncate text-xl font-bold leading-tight">
+                {{ category ? library.groupLabels[category] : $t('Mini App Catalog') }}
+              </h1>
+              <RoundIconButton :icon="searchOutline" :label="$t('Search')" @click="search" />
+              <RoundIconButton :icon="heartOutline" :label="$t('All My Apps')" @click="savedOnly = true; category = ''; typeFilter = 'all'; selectedType = ''" />
+            </div>
+            <nav ref="tabsNav" class="tabs">
+              <button :aria-pressed="!category" @click="showTab('')">
+                {{ $t('Discover') }}
               </button>
-              <button v-for="group in groups" :key="group" :aria-pressed="group === category" @click="category = group">
-                {{ group === 'Other apps' ? $t('Other') : library.groupLabels[group] }}
+              <button v-for="group in groups.slice(0, 3)" :key="group" :aria-pressed="category === group" @click="category = group">
+                {{ library.groupLabels[group] }}
+              </button>
+              <span v-if="tabX !== undefined" class="tab-line" :class="{ animated: showAnimations }" :style="{ transform: `translateX(${tabX}px)` }" />
+            </nav>
+          </header>
+          <div v-show="showHero" ref="heroCard" class="shrink-0" :style="{ marginTop: `-${barHeight}px` }">
+            <CatalogHero
+              :picks="topPicks" :category="category" :paused="!!detail" :swipeable="!menu && tabOrder.includes(category)"
+              @details="showDetails" @open="app => openMiniApp(app.url, app.name, 'featured', app, 'hero')" @toggle="app => toggleSave(app, 'hero')"
+              @menu="(app, event) => holdMenu(app, event, 'hero')" @impression="(appId, position) => seen(appId, 'hero', position)"
+            />
+          </div>
+          <div ref="catalogBody" class="catalog-body flex min-h-full w-full flex-col gap-5 px-6 text-left" :class="showHero ? 'sheet' : browse ? 'pt-4' : 'top'">
+            <div v-if="savedOnly || freshOnly" class="saved-head" :class="{ inline: freshOnly }">
+              <RoundIconButton :icon="chevronBack" :label="$t('Back')" @click="back" />
+              <h1>{{ savedOnly ? $t('All My Apps') : thisWeek.length ? $t('New this week') : $t('Recently added') }}</h1>
+            </div>
+            <template v-if="freshOnly">
+              <div class="chips">
+                <button :aria-pressed="!category" @click="category = ''">
+                  {{ $t('All') }}
+                </button>
+                <button v-for="group in groups" :key="group" :aria-pressed="group === category" @click="category = group">
+                  {{ group === 'Other apps' ? $t('Other') : library.groupLabels[group] }}
+                </button>
+              </div>
+              <div class="fresh-bar">
+                <span>{{ matching.length }} {{ matching.length === 1 ? $t('app') : $t('apps') }}</span>
+                <label>
+                  <select v-model="sort" :aria-label="$t('Sort')">
+                    <option value="default">
+                      {{ $t('Newest') }}
+                    </option>
+                    <option v-if="sorts.opens7d" value="opens7d">
+                      {{ $t('Most opened') }}
+                    </option>
+                    <option value="name">
+                      {{ $t('A to Z') }}
+                    </option>
+                  </select>
+                  <IonIcon :icon="chevronDown" aria-hidden="true" />
+                </label>
+              </div>
+            </template>
+            <div v-show="searching || savedOnly" class="flex gap-3 items-center">
+              <IonSearchbar
+                ref="searchbar"
+                v-model="searchQuery"
+                :placeholder="savedOnly ? $t('Search my apps') : $t('Search or enter App URL')"
+                :debounce="150"
+                :clear-icon="closeCircle"
+                enterkeyhint="search"
+                class="mini-app-searchbar p-0 text-left rounded-full"
+                :class="savedOnly ? 'filled' : 'border-2 border-space/15'"
+                @keydown.enter="reportSearch"
+              />
+              <button v-if="!savedOnly" class="text-sky font-semibold" @click="back">
+                {{ $t('Cancel') }}
               </button>
             </div>
-            <div class="fresh-bar">
-              <span>{{ matching.length }} {{ matching.length === 1 ? $t('app') : $t('apps') }}</span>
-              <label>
-                <select v-model="sort" :aria-label="$t('Sort')">
-                  <option value="default">
-                    {{ $t('Newest') }}
+            <p v-if="savedOnly" class="saved-count">
+              <IonIcon :icon="heart" class="text-[#ff6b3d]" />{{ $t('{count} apps in My Apps', { count: library.saved.length }) }}
+              <span class="ml-auto">{{ $t('A–Z') }}</span>
+            </p>
+            <template v-if="searching && !isSearching && !savedOnly">
+              <section v-if="filteredRecent.length">
+                <div class="search-head">
+                  <small class="search-label">{{ $t('Recently opened') }}</small>
+                  <button @click="store.clearRecentlyViewed()">
+                    {{ $t('Clear') }}
+                  </button>
+                </div>
+                <div class="rail recent">
+                  <button
+                    v-for="dapp in filteredRecent" :key="dapp.url" v-hold="(event: PointerEvent) => holdMenu(dapp, event, 'recent')" :data-testid="`recent-dapp-button-${dapp.testId}`"
+                    :disabled="isOpeningAny" @click="openMiniApp(dapp.url, dapp.name, 'recent')"
+                  >
+                    <MiniAppIcon :src="dapp.icon" :url="dapp.url" />
+                    <span>{{ dapp.name }}</span>
+                  </button>
+                </div>
+              </section>
+              <section v-if="recentSearches.length">
+                <div class="search-head">
+                  <small class="search-label">{{ $t('Recent searches') }}</small>
+                  <button @click="recentSearches = []">
+                    {{ $t('Clear') }}
+                  </button>
+                </div>
+                <div class="chips past">
+                  <button v-for="term in recentSearches" :key="term" @click="searchQuery = term">
+                    <IonIcon :icon="timeOutline" />{{ term }}
+                  </button>
+                </div>
+              </section>
+              <div v-if="!filteredRecent.length && !recentSearches.length">
+                <small class="search-label">{{ $t('Try searching') }}</small>
+                <div class="chips mt-3">
+                  <button v-for="(label, term) in { 'gift cards': $t('gift cards'), 'staking': $t('staking'), 'bills': $t('bills'), 'swap': $t('swap') }" :key="term" @click="searchQuery = term">
+                    {{ label }}
+                  </button>
+                </div>
+              </div>
+            </template>
+            <template v-if="isSearching && !savedOnly && !normalizedSearchUrl">
+              <div v-if="typeRows.length">
+                <small class="search-label">{{ $t('Types of apps') }}</small>
+                <button v-for="row in typeRows" :key="`${row.group}/${row.type}`" class="type-row" @click="showGroup(row.group, row.type)">
+                  <span class="type-icon"><IonIcon :icon="gridOutline" /></span>
+                  <span class="min-w-0 mr-auto">
+                    <strong>{{ row.type }}</strong>
+                    <small>{{ $t('in {group} · {count} apps', { group: library.groupLabels[row.group], count: row.count }) }}</small>
+                  </span>
+                  <IonIcon :icon="chevronForward" class="text-space/40" />
+                </button>
+              </div>
+              <div class="chips">
+                <button :aria-pressed="!category" @click="category = ''">
+                  {{ $t('All') }} · {{ inCatalog.length }}
+                </button>
+                <template v-for="[group, items] in grouped" :key="group">
+                  <button v-if="items.length" :aria-pressed="group === category" @click="category = group">
+                    {{ library.groupLabels[group] }} · {{ items.length }}
+                  </button>
+                </template>
+              </div>
+            </template>
+            <section v-if="browse && !isFilterActive && !selectedType && sort === 'default' && ranks.length">
+              <ReuseSectionHead
+                :title="category ? $t('Top 10 in {group}', { group: library.groupLabels[category] }) : curated ? $t('Top picks') : $t('Trending now')"
+                :sub="category ? $t('Most opened this week') : curated ? $t('Hand-picked to pay, save and earn') : $t('Most opened to pay, save and earn')"
+                :action="!category && sorts.opens7d ? $t('See all') : undefined" :on-action="() => sort = 'opens7d'"
+              />
+              <div class="rail">
+                <button v-for="(app, i) in ranks" :key="app.id" v-impression v-hold="(event: PointerEvent) => holdMenu(app, event)" :data-app-id="app.id" data-rail-id="trending" :data-position="i" class="rank" @click="library.metric({ event: 'tap', appId: app.id, railId: 'trending', position: i }); showDetails(app.id)">
+                  <span class="rank-number" aria-hidden="true">{{ i + 1 }}</span>
+                  <MiniAppIcon :src="artwork(app)" :url="app.url" loading="lazy" :class="{ contain: artwork(app) === app.logo }" />
+                  <strong>{{ app.name }}</strong>
+                  <small>
+                    <MiniAppSaveCount :count="saves(app.id)" :saved="selectedIds.has(app.id)" /> · {{ tagline(app) }}
+                  </small>
+                </button>
+              </div>
+            </section>
+            <template v-if="discover && !isLoading">
+              <section v-if="growing.length">
+                <ReuseSectionHead
+                  :title="$t('Make your money work')" :sub="$t('Earn rewards and save with NIM')"
+                  :action="$t('See {group}', { group: library.groupLabels.Earn })" :on-action="() => category = 'Earn'"
+                />
+                <div class="rail">
+                  <article v-for="(app, i) in growing" :key="app.id" v-impression v-hold="(event: PointerEvent) => holdMenu(app, event)" :data-app-id="app.id" data-rail-id="play_earn" :data-position="i" class="wide">
+                    <MiniAppIcon :src="artwork(app)" :url="app.url" loading="lazy" />
+                    <button class="wide-title" @click="library.metric({ event: 'tap', appId: app.id, railId: 'play_earn', position: i }); showDetails(app.id)">
+                      <MiniAppIcon :src="store.logoFor(app)" :url="app.url" />
+                      <span class="min-w-0">
+                        <strong>{{ app.name }}</strong>
+                        <small>{{ tagline(app) }}</small>
+                      </span>
+                    </button>
+                    <button class="open" :disabled="isOpeningAny" @click="openMiniApp(app.url, app.name, 'featured', app, 'rail')">
+                      {{ $t('Open') }}
+                    </button>
+                  </article>
+                </div>
+              </section>
+              <section v-if="collections.length">
+                <ReuseSectionHead :title="$t('Collections')" :sub="$t('Hand-picked by the Nimiq team')" />
+                <div class="flex flex-col gap-3">
+                  <button v-for="collection in collections" :key="collection.id" class="collection" @click="collectionId = collection.id; searchQuery = collection.title">
+                    <img :src="collection.art" alt="" loading="lazy" referrerpolicy="no-referrer">
+                    <small>{{ $t('Collection') }}</small>
+                    <strong>{{ collection.title }}</strong>
+                    <span>{{ collection.ids.size }} {{ collection.ids.size === 1 ? $t('app') : $t('apps') }} · {{ collection.description }}</span>
+                  </button>
+                </div>
+              </section>
+              <section v-if="fresh.length">
+                <ReuseSectionHead :title="thisWeek.length ? $t('New this week') : $t('Recently added')" :action="$t('See all')" :on-action="() => freshOnly = true" />
+                <div class="rail snap">
+                  <div v-for="(column, c) in fresh" :key="c" class="fresh">
+                    <div v-for="(app, i) in column" :key="app.id" v-impression :data-app-id="app.id" data-rail-id="new" :data-position="c * 3 + i">
+                      <MiniAppRow
+                        :dapp="app.row"
+                        :catalog="true"
+                        :opening="isOpeningUrl(app.url)"
+                        :disabled="isOpeningAny"
+                        @open="openMiniApp(app.url, app.name, 'featured', app, 'rail')"
+                        @details="library.metric({ event: 'tap', appId: app.id, railId: 'new', position: c * 3 + i }); showDetails(app.id)"
+                        @menu="openMenu"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <section>
+                <ReuseSectionHead :title="$t('Browse by category')" />
+                <div class="tiles">
+                  <button v-for="tile in tiles" :key="tile.group" @click="category = tile.group">
+                    <span class="min-w-0">
+                      <strong>{{ library.groupLabels[tile.group] }}</strong>
+                      <small>{{ tile.count }} {{ $t('apps') }}</small>
+                    </span>
+                    <img v-if="tile.art" :src="tile.art" alt="" loading="lazy" referrerpolicy="no-referrer">
+                  </button>
+                </div>
+              </section>
+            </template>
+
+            <div v-if="category && browse && !isFilterActive" class="-mb-2">
+              <h2 class="text-xl font-bold">
+                {{ category === 'Other apps' ? $t('All other apps') : $t('All {group} apps', { group: library.groupLabels[category] }) }}
+                <span class="ml-1 text-sm font-semibold text-space/50">{{ current.length }}</span>
+              </h2>
+              <p class="section-sub">
+                {{ blurbs[category] }}
+              </p>
+            </div>
+            <div v-if="(category || selectedType) && typeCounts.size && !freshOnly" class="chips">
+              <button :aria-pressed="!selectedType" @click="selectedType = ''">
+                {{ $t('All') }} <span>{{ current.length }}</span>
+              </button>
+              <button v-for="[type, count] in typeCounts" :key="type" :aria-pressed="type === selectedType" @click="selectedType = type">
+                {{ type }} <span>{{ count }}</span>
+              </button>
+            </div>
+            <div v-if="browse && !discover" class="list-bar">
+              <h2 class="mr-auto" :class="category ? 'text-sm text-space/50' : 'font-bold'">
+                <template v-if="category">
+                  {{ matching.length }} {{ $t('apps') }}
+                </template>
+                <template v-else>
+                  {{ $t('All Apps') }} · {{ matching.length }}
+                </template>
+              </h2>
+              <label class="pill">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.45v11.1M2.45 11 5 13.55 7.55 11M11 13.55V2.45M8.45 5 11 2.45 13.55 5" /></svg>
+                <select v-model="sortKey" :aria-label="$t('Sort')">
+                  <option v-if="!popularDefault && !(browse && !category && !isFilterActive)" value="default">
+                    {{ $t('Featured') }}
                   </option>
                   <option v-if="sorts.opens7d" value="opens7d">
-                    {{ $t('Most opened') }}
+                    {{ $t('Popular') }}
+                  </option>
+                  <option v-if="sorts.new" value="new">
+                    {{ $t('Newest') }}
                   </option>
                   <option value="name">
                     {{ $t('A to Z') }}
                   </option>
                 </select>
-                <IonIcon :icon="chevronDown" aria-hidden="true" />
               </label>
+              <button class="pill" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
+                <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.45 4.45h11.1M4.42 8h7.16M6.4 11.55h3.2" /></svg>{{ $t('Filter') }}
+              </button>
             </div>
-          </template>
-          <div v-show="searching || savedOnly" class="flex gap-3 items-center">
-            <IonSearchbar
-              ref="searchbar"
-              v-model="searchQuery"
-              :placeholder="savedOnly ? $t('Search my apps') : $t('Search or enter App URL')"
-              :debounce="150"
-              :clear-icon="closeCircle"
-              enterkeyhint="search"
-              class="mini-app-searchbar p-0 text-left rounded-full"
-              :class="savedOnly ? 'filled' : 'border-2 border-space/15'"
-              @keydown.enter="reportSearch"
+            <MiniAppTypeFilter v-show="browse && !discover && (filtersOpen || isFilterActive)" v-model="typeFilter" data-testid="mini-app-type-filter" />
+
+            <MiniAppRow
+              v-if="!savedOnly && searchedUrlApp"
+              :key="searchedUrlApp.url"
+              :dapp="{ url: searchedUrlApp.url, name: searchedUrlApp.title, icon: searchedUrlApp.icon, description: searchedUrlApp.description, type: searchedUrlApp.type }"
+              :opening="isOpeningUrl(searchedUrlApp.url)"
+              :disabled="isOpeningAny"
+              :description-loading="searchedUrlApp.isLoading"
+              button-testid="searched-dapp-button"
+              :icon-loading-testid="`dapp-icon-loading-${toUrlTestId(searchedUrlApp.url)}`"
+              @open="openMiniApp(searchedUrlApp.url, searchedUrlApp.title, 'search')"
+              @menu="openMenu"
             />
-            <button v-if="!savedOnly" class="text-sky font-semibold" @click="back">
-              {{ $t('Cancel') }}
-            </button>
-          </div>
-          <p v-if="savedOnly" class="saved-count">
-            <IonIcon :icon="heart" class="text-[#ff6b3d]" />{{ $t('{count} apps in My Apps', { count: library.saved.length }) }}
-            <span class="ml-auto">{{ $t('A–Z') }}</span>
-          </p>
-          <template v-if="searching && !isSearching && !savedOnly">
-            <section v-if="filteredRecent.length">
-              <div class="search-head">
-                <small class="search-label">{{ $t('Recently opened') }}</small>
-                <button @click="store.clearRecentlyViewed()">
-                  {{ $t('Clear') }}
-                </button>
+
+            <template v-if="isLoading">
+              <div v-if="discover" class="flex flex-col gap-4" aria-hidden="true">
+                <IonSkeletonText :animated="true" class="m-0 h-[280px] w-full rounded-3xl" />
+                <IonSkeletonText :animated="true" class="m-0 mt-2 h-5 w-2/5 rounded" />
+                <div class="-mr-6 flex gap-3.5 overflow-hidden">
+                  <IonSkeletonText v-for="i in 3" :key="i" :animated="true" class="m-0 h-[176px] w-[136px] shrink-0 rounded-2xl" />
+                </div>
+                <IonSkeletonText :animated="true" class="m-0 mt-2 h-5 w-1/3 rounded" />
               </div>
-              <div class="rail recent">
-                <button
-                  v-for="dapp in filteredRecent" :key="dapp.url" v-hold="(event: PointerEvent) => holdMenu(dapp, event, 'recent')" :data-testid="`recent-dapp-button-${dapp.testId}`"
-                  :disabled="isOpeningAny" @click="openMiniApp(dapp.url, dapp.name, 'recent')"
-                >
-                  <MiniAppIcon :src="dapp.icon" :url="dapp.url" />
-                  <span>{{ dapp.name }}</span>
-                </button>
-              </div>
-            </section>
-            <section v-if="recentSearches.length">
-              <div class="search-head">
-                <small class="search-label">{{ $t('Recent searches') }}</small>
-                <button @click="recentSearches = []">
-                  {{ $t('Clear') }}
-                </button>
-              </div>
-              <div class="chips past">
-                <button v-for="term in recentSearches" :key="term" @click="searchQuery = term">
-                  <IonIcon :icon="timeOutline" />{{ term }}
-                </button>
-              </div>
-            </section>
-            <div v-if="!filteredRecent.length && !recentSearches.length">
-              <small class="search-label">{{ $t('Try searching') }}</small>
-              <div class="chips mt-3">
-                <button v-for="(label, term) in { 'gift cards': $t('gift cards'), 'staking': $t('staking'), 'bills': $t('bills'), 'swap': $t('swap') }" :key="term" @click="searchQuery = term">
-                  {{ label }}
-                </button>
-              </div>
-            </div>
-          </template>
-          <template v-if="isSearching && !savedOnly && !normalizedSearchUrl">
-            <div v-if="typeRows.length">
-              <small class="search-label">{{ $t('Types of apps') }}</small>
-              <button v-for="row in typeRows" :key="`${row.group}/${row.type}`" class="type-row" @click="showGroup(row.group, row.type)">
-                <span class="type-icon"><IonIcon :icon="gridOutline" /></span>
-                <span class="min-w-0 mr-auto">
-                  <strong>{{ row.type }}</strong>
-                  <small>{{ $t('in {group} · {count} apps', { group: library.groupLabels[row.group], count: row.count }) }}</small>
-                </span>
-                <IonIcon :icon="chevronForward" class="text-space/40" />
-              </button>
-            </div>
-            <div class="chips">
-              <button :aria-pressed="!category" @click="category = ''">
-                {{ $t('All') }} · {{ inCatalog.length }}
-              </button>
-              <template v-for="[group, items] in grouped" :key="group">
-                <button v-if="items.length" :aria-pressed="group === category" @click="category = group">
-                  {{ library.groupLabels[group] }} · {{ items.length }}
-                </button>
-              </template>
-            </div>
-          </template>
-          <section v-if="browse && !isFilterActive && !selectedType && sort === 'default' && ranks.length">
-            <ReuseSectionHead
-              :title="category ? $t('Top 10 in {group}', { group: library.groupLabels[category] }) : curated ? $t('Top picks') : $t('Trending now')"
-              :sub="category ? $t('Most opened this week') : curated ? $t('Hand-picked to pay, save and earn') : $t('Most opened to pay, save and earn')"
-              :action="!category && sorts.opens7d ? $t('See all') : undefined" :on-action="() => sort = 'opens7d'"
-            />
-            <div class="rail">
-              <button v-for="(app, i) in ranks" :key="app.id" v-impression v-hold="(event: PointerEvent) => holdMenu(app, event)" :data-app-id="app.id" data-rail-id="trending" :data-position="i" class="rank" @click="library.metric({ event: 'tap', appId: app.id, railId: 'trending', position: i }); showDetails(app.id)">
-                <span class="rank-number" aria-hidden="true">{{ i + 1 }}</span>
-                <MiniAppIcon :src="artwork(app)" :url="app.url" loading="lazy" :class="{ contain: artwork(app) === app.logo }" />
-                <strong>{{ app.name }}</strong>
-                <small>
-                  <MiniAppSaveCount :count="saves(app.id)" :saved="selectedIds.has(app.id)" /> · {{ tagline(app) }}
-                </small>
-              </button>
-            </div>
-          </section>
-          <template v-if="discover && !isLoading">
-            <section v-if="growing.length">
-              <ReuseSectionHead
-                :title="$t('Make your money work')" :sub="$t('Earn rewards and save with NIM')"
-                :action="$t('See {group}', { group: library.groupLabels.Earn })" :on-action="() => category = 'Earn'"
-              />
-              <div class="rail">
-                <article v-for="(app, i) in growing" :key="app.id" v-impression v-hold="(event: PointerEvent) => holdMenu(app, event)" :data-app-id="app.id" data-rail-id="play_earn" :data-position="i" class="wide">
-                  <MiniAppIcon :src="artwork(app)" :url="app.url" loading="lazy" />
-                  <button class="wide-title" @click="library.metric({ event: 'tap', appId: app.id, railId: 'play_earn', position: i }); showDetails(app.id)">
-                    <MiniAppIcon :src="store.logoFor(app)" :url="app.url" />
-                    <span class="min-w-0">
-                      <strong>{{ app.name }}</strong>
-                      <small>{{ tagline(app) }}</small>
-                    </span>
-                  </button>
-                  <button class="open" :disabled="isOpeningAny" @click="openMiniApp(app.url, app.name, 'featured', app, 'rail')">
-                    {{ $t('Open') }}
-                  </button>
-                </article>
-              </div>
-            </section>
-            <section v-if="collections.length">
-              <ReuseSectionHead :title="$t('Collections')" :sub="$t('Hand-picked by the Nimiq team')" />
-              <div class="flex flex-col gap-3">
-                <button v-for="collection in collections" :key="collection.id" class="collection" @click="collectionId = collection.id; searchQuery = collection.title">
-                  <img :src="collection.art" alt="" loading="lazy" referrerpolicy="no-referrer">
-                  <small>{{ $t('Collection') }}</small>
-                  <strong>{{ collection.title }}</strong>
-                  <span>{{ collection.ids.size }} {{ collection.ids.size === 1 ? $t('app') : $t('apps') }} · {{ collection.description }}</span>
-                </button>
-              </div>
-            </section>
-            <section v-if="fresh.length">
-              <ReuseSectionHead :title="thisWeek.length ? $t('New this week') : $t('Recently added')" :action="$t('See all')" :on-action="() => freshOnly = true" />
-              <div class="rail snap">
-                <div v-for="(column, c) in fresh" :key="c" class="fresh">
-                  <div v-for="(app, i) in column" :key="app.id" v-impression :data-app-id="app.id" data-rail-id="new" :data-position="c * 3 + i">
-                    <MiniAppRow
-                      :dapp="app.row"
-                      :catalog="true"
-                      :opening="isOpeningUrl(app.url)"
-                      :disabled="isOpeningAny"
-                      @open="openMiniApp(app.url, app.name, 'featured', app, 'rail')"
-                      @details="library.metric({ event: 'tap', appId: app.id, railId: 'new', position: c * 3 + i }); showDetails(app.id)"
-                      @menu="openMenu"
-                    />
+              <div class="flex flex-col gap-4" aria-hidden="true">
+                <div v-for="i in 3" :key="i" class="flex items-center gap-3">
+                  <IonSkeletonText :animated="true" class="w-14 h-14 rounded-full shrink-0" />
+                  <div class="flex flex-col gap-1 flex-1">
+                    <IonSkeletonText :animated="true" class="h-4 w-1/3 rounded" />
+                    <IonSkeletonText :animated="true" class="h-3 w-2/3 rounded" />
                   </div>
                 </div>
               </div>
-            </section>
-            <section>
-              <ReuseSectionHead :title="$t('Browse by category')" />
-              <div class="tiles">
-                <button v-for="tile in tiles" :key="tile.group" @click="category = tile.group">
-                  <span class="min-w-0">
-                    <strong>{{ library.groupLabels[tile.group] }}</strong>
-                    <small>{{ tile.count }} {{ $t('apps') }}</small>
-                  </span>
-                  <img v-if="tile.art" :src="tile.art" alt="" loading="lazy" referrerpolicy="no-referrer">
-                </button>
-              </div>
-            </section>
-          </template>
-
-          <div v-if="category && browse && !isFilterActive" class="-mb-2">
-            <h2 class="text-xl font-bold">
-              {{ category === 'Other apps' ? $t('All other apps') : $t('All {group} apps', { group: library.groupLabels[category] }) }}
-              <span class="ml-1 text-sm font-semibold text-space/50">{{ current.length }}</span>
-            </h2>
-            <p class="section-sub">
-              {{ blurbs[category] }}
-            </p>
-          </div>
-          <div v-if="(category || selectedType) && typeCounts.size && !freshOnly" class="chips">
-            <button :aria-pressed="!selectedType" @click="selectedType = ''">
-              {{ $t('All') }} <span>{{ current.length }}</span>
-            </button>
-            <button v-for="[type, count] in typeCounts" :key="type" :aria-pressed="type === selectedType" @click="selectedType = type">
-              {{ type }} <span>{{ count }}</span>
-            </button>
-          </div>
-          <div v-if="browse && !discover" class="list-bar">
-            <h2 class="mr-auto" :class="category ? 'text-sm text-space/50' : 'font-bold'">
-              <template v-if="category">
-                {{ matching.length }} {{ $t('apps') }}
-              </template>
-              <template v-else>
-                {{ $t('All Apps') }} · {{ matching.length }}
-              </template>
-            </h2>
-            <label class="pill">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 2.45v11.1M2.45 11 5 13.55 7.55 11M11 13.55V2.45M8.45 5 11 2.45 13.55 5" /></svg>
-              <select v-model="sortKey" :aria-label="$t('Sort')">
-                <option v-if="!popularDefault && !(browse && !category && !isFilterActive)" value="default">
-                  {{ $t('Featured') }}
-                </option>
-                <option v-if="sorts.opens7d" value="opens7d">
-                  {{ $t('Popular') }}
-                </option>
-                <option v-if="sorts.new" value="new">
-                  {{ $t('Newest') }}
-                </option>
-                <option value="name">
-                  {{ $t('A to Z') }}
-                </option>
-              </select>
-            </label>
-            <button class="pill" :aria-expanded="filtersOpen" @click="filtersOpen = !filtersOpen">
-              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.45 4.45h11.1M4.42 8h7.16M6.4 11.55h3.2" /></svg>{{ $t('Filter') }}
-            </button>
-          </div>
-          <MiniAppTypeFilter v-show="browse && !discover && (filtersOpen || isFilterActive)" v-model="typeFilter" data-testid="mini-app-type-filter" />
-
-          <MiniAppRow
-            v-if="!savedOnly && searchedUrlApp"
-            :key="searchedUrlApp.url"
-            :dapp="{ url: searchedUrlApp.url, name: searchedUrlApp.title, icon: searchedUrlApp.icon, description: searchedUrlApp.description, type: searchedUrlApp.type }"
-            :opening="isOpeningUrl(searchedUrlApp.url)"
-            :disabled="isOpeningAny"
-            :description-loading="searchedUrlApp.isLoading"
-            button-testid="searched-dapp-button"
-            :icon-loading-testid="`dapp-icon-loading-${toUrlTestId(searchedUrlApp.url)}`"
-            @open="openMiniApp(searchedUrlApp.url, searchedUrlApp.title, 'search')"
-            @menu="openMenu"
-          />
-
-          <template v-if="isLoading">
-            <div v-if="discover" class="flex flex-col gap-4" aria-hidden="true">
-              <IonSkeletonText :animated="true" class="m-0 h-[280px] w-full rounded-3xl" />
-              <IonSkeletonText :animated="true" class="m-0 mt-2 h-5 w-2/5 rounded" />
-              <div class="-mr-6 flex gap-3.5 overflow-hidden">
-                <IonSkeletonText v-for="i in 3" :key="i" :animated="true" class="m-0 h-[176px] w-[136px] shrink-0 rounded-2xl" />
-              </div>
-              <IonSkeletonText :animated="true" class="m-0 mt-2 h-5 w-1/3 rounded" />
-            </div>
-            <div class="flex flex-col gap-4" aria-hidden="true">
-              <div v-for="i in 3" :key="i" class="flex items-center gap-3">
-                <IonSkeletonText :animated="true" class="w-14 h-14 rounded-full shrink-0" />
-                <div class="flex flex-col gap-1 flex-1">
-                  <IonSkeletonText :animated="true" class="h-4 w-1/3 rounded" />
-                  <IonSkeletonText :animated="true" class="h-3 w-2/3 rounded" />
-                </div>
-              </div>
-            </div>
-          </template>
-
-          <template v-else-if="hasLoadError && !isSearching">
-            <div data-testid="mini-apps-load-error" class="flex flex-col items-center py-6 text-center">
-              <p class="text-sm text-space/60">
-                {{ $t('Check your connection and try again.') }}
-              </p>
-              <IonButton class="mt-4" @click="loadRemoteApps()">
-                {{ $t('Try again') }}
-              </IonButton>
-            </div>
-          </template>
-
-          <template v-else-if="!discover && (browse || savedOnly || freshOnly || isSearching)">
-            <template v-for="section in sections" :key="section.kind">
-              <template v-if="section.apps.length">
-                <p v-if="section.kind !== 'list'" class="text-lg font-bold text-space text-left">
-                  {{ section.kind === 'top' ? $t('Top result') : section.kind === 'results' ? $t('Apps') : section.kind === 'featured' ? $t('Featured Apps') : $t('All Apps') }}
-                </p>
-                <div class="rows flex flex-col gap-4 text-left" :class="{ 'top-result': section.kind === 'top' }">
-                  <MiniAppRow
-                    v-for="dapp in section.apps.slice(0, limit)"
-                    :key="dapp.id || dapp.url"
-                    :dapp="dapp"
-                    :catalog="!!dapp.id"
-                    :play="!!dapp.id && library.listings.get(dapp.id)?.category === 'Games'"
-                    :featured="section.kind === 'top'"
-                    :saves="dapp.id && section.kind !== 'top' ? saves(dapp.id) : undefined"
-                    :saved="!!dapp.id && selectedIds.has(dapp.id)"
-                    :highlight="searchQuery.trim()"
-                    :opening="isOpeningUrl(dapp.url)"
-                    :disabled="isOpeningAny"
-                    :button-testid="`${['all', 'list'].includes(section.kind) ? '' : 'featured-'}dapp-button-${toUrlTestId(dapp.url)}`"
-                    :subtitle-testid="`featured-dapp-subtitle-${toUrlTestId(dapp.url)}`"
-                    :icon-loading-testid="`dapp-icon-loading-${toUrlTestId(dapp.url)}`"
-                    @open="openMiniApp(dapp.url, dapp.name, isSearching ? 'search' : 'featured', dapp.id ? library.listings.get(dapp.id) : undefined, isSearching ? 'search' : 'see_all')"
-                    @details="dapp.id && showDetails(dapp.id)"
-                    @menu="openMenu"
-                  />
-                </div>
-                <p v-if="section.apps.length > limit" :key="limit" v-more class="loading-more">
-                  <svg class="animate-spin text-sky" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" pathLength="100" stroke-dasharray="75 100" /></svg>{{ $t('Loading more · {shown} of {total}', { shown: limit, total: section.apps.length }) }}
-                </p>
-              </template>
             </template>
-            <p v-if="!matching.length && !normalizedSearchUrl" class="text-sm text-space/60 text-center py-6">
-              {{ savedOnly && !isSearching ? $t('Add apps with the heart in the catalog.') : $t('No apps found.') }}
-            </p>
-          </template>
-          <button v-if="discover" class="footer" @click="search">
-            <strong>{{ $t('Looking for something else?') }}</strong>
-            <span>{{ $t('Search, or paste any web app link to open it inside Nimiq Pay.') }}</span>
-          </button>
-        </div>
-      </section>
-    </div>
 
-    <AnimatePresence>
-      <MiniAppDetail
-        v-if="detail" :key="detail.id" v-model:dark="detailDark" v-model:pinned="pinned" :listing="detail" :offset="detailOffset" :transition="flowTransition"
-        @back="back" @open="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')" @toggle="toggleSave(detail, 'detail')"
-        @details="showDetails" @show-group="showGroup" @menu="(app, event) => holdMenu(app, event, 'detail')"
-      />
-    </AnimatePresence>
-    <AnimatePresence mode="wait">
-      <motion.aside
-        v-if="detail && pinned" key="detail-bar" class="detail-bar"
-        :initial="showAnimations ? { y: '100%' } : false" :animate="{ y: 0 }" :exit="showAnimations ? { y: '100%' } : undefined" :transition="flowTransition"
-      >
-        <MiniAppIcon :src="store.logoFor(detail)" :url="detail.url" />
-        <span class="min-w-0 mr-auto">
-          <strong>{{ detail.name }}</strong>
-          <small>{{ detail.category || library.groupLabels[groupFor(detail)] }}</small>
-        </span>
-        <MiniAppHeartButton class="heart" :kept="selectedIds.has(detail.id)" :disabled="!library.ready" @click="toggleSave(detail, 'detail')" />
-        <button class="open" :disabled="isOpeningAny" @click="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')">
-          {{ detail.category === 'Games' ? $t('Play') : $t('Open') }}
-        </button>
-      </motion.aside>
-    </AnimatePresence>
-    <AnimatePresence>
-      <motion.aside
-        v-if="keep || toast" :key="keep ? `keep-${keep.id}` : `${toast?.order ? 'removed' : 'added'}-${toast?.item.id}`" class="notice" :class="{ raised: detail && pinned }" role="status"
-        :initial="showAnimations ? { y: 16, opacity: 0 } : false"
-        :animate="{ y: 0, opacity: 1 }" :exit="showAnimations ? { y: 16, opacity: 0 } : undefined" :transition="flowTransition"
-      >
-        <template v-if="keep">
-          <MiniAppIcon :src="store.logoFor(keep)" :url="keep.url" />
+            <template v-else-if="hasLoadError && !isSearching">
+              <div data-testid="mini-apps-load-error" class="flex flex-col items-center py-6 text-center">
+                <p class="text-sm text-space/60">
+                  {{ $t('Check your connection and try again.') }}
+                </p>
+                <IonButton class="mt-4" @click="loadRemoteApps()">
+                  {{ $t('Try again') }}
+                </IonButton>
+              </div>
+            </template>
+
+            <template v-else-if="!discover && (browse || savedOnly || freshOnly || isSearching)">
+              <template v-for="section in sections" :key="section.kind">
+                <template v-if="section.apps.length">
+                  <p v-if="section.kind !== 'list'" class="text-lg font-bold text-space text-left">
+                    {{ section.kind === 'top' ? $t('Top result') : section.kind === 'results' ? $t('Apps') : section.kind === 'featured' ? $t('Featured Apps') : $t('All Apps') }}
+                  </p>
+                  <div class="rows flex flex-col gap-4 text-left" :class="{ 'top-result': section.kind === 'top' }">
+                    <MiniAppRow
+                      v-for="dapp in section.apps.slice(0, limit)"
+                      :key="dapp.id || dapp.url"
+                      :dapp="dapp"
+                      :catalog="!!dapp.id"
+                      :play="!!dapp.id && library.listings.get(dapp.id)?.category === 'Games'"
+                      :featured="section.kind === 'top'"
+                      :saves="dapp.id && section.kind !== 'top' ? saves(dapp.id) : undefined"
+                      :saved="!!dapp.id && selectedIds.has(dapp.id)"
+                      :highlight="searchQuery.trim()"
+                      :opening="isOpeningUrl(dapp.url)"
+                      :disabled="isOpeningAny"
+                      :button-testid="`${['all', 'list'].includes(section.kind) ? '' : 'featured-'}dapp-button-${toUrlTestId(dapp.url)}`"
+                      :subtitle-testid="`featured-dapp-subtitle-${toUrlTestId(dapp.url)}`"
+                      :icon-loading-testid="`dapp-icon-loading-${toUrlTestId(dapp.url)}`"
+                      @open="openMiniApp(dapp.url, dapp.name, isSearching ? 'search' : 'featured', dapp.id ? library.listings.get(dapp.id) : undefined, isSearching ? 'search' : 'see_all')"
+                      @details="dapp.id && showDetails(dapp.id)"
+                      @menu="openMenu"
+                    />
+                  </div>
+                  <p v-if="section.apps.length > limit" :key="limit" v-more class="loading-more">
+                    <svg class="animate-spin text-sky" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" pathLength="100" stroke-dasharray="75 100" /></svg>{{ $t('Loading more · {shown} of {total}', { shown: limit, total: section.apps.length }) }}
+                  </p>
+                </template>
+              </template>
+              <p v-if="!matching.length && !normalizedSearchUrl" class="text-sm text-space/60 text-center py-6">
+                {{ savedOnly && !isSearching ? $t('Add apps with the heart in the catalog.') : $t('No apps found.') }}
+              </p>
+            </template>
+            <button v-if="discover" class="footer" @click="search">
+              <strong>{{ $t('Looking for something else?') }}</strong>
+              <span>{{ $t('Search, or paste any web app link to open it inside Nimiq Pay.') }}</span>
+            </button>
+          </div>
+        </section>
+      </div>
+
+      <AnimatePresence>
+        <MiniAppDetail
+          v-if="detail" :key="detail.id" v-model:dark="detailDark" v-model:pinned="pinned" :listing="detail" :offset="detailOffset" :transition="flowTransition"
+          @back="back" @open="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')" @toggle="toggleSave(detail, 'detail')"
+          @details="showDetails" @show-group="showGroup" @menu="(app, event) => holdMenu(app, event, 'detail')"
+        />
+      </AnimatePresence>
+      <AnimatePresence mode="wait">
+        <motion.aside
+          v-if="detail && pinned" key="detail-bar" class="detail-bar"
+          :initial="showAnimations ? { y: '100%' } : false" :animate="{ y: 0 }" :exit="showAnimations ? { y: '100%' } : undefined" :transition="flowTransition"
+        >
+          <MiniAppIcon :src="store.logoFor(detail)" :url="detail.url" />
           <span class="min-w-0 mr-auto">
-            <strong>{{ $t('Keep {name} close', { name: keep.name }) }}</strong>
-            <small>{{ $t('Add it to My Apps') }}</small>
+            <strong>{{ detail.name }}</strong>
+            <small>{{ detail.category || library.groupLabels[groupFor(detail)] }}</small>
           </span>
-          <button class="add" :disabled="!library.ready" @click="toggleSave(keep, 'keep_close')">
-            <IonIcon :icon="heartOutline" />{{ $t('Add') }}
+          <MiniAppHeartButton class="heart" :kept="selectedIds.has(detail.id)" :disabled="!library.ready" @click="toggleSave(detail, 'detail')" />
+          <button class="open" :disabled="isOpeningAny" @click="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')">
+            {{ detail.category === 'Games' ? $t('Play') : $t('Open') }}
           </button>
-        </template>
-        <template v-else-if="toast">
-          <MiniAppIcon :src="store.logoFor(toast.item)" :url="toast.item.url" />
-          <span class="min-w-0 mr-auto">
-            <strong>{{ toast.order ? $t('Removed from My Apps') : $t('Added to My Apps') }}</strong>
-            <small>{{ toast.order ? $t('{name} is no longer in My Apps', { name: toast.item.name }) : $t('{name} is on page {page} of My Apps', { name: toast.item.name, page: library.pageOf(toast.item.id) }) }}</small>
-          </span>
-          <button class="action" @click="toast.order ? undo() : viewAdded()">
-            {{ toast.order ? $t('Undo') : $t('View') }}
-          </button>
-        </template>
-      </motion.aside>
-    </AnimatePresence>
-    <div v-if="menu" class="menu-layer" @click="menu = undefined" />
-    <AnimatePresence>
-      <MiniAppMenu
-        v-if="menu" :key="menu.app.url" :app="menu.app" :anchor="menu.anchor" :x="menu.x"
-        :save="menu.listing && (selectedIds.has(menu.listing.id) ? 'remove' : 'add')" :details="!!menu.listing"
-        @details="menu.listing && showDetails(menu.listing.id); menu = undefined"
-        @toggle="menu.listing && toggleFromMenu(menu.listing, menu.source)"
-        @close="menu = undefined"
-      />
-    </AnimatePresence>
+        </motion.aside>
+      </AnimatePresence>
+      <AnimatePresence>
+        <motion.aside
+          v-if="keep || toast" :key="keep ? `keep-${keep.id}` : `${toast?.order ? 'removed' : 'added'}-${toast?.item.id}`" class="notice" :class="{ raised: detail && pinned }" role="status"
+          :initial="showAnimations ? { y: 16, opacity: 0 } : false"
+          :animate="{ y: 0, opacity: 1 }" :exit="showAnimations ? noticeSwipe.exit({ y: 16, opacity: 0 }) : undefined" :transition="flowTransition"
+          drag="x" drag-snap-to-origin @drag-end="noticeSwipe.endSwipe"
+        >
+          <template v-if="keep">
+            <MiniAppIcon :src="store.logoFor(keep)" :url="keep.url" />
+            <span class="min-w-0 mr-auto">
+              <strong>{{ $t('Keep {name} close', { name: keep.name }) }}</strong>
+              <small>{{ $t('Add it to My Apps') }}</small>
+            </span>
+            <button class="add" :disabled="!library.ready" @click="toggleSave(keep, 'keep_close')">
+              <IonIcon :icon="heartOutline" />{{ $t('Add') }}
+            </button>
+          </template>
+          <template v-else-if="toast">
+            <MiniAppIcon :src="store.logoFor(toast.item)" :url="toast.item.url" />
+            <span class="min-w-0 mr-auto">
+              <strong>{{ toast.order ? $t('Removed from My Apps') : $t('Added to My Apps') }}</strong>
+              <small>{{ toast.order ? $t('{name} is no longer in My Apps', { name: toast.item.name }) : $t('{name} is on page {page} of My Apps', { name: toast.item.name, page: library.pageOf(toast.item.id) }) }}</small>
+            </span>
+            <button class="action" @click="toast.order ? undo() : viewAdded()">
+              {{ toast.order ? $t('Undo') : $t('View') }}
+            </button>
+          </template>
+        </motion.aside>
+      </AnimatePresence>
+      <div v-if="menu" class="menu-layer" @click="menu = undefined" />
+      <AnimatePresence>
+        <MiniAppMenu
+          v-if="menu" :key="menu.app.url" :app="menu.app" :anchor="menu.anchor" :x="menu.x"
+          :save="menu.listing && (selectedIds.has(menu.listing.id) ? 'remove' : 'add')" :details="!!menu.listing"
+          @details="menu.listing && showDetails(menu.listing.id); menu = undefined"
+          @toggle="menu.listing && toggleFromMenu(menu.listing, menu.source)"
+          @close="menu = undefined"
+        />
+      </AnimatePresence>
+    </div>
   </IonContent>
 </template>
 
