@@ -647,7 +647,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
     </p>
   </DefineSectionHead>
   <IonContent :scroll-y="false" class="text-center">
-    <div v-show="!detail" class="mini-apps-flow h-full w-full overflow-hidden">
+    <div v-show="!detail" class="mini-apps-flow absolute inset-0 overflow-hidden">
       <section
         ref="catalogScroll" data-testid="mini-apps-flow-apps"
         class="ion-content-scroll-host mini-apps-flow-step h-full overflow-y-auto"
@@ -680,7 +680,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
             @menu="(app, event) => holdMenu(app, event, 'hero')" @impression="(appId, position) => seen(appId, 'hero', position)"
           />
         </div>
-        <div ref="catalogBody" class="catalog-body flex min-h-full w-full flex-col gap-5 px-6 pb-8 text-left" :class="showHero ? 'sheet' : browse ? 'pt-4' : 'top'">
+        <div ref="catalogBody" class="catalog-body flex min-h-full w-full flex-col gap-5 px-6 text-left" :class="showHero ? 'sheet' : browse ? 'pt-4' : 'top'">
           <div v-if="savedOnly || freshOnly" class="saved-head" :class="{ inline: freshOnly }">
             <RoundIconButton :icon="chevronBack" :label="$t('Back')" @click="back" />
             <h1>{{ savedOnly ? $t('All My Apps') : thisWeek.length ? $t('New this week') : $t('Recently added') }}</h1>
@@ -1125,6 +1125,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .round { background: #1f23480c; }
 .rank img, .tiles img { background: white; outline: 1px solid #1f23480f; outline-offset: -1px; }
 .sheet { position: relative; z-index: 2; margin-top: -28px; padding-top: 28px; border-radius: 28px 28px 0 0; background: #f8f8f8; }
+.catalog-body { padding-bottom: calc(var(--ion-safe-area-bottom, 0px) + 32px); }
 .catalog-body > section { margin-bottom: 12px; }
 .section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .section-head h2 { font-size: 20px; font-weight: 800; }
