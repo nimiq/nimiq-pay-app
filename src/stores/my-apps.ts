@@ -6,7 +6,7 @@ import { useEventListener, useIntervalFn } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import * as v from 'valibot'
 import { computed, onScopeDispose, ref, shallowRef, watchEffect } from 'vue'
-import { i18n } from '@/i18n/i18n-setup'
+import { i18n, withoutContext } from '@/i18n/i18n-setup'
 import { isTestnet } from '@/lib'
 import { trackMyAppsMetric } from '@/lib/analytics'
 import { sha256Hex } from '@/lib/crypto'
@@ -158,7 +158,7 @@ export const useMyApps = defineStore('my-apps', () => {
   const catalog = useMiniAppCatalog()
   const groupLabels = computed(() => ({
     'Pay': i18n.t('Pay'),
-    'Save': i18n.t('Save'),
+    'Save': withoutContext(i18n.t('Save (Mini App category)')),
     'Earn': i18n.t('Earn'),
     'Other apps': i18n.t('Other apps'),
   }))

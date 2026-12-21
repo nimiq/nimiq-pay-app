@@ -244,10 +244,14 @@ msgid "Alias (optional)"
 msgstr ""
 
 #: src/components/NimWithdraw.vue:63
+msgid "All"
+msgstr ""
+
+#: src/components/MiniAppTypeFilter.vue:22
 #: src/modals/MiniAppsModal.vue:154
 #: src/modals/MiniAppsModal.vue:257
 #: src/modals/MiniAppsModal.vue:56
-msgid "All"
+msgid "All (filter)"
 msgstr ""
 
 #: src/modals/MiniAppsModal.vue:248
@@ -2223,8 +2227,11 @@ msgstr ""
 #: src/components/NimAddressInput.vue:61
 #: src/components/WithdrawalAddressList.vue:18
 #: src/modals/AutoDepositThresholdModal.vue:22
-#: src/stores/my-apps.ts:161
 msgid "Save"
+msgstr ""
+
+#: src/stores/my-apps.ts:161
+msgid "Save (Mini App category)"
 msgstr ""
 
 #: src/components/MyApps.vue:117

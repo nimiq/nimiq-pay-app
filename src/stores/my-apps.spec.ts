@@ -4,6 +4,7 @@ import { flushPromises } from '@vue/test-utils'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive } from 'vue'
+import { i18n } from '@/i18n/i18n-setup'
 import { sha256Hex } from '@/lib/crypto'
 import { artwork, CATALOG, groupFor, parseSnapshot, useMyApps } from './my-apps'
 
@@ -238,6 +239,17 @@ describe('my Apps', () => {
     expect(store.pages.map(page => page.length)).toEqual([1, 2])
     store.move(id, CATALOG)
     expect(store.pages.map(page => page.map(item => item.id))).toEqual([[id, CATALOG], [id === swap ? shop : swap]])
+  })
+
+  it('labels the Save category apart from the Save button', () => {
+    const store = useMyApps()
+    expect(store.groupLabels.Save).toBe('Save')
+    i18n.setLocaleMessage('es', { 'Save': 'Guardar', 'Save (Mini App category)': 'Ahorrar' })
+    i18n.locale = 'es'
+    expect(store.groupLabels.Save).toBe('Ahorrar')
+    i18n.setLocaleMessage('es', { 'Save (Mini App category)': 'Ahorrar (categoría de Mini App)' })
+    expect(store.groupLabels.Save).toBe('Ahorrar')
+    i18n.locale = 'en'
   })
 
   it('excludes games from financial picks and prefers wide artwork', () => {

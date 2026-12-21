@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { MiniAppType } from '@/stores/mini-apps'
 import { computed } from 'vue'
+import { withoutContext } from '@/i18n/i18n-setup'
 
 export type TypeFilterValue = 'all' | MiniAppType
 
 const model = defineModel<TypeFilterValue>({ required: true })
 
-const options: { label: string, value: TypeFilterValue }[] = [
-  { label: 'All', value: 'all' },
+const options: { label?: string, value: TypeFilterValue }[] = [
+  { value: 'all' },
   { label: 'Nimiq', value: 'nimiq' },
   { label: 'EVM', value: 'evm' },
 ]
@@ -47,7 +48,7 @@ const sliderBackground = computed(() => {
           :class="model === option.value ? 'text-white' : 'text-space/50'"
           @click="model = option.value"
         >
-          {{ option.label }}
+          {{ option.label ?? withoutContext($t('All (filter)')) }}
         </button>
       </li>
     </ul>

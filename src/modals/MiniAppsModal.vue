@@ -28,7 +28,7 @@ import { useDevice } from '@/composables/useDevice'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { useModal } from '@/composables/useModal'
 import { useSwipeDismiss } from '@/composables/useSwipeDismiss'
-import { i18n } from '@/i18n/i18n-setup'
+import { i18n, withoutContext } from '@/i18n/i18n-setup'
 import { trackMyAppsMetric } from '@/lib/analytics'
 import { launchMiniApp, openingMiniAppUrl, warmUpWeb3ProviderScript } from '@/lib/mini-app-launcher'
 import { StatusBarColor } from '@/lib/status-bar-color'
@@ -695,7 +695,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
             <template v-if="freshOnly">
               <div class="chips">
                 <button :aria-pressed="!category" @click="category = ''">
-                  {{ $t('All') }}
+                  {{ withoutContext($t('All (filter)')) }}
                 </button>
                 <button v-for="group in groups" :key="group" :aria-pressed="group === category" @click="category = group">
                   {{ group === 'Other apps' ? $t('Other') : library.groupLabels[group] }}
@@ -793,7 +793,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
               </div>
               <div class="chips">
                 <button :aria-pressed="!category" @click="category = ''">
-                  {{ $t('All') }} · {{ inCatalog.length }}
+                  {{ withoutContext($t('All (filter)')) }} · {{ inCatalog.length }}
                 </button>
                 <template v-for="[group, items] in grouped" :key="group">
                   <button v-if="items.length" :aria-pressed="group === category" @click="category = group">
@@ -896,7 +896,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
             </div>
             <div v-if="(category || selectedType) && typeCounts.size && !freshOnly" class="chips">
               <button :aria-pressed="!selectedType" @click="selectedType = ''">
-                {{ $t('All') }} <span>{{ current.length }}</span>
+                {{ withoutContext($t('All (filter)')) }} <span>{{ current.length }}</span>
               </button>
               <button v-for="[type, count] in typeCounts" :key="type" :aria-pressed="type === selectedType" @click="selectedType = type">
                 {{ type }} <span>{{ count }}</span>
