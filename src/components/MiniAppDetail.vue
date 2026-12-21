@@ -4,7 +4,7 @@ import type { Listing } from '@/stores/mini-app-catalog'
 import type { Group } from '@/stores/my-apps'
 import { Browser } from '@capacitor/browser'
 import { IonIcon } from '@ionic/vue'
-import { useIntersectionObserver } from '@vueuse/core'
+import { useElementSize, useIntersectionObserver } from '@vueuse/core'
 import { chevronBack, heart, heartOutline, play, shareOutline } from 'ionicons/icons'
 import { motion } from 'motion-v'
 import { computed, shallowRef, useTemplateRef } from 'vue'
@@ -32,6 +32,9 @@ const library = useMyApps()
 const scroll = useTemplateRef('scroll')
 const hero = useTemplateRef('hero')
 const actions = useTemplateRef('actions')
+const scrim = useTemplateRef('scrim')
+const { height: scrimHeight } = useElementSize(scrim)
+const belowScrim = computed(() => `-${scrimHeight.value}px 0px 0px 0px`)
 const aboutOpen = shallowRef(false)
 
 useIntersectionObserver(hero, (entries) => {
@@ -40,7 +43,7 @@ useIntersectionObserver(hero, (entries) => {
 useIntersectionObserver(actions, (entries) => {
   const entry = entries.at(-1)
   pinned.value = !!entry && !entry.isIntersecting && entry.boundingClientRect.bottom < (entry.rootBounds?.top ?? 0)
-}, { root: scroll })
+}, { root: scroll, rootMargin: belowScrim })
 
 const kept = computed(() => library.saved.some(item => item.id === props.listing.id))
 const saves = computed(() => library.stats.get(props.listing.id)?.activeSaves ?? 0)
@@ -68,7 +71,7 @@ const related = computed(() => {
     :initial="app.showAnimations && offset ? { x: offset, opacity: 0.65 } : false" :animate="{ x: 0, opacity: 1 }" :exit="app.showAnimations ? { opacity: 0, scale: 0.97 } : undefined"
     :transition="transition"
   >
-    <div class="scrim" :class="{ show: !dark }" />
+    <div ref="scrim" class="scrim" :class="{ show: !dark }" />
     <article ref="hero" class="detail-hero">
       <MiniAppIcon class="art" :src="artwork(listing)" :url="listing.url" />
       <div class="detail-top">
