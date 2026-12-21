@@ -854,7 +854,7 @@ describe('useSyncTransactions', () => {
       const { useSyncTransactions } = await import('./transactions')
       await useSyncTransactions().updateTransactionHistory()
 
-      expect(state.saveTransactions).toHaveBeenCalledWith([expect.objectContaining({ hash: 'retire-1', title: 'Retire Stake' })])
+      expect(state.saveNewTransactions).toHaveBeenCalledWith([expect.objectContaining({ hash: 'retire-1', title: 'Retire Stake' })])
       expect(state.addReceiptTransactions).not.toHaveBeenCalledWith([expect.objectContaining({ hash: 'retire-1' })], expect.anything())
     })
 
@@ -878,7 +878,7 @@ describe('useSyncTransactions', () => {
       const { useSyncTransactions } = await import('./transactions')
       await useSyncTransactions().updateTransactionHistory()
 
-      expect(state.saveTransactions).not.toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ hash: 'remove-1' })]))
+      expect(state.saveNewTransactions).not.toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ hash: 'remove-1' })]))
       expect(state.addReceiptTransactions).not.toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ hash: 'remove-1' })]), expect.anything())
     })
 
@@ -901,7 +901,7 @@ describe('useSyncTransactions', () => {
       const { useSyncTransactions } = await import('./transactions')
       await useSyncTransactions().updateTransactionHistory()
 
-      expect(state.saveTransactions).not.toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ hash: 'retire-1' })]))
+      expect(state.saveNewTransactions).not.toHaveBeenCalledWith(expect.arrayContaining([expect.objectContaining({ hash: 'retire-1' })]))
     })
 
     it.each(['pending HTLC', 'replaced HTLC', 'replaced wallet'])('ingests the first page independently of %s and stalled older pages', async (scenario) => {
@@ -1241,7 +1241,7 @@ describe('useSyncTransactions', () => {
       )
     })
 
-    it('routes withdrawal txs to saveTransactions as withdrawals when recipient is a known top-up sender', async () => {
+    it('routes withdrawal txs to saveNewTransactions as withdrawals when recipient is a known top-up sender', async () => {
       const signer = { address: 'NQ22 TEST FUNDED REMOTE ADDRESS' }
       state.getAllRemoteSigners.mockResolvedValue([{ address: createAddress(signer.address) }] as any)
       const withdrawalTx = {
@@ -1270,7 +1270,7 @@ describe('useSyncTransactions', () => {
       })
       const { useSyncTransactions } = await import('./transactions')
       await useSyncTransactions().updateTransactionHistory()
-      expect(state.saveTransactions).toHaveBeenCalledWith([expect.objectContaining({
+      expect(state.saveNewTransactions).toHaveBeenCalledWith([expect.objectContaining({
         hash: 'withdrawal-hash',
         validityStartHeight: 100,
         transfer: Transfer.UserPayment,
@@ -1303,7 +1303,7 @@ describe('useSyncTransactions', () => {
       expect(state.toUnknownPaymentToMerchantTransaction).toHaveBeenCalledWith(
         expect.objectContaining({ transactionHash: 'unknown-hash' }),
       )
-      expect(state.saveTransactions).toHaveBeenCalledWith([expect.objectContaining({ hash: 'unknown-hash' })])
+      expect(state.saveNewTransactions).toHaveBeenCalledWith([expect.objectContaining({ hash: 'unknown-hash' })])
     })
 
     it('routes BTC_LN swap to toUnknownPaymentToMerchantTransaction with Rail.BitcoinLightning', async () => {
@@ -1421,7 +1421,7 @@ describe('useSyncTransactions', () => {
 
     beforeEach(() => {
       state.addReceiptTransactions.mockResolvedValue(true)
-      state.saveTransactions.mockResolvedValue(true)
+      state.saveNewTransactions.mockResolvedValue(true)
     })
 
     it('fetches local history from one batch before the cursor after a complete run', async () => {

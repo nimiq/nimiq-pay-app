@@ -10,10 +10,10 @@ import { useLogger } from '@/composables/useLogger'
 
 import { useTransactionSearch } from '@/composables/useTransactionSearch'
 import { i18n } from '@/i18n/i18n-setup'
-import { trackSwapCompleted, trackSwapFailed } from '@/lib/analytics'
+import { trackHistorySyncKeptStoredTxs, trackSwapCompleted, trackSwapFailed } from '@/lib/analytics'
 import { Asset, Chain } from '@/lib/assets'
 import { isMockEnabled } from '@/lib/mock-mode'
-import { SQLQuery, UPSERT_POLYGON_HISTORY_TX } from '@/lib/sql-queries'
+import { INSERT_TX_IF_MISSING, selectStoredTxHashes, SQLQuery, UPSERT_POLYGON_HISTORY_TX } from '@/lib/sql-queries'
 import { waitForSwapPreimage } from '@/lib/swap-preimage'
 import { startSwapSettlement, startSwapStep, trackFundingProof } from '@/lib/swap-telemetry'
 import { getSignedTx, toAccountType } from '@/lib/tx'
@@ -163,14 +163,14 @@ export const useTransactions = defineStore('transactions', () => {
   }
 
   // executeSet rolls back the whole chunk when one row fails, so retry its rows one by one to keep the valid ones.
-  async function upsertTxs<T extends Transaction>(txs: T[]): Promise<T[]> {
+  async function upsertTxs<T extends Transaction>(txs: T[], statement: string = SQLQuery.UpsertTx): Promise<T[]> {
     logger.log(`📚 Upsert-ing ${txs.length} transactions`, txs.map(tx => tx.hash))
     const written: T[] = []
     let firstError: unknown
     for (let start = 0; start < txs.length; start += UPSERT_CHUNK_SIZE) {
       const chunk = txs.slice(start, start + UPSERT_CHUNK_SIZE)
       try {
-        await runSet(chunk.map(tx => ({ statement: SQLQuery.UpsertTx, values: getUpsertTxValues(tx) })))
+        await runSet(chunk.map(tx => ({ statement, values: getUpsertTxValues(tx) })))
         written.push(...chunk)
         continue
       }
@@ -178,7 +178,7 @@ export const useTransactions = defineStore('transactions', () => {
         firstError ??= batchError
         logger.error(`📚 Batch upsert of ${chunk.length} transactions failed, retrying one by one`, batchError)
       }
-      const results = await Promise.allSettled(chunk.map(tx => run(SQLQuery.UpsertTx, getUpsertTxValues(tx))))
+      const results = await Promise.allSettled(chunk.map(tx => run(statement, getUpsertTxValues(tx))))
       chunk.forEach((tx, index) => {
         const result = results[index]
         if (result.status === 'fulfilled')
@@ -888,12 +888,24 @@ export const useTransactions = defineStore('transactions', () => {
     return written.length === receipts.length
   }
 
-  async function saveTransactions(txs: ExternalTransaction[]) {
-    if (!txs.length)
+  async function saveNewTransactions(txs: ExternalTransaction[]) {
+    const storedHashes = new Set<string>()
+    for (let start = 0; start < txs.length; start += UPSERT_CHUNK_SIZE) {
+      const hashes = txs.slice(start, start + UPSERT_CHUNK_SIZE).map(tx => tx.hash)
+      for (const { hash } of await query<{ hash: string }[]>(selectStoredTxHashes(hashes.length), hashes))
+        storedHashes.add(hash)
+    }
+    if (storedHashes.size) {
+      logger.log(`📚 Skipping ${storedHashes.size} already stored transactions`)
+      trackHistorySyncKeptStoredTxs({ count: storedHashes.size })
+    }
+    const newTxs = txs.filter(tx => !storedHashes.has(tx.hash))
+    if (!newTxs.length)
       return true
-    const written = await upsertTxs(txs)
-    addTransactions(written)
-    return written.length === txs.length
+    const written = await upsertTxs(newTxs, INSERT_TX_IF_MISSING)
+    const cachedHashes = new Set(transactions.value.map(tx => tx.hash))
+    addTransactions(written.filter(tx => !cachedHashes.has(tx.hash)))
+    return written.length === newTxs.length
   }
 
   async function addPaymentToMerchantTransaction(tx: MerchantTransaction) {
@@ -1138,7 +1150,7 @@ export const useTransactions = defineStore('transactions', () => {
     sendTx,
     restorePendingOutgoingTransactions,
     addReceiptTransactions,
-    saveTransactions,
+    saveNewTransactions,
     addPaymentToMerchantTransaction,
     addPolygonHistoryTransaction,
     addPolygonSwapTransactionWithRecovery,

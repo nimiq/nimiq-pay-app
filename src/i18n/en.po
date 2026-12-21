@@ -499,8 +499,8 @@ msgstr ""
 msgid "Catalog widgets"
 msgstr ""
 
-#: src/components/MiniAppDetail.vue:51
-#: src/components/MiniAppDetail.vue:82
+#: src/components/MiniAppDetail.vue:53
+#: src/components/MiniAppDetail.vue:90
 msgid "Category"
 msgstr ""
 
@@ -1528,8 +1528,8 @@ msgstr ""
 msgid "My Apps"
 msgstr ""
 
-#: src/components/MiniAppDetail.vue:50
-#: src/components/MiniAppDetail.vue:80
+#: src/components/MiniAppDetail.vue:52
+#: src/components/MiniAppDetail.vue:88
 #: src/components/PaymentPreview.vue:85
 #: src/components/TransactionDetails.vue:46
 #: src/lib/mini-app-confirmation.ts:245
@@ -1588,7 +1588,7 @@ msgstr ""
 msgid "NFC is not supported on this device"
 msgstr ""
 
-#: src/stores/sync/remote-signers.ts:76
+#: src/stores/sync/remote-signers.ts:94
 #: src/stores/transactions.ts:371
 msgid "Nimiq network unavailable"
 msgstr ""
@@ -1788,7 +1788,7 @@ msgstr ""
 msgid "Pay Bitcoin Lightning"
 msgstr ""
 
-#: src/components/MiniAppDetail.vue:50
+#: src/components/MiniAppDetail.vue:52
 msgid "Pay with"
 msgstr ""
 
@@ -2114,6 +2114,10 @@ msgstr ""
 #: src/lib/mini-app-confirmation.ts:331
 #: src/lib/mini-app-confirmation.ts:92
 msgid "Recipient"
+msgstr ""
+
+#: src/components/TheHomeAmounts.vue:67
+msgid "recovering"
 msgstr ""
 
 #: src/components/BackupNotification.vue:16
@@ -3005,8 +3009,8 @@ msgstr ""
 
 #: src/lib/swap-preimage.ts:39
 #: src/lib/swap-preimage.ts:58
-#: src/stores/sync/remote-signers.ts:82
-#: src/stores/sync/remote-signers.ts:95
+#: src/stores/sync/remote-signers.ts:100
+#: src/stores/sync/remote-signers.ts:113
 #: src/stores/transactions.ts:356
 #: src/stores/transactions.ts:375
 #: src/stores/transactions.ts:386
@@ -3045,7 +3049,7 @@ msgstr ""
 msgid "Web address"
 msgstr ""
 
-#: src/components/MiniAppDetail.vue:78
+#: src/components/MiniAppDetail.vue:86
 msgid "Website"
 msgstr ""
 

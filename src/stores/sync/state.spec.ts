@@ -1,6 +1,6 @@
 import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { resetSyncState, state, stubNimiqGlobal } from './__tests__/setup'
+import { createAddress, resetSyncState, state, stubNimiqGlobal } from './__tests__/setup'
 
 describe('useSyncState', () => {
   beforeEach(() => {
@@ -105,6 +105,25 @@ describe('useSyncState', () => {
     store.pendingRemoteDrainTxs.length = 0
     store.pendingHtlcCreationTransactions.push({ transactionHash: 'c' } as any)
     expect(store.isTransactionPending).toBe(true)
+  })
+
+  it('keeps an included HTLC creation pending until its HTLC is the active signer', async () => {
+    const { useSyncState } = await import('./state')
+    const store = useSyncState()
+    store.pendingHtlcCreationTransactions.push({ transactionHash: 'extension', state: 'included', recipient: 'NQ34 TEST EXTENSION', timestamp: 200_000 } as any)
+
+    expect(store.isTransactionPending).toBe(true)
+
+    state.remoteAddress = createAddress('NQ34 TEST EXTENSION')
+    expect(store.isTransactionPending).toBe(false)
+  })
+
+  it('treats an included HTLC creation older than the active signer as resolved', async () => {
+    const { useSyncState } = await import('./state')
+    const store = useSyncState()
+    store.pendingHtlcCreationTransactions.push({ transactionHash: 'old', state: 'included', recipient: 'NQ33 OLD SIGNER', timestamp: 50_000 } as any)
+
+    expect(store.isTransactionPending).toBe(false)
   })
 
   it('increments wallet generation while preserving only same-context pending state', async () => {
