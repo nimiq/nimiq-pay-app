@@ -40,6 +40,10 @@ const IOS_PRESENT_TRANSITION_MS = 600
 export const openingMiniAppUrl = ref<string | null>(null)
 let cancelOpening: (() => void) | null = null
 
+export function isOpeningMiniApp(url: string): boolean {
+  return openingMiniAppUrl.value === normalizeMiniAppUrl(url)
+}
+
 export function cancelMiniAppLaunch() {
   cancelOpening?.()
 }

@@ -813,6 +813,28 @@ describe('mini apps modal', () => {
     await flushPromises()
   })
 
+  it('spins the detail Open button while that Mini App opens', async () => {
+    const deferred = createDeferred<{ id: string }>()
+    openWebView.mockImplementationOnce(() => deferred.promise)
+    const wrapper = mountModal()
+    await flushPromises()
+    await wrapper.get('[aria-label="Search"]').trigger('click')
+    await wrapper.get('input').setValue('Roundtrip')
+    await flushPromises()
+    await wrapper.get('[data-testid="featured-dapp-button-https-roundtrip-example"]').trigger('click')
+    const open = wrapper.get('.detail .actions .open')
+    expect(open.find('.spinner').exists()).toBe(false)
+
+    await open.trigger('click')
+    await flushPromises()
+
+    expect(open.attributes('aria-busy')).toBe('true')
+    expect(open.find('.spinner').exists()).toBe(true)
+
+    deferred.resolve({ id: 'main-webview' })
+    await flushPromises()
+  })
+
   it('unlocks and removes loading indicator when opening fails', async () => {
     openWebView.mockRejectedValueOnce(new Error('open failed'))
 

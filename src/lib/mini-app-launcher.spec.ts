@@ -273,6 +273,22 @@ describe('mini-app-launcher', () => {
     expect(openingMiniAppUrl.value).toBeNull()
   })
 
+  it('matches the opening Mini App by normalized URL', async () => {
+    const { launchMiniApp, isOpeningMiniApp } = await importLauncher()
+    const deferred = createDeferred<{ id: string }>()
+    openWebView.mockImplementationOnce(() => deferred.promise)
+
+    expect(isOpeningMiniApp('https://app.uniswap.org')).toBe(false)
+    const pending = launchMiniApp({ url: 'https://app.uniswap.org', source: 'deeplink' })
+    await Promise.resolve()
+
+    expect(isOpeningMiniApp('app.uniswap.org')).toBe(true)
+    expect(isOpeningMiniApp('https://polymarket.com')).toBe(false)
+
+    deferred.resolve({ id: MAIN_WEBVIEW_ID })
+    await pending
+  })
+
   it('shows toast and skips webview when url is invalid', async () => {
     const { launchMiniApp } = await importLauncher()
 

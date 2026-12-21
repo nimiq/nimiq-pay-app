@@ -8,6 +8,7 @@ import { useElementSize, useIntersectionObserver } from '@vueuse/core'
 import { chevronBack, heart, heartOutline, play, shareOutline } from 'ionicons/icons'
 import { motion } from 'motion-v'
 import { computed, shallowRef, useTemplateRef } from 'vue'
+import LoadingSpinnerIcon from '@/components/icons/loading-spinner.vue'
 import MiniAppHeartButton from '@/components/MiniAppHeartButton.vue'
 import MiniAppIcon from '@/components/MiniAppIcon.vue'
 import { formatCount } from '@/components/MiniAppSaveCount.vue'
@@ -15,7 +16,7 @@ import RoundIconButton from '@/components/RoundIconButton.vue'
 import { vHold } from '@/composables/hold'
 import { i18n } from '@/i18n/i18n-setup'
 import { shareMiniApp } from '@/lib/mini-app-deeplink'
-import { openingMiniAppUrl } from '@/lib/mini-app-launcher'
+import { isOpeningMiniApp, openingMiniAppUrl } from '@/lib/mini-app-launcher'
 import { safeHostname } from '@/lib/url-safety'
 import { useApp } from '@/stores/app'
 import { useMiniApps } from '@/stores/mini-apps'
@@ -86,8 +87,9 @@ const related = computed(() => {
         </span>
       </div>
       <div ref="actions" class="actions">
-        <button class="open" :disabled="openingMiniAppUrl !== null" @click="emit('open')">
-          <IonIcon v-if="listing.category === 'Games'" :icon="play" />{{ listing.category === 'Games' ? $t('Play') : $t('Open') }}
+        <button class="open" :disabled="openingMiniAppUrl !== null" :aria-busy="isOpeningMiniApp(listing.url)" @click="emit('open')">
+          <LoadingSpinnerIcon v-if="isOpeningMiniApp(listing.url)" class="size-[18px]" />
+          <IonIcon v-else-if="listing.category === 'Games'" :icon="play" />{{ listing.category === 'Games' ? $t('Play') : $t('Open') }}
         </button>
         <MiniAppHeartButton
           class="heart" :kept="kept" :class="{ press: app.showAnimations }" data-testid="detail-heart" :disabled="!library.ready" @click="emit('toggle')"
@@ -184,7 +186,7 @@ const related = computed(() => {
 .identity small { display: block; margin-top: 2px; font-size: 15px; color: #ffffffb3; }
 .actions { display: flex; align-items: center; gap: 12px; }
 .open { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; height: 52px; padding: 0 24px; border-radius: 999px; background: var(--radial-gradient-light-blue); color: white; font-size: 17px; font-weight: 700; }
-.open:disabled { opacity: .6; }
+.open:disabled:not([aria-busy=true]) { opacity: .6; }
 .round.heart { width: 52px; height: 52px; font-size: 22px; background: #ffffff24; color: white; transition: background-color .2s ease-out, color .2s ease-out; }
 .round.press { transition: transform .22s ease-out, background-color .2s ease-out, color .2s ease-out; }
 .press:active:not(:disabled) { transform: scale(.82); }

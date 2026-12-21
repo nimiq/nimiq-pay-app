@@ -5,13 +5,14 @@ import { IonIcon } from '@ionic/vue'
 import { useIntersectionObserver, useIntervalFn } from '@vueuse/core'
 import { informationCircleOutline, play } from 'ionicons/icons'
 import { computed, shallowRef, useTemplateRef, watch } from 'vue'
+import LoadingSpinnerIcon from '@/components/icons/loading-spinner.vue'
 import MiniAppHeartButton from '@/components/MiniAppHeartButton.vue'
 import MiniAppIcon from '@/components/MiniAppIcon.vue'
 import MiniAppSaveCount from '@/components/MiniAppSaveCount.vue'
 import RoundIconButton from '@/components/RoundIconButton.vue'
 import { vHold } from '@/composables/hold'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
-import { openingMiniAppUrl } from '@/lib/mini-app-launcher'
+import { isOpeningMiniApp, openingMiniAppUrl } from '@/lib/mini-app-launcher'
 import { useApp } from '@/stores/app'
 import { artwork, groupFor, tagline, useMyApps } from '@/stores/my-apps'
 
@@ -85,8 +86,9 @@ function endSwipe(event: TouchEvent) {
       {{ library.kind(hero) }}
     </p>
     <div class="flex gap-3 items-center">
-      <button class="primary" :disabled="openingMiniAppUrl !== null" @click="emit('open', hero)">
-        <IonIcon v-if="hero.category === 'Games'" :icon="play" />{{ hero.category === 'Games' ? $t('Play') : $t('Open') }}
+      <button class="primary" :disabled="openingMiniAppUrl !== null" :aria-busy="isOpeningMiniApp(hero.url)" @click="emit('open', hero)">
+        <LoadingSpinnerIcon v-if="isOpeningMiniApp(hero.url)" class="size-[18px]" />
+        <IonIcon v-else-if="hero.category === 'Games'" :icon="play" />{{ hero.category === 'Games' ? $t('Play') : $t('Open') }}
       </button>
       <MiniAppHeartButton :kept="kept" :class="{ press: app.showAnimations }" :disabled="!library.ready" @click="emit('toggle', hero)" />
       <RoundIconButton :icon="informationCircleOutline" :label="$t('About')" @click="emit('details', hero.id)" />

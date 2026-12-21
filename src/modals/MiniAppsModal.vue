@@ -14,6 +14,7 @@ import { animate, AnimatePresence, motion, stagger } from 'motion-v'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import CatalogHero from '@/components/CatalogHero.vue'
+import LoadingSpinnerIcon from '@/components/icons/loading-spinner.vue'
 import MiniAppDetail from '@/components/MiniAppDetail.vue'
 import MiniAppHeartButton from '@/components/MiniAppHeartButton.vue'
 import MiniAppIcon from '@/components/MiniAppIcon.vue'
@@ -834,8 +835,8 @@ function toggleFromMenu(listing: Listing, source: Source) {
                         <small>{{ tagline(app) }}</small>
                       </span>
                     </button>
-                    <button class="open" :disabled="isOpeningAny" @click="openMiniApp(app.url, app.name, 'featured', app, 'rail')">
-                      {{ $t('Open') }}
+                    <button class="open" :disabled="isOpeningAny" :aria-busy="isOpeningUrl(app.url)" @click="openMiniApp(app.url, app.name, 'featured', app, 'rail')">
+                      <LoadingSpinnerIcon v-if="isOpeningUrl(app.url)" class="size-4" />{{ $t('Open') }}
                     </button>
                   </article>
                 </div>
@@ -1038,8 +1039,8 @@ function toggleFromMenu(listing: Listing, source: Source) {
             <small>{{ detail.category || library.groupLabels[groupFor(detail)] }}</small>
           </span>
           <MiniAppHeartButton class="heart" :kept="selectedIds.has(detail.id)" :disabled="!library.ready" @click="toggleSave(detail, 'detail')" />
-          <button class="open" :disabled="isOpeningAny" @click="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')">
-            {{ detail.category === 'Games' ? $t('Play') : $t('Open') }}
+          <button class="open" :disabled="isOpeningAny" :aria-busy="isOpeningUrl(detail.url)" @click="openMiniApp(detail.url, detail.name, 'featured', detail, 'detail')">
+            <LoadingSpinnerIcon v-if="isOpeningUrl(detail.url)" class="size-4" />{{ detail.category === 'Games' ? $t('Play') : $t('Open') }}
           </button>
         </motion.aside>
       </AnimatePresence>
@@ -1180,7 +1181,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .top-result { background: white; border-radius: 16px; box-shadow: 0 3px 14px #1f234815; padding: 14px; }
 .top { padding-top: calc(var(--ion-safe-area-top, 0px) + 24px); }
 .open { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; height: 52px; padding: 0 24px; border-radius: 999px; background: var(--radial-gradient-light-blue); color: white; font-size: 17px; font-weight: 700; }
-.open:disabled { opacity: .6; }
+.open:disabled:not([aria-busy=true]) { opacity: .6; }
 .round.heart { width: 52px; height: 52px; font-size: 22px; background: #ffffff24; color: white; transition: background-color .2s ease-out, color .2s ease-out; }
 .heart.kept :deep(ion-icon) { animation: pop .35s cubic-bezier(0.175,0.885,0.32,1.275); }
 @keyframes pop { from { transform: scale(.4); } }
