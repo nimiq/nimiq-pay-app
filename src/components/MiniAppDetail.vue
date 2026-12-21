@@ -101,7 +101,7 @@ const related = computed(() => {
         <IonIcon :icon="heart" class="text-[#ff6b3d]" />{{ $t('In your My Apps, page {page}', { page: library.pageOf(listing.id) }) }}
       </p>
       <p v-else-if="saves" class="hint">
-        <IonIcon :icon="heartOutline" />{{ $t('{count} people keep it in My Apps', { count: formatCount(saves, app.language) }) }}
+        <IonIcon :icon="heartOutline" />{{ $tc('{count} person keeps it in My Apps | {count} people keep it in My Apps', saves, { count: formatCount(saves, app.language) }) }}
       </p>
     </article>
     <div class="detail-body">

@@ -24,6 +24,11 @@ function translate(value: string, params: Record<string, unknown> = {}) {
   return Object.entries(params).reduce((text, [key, replacement]) => text.replace(`{${key}}`, String(replacement)), value)
 }
 
+function translatePlural(value: string, count: number, params: Record<string, unknown> = {}) {
+  const [one, other = one] = value.split(' | ')
+  return translate(count === 1 ? one! : other, params)
+}
+
 function miniAppsResponse() {
   return {
     status: 200,
@@ -269,7 +274,7 @@ function mountModal(component: Component = MiniAppsModal, props: Record<string, 
     props,
     global: {
       plugins: [createPinia()],
-      mocks: { $t: translate },
+      mocks: { $t: translate, $tc: translatePlural },
       stubs: {
         IonContent: {
           props: { scrollY: { type: Boolean, default: true } },
@@ -499,6 +504,18 @@ describe('mini apps modal', () => {
     await wrapper.get('.tabs button').trigger('click')
     expect(wrapper.find('.list-bar').exists()).toBe(false)
     expect(wrapper.text()).toContain('Browse by category')
+    wrapper.unmount()
+  })
+
+  it('counts one saved Mini App in the singular in All My Apps', async () => {
+    const wrapper = mountModal(MiniAppsModal, { view: 'saved' })
+    await flushPromises()
+    useMyApps().toggle('evm/1inch', 'detail')
+    await flushPromises()
+    expect(wrapper.text()).toContain('1 app in My Apps')
+    useMyApps().toggle('evm/uniswap', 'detail')
+    await flushPromises()
+    expect(wrapper.text()).toContain('2 apps in My Apps')
     wrapper.unmount()
   })
 

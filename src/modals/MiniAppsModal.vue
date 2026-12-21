@@ -736,7 +736,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
               </button>
             </div>
             <p v-if="savedOnly" class="saved-count">
-              <IonIcon :icon="heart" class="text-[#ff6b3d]" />{{ $t('{count} apps in My Apps', { count: library.saved.length }) }}
+              <IonIcon :icon="heart" class="text-[#ff6b3d]" />{{ $tc('{count} app in My Apps | {count} apps in My Apps', library.saved.length, { count: library.saved.length }) }}
               <span class="ml-auto">{{ $t('A–Z') }}</span>
             </p>
             <template v-if="searching && !isSearching && !savedOnly">
