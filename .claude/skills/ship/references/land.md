@@ -14,7 +14,7 @@ Track progress in `<repo>/.claude/worktrees/.ship/<ISSUE>/state.md`, same as `sh
 2. Step 4 (rebase onto `origin/main`). Then `git submodule update --init --recursive` and `pnpm install --frozen-lockfile`: `main` may have moved pin or lockfile.
 3. Check fix survived: `git range-diff origin/main..<old-head> origin/main..HEAD` shows only context changes, and PR's own hunks read right on new tree.
 4. Step 6 delta review only if resolution edited non-test source, or files merged from `main` overlap PR's hunks.
-5. Step 7 in full: checks, push, `gh pr checks <n> --watch` until done. Never report while CI runs.
+5. Step 7 in full: checks, push, `gh pr checks <n> --watch` until done. Never report while CI runs. Then PR body: "Updating an existing body" in `references/pr.md`.
 6. PR has no Before/After table and change device-testable → step 8's device run too.
 7. Step 9, then one verdict line: conflicts resolved in which files, CI result, whether delta review and device run happened (and why not).
 
@@ -36,12 +36,12 @@ Track progress in `<repo>/.claude/worktrees/.ship/<ISSUE>/state.md`, same as `sh
 6. **Delta review:** run repo `reviewer` agent on changes since last-reviewed commit, with brief in `references/review.md`, round N, prior findings. Fix `Important` findings. Budget: 3 rounds (SKILL.md phase 5); each new batch of outside review feedback gets own 3. Open finding goes under **Blocked on me** in plain words: what user or Mini App sees, plus concrete fix, so answer can be "fix it".
 7. **Checks:** run lint, typecheck, tests in worktree. Push (rebased branch: force-push per step 4). Then `gh pr checks <n> --watch`. Fix failures caused by this PR. Failures also on `main`: link failing main run, don't fix here.
 8. **Description and evidence:**
-   - Body matches current diff.
+   - Body matches current diff: "Updating an existing body" in `references/pr.md`, after every push.
    - `Closes` vs `Refs` right: `Closes` only if PR fully fixes issue.
    - Impact matrix still true.
    - No Before/After table and change device-testable → run SKILL.md phase 7 now, don't ask.
    - Behavior changed since screenshots → retake (SKILL.md phase 7, incl. screenshot check), re-upload (`references/pr.md`).
-   - `READY TO MERGE` needs device evidence for current head whenever behavior changed. Never list missing device test under Found instead.
+   - `READY TO MERGE` needs device evidence for current head whenever behavior changed. Phone taken → "Phone not free" in `references/device.md`. Never list missing device test under Found instead.
 9. **Signatures:** every commit on branch shows Verified on GitHub.
 10. **Verdict:** give `READY TO MERGE`, or `NOT READY` with what's left + owner per item. Don't merge.
 

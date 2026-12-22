@@ -45,6 +45,6 @@ Handle each open PR in nimiq/nimiq-pay-app, most important first (security > fun
 1. Still relevant? Linked issue still open, bug still happens on current `main`? If not, recommend closing, with evidence.
 2. Rebase/resolve conflicts if needed, in worktree. Ask before force-pushing.
 3. Run review brief from `references/review.md` on full PR diff. Also check: change in scope, can be simpler, description matches diff, easy for human to review?
-4. Device-tested with Before/After table? If not and testable, do phase 7.
-5. Fix `Important` findings, push, update description.
+4. Phone-tested with Before/After table at current head? If not and testable, do phase 7.
+5. Fix `Important` findings, then "Every push to an open PR" list (SKILL.md phase 8).
 6. Report PR (one short block), go straight to next. Stop when list done.

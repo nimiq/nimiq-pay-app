@@ -94,6 +94,17 @@ Closes <ISSUE>
 
 Use `Refs <ISSUE>` not `Closes` only when PR deliberately fixes part of issue. Say which part remains.
 
+## Updating an existing body
+
+Body describes PR at its current head. Reviewer reads it instead of commits, so old sentence that's now wrong misleads more than missing one.
+
+1. Fetch current body, never reuse old local copy (someone may have edited it): `gh pr view <n> --repo <owner/repo> --json body --jq .body | tr -d '\r' > <state>/pr-body.md`.
+2. Read it top to bottom against `git diff origin/main...HEAD`. For each sentence, table row, image, count: still true? Wrong → rewrite in place. Behavior gone → delete.
+3. Add new behavior: fix paragraph, impact rows, one Before/After row per changed screen.
+4. Screen looks different now → new image in that row; drop row if newer row shows same screen. Unchanged screens keep their asset URL.
+5. "Tested on" line names device, OS, short SHA tested. Update unit test line.
+6. Upload and check as below. Then read body once more on GitHub: `gh pr view <n> --repo <owner/repo> --json body --jq .body`.
+
 ## Screenshots
 
 `gh` 2.103+ uploads images itself with `--attach`; no browser needed. Uploaded image can't be deleted (asset URL + PR edit history keep it).
