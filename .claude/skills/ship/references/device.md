@@ -9,6 +9,22 @@ Run `scripts/device-preflight.sh` first. Lists devices, LAN IP, :8100 owner, che
 - Read `<repo>/.claude/worktrees/.ship/test-setup.md` (local, gitignored) before asking user anything about devices or wallets. Per device: name, serial or udid, OS, logged-in wallet label, network, address as `NQ12…ABCD`, what wallet holds (funded NIM, USDT, HTLC history, empty). Missing → write it from preflight output plus user's answers. Update after every login, logout or network switch.
 - Never write a seed, private key or PIN into chat, `state.md`, `test-setup.md`, PR, logs or commits. Need seed: T3 `request_secret` with `delivery: "file"`, then type from file: `for w in $(cat "$file"); do adb shell input text "$w"; adb shell input keyevent 62; sleep 0.8; done`. No T3: ask user to save words in gitignored `<repo>/.claude/worktrees/.ship/.seed-<label>`, use same loop, delete file after import. User pastes seed in chat anyway: use it, never repeat it, suggest `request_secret` next time.
 
+## Phone not free
+
+Other sessions and user share this phone. Before installing, restarting app or changing settings, look for these two signs:
+- **Claim:** `grep '^phone: in use' <repo>/.claude/worktrees/.ship/*/state.md` finds another issue's line. Line without `(user testing)` in file untouched for 2 h (`ls -l`) = dead run: delete line, ignore it.
+- **Server:** preflight shows live server on :8100 or on a `reverse` port (`lsof -iTCP:<port> -sTCP:LISTEN`) that you didn't start. `main-baseline` server doesn't count.
+
+No sign → phone free. Write `phone: in use since <time>` as own line in your `state.md`, delete it at "When done".
+
+Sign found → don't install, tap or restart anything on phone, don't stop that server. Ask user once, right away, if phone is free, and keep working:
+1. User says free → delete old claim, write yours, run phase 7.
+2. No answer yet → do rest of work: gates, review, PR text, Before/After builds ready to install. Then look for signs again.
+3. Still taken → run scenarios on emulator or simulator as interim evidence. :8100 taken → serve on other port and set `server.url` to `http://10.0.2.2:<port>` in emulator build. PR body names that device and says **Not tested on a phone yet.**
+4. Report `NOT READY`, `Phone: open`, repeat question. Test stays in your list, never moves to user or to Found.
+
+Locked → ask user once to unlock, continue with other work meanwhile.
+
 ## Before / After builds
 
 - **After:** issue worktree. Run `pnpm dev --host 0.0.0.0 --port 8100` detached ("Long-running processes"). Debug app loads `http://<LAN-IP>:8100`.
@@ -91,6 +107,7 @@ Reinstalled debug build with same build number keeps running last downloaded pro
 ## When done
 
 At end of every device phase, and before handing phone to user:
+- Delete `phone: in use` line from `state.md`. User tests next → keep it, add `(user testing)`.
 - Run `agent-device close --session ship-<issue>` (same `AGENT_DEVICE_STATE_DIR`).
 - Log original wallet back in, restore network and app settings (language stays English). Update `test-setup.md`.
 - Revert temporary `versionCode`, `CFBundleVersion` and `server.url` edits.
@@ -104,4 +121,5 @@ At end of every device phase, and before handing phone to user:
 
 - USDT HTLC paths on testnet: testnet config keeps mainnet contract addresses. Say so in PR.
 - Push notification delivery on simulator: put under **Blocked on me** as manual check.
-- No device connected: test what possible on web build (`pnpm dev`, Playwright), list device check under **Blocked on me**.
+- No phone connected: run scenarios on emulator or simulator, else web build (`pnpm dev`, Playwright). List phone check under **Blocked on me**.
+- Phone connected but taken or locked = not on this list: see "Phone not free".
