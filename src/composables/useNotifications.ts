@@ -96,7 +96,7 @@ export function useNotifications() {
   async function addListeners() {
     await PushNotifications.removeAllListeners()
     await PushNotifications.addListener('registration', (token) => {
-      logger.log('🔔 Registration token:', token.value)
+      logger.log('🔔 Registration token received')
       useLiveChat().pushToken = token.value
     })
 

@@ -32,6 +32,8 @@ const state = vi.hoisted(() => ({
     unregisterPushToken: vi.fn(async () => {}),
   },
   modals: [] as Array<{ canDismiss: boolean }>,
+  log: vi.fn(),
+  showModal: vi.fn(),
 }))
 
 vi.mock('@capacitor/local-notifications', () => ({
@@ -97,12 +99,12 @@ vi.mock('@/composables/useDevice', () => ({
 }))
 
 vi.mock('@/composables/useLogger', () => ({
-  useLogger: () => ({ log: vi.fn(), error: vi.fn() }),
+  useLogger: () => ({ log: state.log, error: vi.fn() }),
 }))
 
 vi.mock('@/composables/useModal', () => ({
   Modal: {},
-  useModal: () => ({ showModal: vi.fn() }),
+  useModal: () => ({ showModal: state.showModal }),
 }))
 
 vi.mock('@/composables/useCurrencyFormatter', () => ({
@@ -212,6 +214,8 @@ describe('useNotifications — local notifications', () => {
     state.liveChat.pushToken = ''
     state.liveChat.unregisterPushToken.mockClear()
     state.modals = []
+    state.log.mockClear()
+    state.showModal.mockClear()
   })
 
   describe('scheduleIncomingPaymentNotification gates', () => {
@@ -507,6 +511,23 @@ describe('useNotifications — local notifications', () => {
       await state.pushCallbacks.registration({ value: 'fcm-token' })
 
       expect(state.liveChat.pushToken).toBe('fcm-token')
+      expect(JSON.stringify(state.log.mock.calls)).not.toContain('fcm-token')
+    })
+
+    it.each([
+      { action: 'openUrl', url: 'https://phishing.test' },
+      { action: 'initializeFlow', actionExtra: 'cryptoLinkPayment' },
+      { url: 'nimiqpay://miniapp/phishing.test' },
+    ])('opens nothing when a push with data %o is tapped', async (data) => {
+      const { useNotifications } = await import('./useNotifications')
+      await useNotifications().registerNotifications()
+
+      await state.pushCallbacks.pushNotificationActionPerformed({ actionId: 'tap', notification: { data } })
+
+      expect(state.initializeFlow).not.toHaveBeenCalled()
+      expect(state.showModal).not.toHaveBeenCalled()
+      expect(state.closeActiveMiniApp).not.toHaveBeenCalled()
+      expect(state.liveChat.shown).toBe(false)
     })
 
     it('opens the live chat over a Mini App and stacked modals when a support reply push is tapped', async () => {

@@ -660,7 +660,7 @@ export const transactionDetail: StepInit = async () => {
 export const backupIntroductionStep: StepInit = async () => ({
   step: StepName.BackupIntroduction,
   get title() { return i18n.t('There is no "Forgot password"') },
-  get description() { return i18n.t('Create a backup. It\'s the only way to recover your account.') },
+  get description() { return `${i18n.t('Create a backup. It\'s the only way to recover your account.')} ${i18n.t('Nimiq will never ask for your recovery words in chat or by notification.')}` },
   main: markRaw(BackupIntroduction),
 } satisfies Step)
 

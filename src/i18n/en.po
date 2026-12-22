@@ -253,7 +253,7 @@ msgstr ""
 msgid "Asset"
 msgstr ""
 
-#: src/components/LiveChat.vue:140
+#: src/components/LiveChat.vue:144
 msgid "Attach logs"
 msgstr ""
 
@@ -645,7 +645,7 @@ msgstr ""
 msgid "Disclaimer"
 msgstr ""
 
-#: src/components/LiveChat.vue:144
+#: src/components/LiveChat.vue:148
 msgid "Dismiss"
 msgstr ""
 
@@ -809,11 +809,11 @@ msgstr ""
 msgid "Failed to fetch payment request"
 msgstr ""
 
-#: src/components/LiveChat.vue:110
+#: src/components/LiveChat.vue:114
 msgid "Failed to send"
 msgstr ""
 
-#: src/components/LiveChat.vue:118
+#: src/components/LiveChat.vue:122
 msgid "Failed to send logs"
 msgstr ""
 
@@ -1358,6 +1358,11 @@ msgstr ""
 
 #: src/views/LockdownScreen.vue:17
 msgid "Nimiq Pay relies on WebAssembly, which iOS Lockdown Mode blocks. The app cannot run until Lockdown Mode is turned off."
+msgstr ""
+
+#: src/components/LiveChat.vue:66
+#: src/lib/flows/steps.ts:663
+msgid "Nimiq will never ask for your recovery words in chat or by notification."
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:122
@@ -1994,7 +1999,7 @@ msgstr ""
 msgid "Send app logs to support?"
 msgstr ""
 
-#: src/components/LiveChat.vue:158
+#: src/components/LiveChat.vue:162
 msgid "Send logs"
 msgstr ""
 
@@ -2018,7 +2023,7 @@ msgstr ""
 msgid "Sender"
 msgstr ""
 
-#: src/components/LiveChat.vue:111
+#: src/components/LiveChat.vue:115
 msgid "Sending..."
 msgstr ""
 
@@ -2035,7 +2040,7 @@ msgstr ""
 msgid "Service fee (included)"
 msgstr ""
 
-#: src/components/LiveChat.vue:76
+#: src/components/LiveChat.vue:80
 msgid "Session closed"
 msgstr ""
 
@@ -2193,11 +2198,11 @@ msgstr ""
 msgid "Standard rates may apply."
 msgstr ""
 
-#: src/components/LiveChat.vue:67
+#: src/components/LiveChat.vue:71
 msgid "Start a conversation..."
 msgstr ""
 
-#: src/components/LiveChat.vue:173
+#: src/components/LiveChat.vue:177
 msgid "Start a new chat"
 msgstr ""
 
@@ -2229,7 +2234,7 @@ msgstr ""
 msgid "Support Messages"
 msgstr ""
 
-#: src/components/LiveChat.vue:134
+#: src/components/LiveChat.vue:138
 msgid "Support needs your app logs to look into this."
 msgstr ""
 
@@ -2480,7 +2485,7 @@ msgstr ""
 msgid "Type"
 msgstr ""
 
-#: src/components/LiveChat.vue:173
+#: src/components/LiveChat.vue:177
 msgid "Type your message"
 msgstr ""
 
