@@ -76,8 +76,7 @@ export async function registerPushToken(userId: string, token: string): Promise<
 }
 
 export async function unregisterPushToken(userId: string, token: string): Promise<void> {
-  await request(`${BASE_URL}/user/${encodeURIComponent(userId)}/push-token`, {
+  await request(`${BASE_URL}/user/${encodeURIComponent(userId)}/push-token?token=${encodeURIComponent(token)}`, {
     method: 'DELETE',
-    body: JSON.stringify({ token }),
   })
 }
