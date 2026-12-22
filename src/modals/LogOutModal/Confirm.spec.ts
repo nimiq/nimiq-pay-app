@@ -17,6 +17,7 @@ const updateUsdtBalance = vi.fn(async () => {
   return true
 })
 const deleteDatabase = vi.fn(async () => {})
+const unregisterPushToken = vi.fn(async () => {})
 const showModal = vi.fn()
 const closeModal = vi.fn()
 const routerReplace = vi.fn()
@@ -44,6 +45,10 @@ vi.mock('@/stores/app', () => ({
 
 vi.mock('@/stores/conn', () => ({
   useConn: () => ({ deleteDatabase }),
+}))
+
+vi.mock('@/stores/livechat', () => ({
+  useLiveChat: () => ({ unregisterPushToken }),
 }))
 
 vi.mock('@/stores/remote-signer', () => ({
@@ -92,11 +97,14 @@ async function confirmWithPendingUsdtRead() {
 
 function expectWarning() {
   expect(showModal).toHaveBeenCalledWith('LogoutWarning', { isOnTop: true, isSmall: true })
+  expect(unregisterPushToken).not.toHaveBeenCalled()
   expect(deleteDatabase).not.toHaveBeenCalled()
   expect(routerReplace).not.toHaveBeenCalled()
 }
 
 function expectLoggedOut() {
+  expect(unregisterPushToken).toHaveBeenCalledOnce()
+  expect(unregisterPushToken.mock.invocationCallOrder[0]).toBeLessThan(deleteDatabase.mock.invocationCallOrder[0])
   expect(deleteDatabase).toHaveBeenCalledOnce()
   expect(routerReplace).toHaveBeenCalledWith('/setup')
   expect(showModal).not.toHaveBeenCalled()
@@ -112,6 +120,7 @@ describe('logOutModal Confirm', () => {
     rpcUsdtBalance = 0
     updateUsdtBalance.mockClear()
     deleteDatabase.mockClear()
+    unregisterPushToken.mockClear()
     showModal.mockClear()
     routerReplace.mockClear()
   })

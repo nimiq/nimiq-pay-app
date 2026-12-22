@@ -15,6 +15,7 @@ const logFileName = 'logs.txt'
 const directory = Directory.Cache
 const MAX_LOG_FILE_BYTES = 5 * 1e6
 const TRIMMED_LOG_FILE_BYTES = MAX_LOG_FILE_BYTES / 2
+const FCM_TOKEN_SECRET = /(:|%3A)APA91[\w-]+/g
 const LOG_ENTRY_START = /\[\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\] /
 
 const ERROR_REPORT_THROTTLE_MS = 10 * 60 * 1e3
@@ -193,7 +194,7 @@ export function useLogger(name: string = '') {
       // Error fields are non-enumerable, so a plain stringify writes `{}` and drops the message.
       return prefix + JSON.stringify(args, args.some(arg => arg instanceof Error)
         ? (_, value) => value instanceof Error ? { name: value.name, message: value.message, stack: value.stack } : value
-        : undefined, 2)
+        : undefined, 2).replace(FCM_TOKEN_SECRET, '$1…')
     }
     catch {
       try {

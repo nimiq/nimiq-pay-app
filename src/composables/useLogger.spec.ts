@@ -81,6 +81,21 @@ describe('useLogger', () => {
     expect(state.writeFile.mock.invocationCallOrder[0]).toBeLessThan(state.appendFile.mock.invocationCallOrder[0])
   })
 
+  it('keeps FCM tokens out of logs.txt', async () => {
+    const secret = `APA91b${'x-_9'.repeat(32)}`
+    const token = `dGVzdC1pbnN0YW5jZS1p:${secret}`
+    const logger = await loadLogger()
+    logger.error('Native fetch request failed', {
+      url: `https://support.test/user/1/push-token?token=${encodeURIComponent(token)}`,
+      body: JSON.stringify({ token }),
+    })
+    await logger.forceSaveToFile()
+
+    const { data } = state.appendFile.mock.calls[0]![0]
+    expect(data).toContain('push-token')
+    expect(data).not.toContain(secret)
+  })
+
   it('deletes every rotated log and keeps logs.txt under 5 MB and other cache entries', async () => {
     const today = new Date().toISOString().split('T')[0]
     state.readdir.mockResolvedValue({ files: [

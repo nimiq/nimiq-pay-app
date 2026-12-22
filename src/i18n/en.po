@@ -253,7 +253,7 @@ msgstr ""
 msgid "Asset"
 msgstr ""
 
-#: src/components/LiveChat.vue:140
+#: src/components/LiveChat.vue:144
 msgid "Attach logs"
 msgstr ""
 
@@ -369,7 +369,7 @@ msgstr ""
 msgid "Cashlink claimed successfully"
 msgstr ""
 
-#: src/composables/useNotifications.ts:325
+#: src/composables/useNotifications.ts:350
 #: src/types/transactions.ts:103
 msgid "Cashlink Claiming"
 msgstr ""
@@ -645,7 +645,7 @@ msgstr ""
 msgid "Disclaimer"
 msgstr ""
 
-#: src/components/LiveChat.vue:144
+#: src/components/LiveChat.vue:148
 msgid "Dismiss"
 msgstr ""
 
@@ -809,11 +809,11 @@ msgstr ""
 msgid "Failed to fetch payment request"
 msgstr ""
 
-#: src/components/LiveChat.vue:110
+#: src/components/LiveChat.vue:114
 msgid "Failed to send"
 msgstr ""
 
-#: src/components/LiveChat.vue:118
+#: src/components/LiveChat.vue:122
 msgid "Failed to send logs"
 msgstr ""
 
@@ -966,7 +966,7 @@ msgstr ""
 msgid "Incoming funds accumulate until they reach this amount before a deposit is created. Set to 0 to deposit immediately."
 msgstr ""
 
-#: src/composables/useNotifications.ts:274
+#: src/composables/useNotifications.ts:299
 msgid "Incoming Payments"
 msgstr ""
 
@@ -1181,7 +1181,7 @@ msgstr ""
 msgid "Learn more"
 msgstr ""
 
-#: src/composables/useNotifications.ts:249
+#: src/composables/useNotifications.ts:274
 msgid "Learn what is new in this update"
 msgstr ""
 
@@ -1343,7 +1343,7 @@ msgstr ""
 msgid "NFC is not supported on this device"
 msgstr ""
 
-#: src/stores/sync/remote-signers.ts:93
+#: src/stores/sync/remote-signers.ts:94
 #: src/stores/transactions.ts:371
 msgid "Nimiq network unavailable"
 msgstr ""
@@ -1358,6 +1358,11 @@ msgstr ""
 
 #: src/views/LockdownScreen.vue:17
 msgid "Nimiq Pay relies on WebAssembly, which iOS Lockdown Mode blocks. The app cannot run until Lockdown Mode is turned off."
+msgstr ""
+
+#: src/components/LiveChat.vue:66
+#: src/lib/flows/steps.ts:663
+msgid "Nimiq will never ask for your recovery words in chat or by notification."
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:122
@@ -1470,11 +1475,11 @@ msgstr ""
 msgid "Not a pending payment request"
 msgstr ""
 
-#: src/composables/useNotifications.ts:275
+#: src/composables/useNotifications.ts:300
 msgid "Notification when a payment arrives"
 msgstr ""
 
-#: src/composables/useNotifications.ts:131
+#: src/composables/useNotifications.ts:134
 msgid "Notifications about new campaigns and other important events"
 msgstr ""
 
@@ -1852,6 +1857,10 @@ msgstr ""
 msgid "Reopen Mini App on unlock"
 msgstr ""
 
+#: src/composables/useNotifications.ts:142
+msgid "Replies from support in the chat"
+msgstr ""
+
 #: src/lib/mini-app-confirmation.ts:68
 msgid "Request approval for transactions"
 msgstr ""
@@ -1890,7 +1899,7 @@ msgstr ""
 msgid "Revoke"
 msgstr ""
 
-#: src/composables/useNotifications.ts:130
+#: src/composables/useNotifications.ts:133
 msgid "Rewards Notifications"
 msgstr ""
 
@@ -1990,7 +1999,7 @@ msgstr ""
 msgid "Send app logs to support?"
 msgstr ""
 
-#: src/components/LiveChat.vue:158
+#: src/components/LiveChat.vue:162
 msgid "Send logs"
 msgstr ""
 
@@ -2014,7 +2023,7 @@ msgstr ""
 msgid "Sender"
 msgstr ""
 
-#: src/components/LiveChat.vue:111
+#: src/components/LiveChat.vue:115
 msgid "Sending..."
 msgstr ""
 
@@ -2031,7 +2040,7 @@ msgstr ""
 msgid "Service fee (included)"
 msgstr ""
 
-#: src/components/LiveChat.vue:76
+#: src/components/LiveChat.vue:80
 msgid "Session closed"
 msgstr ""
 
@@ -2189,11 +2198,11 @@ msgstr ""
 msgid "Standard rates may apply."
 msgstr ""
 
-#: src/components/LiveChat.vue:67
+#: src/components/LiveChat.vue:71
 msgid "Start a conversation..."
 msgstr ""
 
-#: src/components/LiveChat.vue:173
+#: src/components/LiveChat.vue:177
 msgid "Start a new chat"
 msgstr ""
 
@@ -2221,7 +2230,11 @@ msgstr ""
 msgid "Support"
 msgstr ""
 
-#: src/components/LiveChat.vue:134
+#: src/composables/useNotifications.ts:141
+msgid "Support Messages"
+msgstr ""
+
+#: src/components/LiveChat.vue:138
 msgid "Support needs your app logs to look into this."
 msgstr ""
 
@@ -2472,7 +2485,7 @@ msgstr ""
 msgid "Type"
 msgstr ""
 
-#: src/components/LiveChat.vue:173
+#: src/components/LiveChat.vue:177
 msgid "Type your message"
 msgstr ""
 
@@ -2609,8 +2622,8 @@ msgstr ""
 
 #: src/lib/swap-preimage.ts:39
 #: src/lib/swap-preimage.ts:58
-#: src/stores/sync/remote-signers.ts:112
-#: src/stores/sync/remote-signers.ts:99
+#: src/stores/sync/remote-signers.ts:100
+#: src/stores/sync/remote-signers.ts:113
 #: src/stores/transactions.ts:356
 #: src/stores/transactions.ts:375
 #: src/stores/transactions.ts:386
@@ -2665,7 +2678,7 @@ msgstr ""
 msgid "What is Bluecode?"
 msgstr ""
 
-#: src/composables/useNotifications.ts:248
+#: src/composables/useNotifications.ts:273
 #: src/modals/ChangelogModal.vue:17
 #: src/modals/MenuModal.vue:63
 msgid "What's New"
@@ -2842,7 +2855,7 @@ msgstr ""
 msgid "You have reached your daily spending limit"
 msgstr ""
 
-#: src/composables/useNotifications.ts:332
+#: src/composables/useNotifications.ts:357
 msgid "You received {amount}"
 msgstr ""
 

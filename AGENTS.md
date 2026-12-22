@@ -116,6 +116,11 @@ To evolve a table, leave its `Create*Table` query untouched and add a new `ALTER
 
 When adding a new currency to the `Fiat` enum in `src/stores/app.ts`, the same value must also be added to the `Fiat` enum of the published `@nimiq/mini-app-sdk` package (source: `packages/mini-app-sdk/types.ts` on the `nimiq` branch of `nimiq/trust-web3-provider`) so Mini Apps consuming the host's fiat type stay in sync. Warn the developer about this dual-update requirement whenever modifying the `Fiat` enum — do not silently update only one side.
 
+## Push notifications
+
+- Anyone with a leaked Firebase service account key can send any push, with any `data`, to every device. Treat push `data` as untrusted: `performAction` in `src/composables/useNotifications.ts` may only open fixed screens. Never add an action that opens a URL, prefills a payment or starts a signature from push `data`.
+- Never log the FCM token. Users share `logs.txt` with support.
+
 ## Android release R8
 
 Release uses `proguard-android-optimize.txt`. With optimization on, R8 folds reads of annotation types that no rule keeps to `null`. Capacitor's `PluginHandle.getPluginAnnotation()` then returns null and `checkPermissions` crashes with an NPE. `android/app/proguard-rules.pro` keeps the Capacitor annotation interfaces; don't remove them. After R8 rule or plugin changes, install a release build and exercise permission flows (push toggle, biometrics, camera). Debug builds are not minified and won't show this.
