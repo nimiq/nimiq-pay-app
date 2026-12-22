@@ -14,6 +14,7 @@ import { vHold } from '@/composables/hold'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { isOpeningMiniApp, openingMiniAppUrl } from '@/lib/mini-app-launcher'
 import { useApp } from '@/stores/app'
+import { useMiniApps } from '@/stores/mini-apps'
 import { artwork, groupFor, tagline, useMyApps } from '@/stores/my-apps'
 
 const props = defineProps<{ picks: Listing[], category: Group | '', paused: boolean, swipeable: boolean }>()
@@ -21,6 +22,7 @@ const emit = defineEmits<{ details: [id: string], open: [app: Listing], toggle: 
 
 const app = useApp()
 const library = useMyApps()
+const store = useMiniApps()
 const index = shallowRef(0)
 const position = computed(() => index.value % props.picks.length)
 const hero = computed(() => props.picks[position.value])
@@ -73,8 +75,8 @@ function endSwipe(event: TouchEvent) {
     @pointerdown="pause()" @click="library.metric({ event: 'tap', appId: hero.id, railId: 'hero', position })"
     @touchstart.passive="startSwipe" @touchend="endSwipe" @touchcancel="touch = undefined"
   >
-    <MiniAppIcon :src="artwork(hero)" :url="hero.url" />
-    <span class="badge">{{ category ? $t('Featured in {group}', { group: library.groupLabels[category] }) : library.groupLabels[groupFor(hero)] }}</span>
+    <MiniAppIcon :src="artwork(hero) || store.logoFor(hero)" :url="hero.url" />
+    <span class="badge">{{ category ? $t('Featured in {group}', { group: library.tabLabels[category] }) : library.groupLabels[groupFor(hero)] }}</span>
     <button class="hero-title" @click="emit('details', hero.id)">
       <strong>{{ hero.name }}</strong>
       <span class="line-clamp-2">{{ tagline(hero) }}</span>
@@ -97,7 +99,7 @@ function endSwipe(event: TouchEvent) {
     </div>
     <div class="thumbs" @click.stop>
       <button v-for="(item, i) in picks" :key="item.id" :aria-label="item.name" :aria-pressed="hero === item" @click="index = i">
-        <MiniAppIcon :src="artwork(item)" :url="item.url" loading="lazy" />
+        <MiniAppIcon :src="artwork(item) || store.logoFor(item)" :url="item.url" loading="lazy" />
       </button>
     </div>
   </article>

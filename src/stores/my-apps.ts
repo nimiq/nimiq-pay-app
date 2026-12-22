@@ -162,6 +162,7 @@ export const useMyApps = defineStore('my-apps', () => {
     'Earn': i18n.t('Earn'),
     'Other apps': i18n.t('Other apps'),
   }))
+  const tabLabels = computed(() => ({ ...groupLabels.value, 'Other apps': i18n.t('Other') }))
   const library = ref<Library>({ shortcuts: [{ id: CATALOG }, { id: DEFAULT_APP }], size: 'large', pending: [], defaults: [DEFAULT_APP] })
   const ready = ref(false)
   const page = ref(0)
@@ -172,12 +173,12 @@ export const useMyApps = defineStore('my-apps', () => {
   const stats = computed(() => snapshot.value?.apps ?? new Map<string, Stats>())
   const listings = computed(() => new Map(catalog.listings.map(app => [app.id, app])))
   const money = computed(() => [...listings.value.values()].filter(item => groupFor(item) !== 'Other apps'))
-  function topOpened(items: Listing[]) {
+  function topOpened(items: Listing[], limit = 10) {
     return items.filter(item => stats.value.get(item.id)?.uniqueOpens7d || stats.value.get(item.id)?.activeSaves)
       .sort((a, b) => (stats.value.get(b.id)!.uniqueOpens7d ?? 0) - (stats.value.get(a.id)!.uniqueOpens7d ?? 0)
         || (stats.value.get(b.id)!.activeSaves ?? 0) - (stats.value.get(a.id)!.activeSaves ?? 0)
         || a.name.localeCompare(b.name))
-      .slice(0, 10)
+      .slice(0, limit)
   }
   const winners = computed(() => [...listings.value.values()]
     .flatMap(app => app.submissions.filter(submission => submission.award).map(submission => ({ app, cycle: competitionCycleNumber(submission.cycle) })))
@@ -591,7 +592,7 @@ export const useMyApps = defineStore('my-apps', () => {
     void flush()
   })
 
-  return { groupLabels, money, opened, trending, topOpened, page, arrival, pages, entries, pageOf, kind, adds: computed(() => grid.value.adds), fits, storageError, retryStorage, ready, saved, picks, promos, popular, stats, listings, size: computed(() => library.value.size), toggle, resize, move, shift, arrangement, restore, persist, metric, endSession }
+  return { groupLabels, tabLabels, money, opened, trending, topOpened, page, arrival, pages, entries, pageOf, kind, adds: computed(() => grid.value.adds), fits, storageError, retryStorage, ready, saved, picks, promos, popular, stats, listings, size: computed(() => library.value.size), toggle, resize, move, shift, arrangement, restore, persist, metric, endSession }
 })
 
 export function sizeLabel(size: TileSize) {

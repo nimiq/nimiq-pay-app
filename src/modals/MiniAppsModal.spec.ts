@@ -360,6 +360,7 @@ describe('mini apps modal', () => {
     const wrapper = mountModal()
     await flushPromises()
     await wrapper.get('[aria-label="All My Apps"]').trigger('click')
+    expect(wrapper.find('.switch').exists()).toBe(false)
     await wrapper.get('input').setValue('unsaved.example')
     await wrapper.get('input').trigger('keydown.enter')
     await flushPromises()
@@ -385,6 +386,36 @@ describe('mini apps modal', () => {
     await collections[0]!.trigger('click')
     await flushPromises()
     expect(wrapper.findAllComponents({ name: 'MiniAppRow' }).map(row => row.props('dapp').name).sort()).toEqual(['1inch', 'Roundtrip'])
+    wrapper.unmount()
+  })
+
+  it('shows the play-and-win games as cards on the Other tab only', async () => {
+    const response = miniAppsResponse()
+    const base = response.data.apps[1]!
+    const game = { ...base, id: 'evm/game', slug: 'game', name: 'Game', url: 'https://game.example/', category: 'Games', logo: '' }
+    Object.assign(response.data, {
+      apps: [...response.data.apps, game, { ...game, id: 'evm/idle', slug: 'idle', name: 'Idle', url: 'https://idle.example/' }],
+      collections: [{ id: 'play-and-win', title: 'Play and win', description: 'Skill games', apps: ['evm/game', 'evm/removed'] }],
+    })
+    capacitorHttpGet.mockResolvedValueOnce(response)
+    const wrapper = mountModal()
+    await flushPromises()
+    const tab = (label: string) => wrapper.findAll('.tabs button').find(button => button.text() === label)!
+    expect(wrapper.text()).not.toContain('Play & earn NIM')
+    await tab('Pay').trigger('click')
+    expect(wrapper.find('.wide').exists()).toBe(false)
+    await tab('Other').trigger('click')
+    expect(wrapper.text()).toContain('Play & earn NIM')
+    expect(wrapper.findAll('.wide strong').map(name => name.text())).toEqual(['Game'])
+    expect(wrapper.get('.wide > img').attributes('src')).toContain('game.example')
+    await wrapper.get('.wide-title').trigger('click')
+    expect(openWebView).not.toHaveBeenCalled()
+    getHardwareBackHandler()?.(vi.fn())
+    await flushPromises()
+    expect(wrapper.get('.wide .open').text()).toBe('Play')
+    await wrapper.get('.wide .open').trigger('click')
+    await flushPromises()
+    expect(openWebView).toHaveBeenCalledOnce()
     wrapper.unmount()
   })
 
@@ -463,20 +494,32 @@ describe('mini apps modal', () => {
     wrapper.unmount()
   })
 
-  it('stays on Other apps when swiping, since it has no tab', async () => {
+  it('opens Other as the fifth tab from its Discover tile and swipes between Earn and Other', async () => {
     const response = miniAppsResponse()
     for (const app of response.data.apps.slice(1, 3))
       app.category = 'Games'
     capacitorHttpGet.mockResolvedValueOnce(response)
     const wrapper = mountModal(MiniAppsModal, { view: 'discover' })
     await flushPromises()
-    await wrapper.findAll('button').find(button => button.text().includes('Other apps'))!.trigger('click')
+    expect(wrapper.findAll('.tabs button').map(button => button.text())).toEqual(['Discover', 'Pay', 'Save', 'Earn', 'Other'])
+    const tab = () => wrapper.get('.tabs [aria-pressed=true]').text()
+    async function swipe(from: number, to: number) {
+      await wrapper.get('.list-bar').trigger('touchstart', { touches: [{ clientX: from, clientY: 400 }] })
+      await wrapper.get('.list-bar').trigger('touchend', { changedTouches: [{ clientX: to, clientY: 410 }] })
+      await flushPromises()
+    }
+    await wrapper.findAll('.tiles button').find(button => button.text().includes('Other apps'))!.trigger('click')
     await flushPromises()
+    expect(tab()).toBe('Other')
     expect(wrapper.text()).toContain('All other apps')
-    await wrapper.get('.list-bar').trigger('touchstart', { touches: [{ clientX: 300, clientY: 400 }] })
-    await wrapper.get('.list-bar').trigger('touchend', { changedTouches: [{ clientX: 100, clientY: 410 }] })
-    await flushPromises()
-    expect(wrapper.text()).toContain('All other apps')
+    await swipe(300, 100)
+    expect(tab()).toBe('Other')
+    await swipe(100, 300)
+    expect(tab()).toBe('Earn')
+    await swipe(300, 100)
+    expect(tab()).toBe('Other')
+    getHardwareBackHandler()?.(vi.fn())
+    expect(closeModal).toHaveBeenCalledOnce()
     wrapper.unmount()
   })
 
@@ -571,27 +614,27 @@ describe('mini apps modal', () => {
     wrapper.unmount()
   })
 
+  function stubStats(apps: { id: string, scope: string, uniqueOpens7d?: number, opens7d?: number, activeSaves?: number }[]) {
+    const stats = { version: 1, generatedAt: new Date().toISOString(), apps }
+    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('stats.json')
+      ? Promise.resolve({ status: 200, json: () => Promise.resolve(stats), headers: new Headers() })
+      : Promise.resolve({ text: () => Promise.resolve('window.__provider = true') })))
+  }
+
   function mountWithPayStats() {
     const response = miniAppsResponse()
     response.data.apps[1].description = 'Better rates than Uniswap'
     for (const app of response.data.apps.slice(1, 3))
       app.category = 'Shopping & deals'
     capacitorHttpGet.mockResolvedValueOnce(response)
-    const stats = {
-      version: 1,
-      generatedAt: new Date().toISOString(),
-      apps: [
-        { id: 'evm/1inch', scope: 'evm/1inch', uniqueOpens7d: 100, opens7d: 100 },
-        { id: 'evm/uniswap', scope: 'evm/uniswap', uniqueOpens7d: 10, opens7d: 10 },
-      ],
-    }
-    vi.stubGlobal('fetch', vi.fn((url: string) => url.endsWith('stats.json')
-      ? Promise.resolve({ status: 200, json: () => Promise.resolve(stats), headers: new Headers() })
-      : Promise.resolve({ text: () => Promise.resolve('window.__provider = true') })))
+    stubStats([
+      { id: 'evm/1inch', scope: 'evm/1inch', uniqueOpens7d: 100, opens7d: 100 },
+      { id: 'evm/uniswap', scope: 'evm/uniswap', uniqueOpens7d: 10, opens7d: 10 },
+    ])
     return mountModal()
   }
 
-  it('returns from See all to Discover and keeps Top 10 on category pages after sorting', async () => {
+  it('returns from See all to Discover and keeps Trending on category pages after sorting', async () => {
     const wrapper = mountWithPayStats()
     await flushPromises()
     expect(wrapper.text()).toContain('Browse by category')
@@ -603,17 +646,16 @@ describe('mini apps modal', () => {
     expect(wrapper.text()).toContain('Browse by category')
 
     await wrapper.findAll('.tabs button').find(button => button.text() === 'Pay')!.trigger('click')
-    expect(wrapper.text()).toContain('Top 10 in Pay')
+    expect(wrapper.text()).toContain('Trending in Pay')
     const select = wrapper.get('.list-bar select')
     await select.setValue('name')
-    expect(wrapper.text()).not.toContain('Top 10 in Pay')
+    expect(wrapper.text()).not.toContain('Trending in Pay')
     await select.setValue('opens7d')
-    expect(wrapper.text()).toContain('Top 10 in Pay')
+    expect(wrapper.text()).toContain('Trending in Pay')
     await select.setValue('name')
     await wrapper.findAll('.tabs button')[0]!.trigger('click')
     expect(wrapper.text()).toContain('Browse by category')
 
-    await wrapper.findAll('.section-head button').find(button => button.text() === 'See all')!.trigger('click')
     await wrapper.get('[aria-label="All My Apps"]').trigger('click')
     getHardwareBackHandler()?.(vi.fn())
     await flushPromises()
@@ -694,13 +736,63 @@ describe('mini apps modal', () => {
     wrapper.unmount()
   })
 
-  it('keeps search relevance order when a group chip is selected', async () => {
+  it('lists the top 50 Pay apps with ranks from See all, and returns to the Pay tab', async () => {
+    const response = miniAppsResponse()
+    const base = response.data.apps[1]!
+    const apps = Array.from({ length: 55 }, (_, i) => ({ ...base, id: `evm/pay-${i}`, slug: `pay-${i}`, name: `Pay ${String(i).padStart(2, '0')}`, url: `https://pay-${i}.example/`, category: 'Shopping & deals' }))
+    const game = { ...base, id: 'evm/game', slug: 'game', name: 'Game', url: 'https://game.example/', category: 'Games' }
+    capacitorHttpGet.mockResolvedValueOnce({ status: 200, data: { ...response.data, apps: [...apps, game] } })
+    stubStats([
+      ...apps.map((app, i) => ({ id: app.id, scope: app.id, uniqueOpens7d: 1000 - i * 10, activeSaves: 10 + i * 10 })),
+      { id: 'evm/game', scope: 'evm/game', uniqueOpens7d: 5000, activeSaves: 5000 },
+    ])
+    const wrapper = mountModal()
+    await flushPromises()
+    await wrapper.findAll('.tabs button').find(button => button.text() === 'Pay')!.trigger('click')
+    expect(wrapper.findAll('.rank')).toHaveLength(10)
+    const head = wrapper.findAll('.section-head').find(item => item.text().includes('Trending in Pay'))!
+    await head.get('button').trigger('click')
+    const names = () => wrapper.findAllComponents({ name: 'MiniAppRow' }).map(row => row.props('dapp').name)
+    expect(wrapper.get('.saved-head').text()).toBe('Trending in Pay')
+    expect(wrapper.find('.chips').exists()).toBe(false)
+    expect(wrapper.get('.fresh-bar').text()).toContain('50 apps')
+    expect(names().slice(0, 2)).toEqual(['Pay 00', 'Pay 01'])
+    expect(wrapper.find('.ranked').exists()).toBe(true)
+    await wrapper.get('.fresh-bar select').setValue('activeSaves')
+    expect(names()[0]).toBe('Pay 49')
+    expect(wrapper.find('.ranked').exists()).toBe(true)
+    await wrapper.get('.fresh-bar select').setValue('name')
+    expect(names()[0]).toBe('Pay 00')
+    expect(wrapper.find('.ranked').exists()).toBe(false)
+    getHardwareBackHandler()?.(vi.fn())
+    await flushPromises()
+    expect(wrapper.get('.tabs [aria-pressed=true]').text()).toBe('Pay')
+    expect(wrapper.findAll('.rank')).toHaveLength(10)
+    expect(closeModal).not.toHaveBeenCalled()
+
+    await wrapper.findAll('.tabs button')[0]!.trigger('click')
+    await wrapper.findAll('.section-head').find(item => item.text().includes('Trending now'))!.get('button').trigger('click')
+    expect(wrapper.get('.saved-head').text()).toBe('Trending now')
+    expect(names().slice(0, 2)).toEqual(['Game', 'Pay 00'])
+    const chip = (label: string) => wrapper.findAll('.chips button').find(button => button.text() === label)!
+    await chip('Other').trigger('click')
+    expect(names()).toEqual(['Game'])
+    await chip('Pay').trigger('click')
+    expect(names()).not.toContain('Game')
+    expect(wrapper.get('.saved-head').text()).toBe('Trending now')
+    getHardwareBackHandler()?.(vi.fn())
+    await flushPromises()
+    expect(wrapper.get('.tabs [aria-pressed=true]').text()).toBe('Discover')
+    wrapper.unmount()
+  })
+
+  it('keeps search relevance order when a group is picked in the search switch', async () => {
     const wrapper = mountWithPayStats()
     await flushPromises()
     await wrapper.get('[aria-label="Search"]').trigger('click')
     await wrapper.get('input').setValue('Uniswap')
     await flushPromises()
-    await wrapper.findAll('.chips button').find(button => button.text().startsWith('Pay'))!.trigger('click')
+    await wrapper.findAll('.switch button').find(button => button.text() === 'Pay')!.trigger('click')
     expect(wrapper.get('.top-result').text()).toContain('Uniswap')
     expect(wrapper.get('.top-result').text()).not.toContain('1inch')
     expect(wrapper.find('.list-bar').exists()).toBe(false)
@@ -973,54 +1065,115 @@ describe('mini apps modal', () => {
     expect(trackDAppOpened).toHaveBeenCalledWith('https://evm-mini-wallet.vercel.app/', 'EVM Mini Wallet', 'featured')
   })
 
-  it('clears recently opened Mini Apps from the search screen', async () => {
-    const wrapper = mountModal()
+  it('starts search with recently opened and popular apps, and shows recent searches only after tapping the bar', async () => {
+    const wrapper = mountModal(MiniAppsModal, { view: 'search' })
     await flushPromises()
-
-    const { useMiniApps } = await import('@/stores/mini-apps')
-    const store = useMiniApps()
-    store.addRecentlyViewed({ url: 'https://app.uniswap.org', name: 'Uniswap', icon: '' })
-    await wrapper.find('header.catalog-bar button[aria-label="Search"]').trigger('click')
+    useMiniApps().addRecentlyViewed({ url: 'https://app.uniswap.org', name: 'Uniswap', icon: '' })
+    useMiniApps().addRecentSearch('bridge')
     await flushPromises()
-
-    const recentTestId = toUrlTestId('https://app.uniswap.org')
-    expect(wrapper.find(`[data-testid="recent-dapp-button-${recentTestId}"]`).exists()).toBe(true)
-
-    await wrapper.findAll('.search-head button')[0]!.trigger('click')
-    await flushPromises()
-
-    expect(wrapper.find(`[data-testid="recent-dapp-button-${recentTestId}"]`).exists()).toBe(false)
-    expect(store.recentlyViewedDApps).toEqual([])
+    const headings = () => wrapper.findAll('.search-label, .section-head h2').map(heading => heading.text())
+    expect(headings()).toEqual(['Recently opened', 'Popular'])
+    await wrapper.get('input').trigger('focusin')
+    expect(headings()).toEqual(['Recently opened', 'Recent searches', 'Popular'])
+    await wrapper.findAll('.search-head button')[1]!.trigger('click')
+    expect(headings()).toEqual(['Recently opened', 'Try searching', 'Popular'])
+    await wrapper.get('.search-head button').trigger('click')
+    expect(headings()).toEqual(['Try searching', 'Popular'])
+    expect(useMiniApps().recentlyViewedDApps).toEqual([])
     expect(openWebView).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
-  it('remembers submitted searches on the search screen', async () => {
+  it('lists the four newest opened apps that are not in My Apps, per category', async () => {
+    const response = miniAppsResponse()
+    const shop = { ...response.data.apps[1]!, id: 'evm/shop', slug: 'shop', name: 'Shop', url: 'https://shop.example/nimiq', category: 'Shopping & deals' }
+    capacitorHttpGet.mockResolvedValueOnce({ status: 200, data: { ...response.data, apps: [...response.data.apps, shop] } })
+    const wrapper = mountModal(MiniAppsModal, { view: 'search' })
+    await flushPromises()
+    const names = () => wrapper.findAll('.recent span').map(name => name.text())
+    expect(wrapper.text()).not.toContain('Recently opened')
+    for (const [name, url] of Object.entries({ 'OpenSea': 'https://opensea.io', '1inch': 'https://1inch.com/', 'Typed': 'https://typed.example/', 'Shop': 'https://shop.example/nimiq', 'Aave': 'https://app.aave.com', 'Uniswap': 'https://app.uniswap.org' }))
+      useMiniApps().addRecentlyViewed({ url, name, icon: '' })
+    useMyApps().toggle('evm/uniswap', 'detail')
+    await flushPromises()
+    expect(names()).toEqual(['Aave', 'Shop', 'Typed', '1inch'])
+
+    const tab = (label: string) => wrapper.findAll('.switch button').find(button => button.text() === label)!
+    await tab('Save').trigger('click')
+    expect(wrapper.text()).not.toContain('Recently opened')
+    await tab('Pay').trigger('click')
+    expect(names()).toEqual(['Shop'])
+    await wrapper.get('.recent button').trigger('click')
+    await flushPromises()
+    expect(openWebView).toHaveBeenCalledOnce()
+    expect(openWebView).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://shop.example/nimiq' }))
+    expect(trackDAppOpened).toHaveBeenCalledWith('https://shop.example/nimiq', 'Shop', 'recent')
+    wrapper.unmount()
+  })
+
+  it('offers the two most added apps per category, or eight of the picked one', async () => {
+    const response = miniAppsResponse()
+    const base = response.data.apps[1]!
+    const apps = Object.entries({ 'Games': 'Game', 'Earning': 'Earn', 'Shopping & deals': 'Pay' }).flatMap(([category, name]) =>
+      Array.from({ length: 9 }, (_, i) => ({ ...base, id: `evm/${name.toLowerCase()}-${i}`, slug: `${name.toLowerCase()}-${i}`, name: `${name} ${i}`, url: `https://${name.toLowerCase()}-${i}.example/`, category })))
+    capacitorHttpGet.mockResolvedValueOnce({ status: 200, data: { ...response.data, apps } })
+    stubStats(apps.map((app, i) => ({ id: app.id, scope: app.id, activeSaves: 1000 - (i % 9 === 8 ? -100 : i) * 10 })))
+    const wrapper = mountModal(MiniAppsModal, { view: 'search' })
+    await flushPromises()
+    const covers = () => wrapper.findAll('.covers strong').map(name => name.text())
+    expect(covers()).toEqual(['Pay 8', 'Pay 0', 'Earn 8', 'Earn 0', 'Game 8', 'Game 0'])
+    await wrapper.findAll('.switch button').find(button => button.text() === 'Pay')!.trigger('click')
+    expect(covers()).toEqual(['Pay 8', 'Pay 0', 'Pay 1', 'Pay 2', 'Pay 3', 'Pay 4', 'Pay 5', 'Pay 6'])
+    expect(wrapper.find('.chips').exists()).toBe(false)
+    await wrapper.get('.covers button').trigger('click')
+    expect(wrapper.get('.detail').text()).toContain('Pay 8')
+    expect(openWebView).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('searches only the picked category and offers the matches in the others', async () => {
+    const wrapper = mountWithPayStats()
+    await flushPromises()
+    await wrapper.get('[aria-label="Search"]').trigger('click')
+    const pick = (name: string) => wrapper.findAll('.switch button').find(button => button.text() === name)!.trigger('click')
+    const names = () => wrapper.findAllComponents({ name: 'MiniAppRow' }).map(row => row.props('dapp').name)
+    await pick('Pay')
+    await wrapper.get('input').setValue('Uniswap')
+    await flushPromises()
+    expect(wrapper.get('.switch [aria-pressed=true]').text()).toBe('Pay')
+    expect(names()).toEqual(['Uniswap', '1inch'])
+    await wrapper.get('input').setValue('Polymarket')
+    await flushPromises()
+    expect(names()).toEqual([])
+    expect(wrapper.get('.elsewhere').text()).toContain('No Pay apps for “Polymarket”')
+    expect(wrapper.get('.elsewhere').text()).toContain('1 app matches in other categories.')
+    await wrapper.get('.elsewhere button').trigger('click')
+    expect(wrapper.get('.switch [aria-pressed=true]').text()).toBe('All')
+    expect(names()).toEqual(['Polymarket'])
+    await pick('Pay')
+    await wrapper.get('input').setValue('zzzzzz')
+    await flushPromises()
+    expect(wrapper.find('.elsewhere').exists()).toBe(false)
+    expect(wrapper.text()).toContain('No apps found.')
+    wrapper.unmount()
+  })
+
+  it('opens the top result on Enter and remembers the search', async () => {
     const wrapper = mountModal()
     await flushPromises()
     await wrapper.get('header.catalog-bar button[aria-label="Search"]').trigger('click')
+    await wrapper.get('input').trigger('focusin')
     await wrapper.get('input').setValue('Uniswap')
     await wrapper.get('input').trigger('keydown.enter')
+    await flushPromises()
+    expect(wrapper.get('.detail').text()).toContain('Uniswap')
+    expect(openWebView).not.toHaveBeenCalled()
+    getHardwareBackHandler()?.(vi.fn())
     await wrapper.get('input').setValue('')
     await flushPromises()
     expect(wrapper.text()).toContain('Recent searches')
     expect(wrapper.find('.chips').text()).toContain('Uniswap')
-  })
-
-  it('still launches the mini-app when a recently-viewed row body is clicked', async () => {
-    const wrapper = mountModal()
-    await flushPromises()
-
-    const { useMiniApps } = await import('@/stores/mini-apps')
-    const store = useMiniApps()
-    store.addRecentlyViewed({ url: 'https://app.uniswap.org', name: 'Uniswap', icon: '' })
-    await wrapper.find('header.catalog-bar button[aria-label="Search"]').trigger('click')
-    await flushPromises()
-
-    const recentTestId = toUrlTestId('https://app.uniswap.org')
-    await wrapper.find(`[data-testid="recent-dapp-button-${recentTestId}"]`).trigger('click')
-    await flushPromises()
-
-    expect(openWebView).toHaveBeenCalledTimes(1)
+    wrapper.unmount()
   })
 
   it('shows a retry after the catalog fetch fails and loads the list on retry', async () => {
@@ -1050,19 +1203,6 @@ describe('mini apps modal', () => {
     expect(store.getMiniAppReportUrl('https://evm-mini-wallet.vercel.app/')).toBe('https://nimpay.app/miniapps/evm/evm-mini-wallet/report')
     expect(store.getMiniAppReportUrl('https://evm-mini-wallet.vercel.app')).toBe('https://nimpay.app/miniapps/evm/evm-mini-wallet/report')
     expect(store.getMiniAppReportUrl('https://not-in-the-list.example/')).toBe('https://github.com/nimiq/awesome/issues/new?template=report-abuse.yml&listing_type=Mini+app&target=https%3A%2F%2Fnot-in-the-list.example%2F')
-  })
-
-  it('lists recently viewed Mini Apps on the search screen, not on Discover', async () => {
-    const wrapper = mountModal()
-    await flushPromises()
-    const { useMiniApps } = await import('@/stores/mini-apps')
-    useMiniApps().addRecentlyViewed({ url: 'https://app.uniswap.org', name: 'Uniswap', icon: '' })
-    await flushPromises()
-    const recent = `[data-testid="recent-dapp-button-${toUrlTestId('https://app.uniswap.org')}"]`
-
-    expect(wrapper.find(recent).exists()).toBe(false)
-    await wrapper.find('header.catalog-bar button[aria-label="Search"]').trigger('click')
-    expect(wrapper.find(recent).exists()).toBe(true)
   })
 
   it('seeds selected user language, fiat, network and app version into the mini-app preShowScript', async () => {

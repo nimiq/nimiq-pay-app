@@ -671,7 +671,7 @@ onBeforeUnmount(() => {
         <IonIcon :icon="openIcon" class="jump" />
       </span>
       <MiniAppIcon
-        v-if="entry.rows > 1" class="shot" :class="{ contain: artwork(entry.app) === entry.app.logo }" :src="artwork(entry.app)"
+        v-if="entry.rows > 1" class="shot" :class="{ contain: artwork(entry.app) === entry.app.logo }" :src="artwork(entry.app) || catalog.logoFor(entry.app)"
         :url="entry.app.url" draggable="false"
       />
       <p v-if="entry.rows > 2 && tagline(entry.app) !== entry.app.description" class="about">

@@ -74,7 +74,7 @@ const related = computed(() => {
   >
     <div ref="scrim" class="scrim" :class="{ show: !dark }" />
     <article ref="hero" class="detail-hero">
-      <MiniAppIcon class="art" :src="artwork(listing)" :url="listing.url" />
+      <MiniAppIcon class="art" :src="artwork(listing) || store.logoFor(listing)" :url="listing.url" />
       <div class="detail-top">
         <RoundIconButton class="glass" :icon="chevronBack" :label="$t('Back')" @click="emit('back')" />
         <RoundIconButton class="glass" :icon="shareOutline" :label="$t('Share')" @click="shareMiniApp(listing)" />
@@ -129,7 +129,7 @@ const related = computed(() => {
         </div>
         <div class="rail">
           <button v-for="item in related" :key="item.id" v-hold="(event: PointerEvent) => emit('menu', item, event)" class="like" @click="emit('details', item.id)">
-            <MiniAppIcon :src="artwork(item)" :url="item.url" loading="lazy" :class="{ contain: artwork(item) === item.logo }" />
+            <MiniAppIcon :src="artwork(item) || store.logoFor(item)" :url="item.url" loading="lazy" :class="{ contain: artwork(item) === item.logo }" />
             <span class="like-title">
               <MiniAppIcon :src="store.logoFor(item)" :url="item.url" loading="lazy" />
               <span class="min-w-0">

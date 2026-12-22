@@ -54,8 +54,12 @@ msgstr ""
 msgid "{appName} will be able to:"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:97
+#: src/modals/MiniAppsModal.vue:111
 msgid "{count} app in My Apps | {count} apps in My Apps"
+msgstr ""
+
+#: src/modals/MiniAppsModal.vue:390
+msgid "{count} app matches in other categories. | {count} apps match in other categories."
 msgstr ""
 
 #: src/modals/ReferralModal.vue:21
@@ -70,7 +74,7 @@ msgstr ""
 msgid "{minutes} min left at most"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:428
+#: src/modals/MiniAppsModal.vue:452
 msgid "{name} is no longer in My Apps"
 msgstr ""
 
@@ -78,7 +82,7 @@ msgstr ""
 msgid "{name} is now {size}"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:428
+#: src/modals/MiniAppsModal.vue:452
 msgid "{name} is on page {page} of My Apps"
 msgstr ""
 
@@ -99,8 +103,8 @@ msgstr ""
 msgid "A previous transaction was confirmed. No new payment was sent."
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:285
-#: src/modals/MiniAppsModal.vue:73
+#: src/modals/MiniAppsModal.vue:301
+#: src/modals/MiniAppsModal.vue:79
 msgid "A to Z"
 msgstr ""
 
@@ -115,7 +119,7 @@ msgstr ""
 msgid "A transaction is still pending. Wait for it to resolve before sending another."
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:98
+#: src/modals/MiniAppsModal.vue:112
 msgid "A–Z"
 msgstr ""
 
@@ -151,7 +155,7 @@ msgstr ""
 
 #: src/components/MiniAppMenu.vue:26
 #: src/components/MyApps.vue:40
-#: src/modals/MiniAppsModal.vue:421
+#: src/modals/MiniAppsModal.vue:445
 msgid "Add"
 msgstr ""
 
@@ -176,11 +180,11 @@ msgstr ""
 msgid "Add apps to pay, save and earn"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:372
+#: src/modals/MiniAppsModal.vue:396
 msgid "Add apps with the heart in the catalog."
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:418
+#: src/modals/MiniAppsModal.vue:442
 msgid "Add it to My Apps"
 msgstr ""
 
@@ -203,7 +207,7 @@ msgid "Added"
 msgstr ""
 
 #: src/components/MyApps.vue:233
-#: src/modals/MiniAppsModal.vue:427
+#: src/modals/MiniAppsModal.vue:451
 msgid "Added to My Apps"
 msgstr ""
 
@@ -248,18 +252,18 @@ msgid "All"
 msgstr ""
 
 #: src/components/MiniAppTypeFilter.vue:22
-#: src/modals/MiniAppsModal.vue:154
-#: src/modals/MiniAppsModal.vue:257
+#: src/modals/MiniAppsModal.vue:106
+#: src/modals/MiniAppsModal.vue:273
 #: src/modals/MiniAppsModal.vue:56
 msgid "All (filter)"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:248
+#: src/modals/MiniAppsModal.vue:267
 msgid "All {group} apps"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:269
-#: src/modals/MiniAppsModal.vue:343
+#: src/modals/MiniAppsModal.vue:285
+#: src/modals/MiniAppsModal.vue:359
 msgid "All Apps"
 msgstr ""
 
@@ -268,7 +272,7 @@ msgstr ""
 msgid "All My Apps"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:248
+#: src/modals/MiniAppsModal.vue:267
 msgid "All other apps"
 msgstr ""
 
@@ -319,7 +323,7 @@ msgstr ""
 msgid "An unknown error ocurred, please manually input your PIN"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:210
+#: src/modals/MiniAppsModal.vue:229
 #: src/modals/MiniAppsModal.vue:63
 msgid "app"
 msgstr ""
@@ -332,14 +336,14 @@ msgstr ""
 msgid "Approve Network"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:210
-#: src/modals/MiniAppsModal.vue:238
-#: src/modals/MiniAppsModal.vue:266
+#: src/modals/MiniAppsModal.vue:229
+#: src/modals/MiniAppsModal.vue:257
+#: src/modals/MiniAppsModal.vue:282
 #: src/modals/MiniAppsModal.vue:63
 msgid "apps"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:343
+#: src/modals/MiniAppsModal.vue:359
 msgid "Apps"
 msgstr ""
 
@@ -389,7 +393,7 @@ msgstr ""
 msgid "Before securing new funds, Nimiq Pay checks your account history so no earlier deposit is left behind. Your funds stay safe in your wallet meanwhile. This can take up to {minutes} minutes."
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:134
+#: src/modals/MiniAppsModal.vue:148
 msgid "bills"
 msgstr ""
 
@@ -434,7 +438,7 @@ msgid "Both expected and the given PIN are empty"
 msgstr ""
 
 #: src/components/MyApps.vue:70
-#: src/modals/MiniAppsModal.vue:233
+#: src/modals/MiniAppsModal.vue:252
 msgid "Browse by category"
 msgstr ""
 
@@ -464,7 +468,7 @@ msgstr ""
 #: src/lib/mini-app-confirmation.ts:37
 #: src/lib/mini-app-confirmation.ts:389
 #: src/lib/mini-app-confirmation.ts:71
-#: src/modals/MiniAppsModal.vue:93
+#: src/modals/MiniAppsModal.vue:101
 msgid "Cancel"
 msgstr ""
 
@@ -524,7 +528,7 @@ msgstr ""
 msgid "Check"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:331
+#: src/modals/MiniAppsModal.vue:347
 msgid "Check your connection and try again."
 msgstr ""
 
@@ -545,8 +549,8 @@ msgstr ""
 msgid "Claim Promo Code"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:105
-#: src/modals/MiniAppsModal.vue:122
+#: src/modals/MiniAppsModal.vue:119
+#: src/modals/MiniAppsModal.vue:136
 msgid "Clear"
 msgstr ""
 
@@ -557,11 +561,11 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:208
+#: src/modals/MiniAppsModal.vue:227
 msgid "Collection"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:204
+#: src/modals/MiniAppsModal.vue:223
 msgid "Collections"
 msgstr ""
 
@@ -803,11 +807,7 @@ msgstr ""
 msgid "Earn Points"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:183
-msgid "Earn rewards and cashback with NIM"
-msgstr ""
-
-#: src/modals/MiniAppsModal.vue:183
+#: src/modals/MiniAppsModal.vue:200
 msgid "Earn rewards and save with NIM"
 msgstr ""
 
@@ -978,12 +978,12 @@ msgstr ""
 #: src/components/CatalogWidgetSheet.vue:21
 #: src/components/CatalogWidgetSheet.vue:23
 #: src/components/MyApps.vue:79
-#: src/modals/MiniAppsModal.vue:276
+#: src/modals/MiniAppsModal.vue:292
 #: src/modals/PointsModal.vue:43
 msgid "Featured"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:343
+#: src/modals/MiniAppsModal.vue:359
 msgid "Featured Apps"
 msgstr ""
 
@@ -1009,7 +1009,7 @@ msgstr ""
 msgid "Fiat"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:290
+#: src/modals/MiniAppsModal.vue:306
 msgid "Filter"
 msgstr ""
 
@@ -1023,10 +1023,6 @@ msgstr ""
 
 #: src/modals/MiniAppWarningModal.vue:50
 msgid "Full link:"
-msgstr ""
-
-#: src/modals/MiniAppsModal.vue:184
-msgid "Games, social, tools and entertainment"
 msgstr ""
 
 #: src/lib/mini-app-confirmation.ts:250
@@ -1064,7 +1060,7 @@ msgstr ""
 msgid "Get Started"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:134
+#: src/modals/MiniAppsModal.vue:148
 msgid "gift cards"
 msgstr ""
 
@@ -1085,12 +1081,8 @@ msgstr ""
 msgid "Got it"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:204
+#: src/modals/MiniAppsModal.vue:223
 msgid "Hand-picked by the Nimiq team"
-msgstr ""
-
-#: src/modals/MiniAppsModal.vue:166
-msgid "Hand-picked to pay, save and earn"
 msgstr ""
 
 #: src/modals/ReferralModal.vue:7
@@ -1137,7 +1129,7 @@ msgstr ""
 msgid "Icon"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:147
+#: src/modals/MiniAppsModal.vue:173
 msgid "in {group} · {count} apps"
 msgstr ""
 
@@ -1371,7 +1363,7 @@ msgstr ""
 msgid "Just the catalog"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:417
+#: src/modals/MiniAppsModal.vue:441
 msgid "Keep {name} close"
 msgstr ""
 
@@ -1421,7 +1413,7 @@ msgstr ""
 msgid "Loading"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:367
+#: src/modals/MiniAppsModal.vue:383
 msgid "Loading more · {shown} of {total}"
 msgstr ""
 
@@ -1464,7 +1456,7 @@ msgstr ""
 msgid "Logs help us find the problem. They include your wallet address and transaction details."
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:376
+#: src/modals/MiniAppsModal.vue:400
 msgid "Looking for something else?"
 msgstr ""
 
@@ -1473,7 +1465,7 @@ msgstr ""
 msgid "Make sure you are sending from a Polygon address, or your funds might be permanently lost!"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:183
+#: src/modals/MiniAppsModal.vue:200
 msgid "Make your money work"
 msgstr ""
 
@@ -1514,16 +1506,13 @@ msgstr ""
 msgid "Minimum NIM Decimals"
 msgstr ""
 
+#: src/modals/MiniAppsModal.vue:73
+msgid "Most added"
+msgstr ""
+
+#: src/modals/MiniAppsModal.vue:67
 #: src/modals/MiniAppsModal.vue:70
 msgid "Most opened"
-msgstr ""
-
-#: src/modals/MiniAppsModal.vue:166
-msgid "Most opened this week"
-msgstr ""
-
-#: src/modals/MiniAppsModal.vue:166
-msgid "Most opened to pay, save and earn"
 msgstr ""
 
 #: src/components/MiniAppHeartButton.vue:2
@@ -1570,7 +1559,7 @@ msgstr ""
 msgid "New Active Stake"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:215
+#: src/modals/MiniAppsModal.vue:234
 #: src/modals/MiniAppsModal.vue:51
 msgid "New this week"
 msgstr ""
@@ -1579,8 +1568,9 @@ msgstr ""
 msgid "New Validator"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:282
+#: src/modals/MiniAppsModal.vue:298
 #: src/modals/MiniAppsModal.vue:67
+#: src/modals/MiniAppsModal.vue:76
 msgid "Newest"
 msgstr ""
 
@@ -1613,6 +1603,10 @@ msgstr ""
 msgid "No"
 msgstr ""
 
+#: src/modals/MiniAppsModal.vue:389
+msgid "No {group} apps for “{query}”"
+msgstr ""
+
 #: src/lib/tx.ts:272
 msgid "No account has been created yet, or it is currently processing funds"
 msgstr ""
@@ -1633,7 +1627,7 @@ msgstr ""
 msgid "No active card"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:372
+#: src/modals/MiniAppsModal.vue:396
 msgid "No apps found."
 msgstr ""
 
@@ -1739,8 +1733,8 @@ msgstr ""
 #: src/components/MiniAppDetail.vue:26
 #: src/components/MiniAppRow.vue:65
 #: src/components/MyApps.vue:211
-#: src/modals/MiniAppsModal.vue:198
-#: src/modals/MiniAppsModal.vue:403
+#: src/modals/MiniAppsModal.vue:215
+#: src/modals/MiniAppsModal.vue:427
 msgid "Open"
 msgstr ""
 
@@ -1761,7 +1755,7 @@ msgid "Opens the catalog"
 msgstr ""
 
 #: src/components/MyApps.vue:74
-#: src/modals/MiniAppsModal.vue:59
+#: src/stores/my-apps.ts:165
 msgid "Other"
 msgstr ""
 
@@ -1930,8 +1924,13 @@ msgstr ""
 #: src/components/CatalogHero.vue:23
 #: src/components/MiniAppDetail.vue:26
 #: src/components/MiniAppRow.vue:65
-#: src/modals/MiniAppsModal.vue:403
+#: src/modals/MiniAppsModal.vue:215
+#: src/modals/MiniAppsModal.vue:427
 msgid "Play"
+msgstr ""
+
+#: src/modals/MiniAppsModal.vue:197
+msgid "Play & earn NIM"
 msgstr ""
 
 #: src/components/QRScanner.vue:81
@@ -2026,7 +2025,8 @@ msgid "Polygon transaction failed"
 msgstr ""
 
 #: src/components/MyApps.vue:80
-#: src/modals/MiniAppsModal.vue:279
+#: src/modals/MiniAppsModal.vue:154
+#: src/modals/MiniAppsModal.vue:295
 msgid "Popular"
 msgstr ""
 
@@ -2099,16 +2099,16 @@ msgstr ""
 msgid "Receive USDT on Polygon"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:120
+#: src/modals/MiniAppsModal.vue:134
 msgid "Recent searches"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:215
+#: src/modals/MiniAppsModal.vue:234
 #: src/modals/MiniAppsModal.vue:51
 msgid "Recently added"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:103
+#: src/modals/MiniAppsModal.vue:117
 msgid "Recently opened"
 msgstr ""
 
@@ -2162,7 +2162,7 @@ msgstr ""
 msgid "Remove Stake"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:427
+#: src/modals/MiniAppsModal.vue:451
 msgid "Removed from My Apps"
 msgstr ""
 
@@ -2291,15 +2291,15 @@ msgstr ""
 msgid "Search for a country"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:84
+#: src/modals/MiniAppsModal.vue:91
 msgid "Search my apps"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:84
+#: src/modals/MiniAppsModal.vue:91
 msgid "Search or enter App URL"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:377
+#: src/modals/MiniAppsModal.vue:401
 msgid "Search, or paste any web app link to open it inside Nimiq Pay."
 msgstr ""
 
@@ -2308,13 +2308,13 @@ msgstr ""
 msgid "Security"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:184
+#: src/modals/MiniAppsModal.vue:201
 msgid "See {group}"
 msgstr ""
 
 #: src/components/MiniAppDetail.vue:60
-#: src/modals/MiniAppsModal.vue:167
-#: src/modals/MiniAppsModal.vue:215
+#: src/modals/MiniAppsModal.vue:183
+#: src/modals/MiniAppsModal.vue:234
 msgid "See all"
 msgstr ""
 
@@ -2404,10 +2404,6 @@ msgstr ""
 msgid "Set an amount"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:182
-msgid "Set money aside and watch it grow"
-msgstr ""
-
 #: src/lib/flows/steps.ts:541
 #: src/modals/MenuModal.vue:51
 msgid "Settings"
@@ -2423,8 +2419,8 @@ msgstr ""
 msgid "Share device ID with {appName}?"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:181
-msgid "Shop, pay bills, send money and get refunds"
+#: src/modals/MiniAppsModal.vue:392
+msgid "Show all {count}"
 msgstr ""
 
 #: src/components/settings/SettingsGeneral.vue:45
@@ -2542,12 +2538,12 @@ msgstr ""
 msgid "Something went wrong, please re-enable biometric login"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:274
+#: src/modals/MiniAppsModal.vue:290
 #: src/modals/MiniAppsModal.vue:65
 msgid "Sort"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:134
+#: src/modals/MiniAppsModal.vue:148
 msgid "staking"
 msgstr ""
 
@@ -2592,7 +2588,7 @@ msgstr ""
 msgid "Support needs your app logs to look into this."
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:134
+#: src/modals/MiniAppsModal.vue:148
 msgid "swap"
 msgstr ""
 
@@ -2803,15 +2799,11 @@ msgstr ""
 msgid "To"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:165
-msgid "Top 10 in {group}"
-msgstr ""
-
-#: src/modals/MiniAppsModal.vue:165
+#: src/modals/MiniAppsModal.vue:182
 msgid "Top picks"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:343
+#: src/modals/MiniAppsModal.vue:359
 msgid "Top result"
 msgstr ""
 
@@ -2852,17 +2844,23 @@ msgstr ""
 msgid "Transaction submission could not be confirmed"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:165
+#: src/modals/MiniAppsModal.vue:182
+#: src/modals/MiniAppsModal.vue:51
+msgid "Trending in {group}"
+msgstr ""
+
+#: src/modals/MiniAppsModal.vue:182
+#: src/modals/MiniAppsModal.vue:51
 msgid "Trending now"
 msgstr ""
 
 #: src/components/ValidateWords.vue:28
-#: src/modals/MiniAppsModal.vue:334
+#: src/modals/MiniAppsModal.vue:350
 #: src/views/LockdownScreen.vue:30
 msgid "Try again"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:132
+#: src/modals/MiniAppsModal.vue:146
 msgid "Try searching"
 msgstr ""
 
@@ -2878,7 +2876,7 @@ msgstr ""
 msgid "Type your message"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:142
+#: src/modals/MiniAppsModal.vue:168
 msgid "Types of apps"
 msgstr ""
 
@@ -2887,7 +2885,7 @@ msgid "Unable to connect to the Points server"
 msgstr ""
 
 #: src/components/MyApps.vue:235
-#: src/modals/MiniAppsModal.vue:431
+#: src/modals/MiniAppsModal.vue:455
 msgid "Undo"
 msgstr ""
 
@@ -2997,7 +2995,7 @@ msgstr ""
 msgid "Version"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:431
+#: src/modals/MiniAppsModal.vue:455
 msgid "View"
 msgstr ""
 

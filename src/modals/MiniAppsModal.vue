@@ -28,10 +28,11 @@ import { useDevice } from '@/composables/useDevice'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { useModal } from '@/composables/useModal'
 import { useSwipeDismiss } from '@/composables/useSwipeDismiss'
-import { i18n, withoutContext } from '@/i18n/i18n-setup'
+import { withoutContext } from '@/i18n/i18n-setup'
 import { trackMyAppsMetric } from '@/lib/analytics'
 import { launchMiniApp, openingMiniAppUrl, warmUpWeb3ProviderScript } from '@/lib/mini-app-launcher'
 import { StatusBarColor } from '@/lib/status-bar-color'
+import { safeOrigin } from '@/lib/url-safety'
 import { useApp } from '@/stores/app'
 import { useMiniAppCatalog } from '@/stores/mini-app-catalog'
 import { useMiniApps } from '@/stores/mini-apps'
@@ -44,12 +45,9 @@ type RailId = Extract<MyAppsMetric, { railId: unknown }>['railId']
 const props = defineProps<{ initialCategory?: Group, view?: 'discover' | 'all' | 'search' | 'saved', detailId?: string }>()
 const store = useMiniApps()
 const catalog = useMiniAppCatalog()
-const { popularDApps, featuredDApps, nonFeaturedDApps, isLoading, hasLoadError, descriptionTexts, recentDAppsWithDescriptions, recentSearches } = storeToRefs(store)
+const { popularDApps, featuredDApps, nonFeaturedDApps, isLoading, hasLoadError, descriptionTexts, recentlyViewedDApps, recentSearches } = storeToRefs(store)
 const { searchedDescriptions, ensureDescription, loadRemoteApps } = store
 
-const recentDAppsWithTestIds = computed(() =>
-  (recentDAppsWithDescriptions.value ?? []).map(dapp => ({ ...dapp, testId: toUrlTestId(dapp.url) })),
-)
 const appStore = useApp()
 const { language, selectedFiat, showAnimations } = storeToRefs(appStore)
 const flowTransition = computed(() => ({ duration: showAnimations.value ? 0.22 : 0, ease: 'easeOut' as const }))
@@ -66,13 +64,12 @@ function matchesType<T extends { type?: MiniAppType }>(dapp: T): boolean {
 const { filteredApps: searchHits } = useMiniAppSearch(searchQuery, popularDApps, descriptionTexts)
 const filteredFeatured = computed(() => featuredDApps.value.filter(matchesType))
 const filteredNonFeatured = computed(() => nonFeaturedDApps.value.filter(matchesType))
-const filteredRecent = computed(() => recentDAppsWithTestIds.value.filter(matchesType))
 const isFilterActive = computed(() => typeFilter.value !== 'all')
 const isOpeningAny = computed(() => openingMiniAppUrl.value !== null)
 
 const library = useMyApps()
 const savedOnly = ref(props.view === 'saved')
-const freshOnly = ref(false)
+const seeAll = shallowRef<{ list: 'new' | 'trending', from: Group | '' }>()
 const normalizedSearchUrl = computed(() => savedOnly.value ? undefined : normalizeMiniAppUrl(searchQuery.value))
 const detailHistory: string[] = []
 const detailOffset = ref(0)
@@ -82,6 +79,7 @@ const detail = computed(() => detailId.value ? library.listings.get(detailId.val
 const keep = ref<Listing>()
 const category = ref<Group | ''>(props.initialCategory ?? '')
 const searching = ref(props.view === 'search')
+const searchTapped = shallowRef(false)
 const selectedType = ref('')
 const filtersOpen = ref(false)
 const { closeModal } = useModal()
@@ -96,7 +94,7 @@ function dismissKeep() {
 }
 const { start: hideKeep } = useTimeoutFn(dismissKeep, 6000, { immediate: false })
 const noticeSwipe = useSwipeDismiss(() => keep.value ? dismissKeep() : toast.value = undefined)
-const sort = ref<'default' | 'name' | 'new' | 'opens7d'>(props.view === 'all' ? 'name' : 'default')
+const sort = ref<'default' | 'name' | 'new' | 'opens7d' | 'activeSaves'>(props.view === 'all' ? 'name' : 'default')
 const limit = ref(20)
 const searchbar = ref()
 const catalogScroll = ref<HTMLElement>()
@@ -119,10 +117,11 @@ const collections = computed(() => catalog.collections.flatMap(({ id, title, des
   return items.length ? [{ id, title, description, ids: new Set(items.map(item => item.id)), art: artwork(items[0]!) }] : []
 }))
 const dappsById = computed(() => new Map([...popularDApps.value].reverse().flatMap(app => app.id ? [[app.id, app] as const] : [])))
+const trending = computed(() => library.topOpened([...library.listings.values()].filter(app => !category.value || groupFor(app) === category.value), 50))
 const inCatalog = computed(() => {
   const collection = collections.value.find(item => item.id === collectionId.value)
-  const apps = freshOnly.value
-    ? freshest.value.flatMap(item => dappsById.value.get(item.id) ?? [])
+  const apps = seeAll.value
+    ? (seeAll.value.list === 'new' ? freshest.value : trending.value).flatMap(item => dappsById.value.get(item.id) ?? [])
     : collection ? popularDApps.value.filter(item => item.id && collection.ids.has(item.id)) : searchHits.value
   return apps.filter(item => matchesType(item) && (!savedOnly.value || (item.id && selectedIds.value.has(item.id))))
 })
@@ -145,7 +144,7 @@ const typeCounts = computed(() => {
   return new Map([...counts].sort(([a], [b]) => a < b ? -1 : 1))
 })
 const matching = computed(() => selectedType.value ? current.value.filter(item => item.id && library.listings.get(item.id)?.category === selectedType.value) : current.value)
-const browse = computed(() => !searching.value && !isSearching.value && !savedOnly.value && !freshOnly.value)
+const browse = computed(() => !searching.value && !isSearching.value && !savedOnly.value && !seeAll.value)
 const discover = computed(() => browse.value && !category.value && !isFilterActive.value && sort.value === 'default')
 const topPicks = computed(() => {
   if (!category.value)
@@ -161,10 +160,12 @@ const { width: tabsWidth } = useElementSize(tabsNav)
 watch([tabsNav, tabsWidth, category, language], () => {
   const button = tabsNav.value?.querySelector<HTMLElement>('[aria-pressed=true]')
   tabX.value = button?.offsetWidth ? button.offsetLeft + button.offsetWidth / 2 - 11 : undefined
+  if (button)
+    tabsNav.value!.scrollLeft = button.offsetLeft - (tabsWidth.value - button.offsetWidth) / 2
 }, { flush: 'post' })
 const heroCard = ref<HTMLElement>()
 const catalogBody = ref<HTMLElement>()
-const tabOrder: (Group | '')[] = ['', ...groups.slice(0, 3)]
+const tabOrder: (Group | '')[] = ['', ...groups]
 let touch: { x: number, y: number } | undefined
 const { height: barHeight } = useElementSize(bar, undefined, { box: 'border-box' })
 const { height: heroHeight } = useElementSize(heroCard, undefined, { box: 'border-box' })
@@ -172,24 +173,14 @@ const scrolled = shallowRef(0)
 const solid = computed(() => !showHero.value || scrolled.value > heroHeight.value - barHeight.value - 24)
 const frosted = computed(() => scrolled.value > 0)
 const curated = computed(() => !category.value && !library.opened.length)
-const ranks = computed(() => category.value ? library.topOpened(current.value.flatMap(app => app.id ? library.listings.get(app.id) ?? [] : [])) : library.trending)
+const ranks = computed(() => category.value ? trending.value.slice(0, 10) : library.trending)
 const tiles = computed(() => [...grouped.value].map(([group, items]) => {
   const top = items.find(app => app.id && library.listings.has(app.id))
   return { group, count: items.length, art: top?.id ? artwork(library.listings.get(top.id)!) : undefined }
 }))
-const blurbs = computed<Record<Group, string>>(() => ({
-  'Pay': i18n.t('Shop, pay bills, send money and get refunds'),
-  'Save': i18n.t('Set money aside and watch it grow'),
-  'Earn': i18n.t('Earn rewards and cashback with NIM'),
-  'Other apps': i18n.t('Games, social, tools and entertainment'),
-}))
 const modal = shallowRef<HTMLElement | null>()
 const presented = ref(false)
-useEventListener(modal, 'ionModalDidPresent', () => {
-  presented.value = true
-  if (searching.value)
-    searchbar.value?.$el?.setFocus?.()
-})
+useEventListener(modal, 'ionModalDidPresent', () => presented.value = true)
 useEventListener(modal, 'ionModalWillDismiss', () => presented.value = false)
 const detailDark = ref(true)
 const pinned = ref(false)
@@ -215,7 +206,27 @@ onBeforeUnmount(() => paintStatusBar(false))
 function saves(id: string) {
   return library.stats.get(id)?.activeSaves ?? 0
 }
-const growing = computed(() => library.money.filter(app => ['Save', 'Earn'].includes(groupFor(app))).slice(0, 10))
+const mostAdded = computed(() => {
+  const apps = [...new Set([...library.picks, ...library.listings.values()])].sort((a, b) => saves(b.id) - saves(a.id))
+  const top = (group: Group, count: number) => apps.filter(app => groupFor(app) === group).slice(0, count)
+  return category.value ? top(category.value, 8) : groups.flatMap(group => top(group, 2))
+})
+const recent = computed(() => {
+  const listed = new Map([...library.listings.values()].map(app => [safeOrigin(app.url), app]))
+  return recentlyViewedDApps.value
+    .map(app => ({ app, listing: listed.get(app.url) }))
+    .filter(({ listing }) => listing ? !selectedIds.value.has(listing.id) && (!category.value || groupFor(listing) === category.value) : !category.value)
+    .slice(0, 4)
+    .map(({ app, listing }) => {
+      const { name, url } = listing ?? app
+      return { name, url, icon: store.logoFor({ logo: listing?.logo ?? '', url }), listing }
+    })
+})
+const wide = computed(() => {
+  if (category.value === 'Other apps')
+    return catalog.collections.find(item => item.id === 'play-and-win')?.apps.flatMap(id => library.listings.get(id) ?? []) ?? []
+  return category.value ? [] : library.money.filter(app => ['Save', 'Earn'].includes(groupFor(app))).slice(0, 10)
+})
 const fresh = computed(() => {
   const apps = freshest.value.slice(0, 12).map(app => ({
     ...app,
@@ -230,7 +241,7 @@ const { unregister: unregisterHardwareBack } = useBackButton(101, (processNextHa
     menu.value = undefined
   else if (keep.value)
     keep.value = undefined
-  else if (detailId.value || category.value || searching.value || savedOnly.value || freshOnly.value)
+  else if (detailId.value || category.value || searching.value || savedOnly.value || seeAll.value)
     back()
   else if (sort.value !== 'default')
     back()
@@ -241,8 +252,6 @@ onBeforeUnmount(unregisterHardwareBack)
 
 onMounted(() => {
   modal.value = catalogScroll.value?.closest('ion-modal')
-  if (props.view === 'search')
-    search()
   warmUpWeb3ProviderScript()
   void loadRemoteApps()
 })
@@ -250,6 +259,7 @@ onMounted(() => {
 const sorts = computed(() => ({
   new: matching.value.some(item => item.id && dates.value.has(item.id)),
   opens7d: matching.value.some(item => item.id && library.stats.get(item.id)?.opens7d),
+  activeSaves: matching.value.some(item => item.id && library.stats.get(item.id)?.activeSaves),
 }))
 const popularDefault = computed(() => browse.value && !!category.value && sorts.value.opens7d)
 const sortKey = computed({
@@ -265,7 +275,7 @@ const ranked = computed(() => {
     return apps
   if (key === 'name' || key === 'default' || savedOnly.value)
     return apps.sort((a, b) => a.name.localeCompare(b.name))
-  const score = (app: DApp) => app.id ? (key === 'new' ? dates.value.get(app.id) : library.stats.get(app.id)?.opens7d) : undefined
+  const score = (app: DApp) => app.id ? (key === 'new' ? dates.value.get(app.id) : library.stats.get(app.id)?.[key]) : undefined
   return apps.sort((a, b) => (score(b) ?? -1) - (score(a) ?? -1) || a.name.localeCompare(b.name))
 })
 const impressions = new Set<string>()
@@ -326,7 +336,7 @@ watch(category, (value) => {
   selectedType.value = ''
   if (!value && browse.value)
     library.metric({ event: 'catalog_view', tab: 'discover' })
-  else if (value && !freshOnly.value)
+  else if (value && !seeAll.value)
     trackMyAppsMetric({ event: 'catalog_view', tab: value })
 }, { immediate: true })
 watch(detailId, (id) => {
@@ -341,7 +351,7 @@ watch(category, (value, previous) => {
     element?.animate([{ transform: from, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
 }, { flush: 'post' })
 watch([category, browse], () => {
-  if (!freshOnly.value)
+  if (!seeAll.value)
     sort.value = 'default'
 })
 
@@ -354,7 +364,7 @@ function showTab(group: Group | '') {
 
 function startSwipe(event: TouchEvent) {
   const target = event.target as Element
-  touch = browse.value && tabOrder.includes(category.value) && event.touches.length === 1 && !target.closest('.rail, .chips, .tabs, .hero')
+  touch = browse.value && event.touches.length === 1 && !target.closest('.rail, .chips, .tabs, .hero')
     ? { x: event.touches[0].clientX, y: event.touches[0].clientY }
     : undefined
 }
@@ -374,7 +384,7 @@ function endSwipe(event: TouchEvent) {
 watch(typeFilter, () => {
   selectedType.value = ''
 })
-const listInputs = [selectedType, category, searchQuery, typeFilter, sort, savedOnly, freshOnly]
+const listInputs = [selectedType, category, searchQuery, typeFilter, sort, savedOnly, seeAll]
 watch(listInputs, () => {
   limit.value = 20
 })
@@ -389,7 +399,7 @@ watch(() => [tab.value, browse.value, searching.value, savedOnly.value, sort.val
     return
   const rows = Array.from(body.querySelectorAll(':scope > .rows > *'))
   const listOnly = now.slice(0, 5).every((value, i) => value === before[i])
-  const items = listOnly ? rows : [bar.value?.querySelector('h1'), ...Array.from(body.children).flatMap(el => el.classList.contains('rows') ? Array.from(el.children) : [el])]
+  const items = listOnly ? rows : [bar.value?.querySelector('h1'), ...Array.from(body.children).flatMap(el => el.classList.contains('rows') ? Array.from(el.children) : el.classList.contains('search-top') ? [] : [el])]
   const targets = items.filter(el => !!el && el.getBoundingClientRect().top < innerHeight).slice(0, 10) as Element[]
   if (!targets.length)
     return
@@ -406,7 +416,9 @@ watch(searchQuery, (query) => {
   if (query)
     searching.value = true
   selectedType.value = ''
-  category.value = ''
+})
+watch(searching, () => {
+  searchTapped.value = false
 })
 watch(sorts, (available) => {
   const key = sort.value
@@ -450,7 +462,10 @@ function undo() {
 
 function reportSearch() {
   searchQuery.value = searchbar.value?.$el?.value ?? searchQuery.value
-  if (isSearching.value)
+  const topResult = isSearching.value && !savedOnly.value && !normalizedSearchUrl.value && ranked.value[0]?.id
+  if (topResult)
+    showDetails(topResult)
+  else if (isSearching.value)
     searched(Boolean(normalizedSearchUrl.value || matching.value.length))
   if (normalizedSearchUrl.value)
     void openMiniApp()
@@ -497,12 +512,9 @@ function back() {
     searchQuery.value = ''
     category.value = ''
   }
-  else if (freshOnly.value) {
-    freshOnly.value = false
-    category.value = ''
-  }
-  else if (category.value === 'Other apps') {
-    category.value = ''
+  else if (seeAll.value) {
+    category.value = seeAll.value.from
+    seeAll.value = undefined
   }
   else if (sort.value !== 'default' && !category.value) {
     sort.value = 'default'
@@ -518,7 +530,6 @@ function search() {
   selectedType.value = ''
   sort.value = 'default'
   typeFilter.value = 'all'
-  void nextTick(() => searchbar.value?.$el?.setFocus?.())
 }
 
 function viewAdded() {
@@ -532,7 +543,7 @@ async function showGroup(group: Group, type = '') {
   detailId.value = undefined
   searching.value = false
   savedOnly.value = false
-  freshOnly.value = false
+  seeAll.value = undefined
   searchQuery.value = ''
   await nextTick()
   category.value = group
@@ -550,6 +561,8 @@ const typeRows = computed(() => {
     if (!item?.category?.toLowerCase().includes(query))
       continue
     const group = groupFor(item)
+    if (category.value && group !== category.value)
+      continue
     const row = rows.get(`${group}/${item.category}`) ?? { type: item.category, group, count: 0 }
     row.count++
     rows.set(`${group}/${item.category}`, row)
@@ -618,7 +631,7 @@ async function openMiniApp(url?: string, title?: string, source: InAppDAppSource
     source,
     description: listing?.description ?? resolved?.description,
     icon: listing?.logo || undefined,
-    ...reporting(listing ?? listingFor(targetUrl), source === 'recent' ? 'recent' : placement),
+    ...reporting(listing ?? listingFor(targetUrl), placement),
     language: language.value,
     userFiat: selectedFiat.value,
   })
@@ -674,31 +687,31 @@ function toggleFromMenu(listing: Listing, source: Source) {
               <button :aria-pressed="!category" @click="showTab('')">
                 {{ $t('Discover') }}
               </button>
-              <button v-for="group in groups.slice(0, 3)" :key="group" :aria-pressed="category === group" @click="category = group">
-                {{ library.groupLabels[group] }}
+              <button v-for="group in groups" :key="group" :aria-pressed="category === group" @click="category = group">
+                {{ library.tabLabels[group] }}
               </button>
               <span v-if="tabX !== undefined" class="tab-line" :class="{ animated: showAnimations }" :style="{ transform: `translateX(${tabX}px)` }" />
             </nav>
           </header>
           <div v-show="showHero" ref="heroCard" class="shrink-0" :style="{ marginTop: `-${barHeight}px` }">
             <CatalogHero
-              :picks="topPicks" :category="category" :paused="!!detail" :swipeable="!menu && tabOrder.includes(category)"
+              :picks="topPicks" :category="category" :paused="!!detail" :swipeable="!menu"
               @details="showDetails" @open="app => openMiniApp(app.url, app.name, 'featured', app, 'hero')" @toggle="app => toggleSave(app, 'hero')"
               @menu="(app, event) => holdMenu(app, event, 'hero')" @impression="(appId, position) => seen(appId, 'hero', position)"
             />
           </div>
           <div ref="catalogBody" class="catalog-body flex min-h-full w-full flex-col gap-5 px-6 text-left" :class="showHero ? 'sheet' : browse ? 'pt-4' : 'top'">
-            <div v-if="savedOnly || freshOnly" class="saved-head">
+            <div v-if="savedOnly || seeAll" class="saved-head">
               <RoundIconButton :icon="chevronBack" :label="$t('Back')" @click="back" />
-              <h1>{{ savedOnly ? $t('All My Apps') : thisWeek.length ? $t('New this week') : $t('Recently added') }}</h1>
+              <h1>{{ savedOnly ? $t('All My Apps') : seeAll?.from ? $t('Trending in {group}', { group: library.groupLabels[seeAll.from] }) : seeAll?.list === 'trending' ? $t('Trending now') : thisWeek.length ? $t('New this week') : $t('Recently added') }}</h1>
             </div>
-            <template v-if="freshOnly">
-              <div class="chips">
+            <template v-if="seeAll">
+              <div v-if="!seeAll.from" class="chips">
                 <button :aria-pressed="!category" @click="category = ''">
                   {{ withoutContext($t('All (filter)')) }}
                 </button>
                 <button v-for="group in groups" :key="group" :aria-pressed="group === category" @click="category = group">
-                  {{ group === 'Other apps' ? $t('Other') : library.groupLabels[group] }}
+                  {{ library.tabLabels[group] }}
                 </button>
               </div>
               <div class="fresh-bar">
@@ -706,10 +719,16 @@ function toggleFromMenu(listing: Listing, source: Source) {
                 <label>
                   <select v-model="sort" :aria-label="$t('Sort')">
                     <option value="default">
-                      {{ $t('Newest') }}
+                      {{ seeAll.list === 'trending' ? $t('Most opened') : $t('Newest') }}
                     </option>
-                    <option v-if="sorts.opens7d" value="opens7d">
+                    <option v-if="seeAll.list === 'new' && sorts.opens7d" value="opens7d">
                       {{ $t('Most opened') }}
+                    </option>
+                    <option v-if="sorts.activeSaves" value="activeSaves">
+                      {{ $t('Most added') }}
+                    </option>
+                    <option v-if="seeAll.list === 'trending' && sorts.new" value="new">
+                      {{ $t('Newest') }}
                     </option>
                     <option value="name">
                       {{ $t('A to Z') }}
@@ -719,45 +738,53 @@ function toggleFromMenu(listing: Listing, source: Source) {
                 </label>
               </div>
             </template>
-            <div v-show="searching || savedOnly" class="flex gap-3 items-center">
-              <IonSearchbar
-                ref="searchbar"
-                v-model="searchQuery"
-                :placeholder="savedOnly ? $t('Search my apps') : $t('Search or enter App URL')"
-                :debounce="150"
-                :clear-icon="closeCircle"
-                enterkeyhint="search"
-                class="mini-app-searchbar p-0 text-left rounded-full"
-                :class="savedOnly ? 'filled' : 'border-2 border-space/15'"
-                @keydown.enter="reportSearch"
-              />
-              <button v-if="!savedOnly" class="text-sky font-semibold" @click="back">
-                {{ $t('Cancel') }}
-              </button>
+            <div v-show="searching || savedOnly" :class="{ 'search-top': searching && !savedOnly }">
+              <div class="flex gap-3 items-center">
+                <IonSearchbar
+                  ref="searchbar"
+                  v-model="searchQuery"
+                  :placeholder="savedOnly ? $t('Search my apps') : $t('Search or enter App URL')"
+                  :debounce="150"
+                  :clear-icon="closeCircle"
+                  enterkeyhint="search"
+                  class="mini-app-searchbar p-0 text-left rounded-full"
+                  :class="savedOnly ? 'filled' : 'border-2 border-space/15'"
+                  @focusin="searchTapped = true"
+                  @keydown.enter="reportSearch"
+                />
+                <button v-if="!savedOnly" class="text-sky font-semibold" @click="back">
+                  {{ $t('Cancel') }}
+                </button>
+              </div>
+              <div v-if="searching && !savedOnly" class="switch">
+                <button v-for="group in tabOrder" :key="group" :aria-pressed="group === category" @click="category = group">
+                  {{ group ? library.tabLabels[group] : withoutContext($t('All (filter)')) }}
+                </button>
+              </div>
             </div>
             <p v-if="savedOnly" class="saved-count">
               <IonIcon :icon="heart" class="text-[#ff6b3d]" />{{ $tc('{count} app in My Apps | {count} apps in My Apps', library.saved.length, { count: library.saved.length }) }}
               <span class="ml-auto">{{ $t('A–Z') }}</span>
             </p>
             <template v-if="searching && !isSearching && !savedOnly">
-              <section v-if="filteredRecent.length">
+              <section v-if="recent.length">
                 <div class="search-head">
                   <small class="search-label">{{ $t('Recently opened') }}</small>
-                  <button @click="store.clearRecentlyViewed()">
+                  <button @click="recentlyViewedDApps = []">
                     {{ $t('Clear') }}
                   </button>
                 </div>
-                <div class="rail recent">
+                <div class="recent">
                   <button
-                    v-for="dapp in filteredRecent" :key="dapp.url" v-hold="(event: PointerEvent) => holdMenu(dapp, event, 'recent')" :data-testid="`recent-dapp-button-${dapp.testId}`"
-                    :disabled="isOpeningAny" @click="openMiniApp(dapp.url, dapp.name, 'recent')"
+                    v-for="app in recent" :key="app.url" v-hold="(event: PointerEvent) => holdMenu(app, event, 'recent')" :data-testid="`recent-dapp-button-${toUrlTestId(app.url)}`"
+                    :disabled="isOpeningAny" @click="openMiniApp(app.url, app.name, 'recent', app.listing, 'recent')"
                   >
-                    <MiniAppIcon :src="dapp.icon" :url="dapp.url" />
-                    <span>{{ dapp.name }}</span>
+                    <MiniAppIcon :src="app.icon" :url="app.url" />
+                    <span>{{ app.name }}</span>
                   </button>
                 </div>
               </section>
-              <section v-if="recentSearches.length">
+              <section v-if="searchTapped && recentSearches.length">
                 <div class="search-head">
                   <small class="search-label">{{ $t('Recent searches') }}</small>
                   <button @click="recentSearches = []">
@@ -770,7 +797,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
                   </button>
                 </div>
               </section>
-              <div v-if="!filteredRecent.length && !recentSearches.length">
+              <div v-else-if="searchTapped">
                 <small class="search-label">{{ $t('Try searching') }}</small>
                 <div class="chips mt-3">
                   <button v-for="(label, term) in { 'gift cards': $t('gift cards'), 'staking': $t('staking'), 'bills': $t('bills'), 'swap': $t('swap') }" :key="term" @click="searchQuery = term">
@@ -778,6 +805,18 @@ function toggleFromMenu(listing: Listing, source: Source) {
                   </button>
                 </div>
               </div>
+              <section v-if="mostAdded.length">
+                <ReuseSectionHead :title="$t('Popular')" />
+                <div class="covers">
+                  <button v-for="app in mostAdded" :key="app.id" v-hold="(event: PointerEvent) => holdMenu(app, event)" @click="showDetails(app.id)">
+                    <MiniAppIcon :src="artwork(app) || store.logoFor(app)" :url="app.url" loading="lazy" />
+                    <span>
+                      <MiniAppIcon :src="store.logoFor(app)" :url="app.url" />
+                      <strong>{{ app.name }}</strong>
+                    </span>
+                  </button>
+                </div>
+              </section>
             </template>
             <template v-if="isSearching && !savedOnly && !normalizedSearchUrl">
               <div v-if="typeRows.length">
@@ -791,43 +830,34 @@ function toggleFromMenu(listing: Listing, source: Source) {
                   <IonIcon :icon="chevronForward" class="text-space/40" />
                 </button>
               </div>
-              <div class="chips">
-                <button :aria-pressed="!category" @click="category = ''">
-                  {{ withoutContext($t('All (filter)')) }} · {{ inCatalog.length }}
-                </button>
-                <template v-for="[group, items] in grouped" :key="group">
-                  <button v-if="items.length" :aria-pressed="group === category" @click="category = group">
-                    {{ library.groupLabels[group] }} · {{ items.length }}
-                  </button>
-                </template>
-              </div>
             </template>
-            <section v-if="browse && !isFilterActive && !selectedType && sort === 'default' && ranks.length">
-              <ReuseSectionHead
-                :title="category ? $t('Top 10 in {group}', { group: library.groupLabels[category] }) : curated ? $t('Top picks') : $t('Trending now')"
-                :sub="category ? $t('Most opened this week') : curated ? $t('Hand-picked to pay, save and earn') : $t('Most opened to pay, save and earn')"
-                :action="!category && sorts.opens7d ? $t('See all') : undefined" :on-action="() => sort = 'opens7d'"
-              />
-              <div class="rail">
-                <button v-for="(app, i) in ranks" :key="app.id" v-impression v-hold="(event: PointerEvent) => holdMenu(app, event)" :data-app-id="app.id" data-rail-id="trending" :data-position="i" class="rank" @click="library.metric({ event: 'tap', appId: app.id, railId: 'trending', position: i }); showDetails(app.id)">
-                  <span class="rank-number" aria-hidden="true">{{ i + 1 }}</span>
-                  <MiniAppIcon :src="artwork(app)" :url="app.url" loading="lazy" :class="{ contain: artwork(app) === app.logo }" />
-                  <strong>{{ app.name }}</strong>
-                  <small>
-                    <MiniAppSaveCount :count="saves(app.id)" :saved="selectedIds.has(app.id)" /> · {{ tagline(app) }}
-                  </small>
-                </button>
-              </div>
-            </section>
-            <template v-if="discover && !isLoading">
-              <section v-if="growing.length">
+            <template v-if="browse && !isFilterActive && !selectedType && sort === 'default'">
+              <section v-if="ranks.length">
                 <ReuseSectionHead
+                  :title="category ? $t('Trending in {group}', { group: library.groupLabels[category] }) : curated ? $t('Top picks') : $t('Trending now')"
+                  :action="curated ? undefined : $t('See all')" :on-action="() => seeAll = { list: 'trending', from: category }"
+                />
+                <div class="rail">
+                  <button v-for="(app, i) in ranks" :key="app.id" v-impression v-hold="(event: PointerEvent) => holdMenu(app, event)" :data-app-id="app.id" data-rail-id="trending" :data-position="i" class="rank" @click="library.metric({ event: 'tap', appId: app.id, railId: 'trending', position: i }); showDetails(app.id)">
+                    <span class="rank-number" aria-hidden="true">{{ i + 1 }}</span>
+                    <MiniAppIcon :src="artwork(app) || store.logoFor(app)" :url="app.url" loading="lazy" :class="{ contain: artwork(app) === app.logo }" />
+                    <strong>{{ app.name }}</strong>
+                    <small>
+                      <MiniAppSaveCount :count="saves(app.id)" :saved="selectedIds.has(app.id)" /> · {{ tagline(app) }}
+                    </small>
+                  </button>
+                </div>
+              </section>
+              <section v-if="wide.length && !isLoading">
+                <ReuseSectionHead v-if="category" :title="$t('Play & earn NIM')" />
+                <ReuseSectionHead
+                  v-else
                   :title="$t('Make your money work')" :sub="$t('Earn rewards and save with NIM')"
                   :action="$t('See {group}', { group: library.groupLabels.Earn })" :on-action="() => category = 'Earn'"
                 />
                 <div class="rail">
-                  <article v-for="(app, i) in growing" :key="app.id" v-impression v-hold="(event: PointerEvent) => holdMenu(app, event)" :data-app-id="app.id" data-rail-id="play_earn" :data-position="i" class="wide">
-                    <MiniAppIcon :src="artwork(app)" :url="app.url" loading="lazy" />
+                  <article v-for="(app, i) in wide" :key="app.id" v-impression v-hold="(event: PointerEvent) => holdMenu(app, event)" :data-app-id="app.id" data-rail-id="play_earn" :data-position="i" class="wide">
+                    <MiniAppIcon :src="artwork(app) || store.logoFor(app)" :url="app.url" loading="lazy" />
                     <button class="wide-title" @click="library.metric({ event: 'tap', appId: app.id, railId: 'play_earn', position: i }); showDetails(app.id)">
                       <MiniAppIcon :src="store.logoFor(app)" :url="app.url" />
                       <span class="min-w-0">
@@ -837,11 +867,13 @@ function toggleFromMenu(listing: Listing, source: Source) {
                     </button>
                     <button class="open relative" :disabled="isOpeningAny" :aria-busy="isOpeningUrl(app.url)" @click="openMiniApp(app.url, app.name, 'featured', app, 'rail')">
                       <LoadingSpinnerIcon v-if="isOpeningUrl(app.url)" class="absolute inset-0 m-auto size-4" />
-                      <span :class="{ 'opacity-0': isOpeningUrl(app.url) }">{{ $t('Open') }}</span>
+                      <span :class="{ 'opacity-0': isOpeningUrl(app.url) }">{{ app.category === 'Games' ? $t('Play') : $t('Open') }}</span>
                     </button>
                   </article>
                 </div>
               </section>
+            </template>
+            <template v-if="discover && !isLoading">
               <section v-if="collections.length">
                 <ReuseSectionHead :title="$t('Collections')" :sub="$t('Hand-picked by the Nimiq team')" />
                 <div class="flex flex-col gap-3">
@@ -854,7 +886,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
                 </div>
               </section>
               <section v-if="fresh.length">
-                <ReuseSectionHead :title="thisWeek.length ? $t('New this week') : $t('Recently added')" :action="$t('See all')" :on-action="() => freshOnly = true" />
+                <ReuseSectionHead :title="thisWeek.length ? $t('New this week') : $t('Recently added')" :action="$t('See all')" :on-action="() => seeAll = { list: 'new', from: '' }" />
                 <div class="rail snap">
                   <div v-for="(column, c) in fresh" :key="c" class="fresh">
                     <div v-for="(app, i) in column" :key="app.id" v-impression :data-app-id="app.id" data-rail-id="new" :data-position="c * 3 + i">
@@ -890,11 +922,8 @@ function toggleFromMenu(listing: Listing, source: Source) {
                 {{ category === 'Other apps' ? $t('All other apps') : $t('All {group} apps', { group: library.groupLabels[category] }) }}
                 <span class="ml-1 text-sm font-semibold text-space/50">{{ current.length }}</span>
               </h2>
-              <p class="section-sub">
-                {{ blurbs[category] }}
-              </p>
             </div>
-            <div v-if="(category || selectedType) && typeCounts.size && !freshOnly" class="chips">
+            <div v-if="browse && (category || selectedType) && typeCounts.size" class="chips">
               <button :aria-pressed="!selectedType" @click="selectedType = ''">
                 {{ withoutContext($t('All (filter)')) }} <span>{{ current.length }}</span>
               </button>
@@ -978,13 +1007,13 @@ function toggleFromMenu(listing: Listing, source: Source) {
               </div>
             </template>
 
-            <template v-else-if="!discover && (browse || savedOnly || freshOnly || isSearching)">
+            <template v-else-if="!discover && (browse || savedOnly || seeAll || isSearching)">
               <template v-for="section in sections" :key="section.kind">
                 <template v-if="section.apps.length">
                   <p v-if="section.kind !== 'list'" class="text-lg font-bold text-space text-left">
                     {{ section.kind === 'top' ? $t('Top result') : section.kind === 'results' ? $t('Apps') : section.kind === 'featured' ? $t('Featured Apps') : $t('All Apps') }}
                   </p>
-                  <div class="rows flex flex-col gap-4 text-left" :class="{ 'top-result': section.kind === 'top' }">
+                  <div class="rows flex flex-col gap-4 text-left" :class="{ 'top-result': section.kind === 'top', 'ranked': seeAll?.list === 'trending' && ['default', 'activeSaves'].includes(sort) }">
                     <MiniAppRow
                       v-for="dapp in section.apps.slice(0, limit)"
                       :key="dapp.id || dapp.url"
@@ -1010,7 +1039,15 @@ function toggleFromMenu(listing: Listing, source: Source) {
                   </p>
                 </template>
               </template>
-              <p v-if="!matching.length && !normalizedSearchUrl" class="text-sm text-space/60 text-center py-6">
+              <div v-if="isSearching && category && inCatalog.length && !matching.length && !normalizedSearchUrl && !typeRows.length" class="elsewhere">
+                <IonIcon :icon="searchOutline" />
+                <strong>{{ $t('No {group} apps for “{query}”', { group: library.tabLabels[category], query: searchQuery.trim() }) }}</strong>
+                <p>{{ $tc('{count} app matches in other categories. | {count} apps match in other categories.', inCatalog.length, { count: inCatalog.length }) }}</p>
+                <button @click="category = ''">
+                  {{ $t('Show all {count}', { count: inCatalog.length }) }}
+                </button>
+              </div>
+              <p v-else-if="!matching.length && !normalizedSearchUrl && (savedOnly || !typeRows.length)" class="text-sm text-space/60 text-center py-6">
                 {{ savedOnly && !isSearching ? $t('Add apps with the heart in the catalog.') : $t('No apps found.') }}
               </p>
             </template>
@@ -1117,14 +1154,15 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .catalog-bar h1 { color: inherit; }
 .catalog-bar .round { width: 34px; height: 34px; font-size: 18px; background: #ffffff26; }
 .catalog-bar.solid .round { background: #1f23480f; }
-.tabs { position: relative; display: flex; gap: 24px; padding: 8px 8px 2px; }
-.tabs button { position: relative; font-size: 16px; font-weight: 700; padding: 6px 0 10px; color: #ffffff99; transition: color .2s ease-out; }
+.tabs { position: relative; display: flex; gap: 24px; padding: 8px 8px 2px; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; }
+.tabs button { position: relative; flex: none; font-size: 16px; font-weight: 700; padding: 6px 0 10px; color: #ffffff99; transition: color .2s ease-out; }
 .tabs button[aria-pressed=true] { color: white; }
 .solid .tabs button { color: #1f23487a; }
 .solid .tabs button[aria-pressed=true] { color: #1f2348; }
 .tab-line { position: absolute; left: 0; bottom: 4px; width: 22px; height: 3px; border-radius: 2px; background: white; }
 .tab-line.animated { transition: transform .22s ease-out; }
 .solid .tab-line { background: #0582ca; }
+:is(.tabs, .switch)::-webkit-scrollbar { display: none; }
 .chips, .rail { overflow-x: auto; scrollbar-width: none; align-items: stretch; scroll-snap-type: x proximity; }
 .rail { margin: 0 -24px; padding: 0 24px; scroll-padding: 0 24px; gap: 14px; }
 .rail > * { scroll-snap-align: start; }
@@ -1157,7 +1195,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .wide-title img { width: 40px; height: 40px; flex: none; border-radius: 10px; background: white; object-fit: contain; }
 .wide-title strong, .wide-title small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wide-title small { font-size: 13px; color: #ffffffb3; }
-.wide .open { flex: none; padding: 7px 16px; border-radius: 30px; background: white; color: #0582ca; font-weight: 700; font-size: 14px; }
+.wide .open { flex: none; height: auto; padding: 7px 16px; border-radius: 30px; background: white; color: #0582ca; font-weight: 700; font-size: 14px; }
 .collection { position: relative; overflow: hidden; display: grid; gap: 4px; min-height: 146px; align-content: end; padding: 20px; border-radius: 18px; background: #1f2348; color: white; text-align: left; }
 .collection img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .collection::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #1f2348f2 0%, #1f2348b3 55%, #1f234833 100%); }
@@ -1217,9 +1255,25 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .search-label { display: block; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #1f234880; }
 .search-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .search-head button { font-size: 14px; font-weight: 700; color: #0582ca; }
-.recent { gap: 16px; }
-.recent button { display: grid; flex: none; justify-items: center; gap: 8px; width: 64px; font-size: 11px; font-weight: 700; }
-.recent img { width: 48px; height: 48px; border-radius: 12px; object-fit: contain; }
+.search-top { position: sticky; top: 0; z-index: 4; display: grid; gap: 14px; margin: calc(var(--ion-safe-area-top, 0px) * -1 - 24px) -24px -12px; padding: calc(var(--ion-safe-area-top, 0px) + 24px) 24px 12px; background: white; }
+.switch { display: flex; overflow-x: auto; scrollbar-width: none; padding: 4px; border-radius: 999px; background: #1f23480f; }
+.switch button { flex: 1 0 auto; height: 36px; padding: 0 12px; border-radius: 999px; font-size: 14px; font-weight: 700; color: #1f234899; transition: background-color .2s ease-out, color .2s ease-out, box-shadow .2s ease-out; }
+.switch button[aria-pressed=true] { background: white; color: #1f2348; box-shadow: 0 1px 4px #1f234829; }
+.covers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.covers button { position: relative; overflow: hidden; aspect-ratio: 1; border-radius: 18px; background: #1f2348; color: white; text-align: left; }
+.covers button > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform: scale(1.12); }
+.covers button::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #1f234800 45%, #1f2348e6 100%); }
+.covers span { position: absolute; inset: auto 12px 12px; z-index: 1; display: flex; align-items: center; gap: 8px; }
+.covers span img { width: 30px; height: 30px; flex: none; border-radius: 8px; background: white; object-fit: contain; }
+.covers strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.elsewhere { display: grid; justify-items: center; gap: 6px; padding: 40px 0; text-align: center; }
+.elsewhere ion-icon { width: 28px; height: 28px; margin-bottom: 12px; padding: 20px; border-radius: 20px; background: #1f23480c; color: #1f234880; }
+.elsewhere strong { font-size: 18px; overflow-wrap: anywhere; }
+.elsewhere p { font-size: 15px; color: #1f234885; }
+.elsewhere button { margin-top: 14px; padding: 10px 22px; border-radius: 999px; background: #1f23480c; color: #0582ca; font-weight: 700; }
+.recent { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.recent button { display: grid; justify-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
+.recent img { width: 56px; height: 56px; border-radius: 14px; object-fit: contain; }
 .recent span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .past button { padding: 5px 12px; }
 .chips button ion-icon { margin-right: 4px; vertical-align: -2px; color: #1f234880; }
@@ -1229,4 +1283,8 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .type-row small { font-size: 13px; color: #1f234885; }
 .rows > * + * { position: relative; }
 .rows > * + *::before { content: ''; position: absolute; top: -8.5px; left: 0; right: 68px; height: 1px; background: #1f234814; }
+.ranked { counter-reset: rank; }
+.ranked > * { counter-increment: rank; }
+.ranked > *::after { content: counter(rank); order: -1; flex: none; width: 24px; text-align: center; font-weight: 800; color: #1f234866; }
+.ranked > *:nth-child(-n+3)::after { color: #0582ca; }
 </style>

@@ -51,7 +51,7 @@ interface RecentDApp {
 }
 
 const MAX_RECENT = 20
-const MAX_RECENT_DISPLAY = 5
+const MAX_RECENT_SEARCHES = 5
 const TRAILING_SLASH_RE = /\/$/
 
 export function stripTrailingSlash(url: string): string {
@@ -124,7 +124,7 @@ export const useMiniApps = defineStore('mini-apps', () => {
   function addRecentSearch(term: string) {
     const value = term.trim()
     if (value)
-      recentSearches.value = [value, ...recentSearches.value.filter(item => item.toLowerCase() !== value.toLowerCase())].slice(0, MAX_RECENT_DISPLAY)
+      recentSearches.value = [value, ...recentSearches.value.filter(item => item.toLowerCase() !== value.toLowerCase())].slice(0, MAX_RECENT_SEARCHES)
   }
 
   const deviceIdConsent = useStorageAsync<Record<string, true>>(
@@ -149,8 +149,6 @@ export const useMiniApps = defineStore('mini-apps', () => {
     deviceIdConsent.value = rest
   }
 
-  const recentDescriptionCache = new Map<string, string | undefined>()
-
   function addRecentlyViewed(dapp: RecentDApp) {
     const current = recentlyViewedDApps.value
     const root = safeOrigin(dapp.url)
@@ -159,30 +157,16 @@ export const useMiniApps = defineStore('mini-apps', () => {
       return
     const filtered = current.filter(d => safeHostname(d.url) !== host)
     filtered.unshift({ ...dapp, url: root })
-    const next = filtered.slice(0, MAX_RECENT)
-    for (const evicted of filtered.slice(MAX_RECENT))
-      recentDescriptionCache.delete(evicted.url)
-    recentlyViewedDApps.value = next
+    recentlyViewedDApps.value = filtered.slice(0, MAX_RECENT)
   }
 
   function removeRecentlyViewed(url: string) {
     const target = stripTrailingSlash(url)
     const current = recentlyViewedDApps.value
-    const filtered: RecentDApp[] = []
-    for (const d of current) {
-      if (stripTrailingSlash(d.url) === target)
-        recentDescriptionCache.delete(d.url)
-      else
-        filtered.push(d)
-    }
+    const filtered = current.filter(d => stripTrailingSlash(d.url) !== target)
     if (filtered.length === current.length)
       return
     recentlyViewedDApps.value = filtered
-  }
-
-  function clearRecentlyViewed() {
-    recentDescriptionCache.clear()
-    recentlyViewedDApps.value = []
   }
 
   const trustedUrls = computed(() => {
@@ -251,8 +235,6 @@ export const useMiniApps = defineStore('mini-apps', () => {
     return `${ABUSE_REPORT_FORM}?${new URLSearchParams({ template: 'report-abuse.yml', listing_type: 'Mini app', target: url })}`
   }
 
-  const recentDAppsForDisplay = computed(() => recentlyViewedDApps.value.slice(0, MAX_RECENT_DISPLAY))
-
   const descriptions = computed(() => baseDApps.value.map(dapp =>
     dapp.description ? undefined : computedAsync(() => fetchPageDescription(dapp.url), undefined),
   ))
@@ -288,20 +270,6 @@ export const useMiniApps = defineStore('mini-apps', () => {
     searchedDescriptions[url] = { status: 'done', text: desc || undefined }
   }
 
-  const recentDAppsWithDescriptions = computedAsync<RecentDApp[]>(async () => {
-    const recentDApps = recentDAppsForDisplay.value ?? []
-    return Promise.all(recentDApps.map(async (dapp): Promise<RecentDApp> => {
-      const popular = allDApps.value.find(p =>
-        p.url === dapp.url || stripTrailingSlash(p.url) === stripTrailingSlash(dapp.url),
-      )
-      if (popular)
-        return { ...dapp, icon: popular.icon, description: popular.description, type: popular.type }
-      if (!recentDescriptionCache.has(dapp.url))
-        recentDescriptionCache.set(dapp.url, (await fetchPageDescription(dapp.url)) ?? undefined)
-      return { ...dapp, icon: iconForUrl(dapp.url), description: recentDescriptionCache.get(dapp.url) }
-    }))
-  }, recentlyViewedDApps.value ?? [])
-
   const descriptionTexts = computed(() => {
     const texts: Record<string, string> = {}
     for (const dapp of allDApps.value) {
@@ -327,10 +295,8 @@ export const useMiniApps = defineStore('mini-apps', () => {
     descriptionTexts,
     ensureDescription,
     recentlyViewedDApps,
-    recentDAppsWithDescriptions,
     addRecentlyViewed,
     removeRecentlyViewed,
-    clearRecentlyViewed,
     recentSearches,
     addRecentSearch,
     isTrustedMiniAppUrl,
