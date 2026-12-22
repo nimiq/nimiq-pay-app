@@ -213,8 +213,8 @@ const mostAdded = computed(() => {
 })
 const recent = computed(() => {
   const listed = new Map([...library.listings.values()].map(app => [safeOrigin(app.url), app]))
-  return recentlyViewedDApps.value
-    .map(app => ({ app, listing: listed.get(app.url) }))
+  return [...new Map(recentlyViewedDApps.value.map(app => [safeOrigin(app.url), app]))]
+    .map(([origin, app]) => ({ app, listing: listed.get(origin) }))
     .filter(({ listing }) => listing ? !selectedIds.value.has(listing.id) && (!category.value || groupFor(listing) === category.value) : !category.value)
     .slice(0, 4)
     .map(({ app, listing }) => {
@@ -460,8 +460,9 @@ function undo() {
   toast.value = undefined
 }
 
-function reportSearch() {
+async function reportSearch() {
   searchQuery.value = searchbar.value?.$el?.value ?? searchQuery.value
+  await nextTick()
   const topResult = isSearching.value && !savedOnly.value && !normalizedSearchUrl.value && ranked.value[0]?.id
   if (topResult)
     showDetails(topResult)

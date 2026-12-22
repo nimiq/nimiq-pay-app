@@ -1111,6 +1111,20 @@ describe('mini apps modal', () => {
     wrapper.unmount()
   })
 
+  it('matches recently opened apps stored with a full URL to their listing', async () => {
+    const wrapper = mountModal(MiniAppsModal, { view: 'search' })
+    await flushPromises()
+    useMiniApps().recentlyViewedDApps = [
+      { url: 'https://app.uniswap.org/', name: 'Uniswap', icon: '' },
+      { url: 'https://app.aave.com/markets', name: 'Aave', icon: '' },
+      { url: 'https://app.aave.com/', name: 'Aave', icon: '' },
+    ]
+    useMyApps().toggle('evm/uniswap', 'detail')
+    await flushPromises()
+    expect(wrapper.findAll('.recent span').map(name => name.text())).toEqual(['Aave'])
+    wrapper.unmount()
+  })
+
   it('offers the two most added apps per category, or eight of the picked one', async () => {
     const response = miniAppsResponse()
     const base = response.data.apps[1]!
@@ -1173,6 +1187,20 @@ describe('mini apps modal', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Recent searches')
     expect(wrapper.find('.chips').text()).toContain('Uniswap')
+    wrapper.unmount()
+  })
+
+  it('leaves the collection when Enter is pressed before the search text updates', async () => {
+    const response = miniAppsResponse()
+    capacitorHttpGet.mockResolvedValueOnce({ status: 200, data: { ...response.data, collections: [{ id: 'lending', title: 'Lending', description: '', apps: ['evm/aave'] }] } })
+    const wrapper = mountModal()
+    await flushPromises()
+    await wrapper.get('.collection').trigger('click')
+    const input = wrapper.get<HTMLInputElement>('input')
+    input.element.value = 'Uniswap'
+    await input.trigger('keydown.enter')
+    await flushPromises()
+    expect(wrapper.get('.identity strong').text()).toBe('Uniswap')
     wrapper.unmount()
   })
 
