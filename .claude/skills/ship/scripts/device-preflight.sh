@@ -22,7 +22,7 @@ if command -v adb >/dev/null; then
     ver=$(adb -s "$s" shell dumpsys package $PKG 2>/dev/null | grep -m1 versionName | tr -d ' \r')
     base=$(adb -s "$s" shell run-as $PKG cat shared_prefs/CapWebViewSettings.xml 2>/dev/null | grep -o 'serverBasePath">[^<]*' | sed 's/.*">//')
     echo "$s | $model Android $rel | ${keyguard:-keyguard?} | app pid ${app:-not running} | ${ver:-not installed}"
-    echo "  installed $(adb -s "$s" shell dumpsys package $PKG 2>/dev/null | sed -n 's/.*lastUpdateTime=//p' | head -1 | tr -d '\r') | reverse $(adb -s "$s" reverse --list 2>/dev/null | awk 'NF{print $2}' | paste -sd, -)"
+    echo "  reverse ports: $(adb -s "$s" reverse --list 2>/dev/null | awk 'NF{print $2}' | paste -sd, -)"
     if [ -n "$base" ]; then echo "  WARNING Capgo OTA bundle active ($base): JS changes won't show. See references/device.md"; fi
   done
   [ -z "$(adb devices | awk 'NR>1 && $2=="device"')" ] && echo "none"

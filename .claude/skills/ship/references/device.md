@@ -11,17 +11,17 @@ Run `scripts/device-preflight.sh` first. Lists devices, LAN IP, :8100 owner, che
 
 ## Phone not free
 
-Other sessions and user share this phone. Before installing, restarting app or changing settings, check who has it:
-- `grep -l '^phone: in use' <repo>/.claude/worktrees/.ship/*/state.md`
-- preflight's `installed` time and `reverse` ports. Installed today by someone else, or port has live server you didn't start (`lsof -iTCP:<port> -sTCP:LISTEN`) → taken until that session's `state.md` says it's done.
+Other sessions and user share this phone. Before installing, restarting app or changing settings, look for these two signs:
+- **Claim:** `grep '^phone: in use' <repo>/.claude/worktrees/.ship/*/state.md` finds another issue's line. Line without `(user testing)` in file untouched for 2 h (`ls -l`) = dead run: delete line, ignore it.
+- **Server:** preflight shows live server on :8100 or on a `reverse` port (`lsof -iTCP:<port> -sTCP:LISTEN`) that you didn't start. `main-baseline` server doesn't count.
 
-Free → write `phone: in use since <time>` as own line in your `state.md`, delete it at "When done".
+No sign → phone free. Write `phone: in use since <time>` as own line in your `state.md`, delete it at "When done".
 
-Taken by another session, or user is testing on it → don't install, tap or restart anything. In this order:
-1. Do rest of work: gates, review, PR text, Before/After builds ready to install.
-2. Check again. Free now → run phase 7.
-3. Still taken → run scenarios on emulator or simulator as interim evidence. PR body names that device and says **Not tested on a phone yet.**
-4. Report `NOT READY`, `Phone: open`, and ask user when phone is free. Test stays in your list, never moves to user or to Found.
+Sign found → don't install, tap or restart anything on phone, don't stop that server. Ask user once, right away, if phone is free, and keep working:
+1. User says free → delete old claim, write yours, run phase 7.
+2. No answer yet → do rest of work: gates, review, PR text, Before/After builds ready to install. Then look for signs again.
+3. Still taken → run scenarios on emulator or simulator as interim evidence. :8100 taken → serve on other port and set `server.url` to `http://10.0.2.2:<port>` in emulator build. PR body names that device and says **Not tested on a phone yet.**
+4. Report `NOT READY`, `Phone: open`, repeat question. Test stays in your list, never moves to user or to Found.
 
 Locked → ask user once to unlock, continue with other work meanwhile.
 

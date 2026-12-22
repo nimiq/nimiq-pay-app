@@ -14,9 +14,10 @@ Track progress in `<repo>/.claude/worktrees/.ship/<ISSUE>/state.md`, same as `sh
 2. Step 4 (rebase onto `origin/main`). Then `git submodule update --init --recursive` and `pnpm install --frozen-lockfile`: `main` may have moved pin or lockfile.
 3. Check fix survived: `git range-diff origin/main..<old-head> origin/main..HEAD` shows only context changes, and PR's own hunks read right on new tree.
 4. Step 6 delta review only if resolution edited non-test source, or files merged from `main` overlap PR's hunks.
-5. Step 7 in full: checks, push, `gh pr checks <n> --watch` until done. Never report while CI runs. Then PR body: "Updating an existing body" in `references/pr.md`.
-6. PR has no Before/After table and change device-testable → step 8's device run too.
-7. Step 9, then one verdict line: conflicts resolved in which files, CI result, whether delta review and device run happened (and why not).
+5. Step 7 in full: checks, push, `gh pr checks <n> --watch` until done. Never report while CI runs.
+6. Change device-testable, and resolution edited app source or PR has no Before/After table → step 8's device run.
+7. PR body: "Updating an existing body" in `references/pr.md`.
+8. Step 9, then one verdict line: conflicts resolved in which files, CI result, whether delta review and device run happened (and why not).
 
 ## Open PR → merge-ready
 
