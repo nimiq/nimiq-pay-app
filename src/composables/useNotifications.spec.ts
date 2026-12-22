@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ref } from 'vue'
 
 const state = vi.hoisted(() => ({
@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   isAndroid: true,
   localNotificationsStatus: undefined as any,
   locked: false,
+  isAppInBackground: false,
   schedule: vi.fn(async (_args: any) => {}),
   createChannel: vi.fn(async (_args: any) => {}),
   checkPermissions: vi.fn(async () => ({ display: 'prompt' as 'prompt' | 'granted' | 'denied' | 'prompt-with-rationale' })),
@@ -150,6 +151,10 @@ vi.mock('@/stores/conn', () => ({
   }),
 }))
 
+vi.mock('@/stores/locks', () => ({
+  useLocks: () => ({ isAppInBackground: state.isAppInBackground }),
+}))
+
 vi.mock('@/stores/livechat', () => ({
   useLiveChat: () => state.liveChat,
 }))
@@ -185,6 +190,8 @@ describe('useNotifications — local notifications', () => {
     state.isAndroid = true
     state.localNotificationsStatus = ref('granted')
     state.locked = false
+    state.isAppInBackground = false
+    sessionStorage.clear()
     state.schedule.mockReset()
     state.schedule.mockResolvedValue(undefined)
     state.createChannel.mockReset()
@@ -559,6 +566,59 @@ describe('useNotifications — local notifications', () => {
 
       expect(state.modals).toEqual([{ canDismiss: true }, { canDismiss: false }])
       expect(state.liveChat.shown).toBe(true)
+    })
+
+    it('opens the live chat after the app reloads on resume when a push was tapped in the background', async () => {
+      state.isAppInBackground = true
+      const oldPage = await import('./useNotifications')
+      await oldPage.useNotifications().registerNotifications()
+      await state.pushCallbacks.pushNotificationActionPerformed({
+        actionId: 'tap',
+        notification: { data: { action: 'openLiveChat', session_id: '1760000000.000001' } },
+      })
+      expect(state.liveChat.shown).toBe(false)
+
+      vi.resetModules()
+      state.isAppInBackground = false
+      const reloadedPage = await import('./useNotifications')
+      await reloadedPage.useNotifications().init()
+
+      expect(state.liveChat.shown).toBe(true)
+    })
+
+    it('performs a tap held in the background only once', async () => {
+      state.isAppInBackground = true
+      const { useNotifications } = await import('./useNotifications')
+      await useNotifications().registerNotifications()
+      await state.pushCallbacks.pushNotificationActionPerformed({
+        actionId: 'tap',
+        notification: { data: { action: 'openLiveChat', session_id: '1760000000.000001' } },
+      })
+
+      await useNotifications().performHeldPushTap()
+      expect(state.liveChat.shown).toBe(true)
+
+      state.liveChat.shown = false
+      await useNotifications().performHeldPushTap()
+      expect(state.liveChat.shown).toBe(false)
+    })
+
+    it('drops a tap held in the background for more than 5 minutes', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      onTestFinished(() => void vi.useRealTimers())
+      state.isAppInBackground = true
+      const { useNotifications } = await import('./useNotifications')
+      await useNotifications().registerNotifications()
+      await state.pushCallbacks.pushNotificationActionPerformed({
+        actionId: 'tap',
+        notification: { data: { action: 'openLiveChat', session_id: '1760000000.000001' } },
+      })
+
+      vi.setSystemTime(Date.now() + 6 * 60 * 1000)
+      await useNotifications().performHeldPushTap()
+
+      expect(state.liveChat.shown).toBe(false)
+      expect(sessionStorage.length).toBe(0)
     })
 
     it('gives support replies their own Android channel', async () => {

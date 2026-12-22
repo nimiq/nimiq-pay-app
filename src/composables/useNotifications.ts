@@ -24,6 +24,7 @@ import { isMockEnabled } from '@/lib/mock-mode'
 import { Crypto, LocalNotificationsStatus, PushNotificationsStatus, useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
 import { useLiveChat } from '@/stores/livechat'
+import { useLocks } from '@/stores/locks'
 import { useTransactions } from '@/stores/transactions'
 
 const logger = useLogger('useNotifications')
@@ -34,6 +35,9 @@ interface NotificationData {
   action?: Action
   task_id?: string
 }
+
+const HELD_PUSH_TAP_KEY = 'heldPushTap'
+const HELD_PUSH_TAP_MAX_AGE_MS = 5 * 60 * 1000
 
 interface LocalNotification {
   id: string
@@ -91,6 +95,7 @@ export function useNotifications() {
     logger.log('🔔 Notification init, Permissions status:', status.value)
     if (status.value === 'granted')
       await registerNotifications()
+    await performHeldPushTap()
   }
 
   async function addListeners() {
@@ -186,7 +191,29 @@ export function useNotifications() {
     if (actionId !== 'tap' || !action)
       return
 
-    logger.log('🔔 ⚡ Performing action', action, task_id ?? '', notification)
+    if (useLocks().isAppInBackground) {
+      logger.log('🔔 Push tap held until resume or unlock', action)
+      sessionStorage.setItem(HELD_PUSH_TAP_KEY, JSON.stringify({ data: { action, task_id }, heldAt: Date.now() }))
+      return
+    }
+    await openFromPush({ action, task_id })
+  }
+
+  async function performHeldPushTap() {
+    const heldTap = sessionStorage.getItem(HELD_PUSH_TAP_KEY)
+    sessionStorage.removeItem(HELD_PUSH_TAP_KEY)
+    if (!heldTap)
+      return
+    const { data, heldAt } = JSON.parse(heldTap)
+    if (Date.now() - heldAt > HELD_PUSH_TAP_MAX_AGE_MS) {
+      logger.log('🔔 Dropped a push tap held for too long', data.action)
+      return
+    }
+    await openFromPush(data)
+  }
+
+  async function openFromPush({ action, task_id }: NotificationData) {
+    logger.log('🔔 ⚡ Performing action', action, task_id ?? '')
     const { waitForUnlock } = (await import('@/stores/conn')).useConn()
     await waitForUnlock()
     const { phoneNumberVerified } = (await import('@/stores/app')).useApp()
@@ -401,6 +428,7 @@ export function useNotifications() {
     registerNotifications,
     unregisterNotifications,
     getDeliveredNotifications,
+    performHeldPushTap,
     localNotifications: computed(() => localNotificationsArray.value.filter(n => !closedNotifications.value.includes(n.id))),
     addLocalNotification,
     removeLocalNotification,

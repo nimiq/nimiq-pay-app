@@ -11,6 +11,7 @@ const isAppStarting = ref(false)
 const isAppInBackground = ref(false)
 const refreshFromDb = vi.fn()
 const updateTransactionHistory = vi.fn()
+const performHeldPushTap = vi.hoisted(() => vi.fn())
 const minimizeApp = vi.hoisted(() => vi.fn())
 const canGoBack = vi.fn(() => false)
 const topModal = vi.fn()
@@ -54,6 +55,9 @@ vi.mock('@/composables/useModal', () => ({ Modal: {}, useModal: () => ({ showMod
 vi.mock('@/composables/useApi', () => ({
   useRemoteSignerApi: () => ({ getStatus: vi.fn().mockResolvedValue({ hasError: true }) }),
 }))
+vi.mock('@/composables/useNotifications', () => ({ useNotifications: () => ({ performHeldPushTap }) }))
+vi.mock('@/composables/useMiniAppHost', () => ({ closeActiveMiniApp: vi.fn(), getActiveMiniAppSession: vi.fn(), hideActiveMiniApp: vi.fn() }))
+vi.mock('@/composables/useMiniAppSession', () => ({ clearSession: vi.fn(), saveSession: vi.fn() }))
 vi.mock('@/lib/analytics', () => ({ trackCurrentAppOpen: vi.fn() }))
 vi.mock('@/lib/deep-link', () => ({ handleDeepLink }))
 vi.mock('@/lib/index', () => ({ isDev: false }))
@@ -83,6 +87,7 @@ describe('app resume', () => {
     listeners.clear()
     refreshFromDb.mockReset()
     updateTransactionHistory.mockReset()
+    performHeldPushTap.mockReset()
     isAppStarting.value = false
   })
 
@@ -104,6 +109,39 @@ describe('app resume', () => {
 
     expect(refreshFromDb).toHaveBeenCalledOnce()
     expect(updateTransactionHistory).toHaveBeenCalledOnce()
+  })
+
+  it('performs a push tap held in the background once the app is in the foreground', async () => {
+    decrypted.value = true
+    isAppInBackground.value = true
+    performHeldPushTap.mockImplementation(() => expect(isAppInBackground.value).toBe(false))
+
+    await resumeApp()
+
+    expect(performHeldPushTap).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a held push tap for after the unlock while the wallet is locked', async () => {
+    decrypted.value = false
+
+    await resumeApp()
+
+    expect(performHeldPushTap).not.toHaveBeenCalled()
+  })
+
+  it('leaves a held push tap for the next page when it reloads after a long time in the background', async () => {
+    decrypted.value = true
+    vi.useFakeTimers({ toFake: ['Date'] })
+    onTestFinished(() => void vi.useRealTimers())
+    mount((await import('./App.vue')).default)
+    listeners.get('pause')!()
+    vi.setSystemTime(Date.now() + 3 * 60 * 1000)
+
+    await listeners.get('resume')!()
+    await flushPromises()
+
+    expect(performHeldPushTap).not.toHaveBeenCalled()
+    expect(isAppInBackground.value).toBe(true)
   })
 })
 
