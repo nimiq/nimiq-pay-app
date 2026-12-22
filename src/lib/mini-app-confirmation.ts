@@ -6,6 +6,7 @@ import { useLogger } from '@/composables/useLogger'
 import { MINI_APP_REQUEST_TIMEOUT_MS } from '@/composables/useMiniAppHost'
 import { i18n } from '@/i18n/i18n-setup'
 import { Asset } from '@/lib/assets'
+import { widgetIcon } from '@/lib/mini-app-widget-catalog'
 import { polygonUsdtConfig } from '@/lib/polygon/config'
 import { getFaviconUrl } from '@/lib/site-metadata'
 import { Crypto, DECIMALS } from '@/stores/app'
@@ -40,10 +41,25 @@ export async function selectLightningAsset(app: { url: string, name: string, des
   return result.value === Asset.NIM || result.value === Asset.USDT ? result.value : undefined
 }
 
-export async function requestUserConfirmation(request: UserConfirmationRequest, deadline = Date.now() + MINI_APP_REQUEST_TIMEOUT_MS): Promise<boolean> {
-  const timeout = deadline - Date.now()
+async function confirmWidgetChange(scope: string, title: string, rows: string[], confirmButtonTitle: string, timeout?: number): Promise<boolean> {
+  const result = await ExtendedDialog.sheet({
+    title,
+    headerLogo: widgetIcon(scope),
+    headerLogoCornerRadius: -1,
+    rows: rows.map(row => ({ title: `• ${row}` })),
+    confirmButtonTitle,
+    cancelButtonTitle: i18n.t('Not now'),
+    timeout,
+  })
+  return result.confirmed
+}
+
+export async function requestUserConfirmation(request: UserConfirmationRequest, deadline?: number): Promise<boolean> {
+  const timeout = (deadline ?? Date.now() + MINI_APP_REQUEST_TIMEOUT_MS) - Date.now()
   if (timeout <= 0)
     return false
+  // Asked from My Apps, a widget sheet has no Mini App waiting for its answer.
+  const widgetTimeout = deadline === undefined ? undefined : timeout
   switch (request.type) {
     case 'accounts': {
       const appName = request.name || new URL(request.url).hostname
@@ -408,6 +424,32 @@ export async function requestUserConfirmation(request: UserConfirmationRequest, 
       })
       return result.confirmed
     }
+
+    case 'widget': {
+      const host = new URL(request.url).hostname
+      // No description from the widget file: this sheet would cut it short or show it as Nimiq Pay's own words.
+      return confirmWidgetChange(request.url, i18n.t('Add {name} to My Apps?', { name: request.widgetName }), [
+        ...(request.appName ? [i18n.t('Appears as {name} in My Apps', { name: request.appName })] : []),
+        i18n.t('Shows what {host} sends', { host }),
+        i18n.t('May contact {host} regularly to stay up to date', { host }),
+        ...(request.permissions?.includes('addresses')
+          ? [i18n.t('Sends your addresses to {host} with every refresh', { host }), i18n.t('Cannot move funds')]
+          : [i18n.t('Cannot see your balance or move funds')]),
+        i18n.t('Remove it any time from its menu'),
+      ], i18n.t('Add to My Apps'), widgetTimeout)
+    }
+
+    case 'widgetPermissions':
+      return confirmWidgetChange(request.url, i18n.t('Let {name} send your addresses to {host}?', { name: request.widgetName, host: new URL(request.url).hostname }), [
+        i18n.t('With every refresh of this widget'),
+        i18n.t('Stop any time from its menu'),
+      ], i18n.t('Allow'), widgetTimeout)
+
+    case 'widgetName':
+      return confirmWidgetChange(request.url, i18n.t('Show {address} as {name}?', { address: request.address, name: request.to }), [
+        i18n.t('Shown on its widgets in My Apps'),
+        i18n.t('The address stays in each widget\'s menu'),
+      ], i18n.t('Use this name'), widgetTimeout)
 
     default:
       logger.error('Unknown confirmation request type:', request)

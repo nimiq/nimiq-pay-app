@@ -4,6 +4,8 @@ import type { BirpcReturn } from 'birpc'
 import type { ChainApprovalRequest, NativeFunctions, RequestParams, WebviewFunctions } from '../../web3-provider/src/birpc-types'
 import type { Web3RequestType } from '@/lib/analytics'
 import type { PaymentRequestData } from '@/lib/flows/steps.types'
+import type { WidgetErrorType, WidgetFile, WidgetPermission } from '@/lib/mini-app-widgets'
+import type { WidgetRefusal } from '@/stores/mini-app-widgets'
 import type { PartialSendTxArgs, PartialStakingTxArgs, PartialUserTxArgs, StakingData, TransactionSendResult } from '@/types/transactions'
 import { Toast } from '@capacitor/toast'
 import { InAppBrowser } from '@capgo/capacitor-inappbrowser'
@@ -12,7 +14,7 @@ import { until } from '@vueuse/core'
 import { createBirpc } from 'birpc'
 import { ExtendedDialog } from 'capacitor-extended-dialog'
 import { formatUnits, getAddress, Interface, keccak256, TypedDataEncoder } from 'ethers'
-import { ref, watch } from 'vue'
+import { watch } from 'vue'
 import { i18n } from '@/i18n/i18n-setup'
 import { isTestnet } from '@/lib'
 import { trackChainSwitched, trackEvmBroadcastUnknownResolved, trackLightningPrep, trackWeb3Request } from '@/lib/analytics'
@@ -20,14 +22,20 @@ import { Asset, formatUsdtAmount } from '@/lib/assets'
 import { deriveAppScopedId } from '@/lib/device-identifier'
 import { hexToBytes } from '@/lib/ethereum/hex-utils'
 import { addressesEqual, isValidEthAddress, parseChainId } from '@/lib/ethereum/validation'
+import { isMiniAppActive } from '@/lib/mini-app-active'
+import { parseWidgetState, WIDGET_ID_RE, WIDGET_LIMITS, widgetFileUrl } from '@/lib/mini-app-widgets'
+import { appUrlFor } from '@/lib/my-apps-apps'
 import { polygonFundsSignatureContracts, polygonUsdtConfig } from '@/lib/polygon/config'
 import { SQLQuery } from '@/lib/sql-queries'
 import { safeOrigin } from '@/lib/url-safety'
-import { sleep } from '@/lib/utils'
+import { promiseWithTimeout, sleep } from '@/lib/utils'
+import { nimiqAddresses } from '@/lib/wallet-addresses'
 import { useConn } from '@/stores/conn'
 import { useFeatureFlags } from '@/stores/feature-flags'
 import { useLocalWallet } from '@/stores/local-wallet'
+import { useMiniAppWidgets } from '@/stores/mini-app-widgets'
 import { useMiniApps } from '@/stores/mini-apps'
+import { useMyApps } from '@/stores/my-apps'
 import { STAKING_CONTRACT_ADDRESS, useNimiqNetwork } from '@/stores/nimiq-network'
 import { usePolygonUsdt } from '@/stores/polygon-usdt'
 import { useRemoteSigner } from '@/stores/remote-signer'
@@ -73,6 +81,8 @@ export interface MiniAppSessionState {
   title: string
   chainId: string
   evmRpcUrls?: Record<string, string>
+  analyticsUrl?: string
+  analyticsName?: string
 }
 
 /**
@@ -90,7 +100,7 @@ interface BridgeGate {
 let _activeMiniAppSession: MiniAppSessionState | null = null
 let _activeMiniAppHost: MiniAppHost | null = null
 
-export const isMiniAppActive = ref(false)
+export { isMiniAppActive }
 
 export function getActiveMiniAppSession(): MiniAppSessionState | null {
   return _activeMiniAppSession ? { ..._activeMiniAppSession } : null
@@ -278,6 +288,11 @@ type Network = 'ethereum' | 'nimiq'
 export const MINI_APP_REQUEST_TIMEOUT_MS = 120_000
 const LIGHTNING_QUOTE_TIMEOUT_MARGIN_MS = 2_000
 
+// The native timeout fires at about the deadline, so a false this close to it is the timeout, not a decline.
+function timedOutBy(deadline: number): boolean {
+  return deadline - Date.now() < 1_000
+}
+
 export type UserConfirmationRequest
   = | (MiniAppBase & { type: 'accounts', network: Network })
     | (MiniAppBase & {
@@ -345,14 +360,59 @@ export type UserConfirmationRequest
       type: 'deviceIdentifier'
       reason: string
     })
+    | {
+      type: 'widget'
+      /** The widget's scope. */
+      url: string
+      /** From the Mini App's widget file: untrusted text. */
+      widgetName: string
+      /** What the widget will show as its Mini App's name, unless that is only the address. */
+      appName?: string
+      permissions?: WidgetPermission[]
+    }
+    | {
+      type: 'widgetPermissions'
+      /** The widget's scope. */
+      url: string
+      /** From the Mini App's widget file: untrusted text. */
+      widgetName: string
+    }
+    | {
+      type: 'widgetName'
+      /** The widget's scope. */
+      url: string
+      /** The folder's address, which names on one host keep apart. */
+      address: string
+      /** From the Mini App's widget file: untrusted text. */
+      to: string
+    }
 
 export interface MiniAppHostConfig {
   url: string
   title: string
+  analyticsUrl: string
+  analyticsName: string
   evmRpcUrls?: Record<string, string>
 
   requestUserConfirmation?: (request: UserConfirmationRequest, deadline?: number) => Promise<boolean>
   selectLightningAsset?: (app: { url: string, name: string, description?: string }, deadline?: number) => Promise<Asset | undefined>
+}
+
+const NO_FILE_ERRORS = { none: 'NO_WIDGET_FILE', unreachable: 'WIDGET_FILE_UNREACHABLE', invalid: 'INVALID_WIDGET_FILE', blocked: 'WIDGETS_BLOCKED' } as const
+const REFUSAL_ERRORS: Record<WidgetRefusal, [WidgetErrorType, string]> = {
+  disabled: ['WIDGETS_DISABLED', 'Widgets in My Apps are turned off in Nimiq Pay'],
+  cannot_serve: ['NO_WIDGET_FILE', 'This site cannot serve widgets'],
+  blocked: ['WIDGETS_BLOCKED', 'Widgets of this Mini App are not available'],
+  unreadable: ['WIDGETS_UNAVAILABLE_HERE', 'Widgets in My Apps can\'t be changed right now'],
+  my_apps_full: ['MY_APPS_FULL', `My Apps already holds ${WIDGET_LIMITS.widgetsInMyApps} widgets`],
+  mini_app_limit: ['MINI_APP_LIMIT', `This site already has ${WIDGET_LIMITS.widgetsPerMiniApp} widgets in My Apps`],
+}
+
+function widgetIdParam(params: unknown): string {
+  const id = (params as { id?: unknown } | null | undefined)?.id
+  if (typeof id !== 'string' || !WIDGET_ID_RE.test(id))
+    throw new InvalidRequestError('id must be a widget id from nimiq-pay-widgets.json')
+  return id
 }
 
 export class MiniAppHost {
@@ -381,8 +441,30 @@ export class MiniAppHost {
   private bridgeGate: BridgeGate = { urlOk: true, open: true }
   private sharedNimiqAccounts?: string
   private readonly pendingLightningInvoices = new Set<string>()
+  /** After a "no", `add` answers false at once for the rest of the session, so a Mini App cannot nag. */
+  private readonly declinedWidgetOffers = new Set<string>()
+  /** Whole asks in order, so each sees what the one before changed, and two cannot both take My Apps' last slot. */
+  private widgetSheets: Promise<void> = Promise.resolve()
+  private readonly pendingWidgetAdds = new Map<string, Promise<boolean>>()
+  private widgetWrites: Promise<unknown> = Promise.resolve()
+  /** Logged once per session: a Mini App can repeat a refused call every few seconds, widgets on or off. */
+  private readonly loggedWidgetRefusals = new Set<string>()
+  private markClosed!: () => void
+
+  private readonly closed = new Promise<void>((resolve) => {
+    this.markClosed = resolve
+  })
+
+  /** Fixed at the first page load on the launch origin, so widgets keep one scope per session however the page navigates. */
+  private sessionUrl: string
+  private sessionLocked = false
   private lightningAccessScope: string | null = null
   private lightningAccessRequest: { scope: string, promise: Promise<boolean> } | null = null
+
+  // Every event names the Mini App this way: a widget session's URL can hold the user's path and query.
+  private get analytics() {
+    return { dappUrl: this.config.analyticsUrl, dappName: this.config.analyticsName }
+  }
 
   private getRpcUrlForChain(chainId?: string): string | undefined {
     const chain = chainId || this.currentChainId
@@ -394,6 +476,7 @@ export class MiniAppHost {
     this.config = config
     this.evmRpcUrls = { ...config.evmRpcUrls }
     this.origin = new URL(config.url).origin.toLowerCase()
+    this.sessionUrl = config.url
     this.setupBirpc()
 
     _activeMiniAppSession = {
@@ -401,6 +484,8 @@ export class MiniAppHost {
       title: config.title,
       chainId: this.currentChainId,
       evmRpcUrls: this.evmRpcUrls,
+      analyticsUrl: config.analyticsUrl,
+      analyticsName: config.analyticsName,
     }
     this.sessionState = _activeMiniAppSession
     // eslint-disable-next-line ts/no-this-alias -- module-level registry of the active host
@@ -418,6 +503,7 @@ export class MiniAppHost {
       return
     }
     this.destroyed = true
+    this.markClosed()
     this.stopRemoteAddressWatcher?.()
     this.stopRemoteAddressWatcher = null
     if (_activeMiniAppSession === this.sessionState) {
@@ -463,7 +549,10 @@ export class MiniAppHost {
         if (this.destroyed)
           throw new InternalError('Host is destroyed')
 
-        logger.log('[MiniAppHost] handleRequest:', params)
+        const isWidgetRequest = params.network === 'host' && typeof params.name === 'string' && params.name.startsWith('widgets.')
+        // Names only: the logs can be exported, and a host call can carry a token. A widget call is logged once answered.
+        if (!isWidgetRequest)
+          logger.log('[MiniAppHost] handleRequest:', params.network, params.name)
 
         try {
           switch (params.network) {
@@ -471,24 +560,35 @@ export class MiniAppHost {
               return await this._handleNimiqMessage(params)
             case 'ethereum':
               return await this._handleEthereumMessage(params)
-            case 'host':
-              return await this._handleHostMessage(params)
+            case 'host': {
+              const answer = await this._handleHostMessage(params)
+              if (isWidgetRequest)
+                logger.log('[MiniAppHost] handleRequest:', params.network, params.name)
+              return answer
+            }
             default:
               throw new UnknownRequestError(`Unknown network: ${params.network}`)
           }
         }
         catch (error) {
-          const isFullscreenRequest = params.network === 'host' && (params.name === 'setFullscreen' || params.name === 'getFullscreen')
+          const type = error instanceof MiniAppError ? error.type : 'INTERNAL_ERROR'
+          if (isWidgetRequest && !this.loggedWidgetRefusals.has(type)) {
+            this.loggedWidgetRefusals.add(type)
+            logger.log('[MiniAppHost] handleRequest:', params.network, params.name, `refused with ${type}; later ${type} refusals are not logged in this session`)
+          }
+          // Fullscreen and widget errors are for the Mini App's developer, not the user.
+          const isSilentRequest = isWidgetRequest || (params.network === 'host' && (params.name === 'setFullscreen' || params.name === 'getFullscreen'))
+          const isTyped = params.network === 'nimiq' || isWidgetRequest
           if (error instanceof MiniAppError) {
-            if (!isFullscreenRequest && !(error instanceof PermissionDeniedError) && !(error instanceof UnknownRequestError)) {
+            if (!isSilentRequest && !(error instanceof PermissionDeniedError) && !(error instanceof UnknownRequestError)) {
               this.showErrorToast(error.message)
             }
-            throw this.createRpcError(this.errorCode(error), error.message, params.network === 'nimiq' ? error.type : undefined, params.network === 'nimiq' ? error.data : undefined)
+            throw this.createRpcError(this.errorCode(error), error.message, isTyped ? error.type : undefined, params.network === 'nimiq' ? error.data : undefined)
           }
           const message = `An unknown error occurred: ${(error as Error).message}`
-          if (!isFullscreenRequest)
+          if (!isSilentRequest)
             this.showErrorToast(message)
-          throw this.createRpcError(-32603, message, params.network === 'nimiq' ? 'INTERNAL_ERROR' : undefined)
+          throw this.createRpcError(-32603, message, isTyped ? 'INTERNAL_ERROR' : undefined)
         }
       },
       requestChainApproval: async (request: ChainApprovalRequest): Promise<boolean> => {
@@ -515,8 +615,7 @@ export class MiniAppHost {
           trackWeb3Request({
             requestType: request.action === 'add' ? 'add_chain' : 'switch_chain',
             blockchain: 'ethereum',
-            dappUrl: this.config.url,
-            dappName: this.config.title,
+            ...this.analytics,
             approved: false,
             success: false,
             chainId: request.chainId,
@@ -528,7 +627,7 @@ export class MiniAppHost {
           if (request.action === 'add' && customRpcUrl) {
             logger.log('[MiniAppHost] Chain added:', chainId, 'RPC:', customRpcUrl)
             this.evmRpcUrls[chainId] = customRpcUrl
-            trackWeb3Request({ requestType: 'add_chain', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true, chainId })
+            trackWeb3Request({ requestType: 'add_chain', blockchain: 'ethereum', ...this.analytics, approved: true, success: true, chainId })
           }
         }
 
@@ -537,7 +636,7 @@ export class MiniAppHost {
       onUnsupportedChain: (chainId: string): void => {
         logger.log('[MiniAppHost] Unsupported chain requested:', chainId)
         this.showErrorToast(i18n.t('This network is not supported by Nimiq Pay'))
-        trackWeb3Request({ requestType: 'switch_chain', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false, chainId })
+        trackWeb3Request({ requestType: 'switch_chain', blockchain: 'ethereum', ...this.analytics, approved: false, success: false, chainId })
       },
       onChainAdded: (): void => {},
       onChainChanged: (chainId: string): void => {
@@ -549,8 +648,8 @@ export class MiniAppHost {
         this.currentChainId = chainId
         this.sessionState.chainId = chainId
         logger.log('[MiniAppHost] Chain changed to:', chainId)
-        trackChainSwitched(this.config.url, previousChainId, chainId)
-        trackWeb3Request({ requestType: 'switch_chain', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true, chainId })
+        trackChainSwitched(this.config.analyticsUrl, previousChainId, chainId)
+        trackWeb3Request({ requestType: 'switch_chain', blockchain: 'ethereum', ...this.analytics, approved: true, success: true, chainId })
 
         const newRpcUrl = this.getRpcUrlForChain(chainId)
         if (newRpcUrl) {
@@ -615,6 +714,9 @@ export class MiniAppHost {
         gate.open = false
         logger.warn('[MiniAppHost] Webview left the Mini App origin; bridge paused:', origin)
       }
+      else if (!this.sessionLocked) {
+        this.sessionUrl = url
+      }
     }).then((handle) => {
       if (this.destroyed)
         void handle.remove()
@@ -625,6 +727,7 @@ export class MiniAppHost {
     void browser.addListener('browserPageLoaded', ({ id }: { id?: string }) => {
       if (this.isMainWebview(id ?? '')) {
         this.bridgeGate.open = this.bridgeGate.urlOk
+        this.sessionLocked ||= this.bridgeGate.open
         this.pushNimiqAccounts()
       }
     }).then((handle) => {
@@ -680,7 +783,7 @@ export class MiniAppHost {
       return USER_REJECTED_REQUEST_CODE
     if (error instanceof UnknownRequestError)
       return 4200
-    if (error instanceof InvalidRequestError)
+    if (error instanceof InvalidRequestError || error instanceof WidgetRequestError)
       return -32602
     if (error instanceof InvalidTransactionError || error instanceof DuplicateLightningPaymentError)
       return -32602
@@ -881,7 +984,7 @@ export class MiniAppHost {
         .find(c => c.type === 'restrictReturnedAccounts')
         ?.value[0]
       if (cachedAddress) {
-        trackWeb3Request({ requestType: 'request_accounts', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true })
+        trackWeb3Request({ requestType: 'request_accounts', blockchain: 'ethereum', ...this.analytics, approved: true, success: true })
         return [cachedAddress]
       }
     }
@@ -896,7 +999,7 @@ export class MiniAppHost {
       network: 'ethereum',
     })
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'request_accounts', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false })
+      trackWeb3Request({ requestType: 'request_accounts', blockchain: 'ethereum', ...this.analytics, approved: false, success: false })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -909,7 +1012,7 @@ export class MiniAppHost {
     }
 
     this.ensureEthAccountsPermission(ethAddress)
-    trackWeb3Request({ requestType: 'request_accounts', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true })
+    trackWeb3Request({ requestType: 'request_accounts', blockchain: 'ethereum', ...this.analytics, approved: true, success: true })
     return [ethAddress]
   }
 
@@ -952,7 +1055,7 @@ export class MiniAppHost {
       network: 'ethereum',
     })
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'sign_message', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false })
+      trackWeb3Request({ requestType: 'sign_message', blockchain: 'ethereum', ...this.analytics, approved: false, success: false })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -968,7 +1071,7 @@ export class MiniAppHost {
     // Sign the message - for hex data, pass raw bytes; ethers.js handles personal_sign prefix
     const messageToSign = isHex ? hexToBytes(data) : data
     const signature = await ethWallet.signMessage(messageToSign)
-    trackWeb3Request({ requestType: 'sign_message', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true })
+    trackWeb3Request({ requestType: 'sign_message', blockchain: 'ethereum', ...this.analytics, approved: true, success: true })
     return signature
   }
 
@@ -1043,7 +1146,7 @@ export class MiniAppHost {
       ? { url: this.config.url, name: this.config.title, type: 'typed-data-funds', data: fundsAccess, network: 'ethereum' }
       : { url: this.config.url, name: this.config.title, type: 'message', data: { message: displayMessage, isHex: false }, network: 'ethereum' })
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'sign_typed_data', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false, typedDataFundsAccess: fundsAccess?.kind })
+      trackWeb3Request({ requestType: 'sign_typed_data', blockchain: 'ethereum', ...this.analytics, approved: false, success: false, typedDataFundsAccess: fundsAccess?.kind })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -1057,7 +1160,7 @@ export class MiniAppHost {
     }
 
     const signature = await ethWallet.signTypedData(typedData.domain, types, typedData.message)
-    trackWeb3Request({ requestType: 'sign_typed_data', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true, typedDataFundsAccess: fundsAccess?.kind })
+    trackWeb3Request({ requestType: 'sign_typed_data', blockchain: 'ethereum', ...this.analytics, approved: true, success: true, typedDataFundsAccess: fundsAccess?.kind })
     return signature
   }
 
@@ -1302,7 +1405,7 @@ export class MiniAppHost {
     }, deadline)
 
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false, chainId: this.currentChainId, timedOut: deadline - Date.now() < 1_000, sheetWaitMs })
+      trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', ...this.analytics, approved: false, success: false, chainId: this.currentChainId, timedOut: timedOutBy(deadline), sheetWaitMs })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -1436,7 +1539,7 @@ export class MiniAppHost {
       const broadcastResult = broadcastMs !== undefined
         ? 'rpc_error'
         : (error as { cause?: { name?: string } }).cause?.name === 'TimeoutError' ? 'timeout' : 'network_error'
-      trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: false, chainId: this.currentChainId, sheetWaitMs, broadcastMs: broadcastMs ?? Date.now() - broadcastStart, broadcastResult })
+      trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', ...this.analytics, approved: true, success: false, chainId: this.currentChainId, sheetWaitMs, broadcastMs: broadcastMs ?? Date.now() - broadcastStart, broadcastResult })
       if (broadcastResult !== 'rpc_error')
         this.trackUnknownBroadcastOutcome({ txHash: signedTxHash, rpcUrl, broadcastResult })
       throw error
@@ -1451,7 +1554,7 @@ export class MiniAppHost {
       chainId: effectiveChainId,
     })
 
-    trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true, chainId: this.currentChainId, sheetWaitMs, broadcastMs, broadcastResult: 'hash' })
+    trackWeb3Request({ requestType: 'sign_transaction', blockchain: 'ethereum', ...this.analytics, approved: true, success: true, chainId: this.currentChainId, sheetWaitMs, broadcastMs, broadcastResult: 'hash' })
     return txHash
   }
 
@@ -1464,7 +1567,6 @@ export class MiniAppHost {
     rpcUrl: string
     broadcastResult: 'timeout' | 'network_error'
   }): void {
-    const { url, title } = this.config
     const chainId = this.currentChainId
 
     void (async () => {
@@ -1483,7 +1585,7 @@ export class MiniAppHost {
           })
           const result = (response as { result?: unknown } | undefined)?.result
           if (result) {
-            trackEvmBroadcastUnknownResolved({ dappUrl: url, dappName: title, chainId, broadcastResult, landed: true })
+            trackEvmBroadcastUnknownResolved({ ...this.analytics, chainId, broadcastResult, landed: true })
             return
           }
           // Only `result: null` means the node does not know the tx; an error body answers nothing.
@@ -1496,7 +1598,7 @@ export class MiniAppHost {
       }
 
       if (answered)
-        trackEvmBroadcastUnknownResolved({ dappUrl: url, dappName: title, chainId, broadcastResult, landed: false })
+        trackEvmBroadcastUnknownResolved({ ...this.analytics, chainId, broadcastResult, landed: false })
     })()
   }
 
@@ -1546,7 +1648,6 @@ export class MiniAppHost {
   }
 
   private async _handleHostMessage(message: RequestParams) {
-    logger.log('[MiniAppHost] Handling host message:', message)
     switch (message.name) {
       case 'setFullscreen': {
         const enabled = (message.params as { enabled?: unknown } | null | undefined)?.enabled
@@ -1559,9 +1660,199 @@ export class MiniAppHost {
         return (await this.inAppBrowser!.getFullscreen()).enabled
       case 'requestDeviceIdentifier':
         return this.requestDeviceIdentifier(message.params)
+      case 'widgets.add':
+        return this.addWidget(message.params)
+      case 'widgets.update':
+        return this.updateWidget(message.params)
+      case 'widgets.setToken':
+        return this.setWidgetToken(message.params)
+      case 'widgets.remove': {
+        const id = widgetIdParam(message.params)
+        this.requireWidgetChanges()
+        // As the clears: by the site and what is stored, also offline, while blocked or off, and after closing, and false until the list is first read.
+        return this.inArrivalOrder(async () => {
+          const widgets = useMiniAppWidgets()
+          if (!widgets.ready && !widgets.widgetsUnreadable)
+            return false
+          const refusal = widgets.removeForOrigin(this.origin, id)
+          if (refusal)
+            throw new WidgetRequestError(...REFUSAL_ERRORS[refusal])
+          return widgets.saveWidgets()
+        })
+      }
+      case 'widgets.list': {
+        if (!this.canChangeWidgets())
+          return []
+        this.requireWidgetsOn()
+        const found = await useMiniAppWidgets().discover(this.sessionUrl)
+        this.requireWidgetsOn()
+        return found.ok ? useMiniAppWidgets().listForScope(found.value.scope) : []
+      }
       default:
         throw new UnknownRequestError(`Unknown host message name: ${message.name}`)
     }
+  }
+
+  /** The bridge drops other pages' requests, but can close while one waits. */
+  private canChangeWidgets(): boolean {
+    return this.bridgeGate.open && this.popupIds.size === 0
+  }
+
+  private requireWidgetChanges() {
+    if (!this.canChangeWidgets())
+      throw new WidgetRequestError('WIDGETS_UNAVAILABLE_HERE', 'This page cannot change widgets in My Apps')
+  }
+
+  /** Called before the block list is read and right before a file search, so that nothing reaches the network while widgets are off, and right after it, as they can be turned off during it. */
+  private requireWidgetsOn() {
+    if (!useMiniAppWidgets().active)
+      throw new WidgetRequestError(...REFUSAL_ERRORS.disabled)
+  }
+
+  private addWidget(params: unknown): Promise<boolean> {
+    const id = widgetIdParam(params)
+    this.requireWidgetChanges()
+    this.requireWidgetsOn()
+    const pending = this.pendingWidgetAdds.get(id)
+    if (pending)
+      return pending
+    const request = this.requestWidgetAdd(id).finally(() => this.pendingWidgetAdds.delete(id))
+    this.pendingWidgetAdds.set(id, request)
+    return request
+  }
+
+  private async requestWidgetAdd(id: string): Promise<boolean> {
+    const deadline = Date.now() + MINI_APP_REQUEST_TIMEOUT_MS
+    // PostHog's cache can hold a newer block than the last read, and an add must not wait for the widget store to read it, nor long for this read.
+    await promiseWithTimeout(useFeatureFlags().refreshBlockedWidgetOrigins(), 2_000).catch(() => {})
+    // Again: this read can bring the switch for everyone.
+    this.requireWidgetsOn()
+    // Keyed by the folder the widget file sits in, so two Mini Apps of one site stay apart.
+    const found = await useMiniAppWidgets().discover(this.sessionUrl)
+    this.requireWidgetsOn()
+    if (!found.ok)
+      throw new WidgetRequestError(NO_FILE_ERRORS[found.kind], found.error)
+    const { scope, file } = found.value
+    const sheet = this.widgetSheets.then(() => this.askAboutWidget(scope, file, id, deadline))
+    this.widgetSheets = sheet.then(() => {}, () => {})
+    return sheet
+  }
+
+  /** Answers can outlast the session: nothing is asked or applied for a Mini App no longer open. */
+  private mayAskAboutWidgets(): boolean {
+    return !this.destroyed && this.canChangeWidgets()
+  }
+
+  private async askAboutWidget(scope: string, file: WidgetFile, id: string, deadline: number): Promise<boolean> {
+    // Again here: widgets can be turned off while this ask waits behind another sheet.
+    this.requireWidgetsOn()
+    const widgets = useMiniAppWidgets()
+    if (!this.mayAskAboutWidgets())
+      return false
+    const definition = file.widgets.find(d => d.id === id)
+    if (widgets.isOnHome(scope, id)) {
+      const widgetName = widgets.widgetName(scope, id)
+      const name = widgets.pendingName(scope)
+      if (name)
+        await this.offerWidgetChange('name', 'widget_name', { url: scope, type: 'widgetName', address: name.address, to: name.to }, () => widgets.approveName(scope, name.to), deadline)
+      const permissions = widgets.missingPermissions(scope, id)
+      if (permissions.length)
+        await this.offerWidgetChange(`permissions:${id}`, 'widget_permissions', { url: scope, type: 'widgetPermissions', widgetName }, () => widgets.grantPermissions(scope, id, permissions), deadline)
+      return true
+    }
+    if (this.declinedWidgetOffers.has(`add:${id}`))
+      return false
+    if (!definition)
+      throw new WidgetRequestError('NO_SUCH_WIDGET', `${widgetFileUrl(scope)} declares no widget "${id}"`)
+    const refusal = widgets.addRefusal(scope)
+    if (refusal)
+      throw new WidgetRequestError(...REFUSAL_ERRORS[refusal])
+    if (!this.config.requestUserConfirmation)
+      throw new InternalError('Confirmation handler not provided')
+    const confirmed = await this.config.requestUserConfirmation({ url: scope, type: 'widget', ...widgets.consentFor(scope, definition) }, deadline)
+    const applies = confirmed && this.mayAskAboutWidgets()
+    // Refused again by the add itself: a block or another add can land while the sheet is open.
+    const lateRefusal = applies ? widgets.add(scope, definition, definition.permissions ?? [], 'mini_app', { appUrl: appUrlFor(this.config.url, useMyApps().appTiles.map(tile => tile.appUrl)), isDefault: file.widgets[0]?.id === id }) : undefined
+    const added = applies && !lateRefusal
+    if (added)
+      useMyApps().showWidget({ scope, widgetId: id })
+    trackWeb3Request({ requestType: 'widget_add', blockchain: 'host', ...this.analytics, approved: confirmed, success: added, timedOut: !confirmed && timedOutBy(deadline) })
+    if (!confirmed)
+      this.noteDecline(`add:${id}`, deadline)
+    if (lateRefusal)
+      throw new WidgetRequestError(...REFUSAL_ERRORS[lateRefusal])
+    return added
+  }
+
+  /** A change the file made waits for the user. This is where a Mini App can ask, once per session. */
+  private async offerWidgetChange(key: string, requestType: Web3RequestType, request: UserConfirmationRequest, apply: () => void, deadline: number) {
+    // Widgets can be turned off during the sheet before this one, or during this one.
+    const mayOffer = () => this.mayAskAboutWidgets() && useMiniAppWidgets().active
+    if (this.declinedWidgetOffers.has(key) || !this.config.requestUserConfirmation || !mayOffer())
+      return
+    const confirmed = await this.config.requestUserConfirmation(request, deadline)
+    trackWeb3Request({ requestType, blockchain: 'host', ...this.analytics, approved: confirmed, success: confirmed, timedOut: !confirmed && timedOutBy(deadline) })
+    if (!confirmed)
+      this.noteDecline(key, deadline)
+    else if (mayOffer())
+      apply()
+  }
+
+  private noteDecline(key: string, deadline: number) {
+    if (!timedOutBy(deadline))
+      this.declinedWidgetOffers.add(key)
+  }
+
+  private async setWidgetToken(params: unknown): Promise<boolean> {
+    const id = widgetIdParam(params)
+    const token = (params as { token?: unknown }).token
+    if (token !== null && (typeof token !== 'string' || token.length > WIDGET_LIMITS.tokenLength || !/^[\x21-\x7E]+$/.test(token)))
+      throw new WidgetRequestError('INVALID_TOKEN', `token must be null or at most ${WIDGET_LIMITS.tokenLength} visible ASCII characters`)
+    this.requireWidgetChanges()
+    const url = this.sessionUrl
+    return this.inArrivalOrder(async () => {
+      const widgets = useMiniAppWidgets()
+      // A clear goes by the site and what is stored, and lands after closing too: a sign-out must not need the network or be lost.
+      if (token === null)
+        return widgets.setToken(this.origin, id, null)
+      this.requireWidgetsOn()
+      const found = await widgets.discover(url)
+      this.requireWidgetsOn()
+      return found.ok && !this.destroyed && widgets.setToken(found.value.scope, id, token as string)
+    })
+  }
+
+  /** So that a call made before a sign-out can't land after it. Closed, none waits: only clears still land, and not on a later session's writes. */
+  private inArrivalOrder<T>(write: () => Promise<T>): Promise<T> {
+    const turn = Promise.race([this.widgetWrites, this.closed]).then(write)
+    this.widgetWrites = turn.catch(() => {})
+    return turn
+  }
+
+  private async updateWidget(params: unknown): Promise<boolean> {
+    const id = widgetIdParam(params)
+    const raw = (params as { state?: unknown }).state
+    // A plain-JS call that forgets the state would otherwise clear the widget on the whole site.
+    if (!Object.hasOwn(params as object, 'state') || typeof raw !== 'object')
+      throw new WidgetRequestError('INVALID_STATE', 'Invalid widget state: state: expected an object or null')
+    this.requireWidgetChanges()
+    const url = this.sessionUrl
+    return this.inArrivalOrder(async () => {
+      const widgets = useMiniAppWidgets()
+      // As setToken(id, null): by the site and what is stored, and after closing too.
+      if (raw === null)
+        return widgets.update(this.origin, id, null)
+      this.requireWidgetsOn()
+      const found = await widgets.discover(url)
+      this.requireWidgetsOn()
+      if (!found.ok || this.destroyed)
+        return false
+      const { scope } = found.value
+      const parsed = parseWidgetState(raw, { origin: new URL(scope).origin, base: scope, now: Date.now() })
+      if (!parsed.ok)
+        throw new WidgetRequestError('INVALID_STATE', `Invalid widget state: ${parsed.error}`)
+      return widgets.update(scope, id, parsed.value)
+    })
   }
 
   private async requestDeviceIdentifier(params: unknown): Promise<string> {
@@ -1573,8 +1864,7 @@ export class MiniAppHost {
     const trackResult = (approved: boolean, success: boolean) => trackWeb3Request({
       requestType: 'request_device_identifier',
       blockchain: 'host',
-      dappUrl: this.config.url,
-      dappName: this.config.title,
+      ...this.analytics,
       approved,
       success,
     })
@@ -1657,17 +1947,10 @@ export class MiniAppHost {
     return data
   }
 
-  private getNimiqAccounts() {
-    return [
-      useLocalWallet().localAddress.toUserFriendlyAddress(),
-      useRemoteSigner().remoteAddress?.toUserFriendlyAddress(),
-    ].filter((address): address is string => Boolean(address))
-  }
-
   private pushNimiqAccounts() {
     if (this.sharedNimiqAccounts === undefined || !this.bridgeGate.open || !useRemoteSigner().remoteAddress)
       return
-    const accounts = this.getNimiqAccounts()
+    const accounts = nimiqAddresses()
     const shared = JSON.stringify(accounts)
     if (shared === this.sharedNimiqAccounts)
       return
@@ -1687,13 +1970,13 @@ export class MiniAppHost {
       network: 'nimiq',
     })
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'nimiq_list_accounts', blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false })
+      trackWeb3Request({ requestType: 'nimiq_list_accounts', blockchain: 'nimiq', ...this.analytics, approved: false, success: false })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
-    const accounts = this.getNimiqAccounts()
+    const accounts = nimiqAddresses()
     this.sharedNimiqAccounts = JSON.stringify(accounts)
-    trackWeb3Request({ requestType: 'nimiq_list_accounts', blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true })
+    trackWeb3Request({ requestType: 'nimiq_list_accounts', blockchain: 'nimiq', ...this.analytics, approved: true, success: true })
     return accounts
   }
 
@@ -1729,7 +2012,7 @@ export class MiniAppHost {
       network: 'nimiq',
     })
     if (!confirmed) {
-      trackWeb3Request({ requestType: 'nimiq_sign', blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false })
+      trackWeb3Request({ requestType: 'nimiq_sign', blockchain: 'nimiq', ...this.analytics, approved: false, success: false })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -1752,7 +2035,7 @@ export class MiniAppHost {
     const hash = Nimiq.Hash.computeSha256(payload)
     const signature = localWallet.sign(hash)
 
-    trackWeb3Request({ requestType: 'nimiq_sign', blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: true })
+    trackWeb3Request({ requestType: 'nimiq_sign', blockchain: 'nimiq', ...this.analytics, approved: true, success: true })
     return {
       publicKey: localWallet.publicKey.toHex(),
       signature: signature.toHex(),
@@ -2175,7 +2458,7 @@ export class MiniAppHost {
           throw error
         }).finally(async () => {
           clearTimeout(timer)
-          trackLightningPrep(this.config.url, this.config.title, stage, outcome ?? 'ok', Date.now() - startedAt, asset)
+          trackLightningPrep(this.config.analyticsUrl, this.config.analyticsName, stage, outcome ?? 'ok', Date.now() - startedAt, asset)
           await ExtendedDialog.dismissLoading().catch(error => logger.warn('Could not close the Lightning loading sheet', error))
         })
       }
@@ -2395,7 +2678,7 @@ export class MiniAppHost {
     }, deadline)
     const sheetCloseMs = Date.now() - requestStart
     if (!confirmed) {
-      trackWeb3Request({ requestType: txData.analyticsRequestType, blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: false, success: false, timedOut: deadline - Date.now() < 1_000, sheetCloseMs })
+      trackWeb3Request({ requestType: txData.analyticsRequestType, blockchain: 'nimiq', ...this.analytics, approved: false, success: false, timedOut: timedOutBy(deadline), sheetCloseMs })
       throw new PermissionDeniedError(USER_REJECTED_REQUEST_MESSAGE)
     }
 
@@ -2437,7 +2720,7 @@ export class MiniAppHost {
       txOutcome = result.outcome
     }
     finally {
-      trackWeb3Request({ requestType: txData.analyticsRequestType, blockchain: 'nimiq', dappUrl: this.config.url, dappName: this.config.title, approved: true, success: txOutcome === 'submitted', sheetCloseMs, sendMs: Date.now() - sendStart, txOutcome, exceededProviderTimeout: Date.now() - requestStart > MINI_APP_PROVIDER_TIMEOUT_MS })
+      trackWeb3Request({ requestType: txData.analyticsRequestType, blockchain: 'nimiq', ...this.analytics, approved: true, success: txOutcome === 'submitted', sheetCloseMs, sendMs: Date.now() - sendStart, txOutcome, exceededProviderTimeout: Date.now() - requestStart > MINI_APP_PROVIDER_TIMEOUT_MS })
     }
     if (result.outcome === 'rejected')
       throw new InternalError(`Failed to send payment transaction: ${result.error}`)
@@ -2464,6 +2747,12 @@ class InternalError extends MiniAppError {
 
 class InvalidRequestError extends MiniAppError {
   readonly type = 'INVALID_REQUEST'
+}
+
+class WidgetRequestError extends MiniAppError {
+  constructor(readonly type: WidgetErrorType, message: string) {
+    super(message)
+  }
 }
 
 export class PermissionDeniedError extends MiniAppError {

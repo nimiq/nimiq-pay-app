@@ -6,6 +6,8 @@ export const DEFERRED_DEEPLINK_PAGE_KEY = 'deferredDeepLinkPage'
 export const DEFERRED_DEEPLINK_HELD_AT_KEY = 'deferredDeepLinkHeldAt'
 export const DEFERRED_DEEPLINK_MAX_AGE_MS = 5 * 60 * 1000
 export const PAGE_LOAD_ID = Math.random().toString(36).slice(2)
+/** sessionStorage key a resume reload leaves, so that the new page reloads the flags as a resume does. */
+export const RELOADED_AFTER_BACKGROUND_KEY = 'reloadedAfterBackground'
 
 const logger = useLogger('AppResume')
 

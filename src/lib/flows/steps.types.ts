@@ -84,12 +84,13 @@ export enum StepName {
   SettingsPayments = 'settingsPayments',
   SettingsSavedAddresses = 'settingsSavedAddresses',
   SettingsMiniApps = 'settingsMiniApps',
+  SettingsExperimental = 'settingsExperimental',
   SettingsAccount = 'settingsAccount',
 }
 
 export const inputSteps = [StepName.PromoCode, StepName.PinCode, StepName.PinCodeConfirm, StepName.PinCodeChange, StepName.PhoneNumber, StepName.PhoneNumberConfirm, StepName.NimAddressDisplay, StepName.RecoveryWordsStep, StepName.QRCodeScanner, StepName.PaymentPreview, StepName.NimWithdrawalAmountSelectionStep, StepName.NimWithdrawalAddressSelectionStep, StepName.NimWithdrawalConfirmStep, StepName.NimAddressInput, StepName.TransactionList, StepName.PaymentRequestManualInput, StepName.PaymentAmountInput] as const
 export type InputStepName = typeof inputSteps[number]
-const infoSteps = [StepName.EnableBiometric, StepName.GetNotified, StepName.OnBoardingPoints, StepName.OnBoardingBluecode1, StepName.OnBoardingBluecode2, StepName.OnBoardingBluecode3, StepName.TransactionDetail, StepName.BackupIntroduction, StepName.ShowWords, StepName.ValidateWords, StepName.QRCodeDisplay, StepName.ComingSoon, StepName.BluecodePayment, StepName.ConfirmAddressDeletion, StepName.Settings, StepName.SettingsGeneral, StepName.SettingsSecurity, StepName.SettingsPayments, StepName.SettingsSavedAddresses, StepName.SettingsMiniApps, StepName.SettingsAccount] as const
+const infoSteps = [StepName.EnableBiometric, StepName.GetNotified, StepName.OnBoardingPoints, StepName.OnBoardingBluecode1, StepName.OnBoardingBluecode2, StepName.OnBoardingBluecode3, StepName.TransactionDetail, StepName.BackupIntroduction, StepName.ShowWords, StepName.ValidateWords, StepName.QRCodeDisplay, StepName.ComingSoon, StepName.BluecodePayment, StepName.ConfirmAddressDeletion, StepName.Settings, StepName.SettingsGeneral, StepName.SettingsSecurity, StepName.SettingsPayments, StepName.SettingsSavedAddresses, StepName.SettingsMiniApps, StepName.SettingsExperimental, StepName.SettingsAccount] as const
 export type InfoStepName = typeof infoSteps[number]
 
 export function isInputStep(step: Step | StepName): step is typeof step extends Step ? InputStep : InputStepName {

@@ -130,6 +130,10 @@ export function safeHostname(url: string, fallback: string = url): string {
   }
 }
 
+export function withoutQuery(url: string): string {
+  return url.split(/[?#]/)[0]!
+}
+
 export function safeOrigin(url: string, fallback: string = url): string {
   try {
     return new URL(url).origin || fallback

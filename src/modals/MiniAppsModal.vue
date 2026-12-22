@@ -5,7 +5,7 @@ import type { CompetitionMiniApp } from '@/stores/mini-app-catalog'
 import type { MiniAppMenuContext, MiniAppType } from '@/stores/mini-apps'
 import { Browser } from '@capacitor/browser'
 import { IonBackButton, IonButton, IonButtons, IonSearchbar, IonSkeletonText, useBackButton } from '@ionic/vue'
-import { useStorageAsync } from '@vueuse/core'
+import { useEventListener, useStorageAsync } from '@vueuse/core'
 import { AnimatePresence, motion } from 'motion-v'
 import { storeToRefs } from 'pinia'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
@@ -20,12 +20,18 @@ import SwipeToDeleteRow from '@/components/SwipeToDeleteRow.vue'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
 import { trackFeatureOpened } from '@/lib/analytics'
 import { launchMiniApp, openingMiniAppUrl, warmUpWeb3ProviderScript } from '@/lib/mini-app-launcher'
+import { catalogEntry } from '@/lib/mini-app-widget-catalog'
 import { kvPreferences, useApp } from '@/stores/app'
 import { useMiniAppCatalog } from '@/stores/mini-app-catalog'
 import { useMiniApps } from '@/stores/mini-apps'
+import { useMyApps } from '@/stores/my-apps'
 import { normalizeMiniAppUrl, useMiniAppSearch } from './mini-app-search'
 
 type InAppDAppSource = Exclude<DAppOpenSource, 'deeplink' | 'competition'>
+
+const { focusSearch = false } = defineProps<{
+  focusSearch?: boolean
+}>()
 
 const store = useMiniApps()
 const { popularDApps, featuredDApps, nonFeaturedDApps, isLoading, hasLoadError, descriptionTexts, recentDAppsWithDescriptions } = storeToRefs(store)
@@ -67,9 +73,13 @@ const { unregister: unregisterHardwareBack } = useBackButton(101, (processNextHa
 })
 onBeforeUnmount(unregisterHardwareBack)
 
+const searchbar = ref<InstanceType<typeof IonSearchbar>>()
 onMounted(() => {
   warmUpWeb3ProviderScript()
   void loadRemoteApps()
+  const modal = searchbar.value?.$el.closest('ion-modal')
+  if (focusSearch && modal)
+    useEventListener(modal, 'ionModalDidPresent', () => searchbar.value?.$el.setFocus(), { once: true })
 })
 
 const searchQuery = ref('')
@@ -144,9 +154,11 @@ async function openMiniApp(url?: string, title?: string, source: InAppDAppSource
 }
 
 const menuContext = ref<MiniAppMenuContext | null>(null)
+const myApps = useMyApps()
 
 function openMenu(context: MiniAppMenuContext) {
-  menuContext.value = context
+  const pageKnown = !context.removable || catalogEntry(context.app.url)?.name === context.app.name
+  menuContext.value = { ...context, kept: myApps.enabled && myApps.ready && pageKnown ? myApps.isKept(context.app.url) : undefined }
   menuOpen.value = true
 }
 
@@ -224,6 +236,7 @@ async function openCompetitionExternal(url: string) {
             </p>
 
             <IonSearchbar
+              ref="searchbar"
               v-model="searchQuery"
               placeholder="Search or enter App URL"
               :debounce="300"
@@ -427,6 +440,7 @@ async function openCompetitionExternal(url: string) {
     <MiniAppActionsSheet
       v-model:open="menuOpen"
       :context="menuContext"
+      @keep="menuContext && myApps.keep(menuContext.app, 'catalog_menu')"
       @remove="menuContext && store.removeRecentlyViewed(menuContext.app.url)"
     />
   </ModalTemplate>

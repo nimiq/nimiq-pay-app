@@ -35,6 +35,19 @@ export interface MiniAppMenuContext {
   app: Pick<RowDApp, 'name' | 'url' | 'icon'>
   reportUrl?: string
   removable: boolean
+  /** Unset where the menu has no My Apps action. */
+  kept?: boolean
+  /** Unset means shareable; false for a blocked widget. */
+  shareable?: boolean
+  /** The site a widget comes from, shown under its name. */
+  address?: string
+  /** `name` only where it is not the Mini App's. */
+  widget?: { name?: string }
+  /** A name the widget file now declares, waiting for the user's approval. */
+  newName?: string
+  sharesAddresses?: boolean
+  newPermissions?: boolean
+  stoppedPermissions?: boolean
 }
 
 type SearchedDescriptionState = 'loading' | 'done'

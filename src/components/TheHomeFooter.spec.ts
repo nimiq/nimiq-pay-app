@@ -1,23 +1,18 @@
-import { mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, ref } from 'vue'
+import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { defineComponent, reactive, ref } from 'vue'
 
 const showAnimations = ref(false)
 const isNimiqAsset = ref(true)
-const featuredDApps = ref([
-  { name: 'Featured', url: 'https://featured.app', icon: 'featured.png', featured: true },
-])
-const nonFeaturedDApps = ref([
-  { name: 'Alpha', url: 'https://alpha.app', icon: 'alpha.png', featured: false },
-  { name: 'Beta', url: 'https://beta.app', icon: 'beta.png', featured: false },
-  { name: 'Zeta', url: 'https://zeta.app', icon: 'zeta.png', featured: false },
-])
-const recentlyViewedDApps = ref([
-  { name: 'Zeta', url: 'https://zeta.app', icon: 'zeta.png' },
-  { name: 'Beta', url: 'https://beta.app', icon: 'beta.png' },
-])
+const myApps = reactive({
+  enabled: true,
+  appTiles: [] as Array<{ id: string, appUrl: string, name: string }>,
+  iconFor: (appUrl: string) => `${appUrl}icon.png`,
+})
+const featuredDApps = ref<Array<{ name: string, url: string, icon: string }>>([])
+const nonFeaturedDApps = ref<Array<{ name: string, url: string, icon: string }>>([])
+const recentlyViewedDApps = ref<Array<{ name: string, url: string, icon: string }>>([])
 const knownIcons = ref<Record<string, string>>({})
-const iconForUrl = (url: string) => knownIcons.value[url.replace(/\/$/, '')]
 
 const showModal = vi.fn()
 const initializeFlow = vi.fn()
@@ -87,22 +82,49 @@ vi.mock('@/stores/mini-apps', () => ({
     featuredDApps,
     nonFeaturedDApps,
     recentlyViewedDApps,
-    iconForUrl,
+    iconForUrl: (url: string) => knownIcons.value[url.replace(/\/$/, '')],
   }),
   stripTrailingSlash: (url: string) => url.replace(/\/$/, ''),
 }))
+
+vi.mock('@/stores/my-apps', () => ({
+  useMyApps: () => myApps,
+}))
+
+enableAutoUnmount(afterEach)
+
+async function mountFooter(page = 0) {
+  const { default: TheHomeFooter } = await import('./TheHomeFooter.vue')
+  const wrapper = mount(TheHomeFooter, {
+    props: {
+      'isPaymentDisabled': false,
+      page,
+      'onUpdate:page': (next: number) => wrapper.setProps({ page: next }),
+    },
+    global: {
+      mocks: {
+        $t: (value: string) => value,
+      },
+    },
+  })
+  return wrapper
+}
+
+function app(name: string) {
+  return { id: `app https://${name}.app/`, appUrl: `https://${name}.app/`, name }
+}
 
 describe('theHomeFooter', () => {
   beforeEach(() => {
     showAnimations.value = false
     isNimiqAsset.value = true
-    featuredDApps.value = [
-      { name: 'Featured', url: 'https://featured.app', icon: 'featured.png', featured: true },
-    ]
+    myApps.enabled = true
+    myApps.appTiles = [app('swap'), app('alpha'), app('beta'), app('zeta')]
+    featuredDApps.value = [{ name: 'Featured', url: 'https://featured.app', icon: 'featured.png' }]
     nonFeaturedDApps.value = [
-      { name: 'Alpha', url: 'https://alpha.app', icon: 'alpha.png', featured: false },
-      { name: 'Beta', url: 'https://beta.app', icon: 'beta.png', featured: false },
-      { name: 'Zeta', url: 'https://zeta.app', icon: 'zeta.png', featured: false },
+      { name: 'Zeta', url: 'https://zeta.app', icon: 'zeta.png' },
+      { name: 'Alpha', url: 'https://alpha.app', icon: 'alpha.png' },
+      { name: 'Beta', url: 'https://beta.app', icon: 'beta.png' },
     ]
     recentlyViewedDApps.value = [
       { name: 'Zeta', url: 'https://zeta.app', icon: 'zeta.png' },
@@ -113,137 +135,49 @@ describe('theHomeFooter', () => {
     initializeFlow.mockReset()
   })
 
-  it('leads with the most recent Mini App, then featured, then non-featured', async () => {
-    const { default: TheHomeFooter } = await import('./TheHomeFooter.vue')
-    const wrapper = mount(TheHomeFooter, {
-      props: {
-        isPaymentDisabled: false,
-      },
-      global: {
-        mocks: {
-          $t: (value: string) => value,
-        },
-      },
-    })
+  it('stacks the first three kept apps', async () => {
+    const wrapper = await mountFooter()
+    expect(wrapper.findAll('img').map(img => img.attributes('src'))).toEqual(['https://swap.app/icon.png', 'https://alpha.app/icon.png', 'https://beta.app/icon.png'])
+    expect(wrapper.find('[data-testid="footer-catalog-glyph"]').exists()).toBe(false)
 
-    const icons = wrapper.findAll('img').map(img => img.attributes('src'))
+    myApps.appTiles = [app('swap')]
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="my-apps-stack"]').element.firstElementChild!.getAttribute('data-testid')).toBe('footer-catalog-glyph')
+    expect(wrapper.findAll('img').map(img => img.attributes('src'))).toEqual(['https://swap.app/icon.png'])
 
-    expect(icons).toEqual(['zeta.png', 'featured.png', 'alpha.png'])
+    myApps.appTiles = []
+    await wrapper.vm.$nextTick()
+    expect(wrapper.find('[data-testid="footer-catalog-glyph"]').exists()).toBe(true)
+    expect(wrapper.findAll('img')).toHaveLength(0)
   })
 
-  it('uses only the single most recent app, filling the other two slots with featured', async () => {
-    featuredDApps.value = [
-      { name: 'Featured1', url: 'https://f1.app', icon: 'f1.png', featured: true },
-      { name: 'Featured2', url: 'https://f2.app', icon: 'f2.png', featured: true },
-    ]
-    recentlyViewedDApps.value = [
-      { name: 'Recent1', url: 'https://r1.app', icon: 'r1.png' },
-      { name: 'Recent2', url: 'https://r2.app', icon: 'r2.png' },
-    ]
-    nonFeaturedDApps.value = []
+  it('goes to My Apps from Home and back from My Apps', async () => {
+    const wrapper = await mountFooter()
+    await wrapper.get('[aria-label="My Apps"]').trigger('click')
+    expect(wrapper.props('page')).toBe(1)
 
-    const { default: TheHomeFooter } = await import('./TheHomeFooter.vue')
-    const wrapper = mount(TheHomeFooter, {
-      props: {
-        isPaymentDisabled: false,
-      },
-      global: {
-        mocks: {
-          $t: (value: string) => value,
-        },
-      },
-    })
-
-    const icons = wrapper.findAll('img').map(img => img.attributes('src'))
-
-    expect(icons).toEqual(['r1.png', 'f1.png', 'f2.png'])
+    await wrapper.setProps({ page: 2 })
+    await wrapper.get('[aria-label="Back to Home"]').trigger('click')
+    expect(wrapper.props('page')).toBe(0)
+    expect(wrapper.find('[aria-label="My Apps"]').exists()).toBe(true)
+    expect(showModal).not.toHaveBeenCalled()
   })
 
   it('falls back through the Google favicon, then to the globe icon, when a footer image fails to load', async () => {
     const { MINI_APP_FALLBACK_ICON } = await import('@/lib/mini-app-icons')
     const { getGoogleFaviconUrl } = await import('@/lib/site-metadata')
-    const { default: TheHomeFooter } = await import('./TheHomeFooter.vue')
-    const wrapper = mount(TheHomeFooter, {
-      props: {
-        isPaymentDisabled: false,
-      },
-      global: {
-        mocks: {
-          $t: (value: string) => value,
-        },
-      },
-    })
+    const wrapper = await mountFooter()
 
     const img = wrapper.find('img')
     await img.trigger('error')
-    expect(img.attributes('src')).toBe(getGoogleFaviconUrl('https://zeta.app'))
+    expect(img.attributes('src')).toBe(getGoogleFaviconUrl('https://swap.app/'))
 
     await img.trigger('error')
     expect(img.attributes('src')).toBe(MINI_APP_FALLBACK_ICON)
   })
 
-  it('sorts the remaining non-featured apps alphabetically when featured and recent buckets are exhausted', async () => {
-    recentlyViewedDApps.value = []
-    nonFeaturedDApps.value = [
-      { name: 'Zeta', url: 'https://zeta.app', icon: 'zeta.png', featured: false },
-      { name: 'Alpha', url: 'https://alpha.app', icon: 'alpha.png', featured: false },
-      { name: 'Beta', url: 'https://beta.app', icon: 'beta.png', featured: false },
-    ]
-
-    const { default: TheHomeFooter } = await import('./TheHomeFooter.vue')
-    const wrapper = mount(TheHomeFooter, {
-      props: {
-        isPaymentDisabled: false,
-      },
-      global: {
-        mocks: {
-          $t: (value: string) => value,
-        },
-      },
-    })
-
-    const icons = wrapper.findAll('img').map(img => img.attributes('src'))
-
-    expect(icons).toEqual(['featured.png', 'alpha.png', 'beta.png'])
-  })
-
-  it('prefers the curated nimiq/awesome icon over a recently-viewed favicon when the URL matches', async () => {
-    featuredDApps.value = []
-    recentlyViewedDApps.value = [
-      { name: 'Beta', url: 'https://beta.app', icon: 'https://t2.gstatic.com/faviconV2?url=beta.app' },
-    ]
-    nonFeaturedDApps.value = []
-    knownIcons.value = { 'https://beta.app': 'awesome-beta.png' }
-
-    const { default: TheHomeFooter } = await import('./TheHomeFooter.vue')
-    const wrapper = mount(TheHomeFooter, {
-      props: {
-        isPaymentDisabled: false,
-      },
-      global: {
-        mocks: {
-          $t: (value: string) => value,
-        },
-      },
-    })
-
-    const icons = wrapper.findAll('img').map(img => img.attributes('src'))
-
-    expect(icons).toEqual(['awesome-beta.png'])
-  })
-
   it('passes the analytics source when opening the payment flow', async () => {
-    const { default: TheHomeFooter } = await import('./TheHomeFooter.vue')
-    const wrapper = mount(TheHomeFooter, {
-      props: {
-        isPaymentDisabled: false,
-      },
-      global: {
-        mocks: {
-          $t: (value: string) => value,
-        },
-      },
-    })
+    const wrapper = await mountFooter()
 
     await wrapper.findAll('button').find(button => button.text() === 'Pay')!.trigger('click')
 
@@ -253,26 +187,42 @@ describe('theHomeFooter', () => {
     })
   })
 
-  it('passes modal analytics metadata when opening mini apps', async () => {
-    const { default: TheHomeFooter } = await import('./TheHomeFooter.vue')
-    const wrapper = mount(TheHomeFooter, {
-      props: {
-        isPaymentDisabled: false,
-      },
-      global: {
-        mocks: {
-          $t: (value: string) => value,
-        },
-      },
+  describe('while My Apps is off', () => {
+    const icons = (wrapper: Awaited<ReturnType<typeof mountFooter>>) => wrapper.findAll('img').map(img => img.attributes('src'))
+
+    beforeEach(() => {
+      myApps.enabled = false
     })
 
-    await wrapper.find('[aria-label="Mini Apps"]').trigger('click')
+    it('opens the catalog instead of My Apps, and becomes the My Apps button once it is on', async () => {
+      const wrapper = await mountFooter()
+      expect(wrapper.find('[aria-label="My Apps"]').exists()).toBe(false)
+      expect(wrapper.find('[data-testid="my-apps-stack"]').exists()).toBe(false)
 
-    expect(showModal).toHaveBeenCalledWith('MiniApps', {
-      analytics: {
-        featureName: 'mini_apps',
-        source: 'footer',
-      },
+      await wrapper.get('[aria-label="Mini Apps"]').trigger('click')
+      expect(showModal).toHaveBeenCalledExactlyOnceWith('MiniApps', { analytics: { featureName: 'mini_apps', source: 'footer' } })
+      expect(wrapper.props('page')).toBe(0)
+
+      myApps.enabled = true
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('[aria-label="Mini Apps"]').exists()).toBe(false)
+      expect(icons(wrapper)).toEqual(['https://swap.app/icon.png', 'https://alpha.app/icon.png', 'https://beta.app/icon.png'])
+    })
+
+    it('leads with the one most recent Mini App, then featured, then the others by name', async () => {
+      expect(icons(await mountFooter())).toEqual(['zeta.png', 'featured.png', 'alpha.png'])
+
+      recentlyViewedDApps.value = []
+      expect(icons(await mountFooter())).toEqual(['featured.png', 'alpha.png', 'beta.png'])
+    })
+
+    it('prefers the catalog\'s icon over the one stored with a recent Mini App', async () => {
+      featuredDApps.value = []
+      nonFeaturedDApps.value = []
+      recentlyViewedDApps.value = [{ name: 'Beta', url: 'https://beta.app', icon: 'https://t2.gstatic.com/faviconV2?url=beta.app' }]
+      knownIcons.value = { 'https://beta.app': 'awesome-beta.png' }
+
+      expect(icons(await mountFooter())).toEqual(['awesome-beta.png'])
     })
   })
 })
