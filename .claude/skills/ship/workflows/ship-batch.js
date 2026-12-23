@@ -320,14 +320,15 @@ Use agent-device session name ship-${it.id.toLowerCase()}. App language English 
     if (device && device.regression) return { ...s, stopped: `device regression: ${device.regression}` }
     if (it.holdShip) return { ...s, stopped: `held before commit: ${it.holdShip}` }
     const shots = (device && device.screenshots) || []
-    const draft = Boolean(device && device.blockedOnUser)
+    const deviceOpen = (device && device.blockedOnUser) || (it.deviceTestable && !(device && device.tested) && 'the test did not finish')
+    const draft = Boolean(deviceOpen)
     const shipped = await limited(
       `Ship Linear issue ${it.id}: follow phase 8 of ${SKILL}/SKILL.md. Worktree ${impl.worktree}, branch ${impl.branch}, base main.
 PR body from ${SKILL}/references/pr.md through the humanizer skill. Summary: ${impl.summary}
 Impact: fill the matrix yourself from the diff; query PostHog if available, else mark unconfirmed.
-Test table for the body: ${device ? device.table : 'not tested'}
+Test table for the body: ${(device && device.table) || 'not tested'}
 Screenshots: ${shots.length ? `${JSON.stringify(shots)}. Attach them with gh --attach per "Screenshots" in ${SKILL}/references/pr.md: open each file first, skip mismatches and report them in screenshotFailure, then check every cell shows its image. Return the attached count in screenshots.` : 'none, screenshots = 0.'}
-${draft ? `The device test is still blocked (${device.blockedOnUser}): open the PR as a draft (gh pr create --draft) and say so in the body.\n` : ''}Decisions: ${it.decisions || 'none'}. Rejected review findings: ${JSON.stringify(s.prior || [])}
+${draft ? `The device test is still open (${deviceOpen}): open the PR as a draft (gh pr create --draft) and say so in the body.\n` : ''}Decisions: ${it.decisions || 'none'}. Rejected review findings: ${JSON.stringify(s.prior || [])}
 Stage only the fix files. One signed commit, last line "Closes ${it.id}". Push, gh pr create, link_pull_request if the t3-code tools exist, one-line Linear comment with the full PR URL. Watch CI and fix failures your change causes.${RULES}`,
       { label: `ship:${it.id}`, phase: 'Ship', schema: SHIPPED },
     )

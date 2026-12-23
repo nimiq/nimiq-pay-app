@@ -28,10 +28,14 @@ done
 ## O2. What ships
 
 ```bash
-LAST_OTA=$(git tag -l 'ota-v*' --sort=-v:refname | head -1)
-START=$(git tag --merged origin/main --sort=-creatordate -l 'ota-v*' '[0-9]*.[0-9]*.[0-9]*' | head -1)   # newest OTA or native release on main
+gh run list --workflow ota-production.yml --status success --limit 100 --json headBranch --jq '.[].headBranch' > /tmp/ota-published.txt   # tags that reached users
+LAST_OTA=$(git tag -l 'ota-v*' --sort=-v:refname | grep -Fxf /tmp/ota-published.txt | head -1)
+START=$(git tag --merged origin/main --sort=-creatordate | grep -xE -f /tmp/ota-published.txt -e '[0-9]+(\.[0-9]+){2}' | head -1)   # newest published OTA or native release on main
 git log --oneline --no-merges "$START"..origin/main
 ```
+
+- `/tmp/ota-published.txt` empty: `gh` failed. Stop, don't guess.
+- Highest `ota-v*` tag not in that file: never reached users. Check its run (O7). Still running or waiting for approval → stop and report. Failed → its changes ship again under higher version. They are in this log, unless newer native release already shipped them.
 
 Older native versions in `ota.json` get more: everything since their own tag or `$LAST_OTA`, whichever newer; say so in report. Log empty: nothing to ship, stop. Otherwise put list in report.
 
@@ -49,13 +53,13 @@ git log --oneline "$LAST_OTA"..origin/main -- src/main.ts   # calls notifyAppRea
 
 ## O4. Version
 
-Default: next patch above highest of `$LAST_OTA` and native versions in `ota.json` (native 2.22.0 → ota-v2.22.1; native 2.23.0 after ota-v2.22.1 → ota-v2.23.1). Check `ota-vX.Y.Z` unused locally and on origin (`git ls-remote --tags origin "ota-vX.Y.Z"`), and `X.Y.Z` no native tag. Ask user once with proposal first, unless they passed version. Never reuse or move OTA tags: failed version burned, fix ships under higher one.
+Default: next patch above highest of newest `ota-v*` tag, published or not (`git tag -l 'ota-v*' --sort=-v:refname | head -1`), and native versions in `ota.json` (native 2.22.0 → ota-v2.22.1; native 2.23.0 after ota-v2.22.1 → ota-v2.23.1). Check `ota-vX.Y.Z` unused locally and on origin (`git ls-remote --tags origin "ota-vX.Y.Z"`), and `X.Y.Z` no native tag. Ask user once with proposal first, unless they passed version. Never reuse or move OTA tags: failed version burned, fix ships under higher one.
 
 ## O5. Changelog PR (plus `ota.json` if needed)
 
 Every OTA gets in-app changelog entry `X.Y.Z` (no `ota-v`), so users see what changed. `main` protected, so entry (and any `ota.json` change) goes through one PR before tagging. Skip only when user says so for this OTA; next entry then covers those commits (range below).
 
-Range starts at newest of `$PREV` and OTA tags that have entry in `src/data/changelog.json`. An OTA shipped without entry doesn't move start, so its changes land in next entry:
+Range starts at newest of `$PREV` and OTA tags that have entry in `src/data/changelog.json`. An OTA shipped without entry doesn't move start, so its changes land in next entry. Failed OTA (O2) left entry behind: check `git merge-base --is-ancestor "$PREV" "ota-v<failed>"`. Exit 0 → delete entry from `src/data/changelog.json` first, range then covers its changes too. Exit 1 → newer native release shipped them, keep entry:
 
 ```bash
 SINCE="$PREV"

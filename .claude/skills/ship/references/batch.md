@@ -27,6 +27,7 @@ For "do all triage issues", first list Appsolut team (key `APP`) Triage/Todo iss
    - `finalReviewSkipped: true`: say so in report.
    - `screenshots` = attached count. Attach only when 0 and PNGs exist; never re-upload.
    - `device.blockedOnUser`: PR opened as draft. Put under **Blocked on me**; once unblocked, finish with single `/ship <ID>` run (state.md has context) and mark PR ready. Check left to user: serve that item's After worktree on :8100 and run `verify-build.sh` right before handing over, one item at a time. Workflow leaves `main` on :8100.
+   - `draft: true` without `device.blockedOnUser`: device agent died or came back without testing. Run phase 7 yourself on that worktree, add table to PR body, then mark PR ready.
    - Update `<repo>/.claude/worktrees/.ship/batch.md` after every follow-up step.
 
 ### Codex
