@@ -460,6 +460,7 @@ export const useMyApps = defineStore('my-apps', () => {
     if (!start)
       return
     const before = library.value.shortcuts
+    const pageStart = start.page ? pages.value[start.page][0].id : undefined
     const distance = () => {
       const entry = entries.value.find(item => item.id === appId)
       return entry?.page === start.page ? Math.hypot(entry.column - column, entry.row - row) : Infinity
@@ -467,7 +468,7 @@ export const useMyApps = defineStore('my-apps', () => {
     const current = distance()
     let best = { order: before, distance: current }
     for (const target of pages.value[start.page]) {
-      library.value.shortcuts = before.map(item => ({ ...item }))
+      library.value.shortcuts = before.map(item => item.id === pageStart ? { ...item, breakBefore: true } : { ...item })
       move(appId, target.id)
       const next = distance()
       if (next < current && next <= best.distance)

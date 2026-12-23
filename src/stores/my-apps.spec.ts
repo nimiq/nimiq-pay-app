@@ -514,6 +514,26 @@ describe('my Apps', () => {
     expect(store.entries.find(entry => entry.id === icons[6])).toMatchObject({ page: 0, column: 2, row: 3 })
   })
 
+  it('moves a big card above the big card that starts a later page', async () => {
+    const icons = Array.from({ length: 7 }, (_, i) => `nimiq/icon-${i}`)
+    catalog.listings = [listing(swap), ...icons.map(listing), listing(shop), listing('nimiq/wide')]
+    const store = useMyApps()
+    await flushPromises()
+    ;[...icons, shop, 'nimiq/wide'].forEach(app => store.toggle(app, 'detail'))
+    store.shift('nimiq/wide', 1)
+    store.shift(shop, 1)
+    store.resize('expanded', shop)
+    store.resize('large', 'nimiq/wide')
+    store.restore(store.arrangement().map(item => ({ ...item, breakBefore: false })))
+    const pages = () => store.pages.slice(0, 2).map(page => page.map(entry => entry.id))
+    const first = [CATALOG, swap, ...icons]
+    expect(pages()).toEqual([first, [shop, 'nimiq/wide']])
+    store.moveNear('nimiq/wide', 0, 0)
+    expect(pages()).toEqual([first, ['nimiq/wide', shop]])
+    store.moveNear('nimiq/wide', 0, 4)
+    expect(pages()).toEqual([first, [shop, 'nimiq/wide']])
+  })
+
   it('adds a default app once even when the flag lists it twice', async () => {
     flags.myAppsDefaults = [shop, shop]
     const store = useMyApps()
