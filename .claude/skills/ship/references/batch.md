@@ -11,7 +11,7 @@ For "do all triage issues", first list Appsolut team (key `APP`) Triage/Todo iss
 1. **Plan:** `Workflow({ scriptPath: "<repo>/.claude/skills/ship/workflows/ship-batch.js", args: { mode: "plan", repo: "<repo>", branchPrefix: "<you>", issues: ["<ISSUE>", "<ISSUE>"] } })` (`<repo>` = absolute path of main checkout, `<you>` as in SKILL.md phase 2). Read-only, parallel. Each item returns `status`, root cause, options, `approach`, `branchSlug`, `deviceTestable`, `devicePlan`.
 2. **Approve:** report `already_solved`, `has_open_pr`, `not_a_bug`, `blocked` items with evidence. Ask in **one** message (SKILL.md phase 3 format):
    - every `needs_approval` item
-   - device inputs runs need: iPhone unlock + runner approval (flag items with iOS-specific risk), testnet vs mainnet wallet, second test wallet, phone's own PIN
+   - device inputs runs need: iPhone unlock + runner approval (flag items with iOS-specific risk), testnet vs mainnet wallet, second test wallet, phone's own PIN, phone free ("Phone not free" in `references/device.md`)
    Put answers into each item's `devicePlan`.
 3. **Run:** `Workflow({ scriptPath: …, args: { mode: "run", repo, branchPrefix, issues: [{ id, approach, branchSlug, deviceTestable, devicePlan, decisions }] } })`, `decisions` = rejected options for PR's Decisions section. Optional per issue:
    - `finalReviewDone: true`: skip final review (earlier run already did it on same change).
@@ -45,6 +45,6 @@ Handle each open PR in nimiq/nimiq-pay-app, most important first (security > fun
 1. Still relevant? Linked issue still open, bug still happens on current `main`? If not, recommend closing, with evidence.
 2. Rebase/resolve conflicts if needed, in worktree. Ask before force-pushing.
 3. Run review brief from `references/review.md` on full PR diff. Also check: change in scope, can be simpler, description matches diff, easy for human to review?
-4. Device-tested with Before/After table? If not and testable, do phase 7.
-5. Fix `Important` findings, push, update description.
+4. Phone-tested with Before/After table at current head? If not and testable, do phase 7.
+5. Fix `Important` findings, then "Every push to an open PR" list (SKILL.md phase 8).
 6. Report PR (one short block), go straight to next. Stop when list done.

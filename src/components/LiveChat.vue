@@ -209,6 +209,10 @@ async function openChatLink(url: string) {
       </div>
 
       <template v-else>
+        <p class="shrink-0 px-4 pb-2 text-xs text-space/60">
+          {{ $t('Nimiq will never ask for your recovery words in chat or by notification.') }}
+        </p>
+
         <div ref="messageListRef" class="flex-grow overflow-y-auto p-4 flex flex-col gap-3">
           <div v-if="messages.length === 0" class="flex-grow flex items-center justify-center text-space/40 text-sm">
             {{ $t('Start a conversation...') }}

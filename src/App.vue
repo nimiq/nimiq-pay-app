@@ -179,6 +179,11 @@ App.addListener('resume', async () => {
   const { height: localHeight } = storeToRefs(useNimiqNetwork())
   const { isAppStarting, isAppInBackground } = storeToRefs(useLocks())
   isAppInBackground.value = false
+  if (useDecrypt().decrypted.value) {
+    void import('@/composables/useNotifications')
+      .then(({ useNotifications }) => useNotifications().performHeldPushTap())
+      .catch(err => logger.error('Held push tap failed:', err))
+  }
 
   if (isAppStarting.value)
     return

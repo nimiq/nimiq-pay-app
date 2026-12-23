@@ -356,7 +356,7 @@ msgstr ""
 msgid "Asset"
 msgstr ""
 
-#: src/components/LiveChat.vue:140
+#: src/components/LiveChat.vue:144
 msgid "Attach logs"
 msgstr ""
 
@@ -488,7 +488,7 @@ msgstr ""
 msgid "Cashlink claimed successfully"
 msgstr ""
 
-#: src/composables/useNotifications.ts:325
+#: src/composables/useNotifications.ts:377
 #: src/types/transactions.ts:103
 msgid "Cashlink Claiming"
 msgstr ""
@@ -791,7 +791,7 @@ msgstr ""
 msgid "Discover"
 msgstr ""
 
-#: src/components/LiveChat.vue:144
+#: src/components/LiveChat.vue:148
 msgid "Dismiss"
 msgstr ""
 
@@ -963,11 +963,11 @@ msgstr ""
 msgid "Failed to fetch payment request"
 msgstr ""
 
-#: src/components/LiveChat.vue:110
+#: src/components/LiveChat.vue:114
 msgid "Failed to send"
 msgstr ""
 
-#: src/components/LiveChat.vue:118
+#: src/components/LiveChat.vue:122
 msgid "Failed to send logs"
 msgstr ""
 
@@ -1156,7 +1156,7 @@ msgstr ""
 msgid "Incoming funds accumulate until they reach this amount before a deposit is created. Set to 0 to deposit immediately."
 msgstr ""
 
-#: src/composables/useNotifications.ts:274
+#: src/composables/useNotifications.ts:326
 msgid "Incoming Payments"
 msgstr ""
 
@@ -1383,7 +1383,7 @@ msgstr ""
 msgid "Learn more"
 msgstr ""
 
-#: src/composables/useNotifications.ts:249
+#: src/composables/useNotifications.ts:301
 msgid "Learn what is new in this update"
 msgstr ""
 
@@ -1599,6 +1599,11 @@ msgstr ""
 msgid "Nimiq Pay relies on WebAssembly, which iOS Lockdown Mode blocks. The app cannot run until Lockdown Mode is turned off."
 msgstr ""
 
+#: src/components/LiveChat.vue:66
+#: src/lib/flows/steps.ts:663
+msgid "Nimiq will never ask for your recovery words in chat or by notification."
+msgstr ""
+
 #: src/lib/mini-app-confirmation.ts:122
 msgid "No"
 msgstr ""
@@ -1709,11 +1714,11 @@ msgstr ""
 msgid "Not a pending payment request"
 msgstr ""
 
-#: src/composables/useNotifications.ts:275
+#: src/composables/useNotifications.ts:327
 msgid "Notification when a payment arrives"
 msgstr ""
 
-#: src/composables/useNotifications.ts:131
+#: src/composables/useNotifications.ts:139
 msgid "Notifications about new campaigns and other important events"
 msgstr ""
 
@@ -2170,6 +2175,10 @@ msgstr ""
 msgid "Reopen Mini App on unlock"
 msgstr ""
 
+#: src/composables/useNotifications.ts:147
+msgid "Replies from support in the chat"
+msgstr ""
+
 #: src/components/MiniAppMenu.vue:23
 msgid "Report"
 msgstr ""
@@ -2216,7 +2225,7 @@ msgstr ""
 msgid "Revoke"
 msgstr ""
 
-#: src/composables/useNotifications.ts:130
+#: src/composables/useNotifications.ts:138
 msgid "Rewards Notifications"
 msgstr ""
 
@@ -2350,7 +2359,7 @@ msgstr ""
 msgid "Send app logs to support?"
 msgstr ""
 
-#: src/components/LiveChat.vue:158
+#: src/components/LiveChat.vue:162
 msgid "Send logs"
 msgstr ""
 
@@ -2374,7 +2383,7 @@ msgstr ""
 msgid "Sender"
 msgstr ""
 
-#: src/components/LiveChat.vue:111
+#: src/components/LiveChat.vue:115
 msgid "Sending..."
 msgstr ""
 
@@ -2391,7 +2400,7 @@ msgstr ""
 msgid "Service fee (included)"
 msgstr ""
 
-#: src/components/LiveChat.vue:76
+#: src/components/LiveChat.vue:80
 msgid "Session closed"
 msgstr ""
 
@@ -2560,11 +2569,11 @@ msgstr ""
 msgid "Standard rates may apply."
 msgstr ""
 
-#: src/components/LiveChat.vue:67
+#: src/components/LiveChat.vue:71
 msgid "Start a conversation..."
 msgstr ""
 
-#: src/components/LiveChat.vue:173
+#: src/components/LiveChat.vue:177
 msgid "Start a new chat"
 msgstr ""
 
@@ -2584,7 +2593,11 @@ msgstr ""
 msgid "Support"
 msgstr ""
 
-#: src/components/LiveChat.vue:134
+#: src/composables/useNotifications.ts:146
+msgid "Support Messages"
+msgstr ""
+
+#: src/components/LiveChat.vue:138
 msgid "Support needs your app logs to look into this."
 msgstr ""
 
@@ -2872,7 +2885,7 @@ msgstr ""
 msgid "Type"
 msgstr ""
 
-#: src/components/LiveChat.vue:173
+#: src/components/LiveChat.vue:177
 msgid "Type your message"
 msgstr ""
 
@@ -3070,7 +3083,7 @@ msgstr ""
 msgid "What is Bluecode?"
 msgstr ""
 
-#: src/composables/useNotifications.ts:248
+#: src/composables/useNotifications.ts:300
 #: src/modals/ChangelogModal.vue:17
 #: src/modals/MenuModal.vue:63
 msgid "What's New"
@@ -3259,7 +3272,7 @@ msgstr ""
 msgid "You might also like"
 msgstr ""
 
-#: src/composables/useNotifications.ts:332
+#: src/composables/useNotifications.ts:384
 msgid "You received {amount}"
 msgstr ""
 

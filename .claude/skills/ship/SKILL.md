@@ -1,12 +1,12 @@
 ---
 name: ship
-description: 'Use for Nimiq Pay (nimiq/nimiq-pay-app) work on a Linear issue (team key `APP`, e.g. "APP-" plus a number), a GitHub issue or an open PR, ending in a reviewed, device-tested PR. Triggers - "/ship <issue>", "ship / work on / fix <issue>", "ship next", "which issues next, give me N", "is <issue> still relevant?", "don''t ship yet, but work on <issue>", a pasted "Work on Linear issue APP-…" block, batches ("ship <issue>, <issue>", "use workflow to ship…"), "test / run PR #<n> on device", "get screenshots for PR #<n>", "review PR #<n>", "resolve conflicts in PR #<n>", "check CI on PR #<n>", "is the PR ready to merge?", "address the review comments", "merged, clean up", and "use ship" for work in another Nimiq repo. Use even when the user doesn''t name the skill. Works the same from Claude Code and Codex.'
+description: 'Use for Nimiq Pay (nimiq/nimiq-pay-app) work on a Linear issue (team key `APP`, e.g. "APP-" plus a number), a GitHub issue or an open PR, ending in a reviewed, device-tested PR. Triggers - "/ship <issue>", "ship / work on / fix <issue>", "ship next", "which issues next, give me N", "is <issue> still relevant?", "don''t ship yet, but work on <issue>", a pasted "Work on Linear issue APP-…" block, batches ("ship <issue>, <issue>", "use workflow to ship…"), "test / run PR #<n> on device", "get screenshots for PR #<n>", "review PR #<n>", "resolve conflicts in PR #<n>", "check CI on PR #<n>", "is the PR ready to merge?", "address the review comments", "commit and push" / "push it" on a branch with an open PR, "update the PR description", "merged, clean up", and "use ship" for work in another Nimiq repo. Use even when the user doesn''t name the skill. Works the same from Claude Code and Codex.'
 ---
 # Ship a Nimiq Pay issue
 
 User hands Linear issue, gets back finished, reviewed, device-tested PR. Everything user used to type by hand ("commit and open PR", "/code-review", "is this merge blocking?", "will this affect normal users?", "add before/after screenshots", "update the PR description") part of run. Run whole job, stop at end with report. Only earlier stop: plan approval when fix has real trade-offs (phase 3).
 
-**Done means:** PR on nimiq/nimiq-pay-app with signed commit closing issue; lint, typecheck, tests pass locally + CI; review findings handled; Before/After device table with checked screenshots (or one-line reason can't device-test); found bugs filed in Linear; Linear issue commented; final report. Anything less = unfinished, not stopping point.
+**Done means:** PR on nimiq/nimiq-pay-app with signed commit closing issue; lint, typecheck, tests pass locally + CI; review findings handled; PR body + screenshots true for pushed head; Before/After table from phone with checked screenshots (or one-line reason phone test not possible); found bugs filed in Linear; Linear issue commented; final report. Anything less = unfinished, not stopping point.
 
 Invoking skill = user's explicit request to create branch + worktree, commit, push, open PR for issue. Does **not** authorize merging, force-pushing shared branches, releases, OTA tags, or changes to other repos (unless user asks: `references/other-repo.md`).
 
@@ -26,6 +26,7 @@ Below, `<ISSUE>` = Linear ID (`APP-` + number), `<issue>` its lowercase form.
   - "test it", "get screenshots": phase 7 Before (main) / After (PR head), then put table in PR body (`references/pr.md`). Bug doesn't reproduce on main → say so, recommend `Refs` + rewording PR.
 - `review <PR>`: read-only. Repo `reviewer` agent with brief in `references/review.md`, unless user names another reviewer. Follow `references/land.md` steps 1-3, 5 (list threads, don't reply) and 6 (full diff if no earlier round; report findings, don't fix). End with `READY TO MERGE` / `NOT READY`. No commits, no pushes.
 - `land <PR>` (or `land` for all your open PRs): take open PR to merge-ready, clean up after merge. Covers "resolve conflicts", "update the branch", "check CI", "address the review comments". See `references/land.md`.
+- "commit and push", "push it", "update the PR description" on branch with open PR: whole "Every push to an open PR" list under phase 8. Push alone = unfinished.
 - `sweep`: review open PRs one by one instead of issues. See `references/batch.md`.
 - Another repo ("use ship" for nimiq-website, a plugin, the provider, …): `references/other-repo.md`.
 
@@ -133,7 +134,7 @@ Outside that stop, ask mid-run only for: iPhone passcode or unlock, phone-level 
 
 Every finding needs: production reachability, who affected, worst case. Replaces user's "is this merge blocking? can this really happen?" round.
 
-**Scope added after PR open** (user asks for more in same PR): new change, in scope for scope check. Add as new signed commit (no amend, no force-push). Before reporting, run gates on delta: reviewer rounds since last-reviewed commit with fresh 3-round budget, then one final review on delta. Changed behavior → phase 7 again, then update table + body (`gh pr edit`). Don't offer any of it as optional.
+**Scope added after PR open** (user asks for more in same PR): new change, in scope for scope check. Add as new signed commit (no amend, no force-push). Before reporting, run gates on delta: reviewer rounds since last-reviewed commit with fresh 3-round budget, then one final review on delta. Then "Every push to an open PR" list under phase 8. Don't offer any of it as optional.
 
 ### 6. User impact
 
@@ -141,7 +142,9 @@ Fill impact matrix from `references/pr.md` (new install, upgraded from old versi
 
 ### 7. Device test with Before/After
 
-Read `references/device.md`, run `scripts/device-preflight.sh` first. Show bug on `main` build ("Before") and fix on branch ("After"), one row per scenario, capture per `references/annotate.md` (still, clip, flow or log image) into `<state>`. Time-based scenario: measure it (seconds, counts) on both sides. App in English for every set unless scenario tests a language (`references/device.md`). Right before each Before set and each After set run `scripts/verify-build.sh <worktree> android|ios [device]`, record printed stamp in `state.md`. Nonzero exit = wrong build on device: fix it, no screenshots until passes. Even if change not visual, capture screen where behavior shows (flow step, toast, result state). Skip phase only when nothing runs on device (CI, docs, tooling, USDT HTLC paths on testnet); give one-line reason in PR.
+Read `references/device.md`, run `scripts/device-preflight.sh` first. Show bug on `main` build ("Before") and fix on branch ("After"), one row per scenario, capture per `references/annotate.md` (still, clip, flow or log image) into `<state>`. Time-based scenario: measure it (seconds, counts) on both sides. App in English for every set unless scenario tests a language (`references/device.md`). Right before each Before set and each After set run `scripts/verify-build.sh <worktree> android|ios [device]`, record printed stamp in `state.md`. Nonzero exit = wrong build on device: fix it, no screenshots until passes. Even if change not visual, capture screen where behavior shows (flow step, toast, result state).
+
+**Phone connected + change reaches app → test runs on phone**, for first PR and for every later push that changes behavior. Unit tests, browser render, emulator, or store value read over CDP = extra evidence, not phone test. Phone can't be used right now → "Phone not free" in `references/device.md`. Only changes with nothing to run on device (CI, docs, tooling, USDT HTLC paths on testnet) go without; give one-line reason in PR.
 
 **Check every screenshot before using it.** Open each PNG, confirm:
 - shows scenario its row claims
@@ -163,11 +166,25 @@ End phase with "When done" in `references/device.md` (close sessions, restore ph
 6. Comment on Linear issue: one line + full PR URL (never bare `#N`: Linear links it to wrong repo). Move to In Review if team has that state.
 7. Watch CI (`gh pr checks <n> --watch`). Fix failures caused by change. Report pre-existing failures without fixing.
 
+#### Every push to an open PR
+
+Same list for one-line fix, review fix, rebase, or user's plain "commit and push". Copy into `state.md`, tick each before reporting:
+
+- [ ] Gates on delta (phase 5)
+- [ ] Phone: delta changes behavior → phase 7 at new head, new Before/After per changed screen
+- [ ] Signed commit pushed, GitHub shows Verified
+- [ ] PR body: updated per "Updating an existing body" in `references/pr.md`
+- [ ] CI watched to end
+
+Phone test before push when phone free. Phone not free → push, update body with what's true now, phone line stays open, verdict `NOT READY`.
+
 ### 9. Report and stop
 
-Open report with two lines, before anything else:
+Open report with these lines, before anything else:
 - `READY TO MERGE` or `NOT READY: <what blocks, in user terms>`. Code-level concerns left → `NOT READY`, never a footnote.
 - `Left:` each remaining step with owner (`user`, `agent`, `CI`), or `Left: nothing`.
+- `PR body:` `matches <short SHA>`, or what is still wrong in it.
+- `Phone:` `tested <short SHA> on <device>`, `open: <why, what user must do>`, or `nothing to test: <why>`.
 
 Then exactly these headings:
 
