@@ -25,7 +25,7 @@ import { launchMiniApp, openingMiniAppUrl } from '@/lib/mini-app-launcher'
 import { SystemGestures } from '@/lib/system-gestures'
 import { useApp } from '@/stores/app'
 import { useMiniApps } from '@/stores/mini-apps'
-import { artwork, CATALOG, COLUMNS, dimensions, groupFor, groups, ROWS, sizeLabel, tagline, useMyApps } from '@/stores/my-apps'
+import { artwork, CATALOG, COLUMNS, dimensions, groupFor, groups, ROWS, tagline, useMyApps } from '@/stores/my-apps'
 
 defineProps<{ offset: MotionValue<number> }>()
 const emit = defineEmits<{ home: [] }>()
@@ -44,7 +44,7 @@ const frameGap = 10.5
 const iconFrameGap = 4
 const maxSizeSlack = 6
 const handleReach = 20
-type Toast = { kind: 'removed', id: string, name: string, order: ReturnType<typeof library.arrangement>, layout: string } | { kind: 'resized', id: typeof CATALOG, from: TileSize } | { kind: 'added', id: string }
+type Toast = { kind: 'removed', id: string, name: string, order: ReturnType<typeof library.arrangement>, layout: string } | { kind: 'added', id: string }
 
 const selected = ref<string>()
 const card = ref(false)
@@ -506,11 +506,8 @@ function release(event?: PointerEvent) {
     const { id, from } = resizing.value
     resizing.value = undefined
     const size = library.entries.find(entry => entry.id === id)?.size
-    if (size !== from) {
-      if (toast.value?.kind === 'resized')
-        toast.value = undefined
+    if (size !== from)
       trackMyAppsMetric({ event: 'layout_changed', action: 'resize', appId: id, size })
-    }
   }
   pressed = undefined
 }
@@ -597,10 +594,7 @@ function remove(id: string, order = library.arrangement()) {
 function undo() {
   const last = toast.value
   toast.value = undefined
-  if (last?.kind === 'resized') {
-    library.resize(last.from, last.id)
-  }
-  else if (last?.kind === 'added') {
+  if (last?.kind === 'added') {
     if (library.saved.some(item => item.id === last.id))
       library.toggle(last.id, 'catalog_tile')
   }
@@ -615,10 +609,8 @@ function pickShape(size: TileSize) {
   library.resize(size)
   selected.value = CATALOG
   card.value = false
-  if (library.size !== from) {
-    showToast({ kind: 'resized', id: CATALOG, from })
+  if (library.size !== from)
     trackMyAppsMetric({ event: 'layout_changed', action: 'resize', appId: CATALOG, size: library.size })
-  }
 }
 
 async function browse(view: 'discover' | 'all' | 'search' | 'saved' = 'discover', detail?: Listing, initialCategory?: typeof groups[number]) {
@@ -933,12 +925,8 @@ onBeforeUnmount(() => {
         :animate="{ y: 0, opacity: 1 }" :exit="app.showAnimations ? toastSwipe.exit({ y: 12, opacity: 0 }) : undefined" :transition="transition"
         drag="x" drag-snap-to-origin @drag-end="toastSwipe.endSwipe"
       >
-        <span v-if="toast.id === CATALOG" class="glyph"><IonIcon :icon="CATALOG_ICON" /></span>
-        <MiniAppIcon v-else-if="toastApp" class="toast-logo" :src="catalog.logoFor(toastApp)" :url="toastApp.url" />
-        <strong v-if="toast.kind === 'resized'" class="min-w-0 mr-auto truncate">
-          {{ $t('The catalog is now {size}', { size: sizeLabel(library.size) }) }}
-        </strong>
-        <strong v-else-if="toast.kind === 'removed'" class="min-w-0 mr-auto truncate">{{ $t('{name} removed', { name: toast.name }) }}</strong>
+        <MiniAppIcon v-if="toastApp" class="toast-logo" :src="catalog.logoFor(toastApp)" :url="toastApp.url" />
+        <strong v-if="toast.kind === 'removed'" class="min-w-0 mr-auto truncate">{{ $t('{name} removed', { name: toast.name }) }}</strong>
         <strong v-else class="min-w-0 mr-auto truncate">{{ $t('Added to My Apps') }}</strong>
         <button class="font-bold text-sky" @click="undo">
           {{ $t('Undo') }}
@@ -1073,6 +1061,5 @@ small { display: block; color: #1f234880; font-size: 13px; }
 .toast { position: absolute; z-index: 20; bottom: 44px; left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 16px 15px 12px; border-radius: 20px; box-shadow: 0 12px 32px #1f23481c, 0 2px 6px #1f23480d; }
 .toast strong { font-size: 16px; }
 .toast button { font-size: 15px; }
-.toast .glyph, .toast-logo { flex: none; width: 32px; height: 32px; border-radius: 8px; font-size: 16px; }
-.toast-logo { object-fit: contain; background: white; box-shadow: 0 1px 4px #1f23481f; }
+.toast-logo { flex: none; width: 32px; height: 32px; border-radius: 8px; object-fit: contain; background: white; box-shadow: 0 1px 4px #1f23481f; }
 </style>

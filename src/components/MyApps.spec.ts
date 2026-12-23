@@ -83,21 +83,12 @@ describe('my Apps resize mode', () => {
     }
   })
 
-  it('offers Undo for a size picked from the list', async () => {
+  it('resizes from the list and by hand without a notification', async () => {
     const { library, wrapper } = mountMyApps()
     await pickSize(wrapper, '4 × 1')
     expect(library.size).toBe('banner')
-    expect(wrapper.get('.toast').text()).toContain('The catalog is now 4 × 1')
-    await wrapper.get('.toast button').trigger('click')
-    expect(library.size).toBe('large')
     expect(wrapper.find('.toast').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('resizes by hand without a notification and drops the one from the list', async () => {
-    const { library, wrapper } = mountMyApps()
-    await pickSize(wrapper, '4 × 1')
-    expect(wrapper.find('.toast').exists()).toBe(true)
+    expect(trackMyAppsMetric).toHaveBeenLastCalledWith({ event: 'layout_changed', action: 'resize', appId: CATALOG, size: 'banner' })
     vi.advanceTimersByTime(100)
     const handle = wrapper.get('.mark.s').element
     for (const [type, clientY] of [['pointerdown', 100], ['pointermove', 300], ['pointerup', 300]] as const)

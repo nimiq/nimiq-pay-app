@@ -82,7 +82,7 @@ msgstr ""
 msgid "{name} is on page {page} of My Apps"
 msgstr ""
 
-#: src/components/MyApps.vue:244
+#: src/components/MyApps.vue:240
 msgid "{name} removed"
 msgstr ""
 
@@ -202,7 +202,7 @@ msgstr ""
 msgid "Added"
 msgstr ""
 
-#: src/components/MyApps.vue:245
+#: src/components/MyApps.vue:241
 #: src/modals/MiniAppsModal.vue:455
 msgid "Added to My Apps"
 msgstr ""
@@ -2651,10 +2651,6 @@ msgstr ""
 msgid "The backup is a list of 12 English words. Please make sure no one can see your screen before continuing."
 msgstr ""
 
-#: src/components/MyApps.vue:242
-msgid "The catalog is now {size}"
-msgstr ""
-
 #: src/components/ValidateWords.vue:20
 msgid "The correct answer is \"{correct}\"."
 msgstr ""
@@ -2893,7 +2889,7 @@ msgstr ""
 msgid "Unable to connect to the Points server"
 msgstr ""
 
-#: src/components/MyApps.vue:247
+#: src/components/MyApps.vue:243
 #: src/modals/MiniAppsModal.vue:459
 msgid "Undo"
 msgstr ""
