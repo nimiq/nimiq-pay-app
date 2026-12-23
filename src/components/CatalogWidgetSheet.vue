@@ -27,12 +27,12 @@ const shapes = computed<{ size: TileSize, name: string, blurb: string }[]>(() =>
 <template>
   <motion.div
     class="sheet absolute inset-0 z-30 bg-space/40 flex items-end"
-    :initial="app.showAnimations ? { opacity: 0 } : false" :animate="{ opacity: 1 }" :transition="transition"
+    :initial="app.showAnimations ? { opacity: 0 } : false" :animate="{ opacity: 1 }" :exit="app.showAnimations ? { opacity: 0 } : undefined" :transition="transition"
     @click.self="emit('close')"
   >
     <motion.div
       class="options" role="dialog" aria-modal="true"
-      :initial="app.showAnimations ? { y: 36 } : false" :animate="{ y: 0 }" :transition="transition"
+      :initial="app.showAnimations ? { y: 36 } : false" :animate="{ y: 0 }" :exit="app.showAnimations ? { y: 36 } : undefined" :transition="transition"
     >
       <header class="flex items-start gap-3 mb-4">
         <span class="mr-auto">
@@ -63,7 +63,7 @@ small { display: block; color: #1f234880; font-size: 13px; }
 .glyph { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 24%; background: linear-gradient(140deg,#0582ca,#2858dc); color: white; font-size: 16px; }
 .options, .preview { background: white; border-radius: 24px; box-shadow: 0 3px 13px #1f234813, 0 1px 3px #1f23480d; padding: 14px; }
 .options { width: 100%; padding: 22px 22px 44px; border-radius: 24px 24px 0 0; max-height: 100%; overflow: auto; }
-.preview { position: relative; border: 2px solid transparent; text-align: left; transition: opacity 0.15s ease-out; }
+.preview { position: relative; border: 2px solid transparent; text-align: left; transition: opacity 0.15s ease-out, scale 0.2s ease-out; }
 .preview:is(.banner,.large) { grid-column: span 2; }
 .preview[aria-pressed=true] { border-color: #0582ca; }
 .preview:disabled { opacity: 0.4; }

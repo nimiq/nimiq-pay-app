@@ -94,7 +94,7 @@ function endSwipe(event: TouchEvent) {
           <IonIcon v-if="hero.category === 'Games'" :icon="play" />{{ hero.category === 'Games' ? $t('Play') : $t('Open') }}
         </span>
       </button>
-      <MiniAppHeartButton :kept="kept" :class="{ press: app.showAnimations }" :disabled="!library.ready" @click="emit('toggle', hero)" />
+      <MiniAppHeartButton :kept="kept" :disabled="!library.ready" @click="emit('toggle', hero)" />
       <RoundIconButton :icon="informationCircleOutline" :label="$t('About')" @click="emit('details', hero.id)" />
     </div>
     <div class="thumbs" @click.stop>
@@ -106,7 +106,7 @@ function endSwipe(event: TouchEvent) {
 </template>
 
 <style scoped>
-.hero { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 12px; flex-shrink: 0; min-height: min(660px, 88dvh); padding: 0 24px 60px; background: #1f2348; color: white; text-align: left; }
+.hero { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 12px; flex-shrink: 0; min-height: min(660px, 88dvh); padding: 0 24px 60px; background: #1f2348; box-shadow: 40vw 0 #1f2348, -40vw 0 #1f2348; color: white; text-align: left; }
 .hero > img { position: absolute; inset: 0 0 auto; width: 100%; height: 68%; object-fit: cover; }
 .hero.animated > img { animation: hero-art .22s ease-out; }
 @keyframes hero-art { from { opacity: .5; transform: scale(1.035); } }
@@ -117,12 +117,10 @@ function endSwipe(event: TouchEvent) {
 .hero-title strong { font-size: 44px; line-height: 1.05; letter-spacing: -0.02em; color: white; overflow-wrap: anywhere; }
 .meta { display: flex; align-items: center; gap: 4px; font-size: 14px; color: #ffffffa6; }
 .primary { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 12px 28px; border-radius: 30px; background: #0582ca; color: white; font-size: 17px; font-weight: 700; }
-.hero .round { width: 48px; height: 48px; font-size: 22px; background: #ffffff24; color: white; }
+.hero .round { width: 48px; height: 48px; font-size: 22px; background: #ffffff24; color: white; transition: scale .2s ease-out, background-color .2s ease-out, color .2s ease-out; }
 .hero .round.kept { background: white; color: #ff6b3d; }
-.round.press { transition: transform .22s ease-out, background-color .2s ease-out, color .2s ease-out; }
-.press:active:not(:disabled) { transform: scale(.82); }
 .thumbs { display: flex; gap: 12px; margin-top: 8px; }
-.thumbs button { width: 56px; height: 56px; padding: 0; border-radius: 14px; overflow: hidden; opacity: .7; transition: opacity .2s ease-out, box-shadow .2s ease-out, transform .35s cubic-bezier(0.2,0,0,1); }
+.thumbs button { width: 56px; height: 56px; padding: 0; border-radius: 14px; overflow: hidden; opacity: .7; transition: opacity .2s ease-out, box-shadow .2s ease-out, transform .35s cubic-bezier(0.2,0,0,1), scale .2s ease-out; }
 .thumbs button[aria-pressed=true] { opacity: 1; box-shadow: 0 0 0 2px #1f2348, 0 0 0 4px white; transform: scale(1.08); }
 .thumbs img { width: 100%; height: 100%; object-fit: cover; background: white; outline: 1px solid #1f23480f; outline-offset: -1px; }
 .hero.animated :is(.badge, .hero-title, .meta) { animation: rise .5s cubic-bezier(0.2,0,0,1) both; }

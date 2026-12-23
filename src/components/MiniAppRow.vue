@@ -73,11 +73,11 @@ function observeIcon(element: Element, request: () => void) {
 </script>
 
 <template>
-  <div ref="rootEl" v-hold="onMenu" class="flex items-center gap-3">
+  <div ref="rootEl" v-hold="onMenu" class="app-row flex items-center gap-3">
     <button
       type="button"
       :data-testid="buttonTestid"
-      class="flex items-center gap-3 flex-1 min-w-0 text-left transition-opacity select-none"
+      class="flex items-center gap-3 flex-1 min-w-0 text-left transition-[opacity,scale] select-none"
       :class="{ 'opacity-50 cursor-not-allowed': disabled }"
       :disabled="disabled"
       @click="catalog ? emit('details') : emit('open')"

@@ -58,7 +58,7 @@ msgstr ""
 msgid "{count} app in My Apps | {count} apps in My Apps"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:390
+#: src/modals/MiniAppsModal.vue:394
 msgid "{count} app matches in other categories. | {count} apps match in other categories."
 msgstr ""
 
@@ -74,19 +74,19 @@ msgstr ""
 msgid "{minutes} min left at most"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:452
+#: src/modals/MiniAppsModal.vue:456
 msgid "{name} is no longer in My Apps"
 msgstr ""
 
-#: src/components/MyApps.vue:230
+#: src/components/MyApps.vue:229
 msgid "{name} is now {size}"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:452
+#: src/modals/MiniAppsModal.vue:456
 msgid "{name} is on page {page} of My Apps"
 msgstr ""
 
-#: src/components/MyApps.vue:232
+#: src/components/MyApps.vue:231
 msgid "{name} removed"
 msgstr ""
 
@@ -154,13 +154,13 @@ msgid "Activating scanner"
 msgstr ""
 
 #: src/components/MiniAppMenu.vue:26
-#: src/components/MyApps.vue:40
-#: src/modals/MiniAppsModal.vue:445
+#: src/components/MyApps.vue:39
+#: src/modals/MiniAppsModal.vue:449
 msgid "Add"
 msgstr ""
 
 #: src/components/MyApps.vue:36
-#: src/components/MyApps.vue:58
+#: src/components/MyApps.vue:57
 msgid "Add {name}"
 msgstr ""
 
@@ -168,7 +168,7 @@ msgstr ""
 msgid "Add another address"
 msgstr ""
 
-#: src/components/MyApps.vue:151
+#: src/components/MyApps.vue:150
 msgid "Add app"
 msgstr ""
 
@@ -180,11 +180,11 @@ msgstr ""
 msgid "Add apps to pay, save and earn"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:396
+#: src/modals/MiniAppsModal.vue:400
 msgid "Add apps with the heart in the catalog."
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:442
+#: src/modals/MiniAppsModal.vue:446
 msgid "Add it to My Apps"
 msgstr ""
 
@@ -202,12 +202,12 @@ msgstr ""
 msgid "Add to address book"
 msgstr ""
 
-#: src/components/MyApps.vue:40
+#: src/components/MyApps.vue:39
 msgid "Added"
 msgstr ""
 
-#: src/components/MyApps.vue:233
-#: src/modals/MiniAppsModal.vue:451
+#: src/components/MyApps.vue:232
+#: src/modals/MiniAppsModal.vue:455
 msgid "Added to My Apps"
 msgstr ""
 
@@ -437,7 +437,7 @@ msgstr ""
 msgid "Both expected and the given PIN are empty"
 msgstr ""
 
-#: src/components/MyApps.vue:70
+#: src/components/MyApps.vue:69
 #: src/modals/MiniAppsModal.vue:252
 msgid "Browse by category"
 msgstr ""
@@ -507,7 +507,7 @@ msgstr ""
 msgid "Catalog widgets"
 msgstr ""
 
-#: src/components/MiniAppDetail.vue:57
+#: src/components/MiniAppDetail.vue:66
 #: src/components/MiniAppDetail.vue:93
 msgid "Category"
 msgstr ""
@@ -690,7 +690,7 @@ msgstr ""
 msgid "Could not persist Polygon swap transaction"
 msgstr ""
 
-#: src/components/MyApps.vue:120
+#: src/components/MyApps.vue:119
 msgid "Could not sync My Apps on this device. Try again"
 msgstr ""
 
@@ -938,7 +938,7 @@ msgstr ""
 msgid "Expiring Points"
 msgstr ""
 
-#: src/components/MyApps.vue:47
+#: src/components/MyApps.vue:46
 msgid "Explore"
 msgstr ""
 
@@ -1363,7 +1363,7 @@ msgstr ""
 msgid "Just the catalog"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:441
+#: src/modals/MiniAppsModal.vue:445
 msgid "Keep {name} close"
 msgstr ""
 
@@ -1413,7 +1413,7 @@ msgstr ""
 msgid "Loading"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:383
+#: src/modals/MiniAppsModal.vue:387
 msgid "Loading more · {shown} of {total}"
 msgstr ""
 
@@ -1456,7 +1456,7 @@ msgstr ""
 msgid "Logs help us find the problem. They include your wallet address and transaction details."
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:400
+#: src/modals/MiniAppsModal.vue:404
 msgid "Looking for something else?"
 msgstr ""
 
@@ -1487,7 +1487,7 @@ msgid "Message"
 msgstr ""
 
 #: src/components/MyApps.vue:11
-#: src/components/MyApps.vue:203
+#: src/components/MyApps.vue:202
 #: src/modals/MiniAppsModal.vue:26
 msgid "Mini App Catalog"
 msgstr ""
@@ -1516,12 +1516,12 @@ msgid "Most opened"
 msgstr ""
 
 #: src/components/MiniAppHeartButton.vue:2
-#: src/components/MyApps.vue:114
+#: src/components/MyApps.vue:113
 #: src/components/TheHomeFooter.vue:18
 msgid "My Apps"
 msgstr ""
 
-#: src/components/MiniAppDetail.vue:56
+#: src/components/MiniAppDetail.vue:65
 #: src/components/MiniAppDetail.vue:91
 #: src/components/PaymentPreview.vue:85
 #: src/components/TransactionDetails.vue:46
@@ -1603,7 +1603,7 @@ msgstr ""
 msgid "No"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:389
+#: src/modals/MiniAppsModal.vue:393
 msgid "No {group} apps for “{query}”"
 msgstr ""
 
@@ -1627,7 +1627,7 @@ msgstr ""
 msgid "No active card"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:396
+#: src/modals/MiniAppsModal.vue:400
 msgid "No apps found."
 msgstr ""
 
@@ -1732,9 +1732,9 @@ msgstr ""
 #: src/components/CatalogHero.vue:23
 #: src/components/MiniAppDetail.vue:26
 #: src/components/MiniAppRow.vue:65
-#: src/components/MyApps.vue:211
+#: src/components/MyApps.vue:210
 #: src/modals/MiniAppsModal.vue:215
-#: src/modals/MiniAppsModal.vue:427
+#: src/modals/MiniAppsModal.vue:431
 msgid "Open"
 msgstr ""
 
@@ -1754,7 +1754,7 @@ msgstr ""
 msgid "Opens the catalog"
 msgstr ""
 
-#: src/components/MyApps.vue:74
+#: src/components/MyApps.vue:73
 #: src/stores/my-apps.ts:165
 msgid "Other"
 msgstr ""
@@ -1763,7 +1763,7 @@ msgstr ""
 msgid "Other apps"
 msgstr ""
 
-#: src/components/MyApps.vue:196
+#: src/components/MyApps.vue:195
 msgid "Page full"
 msgstr ""
 
@@ -1786,7 +1786,7 @@ msgstr ""
 msgid "Pay Bitcoin Lightning"
 msgstr ""
 
-#: src/components/MiniAppDetail.vue:56
+#: src/components/MiniAppDetail.vue:65
 msgid "Pay with"
 msgstr ""
 
@@ -1925,7 +1925,7 @@ msgstr ""
 #: src/components/MiniAppDetail.vue:26
 #: src/components/MiniAppRow.vue:65
 #: src/modals/MiniAppsModal.vue:215
-#: src/modals/MiniAppsModal.vue:427
+#: src/modals/MiniAppsModal.vue:431
 msgid "Play"
 msgstr ""
 
@@ -2030,7 +2030,7 @@ msgstr ""
 msgid "Popular"
 msgstr ""
 
-#: src/components/MyApps.vue:51
+#: src/components/MyApps.vue:50
 msgid "Popular now"
 msgstr ""
 
@@ -2153,7 +2153,7 @@ msgid "Relay"
 msgstr ""
 
 #: src/components/MiniAppMenu.vue:26
-#: src/components/MyApps.vue:181
+#: src/components/MyApps.vue:180
 msgid "Remove"
 msgstr ""
 
@@ -2162,7 +2162,7 @@ msgstr ""
 msgid "Remove Stake"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:451
+#: src/modals/MiniAppsModal.vue:455
 msgid "Removed from My Apps"
 msgstr ""
 
@@ -2199,7 +2199,7 @@ msgstr ""
 msgid "Resend"
 msgstr ""
 
-#: src/components/MyApps.vue:140
+#: src/components/MyApps.vue:139
 msgid "Resize"
 msgstr ""
 
@@ -2234,7 +2234,7 @@ msgstr ""
 msgid "Save (Mini App category)"
 msgstr ""
 
-#: src/components/MyApps.vue:117
+#: src/components/MyApps.vue:116
 msgid "Saved"
 msgstr ""
 
@@ -2282,7 +2282,7 @@ msgstr ""
 msgid "Scan the QR code to send NIM to this address"
 msgstr ""
 
-#: src/components/MyApps.vue:116
+#: src/components/MyApps.vue:115
 #: src/modals/MiniAppsModal.vue:28
 msgid "Search"
 msgstr ""
@@ -2299,7 +2299,7 @@ msgstr ""
 msgid "Search or enter App URL"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:401
+#: src/modals/MiniAppsModal.vue:405
 msgid "Search, or paste any web app link to open it inside Nimiq Pay."
 msgstr ""
 
@@ -2318,7 +2318,7 @@ msgstr ""
 msgid "See all"
 msgstr ""
 
-#: src/components/MyApps.vue:67
+#: src/components/MyApps.vue:66
 msgid "See all {count} apps"
 msgstr ""
 
@@ -2419,7 +2419,7 @@ msgstr ""
 msgid "Share device ID with {appName}?"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:392
+#: src/modals/MiniAppsModal.vue:396
 msgid "Show all {count}"
 msgstr ""
 
@@ -2642,7 +2642,7 @@ msgstr ""
 msgid "The backup is a list of 12 English words. Please make sure no one can see your screen before continuing."
 msgstr ""
 
-#: src/components/MyApps.vue:230
+#: src/components/MyApps.vue:229
 msgid "The catalog is now {size}"
 msgstr ""
 
@@ -2733,7 +2733,7 @@ msgstr ""
 msgid "This address could not be parsed."
 msgstr ""
 
-#: src/components/MyApps.vue:164
+#: src/components/MyApps.vue:163
 msgid "This card can't be removed"
 msgstr ""
 
@@ -2884,8 +2884,8 @@ msgstr ""
 msgid "Unable to connect to the Points server"
 msgstr ""
 
-#: src/components/MyApps.vue:235
-#: src/modals/MiniAppsModal.vue:455
+#: src/components/MyApps.vue:234
+#: src/modals/MiniAppsModal.vue:459
 msgid "Undo"
 msgstr ""
 
@@ -2995,7 +2995,7 @@ msgstr ""
 msgid "Version"
 msgstr ""
 
-#: src/modals/MiniAppsModal.vue:455
+#: src/modals/MiniAppsModal.vue:459
 msgid "View"
 msgstr ""
 
@@ -3140,7 +3140,7 @@ msgstr ""
 msgid "Why this address is flagged"
 msgstr ""
 
-#: src/components/MyApps.vue:214
+#: src/components/MyApps.vue:213
 msgid "Widgets"
 msgstr ""
 

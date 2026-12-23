@@ -13,8 +13,10 @@ import MiniAppHeartButton from '@/components/MiniAppHeartButton.vue'
 import MiniAppIcon from '@/components/MiniAppIcon.vue'
 import { formatCount } from '@/components/MiniAppSaveCount.vue'
 import RoundIconButton from '@/components/RoundIconButton.vue'
+import { vFadeIn } from '@/composables/fade-in'
 import { vHold } from '@/composables/hold'
 import { i18n } from '@/i18n/i18n-setup'
+import { glide } from '@/lib/glide'
 import { shareMiniApp } from '@/lib/mini-app-deeplink'
 import { isOpeningMiniApp, openingMiniAppUrl } from '@/lib/mini-app-launcher'
 import { safeHostname } from '@/lib/url-safety'
@@ -37,6 +39,13 @@ const scrim = useTemplateRef('scrim')
 const { height: scrimHeight } = useElementSize(scrim)
 const belowScrim = computed(() => `-${scrimHeight.value}px 0px 0px 0px`)
 const aboutOpen = shallowRef(false)
+const body = useTemplateRef('body')
+
+function readMore() {
+  aboutOpen.value = true
+  if (app.showAnimations)
+    void glide(body.value!)
+}
 
 useIntersectionObserver(hero, (entries) => {
   dark.value = !!entries.at(-1)?.isIntersecting
@@ -94,7 +103,7 @@ const related = computed(() => {
           </span>
         </button>
         <MiniAppHeartButton
-          class="heart" :kept="kept" :class="{ press: app.showAnimations }" data-testid="detail-heart" :disabled="!library.ready" @click="emit('toggle')"
+          class="heart" :kept="kept" data-testid="detail-heart" :disabled="!library.ready" @click="emit('toggle')"
         />
       </div>
       <p v-if="kept" class="hint">
@@ -104,20 +113,20 @@ const related = computed(() => {
         <IonIcon :icon="heartOutline" />{{ $tc('{count} person keeps it in My Apps | {count} people keep it in My Apps', saves, { count: formatCount(saves, app.language) }) }}
       </p>
     </article>
-    <div class="detail-body">
+    <div ref="body" class="detail-body">
       <dl class="facts">
         <div v-for="[label, value] in facts" :key="label">
           <dt>{{ label }}</dt><dd>{{ value }}</dd>
         </div>
       </dl>
       <div v-if="screens.length" class="rail shots">
-        <img v-for="url in screens" :key="url" :src="url" :alt="listing.name" referrerpolicy="no-referrer" loading="lazy" @error="($event.target as HTMLImageElement).hidden = true">
+        <img v-for="url in screens" :key="url" v-fade-in :src="url" :alt="listing.name" referrerpolicy="no-referrer" loading="lazy" @error="($event.target as HTMLImageElement).hidden = true">
       </div>
       <h2>{{ $t('About') }}</h2>
-      <p class="about" :class="{ open: aboutOpen }">
+      <p class="about" :class="{ clamped: !aboutOpen }">
         {{ about }}
       </p>
-      <button v-if="!aboutOpen && about.length > 140" class="more" @click="aboutOpen = true">
+      <button v-if="!aboutOpen && about.length > 140" class="more" @click="readMore">
         {{ $t('Read more') }}
       </button>
       <template v-if="related.length">
@@ -189,11 +198,7 @@ const related = computed(() => {
 .actions { display: flex; align-items: center; gap: 12px; }
 .open { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; height: 52px; padding: 0 24px; border-radius: 999px; background: var(--radial-gradient-light-blue); color: white; font-size: 17px; font-weight: 700; }
 .open:disabled:not([aria-busy=true]) { opacity: .6; }
-.round.heart { width: 52px; height: 52px; font-size: 22px; background: #ffffff24; color: white; transition: background-color .2s ease-out, color .2s ease-out; }
-.round.press { transition: transform .22s ease-out, background-color .2s ease-out, color .2s ease-out; }
-.press:active:not(:disabled) { transform: scale(.82); }
-.heart.kept :deep(ion-icon) { animation: pop .35s cubic-bezier(0.175,0.885,0.32,1.275); }
-@keyframes pop { from { transform: scale(.4); } }
+.round.heart { width: 52px; height: 52px; font-size: 22px; background: #ffffff24; color: white; transition: background-color .2s ease-out, color .2s ease-out, scale .2s ease-out; }
 .heart.kept { background: white; color: #ff6b3d; }
 .hint { display: flex; align-items: center; gap: 6px; margin-top: -10px; font-size: 14px; color: #ffffffb3; }
 .detail-body { position: relative; z-index: 2; display: flex; flex-direction: column; gap: 12px; margin-top: -28px; padding: 24px 24px calc(var(--ion-safe-area-bottom, 0px) + 112px); border-radius: 28px 28px 0 0; background: #f8f8f8; }
@@ -209,8 +214,8 @@ const related = computed(() => {
 .facts dd { margin-top: 2px; font-size: 16px; font-weight: 700; }
 .shots { margin-top: 18px; }
 .shots img { flex: none; height: 288px; max-width: 80%; border-radius: 16px; object-fit: contain; }
-.about { font-size: 15px; color: #1f2348b3; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.about.open { display: block; }
+.about { font-size: 15px; color: #1f2348b3; }
+.clamped { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .more { align-self: flex-start; margin-top: -6px; font-size: 15px; font-weight: 700; color: #0582ca; }
 .like { flex: none; width: 220px; text-align: left; }
 .like > img { width: 100%; height: 124px; border-radius: 16px; object-fit: cover; background: white; outline: 1px solid #1f23480f; outline-offset: -1px; }

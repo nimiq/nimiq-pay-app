@@ -12,17 +12,19 @@ import { createReusableTemplate, useElementSize, useEventListener, useTimeoutFn 
 import { chevronBack, chevronDown, chevronForward, closeCircle, gridOutline, heart, heartOutline, searchOutline, timeOutline } from 'ionicons/icons'
 import { animate, AnimatePresence, motion, stagger } from 'motion-v'
 import { storeToRefs } from 'pinia'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, TransitionGroup, watch } from 'vue'
 import CatalogHero from '@/components/CatalogHero.vue'
 import LoadingSpinnerIcon from '@/components/icons/loading-spinner.vue'
 import MiniAppDetail from '@/components/MiniAppDetail.vue'
 import MiniAppHeartButton from '@/components/MiniAppHeartButton.vue'
 import MiniAppIcon from '@/components/MiniAppIcon.vue'
+import MiniAppLaunchSplash from '@/components/MiniAppLaunchSplash.vue'
 import MiniAppMenu from '@/components/MiniAppMenu.vue'
 import MiniAppRow from '@/components/MiniAppRow.vue'
 import MiniAppSaveCount from '@/components/MiniAppSaveCount.vue'
 import MiniAppTypeFilter from '@/components/MiniAppTypeFilter.vue'
 import RoundIconButton from '@/components/RoundIconButton.vue'
+import { vFadeIn } from '@/composables/fade-in'
 import { vHold } from '@/composables/hold'
 import { useDevice } from '@/composables/useDevice'
 import { isMiniAppActive } from '@/composables/useMiniAppHost'
@@ -30,7 +32,8 @@ import { useModal } from '@/composables/useModal'
 import { useSwipeDismiss } from '@/composables/useSwipeDismiss'
 import { withoutContext } from '@/i18n/i18n-setup'
 import { trackMyAppsMetric } from '@/lib/analytics'
-import { launchMiniApp, openingMiniAppUrl, warmUpWeb3ProviderScript } from '@/lib/mini-app-launcher'
+import { glide, glideTiming } from '@/lib/glide'
+import { cancelMiniAppLaunch, launchMiniApp, openingMiniAppUrl, warmUpWeb3ProviderScript } from '@/lib/mini-app-launcher'
 import { StatusBarColor } from '@/lib/status-bar-color'
 import { safeOrigin } from '@/lib/url-safety'
 import { useApp } from '@/stores/app'
@@ -166,7 +169,9 @@ watch([tabsNav, tabsWidth, category, language], () => {
 const heroCard = ref<HTMLElement>()
 const catalogBody = ref<HTMLElement>()
 const tabOrder: (Group | '')[] = ['', ...groups]
-let touch: { x: number, y: number } | undefined
+let touch: { x: number, y: number, pull?: number } | undefined
+let tapped: Element | undefined
+const launching = ref<{ app: Pick<Listing, 'name' | 'url' | 'logo'>, icon: DOMRect }>()
 const { height: barHeight } = useElementSize(bar, undefined, { box: 'border-box' })
 const { height: heroHeight } = useElementSize(heroCard, undefined, { box: 'border-box' })
 const scrolled = shallowRef(0)
@@ -188,7 +193,7 @@ watch(detailId, () => {
   detailDark.value = true
   pinned.value = false
 })
-const darkBar = computed(() => presented.value && !isMiniAppActive.value && (detail.value ? detailDark.value : browsing.value && showHero.value && !solid.value))
+const darkBar = computed(() => presented.value && !isMiniAppActive.value && !launching.value && (detail.value ? detailDark.value : browsing.value && showHero.value && !solid.value))
 let statusBarPaint = Promise.resolve()
 function paintStatusBar(dark: boolean) {
   const { isWeb, isAndroid } = useDevice()
@@ -235,6 +240,10 @@ const fresh = computed(() => {
   return Array.from({ length: Math.ceil(apps.length / 3) }, (_, i) => apps.slice(i * 3, i * 3 + 3))
 })
 const { unregister: unregisterHardwareBack } = useBackButton(101, (processNextHandler) => {
+  if (launching.value && openingMiniAppUrl.value) {
+    cancelMiniAppLaunch()
+    return
+  }
   if (isMiniAppActive.value)
     return
   if (menu.value)
@@ -348,8 +357,17 @@ watch(category, (value, previous) => {
     return
   const from = `translateX(${Math.sign(groups.findIndex(group => group === value) - groups.findIndex(group => group === previous)) * 28}px)`
   for (const element of [heroCard.value, catalogBody.value])
-    element?.animate([{ transform: from, opacity: 0.4 }, { transform: 'none', opacity: 1 }], { duration: 240, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
+    element?.animate([{ transform: from, opacity: 0.4 }, { transform: 'none', opacity: 1 }], glideTiming)
 }, { flush: 'post' })
+watch(isLoading, (loading) => {
+  releaseTab()
+  if (!loading && showAnimations.value)
+    catalogBody.value?.animate({ opacity: [0, 1] }, glideTiming)
+}, { flush: 'post' })
+watch([searching, searchTapped, filtersOpen, recentSearches, recentlyViewedDApps], ([now], [before]) => {
+  if (now === before && showAnimations.value && catalogBody.value)
+    void glide(catalogBody.value)
+})
 watch([category, browse], () => {
   if (!seeAll.value)
     sort.value = 'default'
@@ -363,10 +381,40 @@ function showTab(group: Group | '') {
 }
 
 function startSwipe(event: TouchEvent) {
+  releaseTab()
   const target = event.target as Element
   touch = browse.value && event.touches.length === 1 && !target.closest('.rail, .chips, .tabs, .hero')
     ? { x: event.touches[0].clientX, y: event.touches[0].clientY }
     : undefined
+}
+
+function pullTab(offset: number) {
+  for (const element of [heroCard.value, catalogBody.value]) {
+    if (element)
+      element.style.transform = offset ? `translate3d(${offset}px, 0, 0)` : ''
+  }
+}
+
+function moveSwipe(event: TouchEvent) {
+  if (!touch || !showAnimations.value || menu.value)
+    return
+  const dx = event.touches[0].clientX - touch.x
+  const dy = event.touches[0].clientY - touch.y
+  if (touch.pull === undefined && (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.5))
+    return
+  const isEdge = tabOrder[tabOrder.indexOf(category.value) + (dx < 0 ? 1 : -1)] === undefined
+  touch.pull = dx * (isEdge ? 0.1 : 0.35)
+  pullTab(touch.pull)
+}
+
+function releaseTab() {
+  const pull = touch?.pull
+  touch = undefined
+  if (!pull)
+    return
+  pullTab(0)
+  for (const element of [heroCard.value, catalogBody.value])
+    element?.animate({ transform: [`translateX(${pull}px)`, 'none'] }, glideTiming)
 }
 
 function endSwipe(event: TouchEvent) {
@@ -374,11 +422,9 @@ function endSwipe(event: TouchEvent) {
     return
   const dx = event.changedTouches[0].clientX - touch.x
   const dy = event.changedTouches[0].clientY - touch.y
-  touch = undefined
-  if (menu.value || Math.abs(dx) < 48 || Math.abs(dx) < Math.abs(dy) * 1.5)
-    return
   const next = tabOrder[tabOrder.indexOf(category.value) + (dx < 0 ? 1 : -1)]
-  if (next !== undefined)
+  releaseTab()
+  if (!menu.value && next !== undefined && Math.abs(dx) >= 48 && Math.abs(dx) >= Math.abs(dy) * 1.5)
     showTab(next)
 }
 watch(typeFilter, () => {
@@ -626,6 +672,11 @@ async function openMiniApp(url?: string, title?: string, source: InAppDAppSource
   if (source === 'search' && listing)
     searched(true)
   const appTitle = title || (resolved ? resolved.title : undefined)
+  const card = tapped?.closest('.recent button, .wide, .detail-hero, .detail-bar, .app-row') ?? tapped?.closest('button')
+  const icon = (card?.querySelector('img:not(.art)') ?? card)?.getBoundingClientRect()
+  tapped = undefined
+  if (showAnimations.value && icon?.width)
+    launching.value = { app: listing ?? { name: appTitle ?? '', url: targetUrl, logo: resolved?.icon ?? '' }, icon }
   await launchMiniApp({
     url: targetUrl,
     title: appTitle,
@@ -636,6 +687,8 @@ async function openMiniApp(url?: string, title?: string, source: InAppDAppSource
     language: language.value,
     userFiat: selectedFiat.value,
   })
+  if (!openingMiniAppUrl.value && !isMiniAppActive.value)
+    launching.value = undefined
 }
 
 function openMenu({ app, anchor }: MiniAppMenuContext, x?: number, source: Source = savedOnly.value ? 'my_apps' : searching.value || isSearching.value ? 'search' : discover.value ? 'rail' : 'see_all') {
@@ -667,13 +720,13 @@ function toggleFromMenu(listing: Listing, source: Source) {
     </p>
   </DefineSectionHead>
   <IonContent :scroll-y="false" class="text-center">
-    <div class="absolute inset-0">
+    <div class="absolute inset-0" :class="{ tactile: showAnimations }" @click.capture="tapped = $event.target as Element">
       <div v-show="!detail" class="mini-apps-flow absolute inset-0 overflow-hidden">
         <section
           ref="catalogScroll" data-testid="mini-apps-flow-apps"
-          class="ion-content-scroll-host mini-apps-flow-step h-full overflow-y-auto"
+          class="ion-content-scroll-host mini-apps-flow-step h-full overflow-y-auto touch-pan-y"
           :class="{ 'bg-[#f8f8f8]': browse }"
-          @touchstart.passive="startSwipe" @touchend="endSwipe" @touchcancel="touch = undefined" @scroll.passive="scrolled = ($event.target as HTMLElement).scrollTop"
+          @touchstart.passive="startSwipe" @touchmove.passive="moveSwipe" @touchend="endSwipe" @touchcancel="releaseTab" @scroll.passive="scrolled = ($event.target as HTMLElement).scrollTop"
         >
           <header v-if="browse" ref="bar" class="catalog-bar" :class="{ solid, frosted }">
             <div class="flex items-center gap-2">
@@ -857,9 +910,9 @@ function toggleFromMenu(listing: Listing, source: Source) {
                   :action="$t('See {group}', { group: library.groupLabels.Earn })" :on-action="() => category = 'Earn'"
                 />
                 <div class="rail">
-                  <article v-for="(app, i) in wide" :key="app.id" v-impression v-hold="(event: PointerEvent) => holdMenu(app, event)" :data-app-id="app.id" data-rail-id="play_earn" :data-position="i" class="wide">
-                    <MiniAppIcon :src="artwork(app) || store.logoFor(app)" :url="app.url" loading="lazy" />
-                    <button class="wide-title" @click="library.metric({ event: 'tap', appId: app.id, railId: 'play_earn', position: i }); showDetails(app.id)">
+                  <article v-for="(app, i) in wide" :key="app.id" v-impression v-hold="(event: PointerEvent) => holdMenu(app, event)" :data-app-id="app.id" data-rail-id="play_earn" :data-position="i" class="wide" @click="if (!($event.target as Element).closest('.open')) { library.metric({ event: 'tap', appId: app.id, railId: 'play_earn', position: i }); showDetails(app.id) }">
+                    <MiniAppIcon class="art" :src="artwork(app) || store.logoFor(app)" :url="app.url" loading="lazy" />
+                    <button class="wide-title">
                       <MiniAppIcon :src="store.logoFor(app)" :url="app.url" />
                       <span class="min-w-0">
                         <strong>{{ app.name }}</strong>
@@ -879,7 +932,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
                 <ReuseSectionHead :title="$t('Collections')" :sub="$t('Hand-picked by the Nimiq team')" />
                 <div class="flex flex-col gap-3">
                   <button v-for="collection in collections" :key="collection.id" class="collection" @click="collectionId = collection.id; searchQuery = collection.title">
-                    <img :src="collection.art" alt="" loading="lazy" referrerpolicy="no-referrer">
+                    <img v-fade-in :src="collection.art" alt="" loading="lazy" referrerpolicy="no-referrer">
                     <small>{{ $t('Collection') }}</small>
                     <strong>{{ collection.title }}</strong>
                     <span>{{ collection.ids.size }} {{ collection.ids.size === 1 ? $t('app') : $t('apps') }} · {{ collection.description }}</span>
@@ -912,7 +965,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
                       <strong>{{ library.groupLabels[tile.group] }}</strong>
                       <small>{{ tile.count }} {{ $t('apps') }}</small>
                     </span>
-                    <img v-if="tile.art" :src="tile.art" alt="" loading="lazy" referrerpolicy="no-referrer">
+                    <img v-if="tile.art" v-fade-in :src="tile.art" alt="" loading="lazy" referrerpolicy="no-referrer">
                   </button>
                 </div>
               </section>
@@ -1014,7 +1067,11 @@ function toggleFromMenu(listing: Listing, source: Source) {
                   <p v-if="section.kind !== 'list'" class="text-lg font-bold text-space text-left">
                     {{ section.kind === 'top' ? $t('Top result') : section.kind === 'results' ? $t('Apps') : section.kind === 'featured' ? $t('Featured Apps') : $t('All Apps') }}
                   </p>
-                  <div class="rows flex flex-col gap-4 text-left" :class="{ 'top-result': section.kind === 'top', 'ranked': seeAll?.list === 'trending' && ['default', 'activeSaves'].includes(sort) }">
+                  <component
+                    :is="savedOnly && showAnimations ? TransitionGroup : 'div'" v-bind="savedOnly && showAnimations ? { tag: 'div', name: isSearching ? 'none' : 'row', css: !isSearching } : {}"
+                    class="rows flex flex-col gap-4 text-left" :class="{ 'top-result': section.kind === 'top', 'ranked': seeAll?.list === 'trending' && ['default', 'activeSaves'].includes(sort) }"
+                    @before-leave="(row: HTMLElement) => { row.style.top = `${row.offsetTop}px` }"
+                  >
                     <MiniAppRow
                       v-for="dapp in section.apps.slice(0, limit)"
                       :key="dapp.id || dapp.url"
@@ -1034,7 +1091,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
                       @details="dapp.id && showDetails(dapp.id)"
                       @menu="openMenu"
                     />
-                  </div>
+                  </component>
                   <p v-if="section.apps.length > limit" :key="limit" v-more class="loading-more">
                     <svg class="animate-spin text-sky" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" pathLength="100" stroke-dasharray="75 100" /></svg>{{ $t('Loading more · {shown} of {total}', { shown: limit, total: section.apps.length }) }}
                   </p>
@@ -1113,7 +1170,9 @@ function toggleFromMenu(listing: Listing, source: Source) {
           </template>
         </motion.aside>
       </AnimatePresence>
-      <div v-if="menu" class="menu-layer" @click="menu = undefined" />
+      <Transition name="dim" :css="showAnimations">
+        <div v-if="menu" class="menu-layer" @click="menu = undefined" />
+      </Transition>
       <AnimatePresence>
         <MiniAppMenu
           v-if="menu" :key="menu.app.url" :app="menu.app" :anchor="menu.anchor" :x="menu.x"
@@ -1123,6 +1182,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
           @close="menu = undefined"
         />
       </AnimatePresence>
+      <MiniAppLaunchSplash v-model="launching" />
     </div>
   </IonContent>
 </template>
@@ -1156,7 +1216,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .catalog-bar .round { width: 34px; height: 34px; font-size: 18px; background: #ffffff26; }
 .catalog-bar.solid .round { background: #1f23480f; }
 .tabs { position: relative; display: flex; gap: 24px; padding: 8px 8px 2px; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; }
-.tabs button { position: relative; flex: none; font-size: 16px; font-weight: 700; padding: 6px 0 10px; color: #ffffff99; transition: color .2s ease-out; }
+.tabs button { position: relative; flex: none; font-size: 16px; font-weight: 700; padding: 6px 0 10px; color: #ffffff99; transition: color .2s ease-out, scale .2s ease-out; }
 .tabs button[aria-pressed=true] { color: white; }
 .solid .tabs button { color: #1f23487a; }
 .solid .tabs button[aria-pressed=true] { color: #1f2348; }
@@ -1170,6 +1230,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .rail.snap { scroll-snap-type: x mandatory; }
 .rail.snap > * { scroll-snap-stop: always; }
 .chips button, .pill { flex: none; border-radius: 30px; background: #1f23480c; font-weight: 700; padding: 8px 16px; font-size: 14px; }
+.tactile .chips button { transition: background-color .2s ease-out, color .2s ease-out, scale .2s ease-out; }
 .chips button span { margin-left: 2px; font-weight: 600; opacity: .55; }
 .chips button[aria-pressed=true] { background: #1f2348; color: white; }
 .round { background: #1f23480c; }
@@ -1189,6 +1250,9 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .rank strong, .rank small { position: relative; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rank small { font-size: 13px; color: #1f234885; }
 .wide { position: relative; flex: none; width: 290px; height: 172px; overflow: hidden; border-radius: 18px; display: flex; align-items: flex-end; gap: 10px; padding: 14px; color: white; background: #1f2348; }
+.tactile .wide { transition: scale .2s ease-out; }
+.tactile .wide:active:not(:has(.open:is(:active, :disabled))) { scale: .97; transition-duration: 80ms; }
+.tactile .wide-title:active:not(:disabled) { scale: none; }
 .wide > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wide::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, #1f234800 35%, #1f2348e6 100%); }
 .wide > :not(img) { position: relative; z-index: 1; }
@@ -1223,9 +1287,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .top { padding-top: calc(var(--ion-safe-area-top, 0px) + 24px); }
 .open { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 6px; height: 52px; padding: 0 24px; border-radius: 999px; background: var(--radial-gradient-light-blue); color: white; font-size: 17px; font-weight: 700; }
 .open:disabled:not([aria-busy=true]) { opacity: .6; }
-.round.heart { width: 52px; height: 52px; font-size: 22px; background: #ffffff24; color: white; transition: background-color .2s ease-out, color .2s ease-out; }
-.heart.kept :deep(ion-icon) { animation: pop .35s cubic-bezier(0.175,0.885,0.32,1.275); }
-@keyframes pop { from { transform: scale(.4); } }
+.round.heart { width: 52px; height: 52px; font-size: 22px; background: #ffffff24; color: white; transition: background-color .2s ease-out, color .2s ease-out, scale .2s ease-out; }
 .heart.kept { background: white; color: #ff6b3d; }
 .detail-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 14px 20px calc(var(--ion-safe-area-bottom, 0px) + 14px); border-radius: 24px 24px 0 0; background: white; text-align: left; box-shadow: 0 0 4px rgba(31,35,72,0.03), 0 0 12px rgba(31,35,72,0.05), 0 0 32px rgba(31,35,72,0.06), 0 0 80px rgba(31,35,72,0.07); }
 .detail-bar > img { width: 32px; height: 32px; flex: none; border-radius: 8px; object-fit: contain; }
@@ -1250,6 +1312,9 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .fresh-bar select { appearance: none; background: transparent; outline: none; text-align: right; }
 .fresh-bar ion-icon { font-size: 14px; }
 .menu-layer { position: absolute; inset: 0; z-index: 24; background: #1f234826; }
+.dim-enter-active, .dim-leave-active { transition: opacity .22s ease-out; }
+.dim-enter-from, .dim-leave-to { opacity: 0; }
+.dim-leave-active { pointer-events: none; }
 .saved-count { display: flex; align-items: center; gap: 6px; margin-bottom: -4px; font-size: 14px; font-weight: 600; color: #1f234885; }
 .mini-app-searchbar.filled { background: #1f23480c; }
 .mini-app-searchbar.searchbar-has-focus:not(.filled) { border-color: #0582ca; }
@@ -1258,7 +1323,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .search-head button { font-size: 14px; font-weight: 700; color: #0582ca; }
 .search-top { position: sticky; top: 0; z-index: 4; display: grid; gap: 14px; margin: calc(var(--ion-safe-area-top, 0px) * -1 - 24px) -24px -12px; padding: calc(var(--ion-safe-area-top, 0px) + 24px) 24px 12px; background: white; }
 .switch { display: flex; overflow-x: auto; scrollbar-width: none; padding: 4px; border-radius: 999px; background: #1f23480f; }
-.switch button { flex: 1 0 auto; height: 36px; padding: 0 12px; border-radius: 999px; font-size: 14px; font-weight: 700; color: #1f234899; transition: background-color .2s ease-out, color .2s ease-out, box-shadow .2s ease-out; }
+.switch button { flex: 1 0 auto; height: 36px; padding: 0 12px; border-radius: 999px; font-size: 14px; font-weight: 700; color: #1f234899; transition: background-color .2s ease-out, color .2s ease-out, box-shadow .2s ease-out, scale .2s ease-out; }
 .switch button[aria-pressed=true] { background: white; color: #1f2348; box-shadow: 0 1px 4px #1f234829; }
 .covers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
 .covers button { position: relative; overflow: hidden; aspect-ratio: 1; border-radius: 18px; background: #1f2348; color: white; text-align: left; }
@@ -1282,7 +1347,11 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .type-icon { display: grid; flex: none; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--radial-gradient-light-blue); color: white; font-size: 18px; }
 .type-row strong, .type-row small { display: block; }
 .type-row small { font-size: 13px; color: #1f234885; }
+.rows { position: relative; }
 .rows > * + * { position: relative; }
+.rows > .row-leave-active { position: absolute; left: 0; right: 0; pointer-events: none; }
+.row-enter-active, .row-leave-active, .row-move { transition: opacity .24s ease-out, transform .24s cubic-bezier(0.2,0,0,1); }
+.row-enter-from, .row-leave-to { opacity: 0 !important; }
 .rows > * + *::before { content: ''; position: absolute; top: -8.5px; left: 0; right: 68px; height: 1px; background: #1f234814; }
 .ranked { counter-reset: rank; }
 .ranked > * { counter-increment: rank; }

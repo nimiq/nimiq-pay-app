@@ -44,7 +44,7 @@ const sliderBackground = computed(() => {
           type="button"
           role="radio"
           :aria-checked="model === option.value"
-          class="uppercase font-bold tracking-wider text-xs py-2 px-2 rounded-full w-full transition-colors duration-300"
+          class="uppercase font-bold tracking-wider text-xs py-2 px-2 rounded-full w-full transition-[color,scale] duration-300"
           :class="model === option.value ? 'text-white' : 'text-space/50'"
           @click="model = option.value"
         >

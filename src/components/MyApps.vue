@@ -613,13 +613,12 @@ onBeforeUnmount(() => {
           <button class="dots" :aria-label="$t('Next')" @pointerdown.stop="pause" @click="slideStep = 1; slide++">
             <span v-for="(item, index) in library.promos" :key="item.id" :class="{ active: index === slide % library.promos.length }" />
           </button>
-          <motion.button
+          <button
             class="add" :aria-label="$t('Add {name}', { name: pick.name })" :disabled="!!justAdded"
-            :while-press="app.showAnimations ? { scale: 0.9 } : undefined" :transition="transition"
             @pointerdown.stop="pause" @click="tap(() => { justAdded = pick; library.toggle(pick!.id, 'catalog_tile'); showToast({ kind: 'added', id: pick!.id }); nextPick() })"
           >
             <IonIcon :icon="justAdded ? heart : heartOutline" :class="{ 'text-red': justAdded }" /><span v-if="wide">{{ justAdded ? $t('Added') : $t('Add') }}</span>
-          </motion.button>
+          </button>
         </div>
         <div v-else-if="catalog.isLoading" class="promo loading" aria-hidden="true">
           <IonSkeletonText :animated="true" class="absolute inset-0 m-0 size-full" />
@@ -686,7 +685,7 @@ onBeforeUnmount(() => {
 
   <motion.section
     ref="section"
-    class="library absolute inset-0 overflow-y-auto overflow-x-hidden touch-pan-y" layout-scroll
+    class="library absolute inset-0 overflow-y-auto overflow-x-hidden touch-pan-y" :class="{ tactile: app.showAnimations }" layout-scroll
     :data-no-page-swipe="card || sheet || dragging || resizing ? '' : undefined"
     @pointerdown.capture="held = false" @pointerdown="down" @pointermove="move" @pointerup="release" @pointercancel="release" @contextmenu.prevent
   >
@@ -818,7 +817,9 @@ onBeforeUnmount(() => {
       </motion.div>
     </AnimatePresence>
 
-    <CatalogWidgetSheet v-if="sheet" :pick="pick" :transition="transition" @pick="pickShape" @close="sheet = false" />
+    <AnimatePresence>
+      <CatalogWidgetSheet v-if="sheet" key="sheet" :pick="pick" :transition="transition" @pick="pickShape" @close="sheet = false" />
+    </AnimatePresence>
   </motion.section>
 
   <MiniAppLaunchSplash v-model="launching" />
@@ -839,6 +840,7 @@ onBeforeUnmount(() => {
 .shortcut img, .shortcut .glyph { transition: box-shadow 0.2s ease-out; }
 .shortcut .glyph { font-size: 26px; }
 .placeholder { border: 2px dashed #1f23483d; font-size: 30px; }
+.lifted button:active:not(:disabled) { scale: none; }
 .lifted .shortcut :is(img, .glyph), .ghost .shortcut :is(img, .glyph) { box-shadow: 0 12px 24px #1f234838, 0 3px 8px #1f23481f; }
 .lifted :is(.catalog, .widget), .ghost :is(.catalog, .widget) { box-shadow: 0 16px 36px #1f234829, 0 3px 10px #1f23481a; }
 .spot > :not(.frame) { visibility: hidden; }
@@ -872,7 +874,7 @@ onBeforeUnmount(() => {
 .mark.e::after { translate: -0.75px 0; }
 .mark.w::after { translate: 0.75px 0; }
 .catalog, .widget, .toast { background: white; border-radius: 24px; box-shadow: 0 3px 13px #1f234813, 0 1px 3px #1f23480d; padding: 14px; }
-.catalog, .widget { display: flex; flex-direction: column; gap: 10px; overflow: hidden; transition: box-shadow 0.2s ease-out; }
+.catalog, .widget { display: flex; flex-direction: column; gap: 10px; overflow: hidden; transition: box-shadow 0.2s ease-out, scale 0.2s ease-out; }
 .widget { width: 100%; height: 100%; text-align: left; }
 .logo { flex: none; width: 52px; height: 52px; border-radius: 24%; object-fit: contain; background: white; box-shadow: 0 1px 4px #1f23481f; pointer-events: none; }
 .narrow .logo { width: 40px; height: 40px; }
@@ -898,7 +900,8 @@ small { display: block; color: #1f234880; font-size: 13px; }
 .promo-name small { color: white; background: #0582ca; display: inline-block; padding: 2px 6px; text-transform: uppercase; border-radius: 9px; font-weight: bold; font-size: 9px; }
 .narrow .promo-name { font-size: 16px; right: 42px; }
 .dots, .add { position: absolute; right: 12px; display: flex; align-items: center; }
-.dots { top: 0; height: 30px; gap: 4px; }
+.dots { top: 0; height: 30px; gap: 4px; contain: layout; }
+.tactile .dots span { transition: width 0.22s ease-out, background-color 0.22s ease-out; }
 .dots span { width: 5px; height: 5px; border-radius: 4px; background: #ffffff85; }
 .dots .active { width: 14px; background: white; }
 .add { --ionicon-stroke-width: 48px; bottom: 12px; gap: 5px; font-weight: bold; font-size: 13px; border-radius: 20px; padding: 5px 13px; background: white; color: #0582ca; }

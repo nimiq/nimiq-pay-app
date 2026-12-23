@@ -289,6 +289,7 @@ function mountModal(component: Component = MiniAppsModal, props: Record<string, 
         AnimatePresence: {
           template: '<div><slot /></div>',
         },
+        MiniAppLaunchSplash: true,
       },
     },
   })
@@ -408,12 +409,14 @@ describe('mini apps modal', () => {
     expect(wrapper.text()).toContain('Play & earn NIM')
     expect(wrapper.findAll('.wide strong').map(name => name.text())).toEqual(['Game'])
     expect(wrapper.get('.wide > img').attributes('src')).toContain('game.example')
-    await wrapper.get('.wide-title').trigger('click')
+    await wrapper.get('.wide > img').trigger('click')
+    expect(wrapper.get('.detail .identity strong').text()).toBe('Game')
     expect(openWebView).not.toHaveBeenCalled()
     getHardwareBackHandler()?.(vi.fn())
     await flushPromises()
     expect(wrapper.get('.wide .open').text()).toBe('Play')
     await wrapper.get('.wide .open').trigger('click')
+    expect(wrapper.find('.detail').exists()).toBe(false)
     await flushPromises()
     expect(openWebView).toHaveBeenCalledOnce()
     wrapper.unmount()
@@ -491,6 +494,27 @@ describe('mini apps modal', () => {
     expect(tab()).toBe('Discover')
     await swipe('.footer', 100, 300)
     expect(tab()).toBe('Discover')
+    wrapper.unmount()
+  })
+
+  it('moves the page with the finger during a tab swipe and puts it back after a short one', async () => {
+    const wrapper = mountWithPayStats()
+    await flushPromises()
+    const body = wrapper.get<HTMLElement>('.catalog-body')
+    const footer = wrapper.get('.footer')
+    await footer.trigger('touchstart', { touches: [{ clientX: 300, clientY: 400 }] })
+    await footer.trigger('touchmove', { touches: [{ clientX: 295, clientY: 340 }] })
+    expect(body.element.style.transform).toBe('')
+    await footer.trigger('touchmove', { touches: [{ clientX: 260, clientY: 402 }] })
+    expect(body.element.style.transform).toBe('translate3d(-14px, 0, 0)')
+    await footer.trigger('touchend', { changedTouches: [{ clientX: 260, clientY: 402 }] })
+    expect(body.element.style.transform).toBe('')
+    expect(body.element.animate).toHaveBeenLastCalledWith({ transform: ['translateX(-14px)', 'none'] }, expect.anything())
+    expect(wrapper.get('.tabs [aria-pressed=true]').text()).toBe('Discover')
+    await footer.trigger('touchstart', { touches: [{ clientX: 300, clientY: 400 }] })
+    await footer.trigger('touchmove', { touches: [{ clientX: 260, clientY: 400 }] })
+    await footer.trigger('touchstart', { touches: [{ clientX: 260, clientY: 400 }, { clientX: 100, clientY: 400 }] })
+    expect(body.element.style.transform).toBe('')
     wrapper.unmount()
   })
 
@@ -944,6 +968,27 @@ describe('mini apps modal', () => {
 
     deferred.resolve({ id: 'main-webview' })
     await flushPromises()
+  })
+
+  it('flies the logo from the tapped row while the Mini App opens, and cancels on hardware back', async () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.tagName === 'IMG' ? new DOMRect(24, 300, 56, 56) : new DOMRect()
+    })
+    onTestFinished(() => void vi.mocked(Element.prototype.getBoundingClientRect).mockRestore())
+    openWebView.mockReturnValue(new Promise(() => {}))
+    const wrapper = mountModal()
+    await flushPromises()
+    await showAllApps(wrapper)
+    const splash = () => wrapper.findComponent({ name: 'MiniAppLaunchSplash' }).props('modelValue')
+    expect(splash()).toBeUndefined()
+    await wrapper.get('[aria-label="Open Uniswap"]').trigger('click')
+    expect(splash()).toMatchObject({ app: { name: 'Uniswap' }, icon: { x: 24, y: 300 } })
+    expect(openingMiniAppUrl.value).toBe('https://app.uniswap.org/')
+    await flushPromises()
+    getHardwareBackHandler()?.(vi.fn())
+    expect(openingMiniAppUrl.value).toBeNull()
+    expect(closeModal).not.toHaveBeenCalled()
+    wrapper.unmount()
   })
 
   it('unlocks and removes loading indicator when opening fails', async () => {

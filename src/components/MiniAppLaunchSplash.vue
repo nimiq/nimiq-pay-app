@@ -11,7 +11,7 @@ import { cancelMiniAppLaunch, openingMiniAppUrl } from '@/lib/mini-app-launcher'
 import { useMiniApps } from '@/stores/mini-apps'
 import { useMyApps } from '@/stores/my-apps'
 
-const launching = defineModel<{ app: Listing, icon: DOMRect }>()
+const launching = defineModel<{ app: Pick<Listing, 'name' | 'url' | 'logo'>, icon: DOMRect }>()
 const catalog = useMiniApps()
 const library = useMyApps()
 const stalled = shallowRef(false)
