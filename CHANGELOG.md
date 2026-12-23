@@ -2,6 +2,29 @@
 
 All notable changes to Nimiq Pay.
 
+## 2.27.0 — 2026-12-23
+
+### Meet My Apps
+Keep your favorite Mini Apps together on their own page, right next to Home. Arrange them in any order and resize them to suit you.
+
+_How to use:_ Swipe sideways from Home to open My Apps. To add a Mini App, tap the heart on its page in the catalog. Press and hold an app in My Apps to see its options.
+
+### A fresh way to discover Mini Apps
+The Mini Apps catalog has a new full-screen design with trending picks, new arrivals and collections. Each Mini App also has its own page with pictures and details, so you can take a look before opening it.
+
+_How to use:_ Open the Mini Apps catalog and browse Discover, or switch between the Pay, Save, Earn and Other tabs. You can also use search to find a specific Mini App.
+
+### Know when support replies
+You can now get a notification when our support team answers you in Live Chat, so there's no need to keep checking. Tap it to go straight to your conversation.
+
+_How to use:_ Start a Live Chat and allow notifications when asked.
+
+### Smoother biometric unlock
+Biometric unlock now keeps working after you change your PIN. We also fixed cases where an old PIN was used by mistake and caused an "Invalid PIN" message.
+
+### More reliable payments and history
+Payments keep their original details, such as messages and store names, while your history updates. Failed USDT payments now stay correctly marked as failed, and incoming deposits are handled more reliably.
+
 ## 2.26.1 — 2026-12-14
 
 ### Safer Mini App signing
