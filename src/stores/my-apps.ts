@@ -484,8 +484,16 @@ export const useMyApps = defineStore('my-apps', () => {
       return
     const before = library.value.shortcuts
     library.value.shortcuts = before.map(item => ({ ...item }))
-    move(appId, step < 0 ? target?.at(-1)?.id : target?.[0]?.id, step > 0)
+    const neighbour = target?.at(step < 0 ? -1 : 0)?.id
+    move(appId, neighbour, step > 0)
     const pageIndex = (id?: string) => entries.value.find(entry => entry.id === id)?.page
+    if (neighbour && step < 0 && pageIndex(neighbour) !== from + step) {
+      const order = library.value.shortcuts
+      library.value.shortcuts = order.map(item => ({ ...item }))
+      move(neighbour, appId)
+      if (pageIndex(appId) !== from + step)
+        library.value.shortcuts = order
+    }
     const landed = pageIndex(appId)
     if (landed === undefined || (target?.length ? pageIndex(target[0].id) !== landed : landed === from)) {
       library.value.shortcuts = before

@@ -139,7 +139,7 @@ function swipePromo(event: TouchEvent) {
   slide.value += dx < 0 ? 1 : library.promos.length - 1
 }
 
-let dragFrame: { box: DOMRect, scroll: number, metrics: NonNullable<ReturnType<typeof pageMetrics>> } | undefined
+let dragFrame: { box: DOMRect, scroll: number, metrics: NonNullable<ReturnType<typeof pageMetrics>>, placement: string } | undefined
 let edge = 0
 let edgeTimer: ReturnType<typeof setTimeout>
 let lastTarget: string | undefined
@@ -316,7 +316,7 @@ function startDrag(event: PointerEvent) {
   const metrics = pageMetrics()
   if (!rect || !metrics)
     return
-  dragFrame = { box: sectionElement.value!.getBoundingClientRect(), scroll: sectionElement.value!.scrollTop, metrics }
+  dragFrame = { box: sectionElement.value!.getBoundingClientRect(), scroll: sectionElement.value!.scrollTop, metrics, placement: placement() }
   held = true
   dragging.value = { id: entry.id, order: library.arrangement(), width: rect.width, height: rect.height, dx: event.clientX - rect.left, dy: event.clientY - rect.top }
   card.value = false
@@ -484,8 +484,8 @@ function move(event: PointerEvent) {
   }
 }
 
-function placement(items: ReturnType<typeof library.arrangement>) {
-  return items.map(item => `${item.id}:${!!item.breakBefore}`).join()
+function placement() {
+  return library.entries.map(entry => `${entry.id}:${entry.page}`).join()
 }
 
 function release(event?: PointerEvent) {
@@ -506,7 +506,7 @@ function release(event?: PointerEvent) {
       remove(id, order)
     }
     else {
-      if (placement(library.arrangement()) !== placement(order))
+      if (placement() !== dragFrame?.placement)
         trackMyAppsMetric({ event: 'layout_changed', action: 'reorder', appId: id })
       void library.persist()
     }

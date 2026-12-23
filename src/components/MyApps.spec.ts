@@ -75,7 +75,7 @@ describe('my Apps drag', () => {
   async function lift(size: TileSize, clientX: number, clientY: number) {
     const { library, wrapper } = mountMyApps()
     const entry: Entry = { id: app.id, app, size, page: 0, column: 0, row: 2, columns: dimensions[size][0], rows: dimensions[size][1] }
-    const drag = { arrangement: () => [], persist: vi.fn(), move: vi.fn(), moveNear: vi.fn(), toggle: vi.fn() }
+    const drag = { arrangement: vi.fn((): { id: string, breakBefore?: boolean }[] => []), persist: vi.fn(), move: vi.fn(), moveNear: vi.fn(), toggle: vi.fn() }
     Object.assign(library, { entries: [entry], pages: [[entry]], listings: new Map([[app.id, app]]), ...drag })
     await flushPromises()
     vi.advanceTimersByTime(100)
@@ -85,11 +85,12 @@ describe('my Apps drag', () => {
     const send = (type: string, x: number, y: number) => touch(wrapper.get('.library').element, type, x, y)
     await send('pointermove', clientX, clientY - 20)
     const overRemove = () => wrapper.get('.remove-zone').classes('over')
-    return { drag, wrapper, send, overRemove }
+    return { drag, library, wrapper, send, overRemove }
   }
 
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    trackMyAppsMetric.mockReset()
     Element.prototype.setPointerCapture = vi.fn()
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       return this.classList.contains('remove-zone') ? new DOMRect(140, 8, 120, 44) : new DOMRect(0, 73, 400, 600)
@@ -124,6 +125,24 @@ describe('my Apps drag', () => {
     expect(overRemove()).toBe(true)
     await send('pointerup', 200, 50)
     expect(drag.toggle).toHaveBeenCalledWith(app.id, 'my_apps')
+    wrapper.unmount()
+  })
+
+  it('reports a reorder only when a card ends up somewhere else', async () => {
+    const { drag, library, wrapper, send } = await lift('large', 200, 280)
+    const [entry] = library.entries
+    drag.arrangement.mockReturnValue([{ id: app.id, breakBefore: true }])
+    await send('pointerup', 200, 260)
+    expect(drag.persist).toHaveBeenCalledOnce()
+    expect(trackMyAppsMetric).not.toHaveBeenCalled()
+    const target = wrapper.get(`[data-entry="${app.id}"]`).element
+    vi.advanceTimersByTime(100)
+    await touch(target, 'pointerdown', 200, 280)
+    vi.advanceTimersByTime(420)
+    await send('pointermove', 200, 260)
+    library.entries = [{ ...entry, page: 1 }]
+    await send('pointerup', 200, 260)
+    expect(trackMyAppsMetric).toHaveBeenCalledExactlyOnceWith({ event: 'layout_changed', action: 'reorder', appId: app.id })
     wrapper.unmount()
   })
 

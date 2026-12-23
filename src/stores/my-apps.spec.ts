@@ -492,6 +492,22 @@ describe('my Apps', () => {
     expect(store.pages.map(page => page.map(entry => entry.id))).toEqual(layout)
   })
 
+  it('keeps a full page together when a big card goes to the next page and back', async () => {
+    const icons = Array.from({ length: 11 }, (_, i) => `nimiq/icon-${i}`)
+    catalog.listings = [listing(swap), ...icons.map(listing), listing(shop)]
+    const store = useMyApps()
+    await flushPromises()
+    icons.forEach(app => store.toggle(app, 'detail'))
+    store.resize('showcase')
+    store.toggle(shop, 'detail')
+    const pages = () => store.pages.map(page => page.map(entry => entry.id))
+    expect(pages()).toEqual([[CATALOG, swap, ...icons], [shop]])
+    expect(store.shift(CATALOG, 1)).toBe(1)
+    expect(pages()).toEqual([[swap, ...icons], [CATALOG, shop]])
+    expect(store.shift(CATALOG, -1)).toBe(0)
+    expect(pages()).toEqual([[swap, ...icons, CATALOG], [shop]])
+  })
+
   it('drops a big card in the free spot closest to where it is held', async () => {
     const icons = Array.from({ length: 7 }, (_, i) => `nimiq/icon-${i}`)
     catalog.listings = [listing(swap), ...icons.map(listing)]
