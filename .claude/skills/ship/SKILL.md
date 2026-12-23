@@ -55,6 +55,7 @@ Message without tool call ends turn; work stops until user returns. Don't end tu
 - offer to continue "unless you'd prefer otherwise"
 - list of decisions when none block remaining work
 - stopping because phase finished or turn got long
+- pausing over another agent's warning or a minor reversible side effect: check it against code, decide, note it in report
 
 Put status notes in same message as next tool call, keep going. Only stops: plan approval for real trade-offs (phase 3), something only user can do (iPhone unlock, phone PIN), something destructive or outside repo, final report. Permission prompts for risky commands stay on; this doesn't override them.
 
@@ -120,21 +121,22 @@ Outside that stop, ask mid-run only for: iPhone passcode or unlock, phone-level 
 - Follow repo's `CLAUDE.md`/`AGENTS.md`: additive SQLite migrations, listener cleanup, `executeSet` values, Mini Apps naming, no `*.po` edits.
 - Smallest diff fixing root cause. Reuse existing helpers. No wrappers, no drive-by refactors.
 - Add/adjust vitest coverage that fails on main, passes on branch.
+- Performance issue: measure first, fix biggest cause. Keep change only if clearly faster and every test passes. Before/after times go in PR.
 - No PostHog event separates failing path from normal use → add one minimal event or property in same PR (no amounts, addresses, keys or URLs). Say in PR that frequency becomes measurable from next release.
 
 ### 5. Gates (max 3 review rounds)
 
-1. `pnpm lint`, `pnpm typecheck`, `pnpm vitest run`. Check exit code, not only pass counts (unhandled rejections fail CI).
-2. Simplify pass on diff.
-3. **Scope check:** every hunk must be needed for issue. Drop rest; file out-of-scope bugs found per "Handling the result" in `references/review.md` instead of fixing here.
-4. Fresh-context review with brief in `references/review.md`, default model, using repo `reviewer` agent. Round 1 full diff; later rounds delta since last-reviewed commit plus prior findings. Keep round count, last-reviewed commit, whether any round said `HUMAN REVIEW: required` in `state.md`. Fix `Important` findings, re-review. File real user-facing `Pre-existing` findings in Linear without asking (`references/review.md`).
-   **Budget: 3 rounds**, counting every reviewer in loop (repo reviewer, council, extra reviewers user asks for). Still `Important` after round 3 = approach problem, not one more patch. Stop looping. Simpler design removes bug class → redo fix once, count restarts. Otherwise keep finding open under **Blocked on me**, don't call PR merge-ready. New batch of outside review feedback (human or bot PR comments) gets own 3 rounds.
-5. **Security review, only if any reviewer round said `HUMAN REVIEW: required`.** Once per issue, after review loop, security brief in `references/review.md`. Not built-in `security-review` skill: reads committed diff only, empty before phase 8. Real findings block like `Important`: fix, re-run checks, re-check with same brief. Pass failed or finding still open → **Blocked on me**, no PR.
-6. One final review on strongest model, once per change. Start only after last reviewer round has no open `Important`, never alongside a round. May run parallel with security review. Blockers → fix, re-check with default model. No second final review on same change (token cost).
+1. Simplify pass on diff.
+2. **Scope check:** every hunk must be needed for issue. Drop rest; file out-of-scope bugs found per "Handling the result" in `references/review.md` instead of fixing here.
+3. `pnpm lint`, `pnpm typecheck`, `pnpm vitest run`, once per batch of edits: here, then after each round's fixes. Check exit code, not only pass counts (unhandled rejections fail CI). Note result in `state.md`; it holds until next code edit.
+4. Fresh-context review with brief in `references/review.md`, default model, using repo `reviewer` agent. Round 1 full diff. Later rounds: nothing committed yet → full diff plus prior findings; PR open → delta since last-reviewed commit plus prior findings. Keep round count, last-reviewed commit, whether any round said `HUMAN REVIEW: required` in `state.md`. Check each `Important` finding against code: real → fix, wrong → reject with one-line reason, which closes it. Something fixed → re-review; all rejected → loop done. File real user-facing `Pre-existing` findings in Linear without asking (`references/review.md`).
+   **Budget: 3 rounds**, counting every reviewer in loop (repo reviewer, council, extra reviewers user asks for). Still `Important` after round 3 = approach problem, not one more patch. Stop looping. Simpler design removes bug class → redo fix once, count restarts. Otherwise finding goes under **Blocked on me**: no PR yet → don't open one, PR open → `NOT READY`. New batch of outside review feedback (human or bot PR comments) gets own 3 rounds.
+5. **Security review, only if any reviewer round said `HUMAN REVIEW: required`.** Once per change, after review loop, security brief in `references/review.md`. Not built-in `security-review` skill: reads committed diff only, empty before phase 8. Real findings block like `Important`: fix, re-run checks, re-check with same brief. Pass failed or finding still open → **Blocked on me**: no PR yet → don't open one, PR open → `NOT READY`.
+6. One final review on strongest model, once per change. **Skip when whole diff changes only UI text, styling or docs** (plus tests that only follow them; no logic, config or dependencies) and no round said `HUMAN REVIEW: required`; note skip in `state.md` and report. Start only after last reviewer round has no open `Important`, never alongside a round. May run parallel with security review. Blockers → fix, re-check with default model. No second final review on same change (token cost).
 
 Every finding needs: production reachability, who affected, worst case. Replaces user's "is this merge blocking? can this really happen?" round.
 
-**Scope added after PR open** (user asks for more in same PR): new change, in scope for scope check. Add as new signed commit (no amend, no force-push). Before reporting, run gates on delta: reviewer rounds since last-reviewed commit with fresh 3-round budget, then one final review on delta. Then "Every push to an open PR" list under phase 8. Don't offer any of it as optional.
+**Scope added after PR open** (user asks for more in same PR): new change, in scope for scope check. Add as new signed commit (no amend, no force-push). Before reporting, run gates on delta: reviewer rounds since last-reviewed commit with fresh 3-round budget, security review if one of those rounds said `HUMAN REVIEW: required` (even if first one already ran), then one final review on delta. Same skip rules as steps 5 and 6, judged on delta. Then "Every push to an open PR" list under phase 8. Don't offer any of it as optional.
 
 ### 6. User impact
 
@@ -158,7 +160,7 @@ End phase with "When done" in `references/device.md` (close sessions, restore ph
 
 ### 8. Ship
 
-1. Run lint, typecheck, tests again on final tree.
+1. Lint, typecheck, tests green on final tree. Code unchanged since last green run in `state.md` → don't re-run.
 2. One signed commit (user's git config signs). Conventional Commits, terse, last line `Closes <ISSUE>`. No `Co-Authored-By`, no "Generated with", no AI attribution anywhere: user's rule overrides harness defaults. Verify with `git log --show-signature -1`.
 3. `git push -u origin <branch>`, then `gh pr create --repo nimiq/nimiq-pay-app --base main` with screenshots attached (`references/pr.md`). Title = commit subject. Body from `references/pr.md`, run through `humanizer` skill.
 4. Check every Before/After cell shows its image (`references/pr.md`).

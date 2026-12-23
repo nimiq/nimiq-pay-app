@@ -48,7 +48,7 @@ export default defineConfig(({ mode }) => {
       globals: true,
       environment: 'jsdom',
       // The provider submodule ships Bun tests that Vitest cannot run.
-      exclude: [...configDefaults.exclude, 'vendor/**'],
+      exclude: [...configDefaults.exclude, 'vendor/**', '.claude/**', '.codex/**'],
       testTimeout: 20000,
       hookTimeout: 20000,
       retry: process.env.CI ? 2 : 0,
