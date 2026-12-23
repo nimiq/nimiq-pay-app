@@ -105,8 +105,12 @@ const REVIEW = {
 
 const REVIEW_ROUND = {
   ...REVIEW,
-  properties: { ...REVIEW.properties, humanReviewRequired: { type: 'boolean', description: 'true when your HUMAN REVIEW line says required' } },
-  required: [...REVIEW.required, 'humanReviewRequired'],
+  properties: {
+    ...REVIEW.properties,
+    humanReviewRequired: { type: 'boolean', description: 'true when your HUMAN REVIEW line says required' },
+    textStyleDocsOnly: { type: 'boolean', description: 'true only when every hunk of the full diff changes UI text, styling or docs; any logic, config, dependency or unsure = false' },
+  },
+  required: [...REVIEW.required, 'humanReviewRequired', 'textStyleDocsOnly'],
 }
 
 const FIXED = {
@@ -118,6 +122,20 @@ const FIXED = {
   },
   required: ['applied', 'rejected'],
 }
+
+const VERDICTS = {
+  type: 'object',
+  properties: {
+    open: { type: 'array', items: { type: 'string' }, description: 'findings that hold up: file:line, problem, evidence' },
+    rejected: { type: 'array', items: { type: 'string' }, description: 'wrong findings, one entry each: finding + one-line reason' },
+  },
+  required: ['open', 'rejected'],
+}
+
+const blockers = review => [
+  ...review.findings.filter(f => f.tag === 'Important'),
+  ...(review.rootCauseFixed ? [] : [{ tag: 'Important', problem: 'Root cause is NOT fixed: address this first' }]),
+]
 
 const DEVICE = {
   type: 'object',
@@ -179,7 +197,7 @@ const results = await pipeline(
     `Implement the fix for Linear issue ${it.id} in nimiq/nimiq-pay-app. Approved approach: ${it.approach}
 Follow phases 2 and 4 of ${SKILL}/SKILL.md. Worktree ${REPO}/.claude/worktrees/${it.id.toLowerCase()} on branch ${PREFIX}/${it.id.toLowerCase()}-${it.branchSlug} from origin/main (the phase 2 commands: ln -s .env, never copy or read it; copy android/local.properties; submodule update; pnpm install). If that worktree already exists from an earlier attempt at this same issue, reuse it and keep what is right.
 First re-check it still happens on origin/main; if not, status already_solved with the commit.
-Minimal root-cause fix plus vitest coverage that fails on main. Run pnpm lint, pnpm typecheck, pnpm vitest run (exit codes all 0), then the simplify skill on your diff. Do NOT commit.${RULES}`,
+Minimal root-cause fix plus vitest coverage that fails on main. Run the simplify skill on your diff, then pnpm lint, pnpm typecheck, pnpm vitest run once (exit codes all 0). Do NOT commit.${RULES}`,
     { label: `fix:${it.id}`, phase: 'Fix', schema: IMPL },
   ),
 
@@ -192,36 +210,48 @@ Minimal root-cause fix plus vitest coverage that fails on main. Run pnpm lint, p
     for (let round = 1; round <= MAX_REVIEW_ROUNDS; round++) {
       review = await limited(
         `Review round ${round} for Linear issue ${it.id} (nimiq/nimiq-pay-app). Worktree ${impl.worktree}; diff: git -C ${impl.worktree} diff --merge-base origin/main plus untracked files (git -C ${impl.worktree} ls-files --others --exclude-standard). Intent: ${impl.summary}
-Use the brief in ${SKILL}/references/review.md as INTENT: every finding needs reachable-in-production, who, worst case. Set humanReviewRequired from your HUMAN REVIEW line.
-Prior findings (do not repeat): ${JSON.stringify(prior)}`,
+Use the brief in ${SKILL}/references/review.md as INTENT: every finding needs reachable-in-production, who, worst case. Set humanReviewRequired from your HUMAN REVIEW line. Set textStyleDocsOnly from the full diff; tests that only follow a text or style change count as part of it.
+Prior findings and how each was handled (repeat one only if its fix doesn't hold): ${JSON.stringify(prior)}`,
         { label: `review:${it.id}:r${round}`, phase: 'Review', agentType: 'reviewer', schema: REVIEW_ROUND },
       )
-      humanReviewRequired ||= Boolean(review && review.humanReviewRequired)
-      const blocking = review ? review.findings.filter(f => f.tag === 'Important') : []
-      if (!blocking.length && (!review || review.rootCauseFixed)) break
+      if (!review) return { it, impl, stopped: `review round ${round} failed, re-run it before shipping` }
+      humanReviewRequired ||= review.humanReviewRequired
+      const blocking = blockers(review)
+      if (!blocking.length) break
+      if (round === MAX_REVIEW_ROUNDS) {
+        const verdict = await limited(
+          `Last review round for ${it.id} still reports these findings. Check each against the code in worktree ${impl.worktree}; diff: git -C ${impl.worktree} diff --merge-base origin/main plus untracked files. Put each one in open (it holds up) or rejected (it is wrong, with a one-line reason). Unsure = open. Read-only, no fixes.
+Findings: ${JSON.stringify(blocking)}`,
+          { label: `judge:${it.id}`, phase: 'Review', schema: VERDICTS },
+        )
+        if (!verdict || verdict.open.length || verdict.rejected.length < blocking.length) {
+          const open = verdict && verdict.open.length ? verdict.open : blocking
+          return { it, impl, review, prior, stopped: `still blocking after ${MAX_REVIEW_ROUNDS} review rounds, rethink the approach: ${JSON.stringify(open)}` }
+        }
+        prior.push(...blocking.map(f => ({ ...f, handled: { applied: [], rejected: verdict.rejected } })))
+        break
+      }
       const fix = await limited(
-        `Fix these review findings for ${it.id} in worktree ${impl.worktree} where real (check the evidence first; reviewers can be wrong). Minimal, in scope; reject wrong or scope-widening ones with a one-line reason. ${review.rootCauseFixed ? '' : 'The reviewer says the root cause is NOT fixed: address that first.'}
+        `Fix these review findings for ${it.id} in worktree ${impl.worktree} where real (check the evidence first; reviewers can be wrong). Minimal, in scope; reject wrong or scope-widening ones with a one-line reason.
 Re-run pnpm lint, pnpm typecheck, pnpm vitest run. Do NOT commit.
 Findings: ${JSON.stringify(blocking)}${RULES}`,
         { label: `refix:${it.id}:r${round}`, phase: 'Review', schema: FIXED },
       )
-      prior.push(...blocking.map(f => ({ ...f, handled: fix })))
-      if (round === MAX_REVIEW_ROUNDS) log(`${it.id}: review cap of ${MAX_REVIEW_ROUNDS} rounds reached, continuing to final review`)
+      if (fix) prior.push(...blocking.map(f => ({ ...f, handled: fix })))
     }
     return { it, impl, review, prior, humanReviewRequired }
   },
 
   // Security review, only when a reviewer round flagged a sensitive change
   async (s) => {
-    if (!s || !s.review || !s.humanReviewRequired) return s
+    if (!s || !s.review || s.stopped || !s.humanReviewRequired) return s
     const { it, impl } = s
     const security = await limited(
       `Security review for Linear issue ${it.id} (nimiq/nimiq-pay-app). Worktree ${impl.worktree}; diff: git -C ${impl.worktree} diff --merge-base origin/main plus untracked files (git -C ${impl.worktree} ls-files --others --exclude-standard). Intent: ${impl.summary}
 Use "Security brief" in ${SKILL}/references/review.md. Set rootCauseFixed true: this pass doesn't judge it. Read-only.`,
       { label: `security:${it.id}`, phase: 'Review', schema: REVIEW },
     )
-    // review: null makes every later stage skip, so no PR opens without this pass
-    if (!security) return { ...s, review: null, stopped: 'security review failed, re-run it before shipping' }
+    if (!security) return { ...s, stopped: 'security review failed, re-run it before shipping' }
     const blocking = security.findings.filter(f => f.tag === 'Important')
     if (!blocking.length) return { ...s, security }
     const fix = await limited(
@@ -234,21 +264,26 @@ Findings: ${JSON.stringify(blocking)}${RULES}`,
       { label: `securitycheck:${it.id}`, phase: 'Review', schema: REVIEW },
     )
     const open = recheck && recheck.findings.filter(f => f.tag === 'Important')
-    if (!fix || !open || open.length) return { ...s, review: null, security, stopped: `security findings still open: ${JSON.stringify(fix && open ? open : blocking)}` }
+    if (!fix || !open || open.length) return { ...s, security, stopped: `security findings still open: ${JSON.stringify(fix && open ? open : blocking)}` }
     return { ...s, security, prior: [...s.prior, ...blocking.map(f => ({ ...f, handled: fix }))] }
   },
 
   // One final strongest-model review; re-check on the default model if it finds blockers
   async (s) => {
-    if (!s || !s.review) return s
+    if (!s || !s.review || s.stopped) return s
     const { it, impl } = s
     if (it.finalReviewDone) return s
+    if (s.review.textStyleDocsOnly && !s.humanReviewRequired) {
+      log(`${it.id}: final review skipped, only UI text, styling or docs changed`)
+      return { ...s, finalReviewSkipped: true }
+    }
     const final = await limited(
       `Final merge-blocking review for Linear issue ${it.id} (nimiq/nimiq-pay-app). Worktree ${impl.worktree}; diff: git -C ${impl.worktree} diff --merge-base origin/main plus untracked files. Intent: ${impl.summary}
-Use the brief in ${SKILL}/references/review.md. Already handled (do not repeat): ${JSON.stringify(s.prior)}. Read-only.`,
+Use the brief in ${SKILL}/references/review.md. Prior findings and how each was handled (repeat one only if its fix doesn't hold): ${JSON.stringify(s.prior)}. Read-only.`,
       { label: `final:${it.id}`, phase: 'Final review', model: 'fable', effort: 'high', schema: REVIEW },
     )
-    const blocking = final ? final.findings.filter(f => f.tag === 'Important') : []
+    if (!final) return { ...s, stopped: 'final review failed, re-run it before shipping' }
+    const blocking = blockers(final)
     if (!blocking.length) return { ...s, final }
     const fix = await limited(
       `Fix these final-review findings for ${it.id} in worktree ${impl.worktree} where real; reject wrong ones with a reason. Re-run pnpm lint, pnpm typecheck, pnpm vitest run. Do NOT commit.
@@ -259,12 +294,14 @@ Findings: ${JSON.stringify(blocking)}${RULES}`,
       `Re-check that these findings for ${it.id} are fixed and nothing new broke. Worktree ${impl.worktree}; diff: git -C ${impl.worktree} diff --merge-base origin/main plus untracked files. Findings: ${JSON.stringify(blocking)}. Fix notes: ${JSON.stringify(fix)}. Use the brief in ${SKILL}/references/review.md.`,
       { label: `recheck:${it.id}`, phase: 'Final review', agentType: 'reviewer', schema: REVIEW },
     )
-    return { ...s, final, finalFix: fix, recheck }
+    const open = recheck && blockers(recheck)
+    if (!fix || !open || open.length) return { ...s, final, recheck, stopped: `final review findings still open: ${JSON.stringify(fix && open ? open : blocking)}` }
+    return { ...s, final, recheck, prior: [...s.prior, ...blocking.map(f => ({ ...f, handled: fix }))] }
   },
 
   // Device, serialized
   async (s) => {
-    if (!s || !s.review) return s
+    if (!s || !s.review || s.stopped) return s
     const { it, impl } = s
     if (!it.deviceTestable) return { ...s, device: { tested: false, table: `Not device-tested: ${it.devicePlan || 'not testable'}` } }
     const device = await withDevice(() => limited(
@@ -278,7 +315,7 @@ Use agent-device session name ship-${it.id.toLowerCase()}. App language English 
 
   // Ship
   async (s) => {
-    if (!s || !s.review) return s
+    if (!s || !s.review || s.stopped) return s
     const { it, impl, device } = s
     if (device && device.regression) return { ...s, stopped: `device regression: ${device.regression}` }
     if (it.holdShip) return { ...s, stopped: `held before commit: ${it.holdShip}` }
@@ -309,8 +346,9 @@ return results.map((r, i) => {
     verified: r.shipped && r.shipped.verified,
     ci: r.shipped && r.shipped.ci,
     rejectedFindings: (r.prior || []).filter(f => f.handled && f.handled.rejected && f.handled.rejected.length).map(f => f.handled.rejected).flat(),
-    preExisting: [r.review, r.security, r.final].filter(Boolean).flatMap(v => v.findings.filter(f => f.tag === 'Pre-existing')),
+    preExisting: [r.review, r.security, r.final, r.recheck].filter(Boolean).flatMap(v => v.findings.filter(f => f.tag === 'Pre-existing')),
     device: r.device && { tested: r.device.tested, platform: r.device.platform, blockedOnUser: r.device.blockedOnUser },
+    finalReviewSkipped: Boolean(r.finalReviewSkipped),
     draft: r.shipped && r.shipped.draft,
     screenshots: (r.shipped && r.shipped.screenshots) || 0,
     screenshotFailure: r.shipped && r.shipped.screenshotFailure,

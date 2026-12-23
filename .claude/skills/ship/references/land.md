@@ -35,7 +35,7 @@ Track progress in `<repo>/.claude/worktrees/.ship/<ISSUE>/state.md`, same as `sh
    - Wrong or out of scope: reply with reason, leave unresolved for human.
    - Also read bot comments (CodeQL, CLA, CI annotations), handle real ones.
 6. **Delta review:** run repo `reviewer` agent on changes since last-reviewed commit, with brief in `references/review.md`, round N, prior findings. Fix `Important` findings. Budget: 3 rounds (SKILL.md phase 5); each new batch of outside review feedback gets own 3. Open finding goes under **Blocked on me** in plain words: what user or Mini App sees, plus concrete fix, so answer can be "fix it".
-7. **Checks:** run lint, typecheck, tests in worktree. Push (rebased branch: force-push per step 4). Then `gh pr checks <n> --watch`. Fix failures caused by this PR. Failures also on `main`: link failing main run, don't fix here.
+7. **Checks:** lint, typecheck, tests in worktree, unless code unchanged since last green run in `state.md` (rebase or merge counts as change). Push (rebased branch: force-push per step 4). Then `gh pr checks <n> --watch`. Fix failures caused by this PR. Failures also on `main`: link failing main run, don't fix here.
 8. **Description and evidence:**
    - Body matches current diff: "Updating an existing body" in `references/pr.md`, after every push.
    - `Closes` vs `Refs` right: `Closes` only if PR fully fixes issue.

@@ -1,6 +1,6 @@
 # OTA release
 
-Web-bundle update for native versions already installed from stores. Pushing `ota-vX.Y.Z` tag runs `.github/workflows/ota-production.yml`: lint, typecheck, tests, build, sign + encrypt bundle, upload to R2, publish `channels/production.json` with `compatibleNativeVersions` from `ota.json`. Devices on listed native version download in background, switch on next start.
+Web-bundle update for native versions already installed from stores. Pushing `ota-vX.Y.Z` tag runs `.github/workflows/ota-production.yml`: lint, typecheck, tests, build, sign + encrypt bundle, upload to R2, publish `channels/production.json` with `compatibleNativeVersions` from `ota.json`. Devices on listed native version download in background, switch next time app goes to background.
 
 Start here only after shared preflight (SKILL.md step 1) passed: local `main` equals `origin/main`, submodules current, checks green.
 
@@ -29,10 +29,11 @@ done
 
 ```bash
 LAST_OTA=$(git tag -l 'ota-v*' --sort=-v:refname | head -1)
-git log --oneline --no-merges "$LAST_OTA"..origin/main
+START=$(git tag --merged origin/main --sort=-creatordate -l 'ota-v*' '[0-9]*.[0-9]*.[0-9]*' | head -1)   # newest OTA or native release on main
+git log --oneline --no-merges "$START"..origin/main
 ```
 
-Range from `$LAST_OTA` or newest listed native tag, whichever newer on `main`. Empty: nothing to ship, stop. Otherwise put list in report.
+Older native versions in `ota.json` get more: everything since their own tag or `$LAST_OTA`, whichever newer; say so in report. Log empty: nothing to ship, stop. Otherwise put list in report.
 
 ## O3. Rollback safety
 
@@ -40,11 +41,11 @@ Capgo rolls back to previous bundle when `CapacitorUpdater.notifyAppReady()` not
 
 ```bash
 git diff "$LAST_OTA" origin/main -- src/lib/sql-queries.ts | grep -nE '^\+.*(toVersion|ALTER|CREATE|DROP)'
-git log --oneline "$LAST_OTA"..origin/main -S notifyAppReady
+git log --oneline "$LAST_OTA"..origin/main -- src/main.ts   # calls notifyAppReady
 ```
 
 - New migrations: check additive (new tables/columns/indexes) so previous bundle still works against migrated DB after rollback. Destructive or renaming migrations: stop and ask.
-- Commits touching `notifyAppReady`: read them. Must still run after local init and render, without waiting for network sync or unlock.
+- Commits touching `src/main.ts`: read them. `notifyAppReady` must still run after local init and render, without waiting for network sync or unlock.
 
 ## O4. Version
 
@@ -86,7 +87,7 @@ git tag -v "ota-vX.Y.Z"
 git push origin "ota-vX.Y.Z"
 ```
 
-In Claude Code push prompts for approval (`ask` rule in `.claude/settings.json`). Approve it: invoking OTA mode already asked for this tag.
+In Claude Code push asks user for approval (`ask` rule in `.claude/settings.json`). Expected; don't look for way around it.
 
 Workflow rejects tags whose commit not on `main` and tags not matching `ota-vX.Y.Z`.
 
@@ -96,6 +97,8 @@ Workflow rejects tags whose commit not on `main` and tags not matching `ota-vX.Y
 gh run list --workflow ota-production.yml --limit 1 --json databaseId,status,url,headBranch
 gh run watch <id> --exit-status
 ```
+
+`headBranch` must be `ota-vX.Y.Z`. Older tag = new run not listed yet: list again, don't watch old one.
 
 Run `gh run watch` as background command, wait for exit (T3 Code: `t3_background_wait`). Publish job uses `production` environment, which can wait for manual approval in GitHub: if sits in `waiting`, tell user with run URL and stop.
 

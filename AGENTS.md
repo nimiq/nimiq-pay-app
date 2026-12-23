@@ -1,10 +1,12 @@
 # CLAUDE.md
 
-Common mistakes, gotchas, and confusion points in this project. If something surprises you, alert the developer and add it here.
+Common mistakes, gotchas, and confusion points in this project. If something surprises you, alert the developer, and add it here if the next session would hit it too.
 
 ## Collaboration
 
-- Keep going when no input is needed. Stop and ask only when blocked, when requirements are ambiguous, or before destructive actions.
+- Keep going when no input is needed. Stop and ask only when blocked, when requirements are ambiguous, when a rule here says to ask, or before destructive actions.
+- Do what was asked. List other work worth doing at the end and leave it alone.
+- Check findings and warnings from other agents against the code before acting on them. They can be wrong.
 
 ## Simplicity
 
@@ -60,13 +62,13 @@ Common mistakes, gotchas, and confusion points in this project. If something sur
 - Sibling blocks of the same currency: wrap in one `<template v-if="asset === Asset.USDT">` / `<template v-if="asset === Asset.NIM">` instead of repeating the condition per block.
 - Reuse existing components before creating new ones.
 - `Flow.vue` keeps visited steps mounted in `historyStack`. When wiring step handlers (`done`, `select`, `skip`, `back`, `navigateTo`), always validate the emitting step is still the active step before changing flow state.
-- Animations: prefer `motion-v` (use the `motion` skill).
+- Animations: prefer `motion-v` (use the `motion-design` skill if installed).
 
 ## Testing
 
 - New feature or big UI change: check for existing tests; if none, add tests covering it. Maestro for e2e — in `nimiq-pay-tests`.
-- Run tests only before committing or when debugging a test failure.
-- Vitest also discovers tests in nested `.claude/worktrees` checkouts. Exclude local agent directories with `pnpm test:unit run --exclude '**/.claude/**' --exclude '**/.codex/**'` when testing the current checkout.
+- Run the full suite once, when the change is done. It takes seconds. Run it again only if code changed since the last green run.
+- Migrations, sync, signing, HTLC recovery and payments can lose or lock funds. Check those changes as much as the risk needs, beyond the one run.
 
 ## Nimiq client & sync
 
