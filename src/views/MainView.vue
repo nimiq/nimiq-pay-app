@@ -104,7 +104,7 @@ function endPageSwipe(page?: number, velocity?: number) {
   if (!locked || !library)
     return
   if (page !== undefined)
-    library.page = page
+    library.show(page, 'swipe')
   settlePager(velocity)
 }
 
@@ -515,7 +515,7 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
         </Transition>
       </div>
 
-      <TheHomeFooter :is-payment-disabled="isPaymentDisabled" :hide-page-switch="isMessageAboveFooter" :page="library?.page" :page-count="library?.pages.length" @page="library && (library.page = $event)" />
+      <TheHomeFooter :is-payment-disabled="isPaymentDisabled" :hide-page-switch="isMessageAboveFooter" :page="library?.page" :page-count="library?.pages.length" @page="library?.show($event, 'footer')" />
     </IonTabs>
   </IonPage>
 </template>

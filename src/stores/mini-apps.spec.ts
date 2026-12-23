@@ -31,6 +31,8 @@ vi.mock('@/lib', () => ({
   isTestnet: false,
 }))
 
+vi.mock('@/lib/analytics', () => ({ trackMiniAppCatalogLoadFailed: vi.fn() }))
+
 vi.mock('@/lib/mock-mode', () => ({
   get isMockEnabled() {
     return env.isMockEnabled

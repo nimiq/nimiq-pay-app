@@ -225,7 +225,9 @@ vi.mock('@/lib/site-metadata', () => ({
 vi.mock('@/lib/analytics', () => ({
   trackDAppClosed,
   trackFeatureOpened,
+  trackDAppLaunchFailed: vi.fn(),
   trackDAppOpened,
+  trackMiniAppCatalogLoadFailed: vi.fn(),
   trackMyAppsMetric,
 }))
 
@@ -595,6 +597,21 @@ describe('mini apps modal', () => {
     await wrapper.get('.tabs button').trigger('click')
     expect(wrapper.find('.list-bar').exists()).toBe(false)
     expect(wrapper.text()).toContain('Browse by category')
+    wrapper.unmount()
+  })
+
+  it('goes to the page of an app just added and reports the visit', async () => {
+    const wrapper = mountModal()
+    await flushPromises()
+    await wrapper.get('[aria-label="Search"]').trigger('click')
+    await wrapper.get('input').setValue('Roundtrip')
+    await flushPromises()
+    await wrapper.get('[data-testid="featured-dapp-button-https-roundtrip-example"]').trigger('click')
+    await wrapper.get('[data-testid="detail-heart"]').trigger('click')
+    await wrapper.get('.notice .action').trigger('click')
+    expect(useMyApps().page).toBe(1)
+    expect(trackMyAppsMetric).toHaveBeenLastCalledWith(expect.objectContaining({ event: 'viewed', entry: 'catalog' }))
+    expect(closeModal).toHaveBeenCalledOnce()
     wrapper.unmount()
   })
 

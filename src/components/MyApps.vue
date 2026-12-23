@@ -59,7 +59,7 @@ const flightScale = useMotionValue(1)
 const flightOpacity = useMotionValue(1)
 const overRemove = ref(false)
 const trashing = ref<'aim' | 'in' | 'closing'>()
-const resizing = ref<{ id: string, handle: string, left: number, top: number, right: number, bottom: number, from: TileSize, metrics: NonNullable<ReturnType<typeof pageMetrics>>, x: number, y: number, frame: Box, wanted?: TileSize, limit?: 'full' | 'max' }>()
+const resizing = ref<{ id: string, handle: string, left: number, top: number, right: number, bottom: number, from: TileSize, metrics: NonNullable<ReturnType<typeof pageMetrics>>, x: number, y: number, frame: Box, wanted?: TileSize, limit?: 'full' | 'max', blocked?: 'full' | 'max' }>()
 const frame = { left: useMotionValue(0), top: useMotionValue(0), right: useMotionValue(0), bottom: useMotionValue(0) }
 const frameWidth = useTransform(() => frame.right.get() - frame.left.get())
 const frameHeight = useTransform(() => frame.bottom.get() - frame.top.get())
@@ -465,6 +465,7 @@ function resize(event: PointerEvent) {
   const rest = frameBox(selectedEntry.value, selectedRect.value!)
   followFinger(line, rest)
   area.limit = selectedEntry.value.size !== wanted ? 'full' : pulledPastMaxSize(line, rest) ? 'max' : undefined
+  area.blocked ??= area.limit
 }
 
 function move(event: PointerEvent) {
@@ -515,11 +516,13 @@ function release(event?: PointerEvent) {
     deselect()
   }
   if (resizing.value) {
-    const { id, from } = resizing.value
+    const { id, from, blocked } = resizing.value
     resizing.value = undefined
     const size = library.entries.find(entry => entry.id === id)?.size
     if (size !== from)
       trackMyAppsMetric({ event: 'layout_changed', action: 'resize', appId: id, size })
+    if (blocked)
+      trackMyAppsMetric({ event: 'resize_blocked', appId: id, limit: blocked, size })
   }
   pressed = undefined
 }

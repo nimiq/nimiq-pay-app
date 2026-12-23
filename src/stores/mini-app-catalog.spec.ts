@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const state = vi.hoisted(() => ({
   httpGet: vi.fn(),
   preferences: new Map<string, string>(),
+  trackMiniAppCatalogLoadFailed: vi.fn(),
 }))
+
+vi.mock('@/lib/analytics', () => ({ trackMiniAppCatalogLoadFailed: state.trackMiniAppCatalogLoadFailed }))
 
 vi.mock('@capacitor/core', () => ({
   CapacitorHttp: { get: state.httpGet },
@@ -75,6 +78,7 @@ function cache(name: string) {
 describe('unified Mini Apps catalog', () => {
   beforeEach(() => {
     state.httpGet.mockReset()
+    state.trackMiniAppCatalogLoadFailed.mockReset()
     state.preferences.clear()
     setActivePinia(createPinia())
     vi.resetModules()
@@ -200,7 +204,23 @@ describe('unified Mini Apps catalog', () => {
     await store.load()
 
     expect(submissionNames(store)).toEqual(['Fresh'])
+    expect(state.trackMiniAppCatalogLoadFailed).not.toHaveBeenCalled()
     expect(JSON.parse(state.preferences.get('miniAppsCatalogV1') ?? '{}').apps[0].submissions[0].name).toBe('Fresh')
+  })
+
+  it.each([
+    { failure: 'no connection', result: () => Promise.reject(new Error('offline')), cached: true, status: undefined },
+    { failure: 'a server error', result: () => Promise.resolve({ status: 503, data: '' }), cached: false, status: 503 },
+    { failure: 'an unreadable catalog', result: () => Promise.resolve({ status: 200, data: { version: 2, apps: [] } }), cached: true, status: 200 },
+  ])('reports $failure and whether a saved catalog was left to show', async ({ result, cached, status }) => {
+    if (cached)
+      cache('Cached')
+    state.httpGet.mockImplementation(result)
+    const { useMiniAppCatalog } = await import('./mini-app-catalog')
+    const store = useMiniAppCatalog()
+    await vi.waitFor(() => expect(store.listings).toHaveLength(cached ? 1 : 0))
+    await store.load()
+    expect(state.trackMiniAppCatalogLoadFailed).toHaveBeenCalledExactlyOnceWith({ status, has_saved_catalog: cached })
   })
 
   it('falls back to cache when refresh fails', async () => {

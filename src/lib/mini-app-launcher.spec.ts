@@ -36,6 +36,7 @@ const {
   screenOrientationUnlock,
   setToast,
   trackDAppClosed,
+  trackDAppLaunchFailed,
   trackDAppOpened,
   trackDAppPopupClosed,
   trackDAppSheetHeld,
@@ -57,6 +58,7 @@ const {
   screenOrientationUnlock: vi.fn(() => Promise.resolve()),
   screenOrientationLock: vi.fn(() => Promise.resolve()),
   trackDAppClosed: vi.fn(),
+  trackDAppLaunchFailed: vi.fn(),
   trackDAppOpened: vi.fn(),
   trackDAppPopupClosed: vi.fn(),
   trackDAppSheetHeld: vi.fn(),
@@ -133,7 +135,7 @@ vi.mock('@/lib/site-metadata', () => ({
   getFaviconUrl,
 }))
 
-vi.mock('@/lib/analytics', () => ({ trackDAppClosed, trackDAppOpened, trackDAppPopupClosed, trackDAppSheetHeld }))
+vi.mock('@/lib/analytics', () => ({ trackDAppClosed, trackDAppLaunchFailed, trackDAppOpened, trackDAppPopupClosed, trackDAppSheetHeld, trackMiniAppCatalogLoadFailed: vi.fn() }))
 vi.mock('@/lib/app-version', () => ({ getBundleVersion: () => Promise.resolve('2.24.1') }))
 
 vi.mock('@/lib', () => ({
@@ -179,6 +181,7 @@ describe('mini-app-launcher', () => {
     screenOrientationLock.mockReset()
     screenOrientationLock.mockImplementation(() => Promise.resolve())
     trackDAppClosed.mockReset()
+    trackDAppLaunchFailed.mockReset()
     trackDAppOpened.mockReset()
     trackDAppPopupClosed.mockReset()
     trackDAppSheetHeld.mockReset()
@@ -476,6 +479,7 @@ describe('mini-app-launcher', () => {
 
     pageLoadedHandler?.()
     expect(clearToast).toHaveBeenCalledTimes(1)
+    expect(trackDAppLaunchFailed).not.toHaveBeenCalled()
   })
 
   it('replaces the loading toast with an error toast when opening fails', async () => {
@@ -568,6 +572,7 @@ describe('mini-app-launcher', () => {
       expect(openingMiniAppUrl.value).toBeNull()
       expect(closeActiveMiniApp).toHaveBeenCalledTimes(1)
       expect(setToast).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }))
+      expect(trackDAppLaunchFailed).toHaveBeenCalledExactlyOnceWith({ name: undefined, source: 'featured', reason: 'timeout', duration_ms: 15_000 })
     }
     finally {
       vi.useRealTimers()
@@ -589,6 +594,7 @@ describe('mini-app-launcher', () => {
 
     cancelMiniAppLaunch()
     expect(closeActiveMiniApp).toHaveBeenCalledTimes(1)
+    expect(trackDAppLaunchFailed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reason: 'cancelled' }))
   })
 
   it('watchdog rescues a hung provider fetch and the late fetch cannot open a surprise webview', async () => {
@@ -621,6 +627,7 @@ describe('mini-app-launcher', () => {
     await launchMiniApp({ url: 'https://app.uniswap.org', source: 'featured' })
     expect(openWebView).not.toHaveBeenCalled()
     expect(setToast).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'error' }))
+    expect(trackDAppLaunchFailed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reason: 'setup_error' }))
 
     fetchMock.mockImplementation(() => Promise.resolve({ text: () => Promise.resolve('window.__provider = true') }))
     await launchMiniApp({ url: 'https://app.uniswap.org', source: 'featured' })
@@ -718,6 +725,7 @@ describe('mini-app-launcher', () => {
     deferred.resolve({ id: MAIN_WEBVIEW_ID })
     await pending
     expect(trackDAppOpened).not.toHaveBeenCalled()
+    expect(trackDAppLaunchFailed).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ reason: 'load_error' }))
   })
 
   it('holds confirmation sheets until the webview is presented', async () => {
@@ -909,5 +917,22 @@ describe('mini-app-launcher', () => {
 
     expect(closeActiveMiniApp).toHaveBeenCalledTimes(1)
     expect(hostDestroy).toHaveBeenCalledTimes(1)
+  })
+
+  it('reports a failed launch with the name of catalog apps only', async () => {
+    const uniswap = { id: 'evm/uniswap', slug: 'uniswap', name: 'Uniswap', type: 'evm', availability: 'listed', url: 'https://app.uniswap.org', category: 'DeFi', description: 'Swap', logo: 'https://icons.example/uniswap.png', developer: 'Uniswap', source: null, featured: false, submissions: [] }
+    capacitorHttpGet.mockResolvedValueOnce({ status: 200, data: { version: 1, apps: [uniswap] } } as never)
+    const { launchMiniApp } = await importLauncher()
+    const { useMiniAppCatalog } = await import('@/stores/mini-app-catalog')
+    await useMiniAppCatalog().load()
+    openWebView.mockRejectedValue(new Error('Initial page load failed'))
+
+    await launchMiniApp({ url: 'https://app.uniswap.org', title: 'Uniswap', source: 'my_apps' })
+    await launchMiniApp({ url: 'https://private.example/invite/abc', title: 'private.example', source: 'search' })
+
+    expect(trackDAppLaunchFailed.mock.calls).toEqual([
+      [{ name: 'Uniswap', source: 'my_apps', reason: 'load_error', duration_ms: expect.any(Number) }],
+      [{ name: undefined, source: 'search', reason: 'load_error', duration_ms: expect.any(Number) }],
+    ])
   })
 })

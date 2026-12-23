@@ -508,6 +508,25 @@ describe('my Apps', () => {
     expect(pages()).toEqual([[swap, ...icons, CATALOG], [shop]])
   })
 
+  it('reports a visit with the layout only when coming from Home', async () => {
+    catalog.listings = [listing(swap), listing(shop)]
+    const store = useMyApps()
+    await flushPromises()
+    store.toggle(shop, 'detail')
+    store.resize('featured', shop)
+    store.move(shop, undefined, true)
+    trackMyAppsMetric.mockClear()
+    store.show(1, 'swipe')
+    expect(store.page).toBe(1)
+    expect(trackMyAppsMetric).toHaveBeenCalledExactlyOnceWith({ event: 'viewed', entry: 'swipe', appCount: 2, pageCount: 2, bigCount: 1, catalogSize: 'large' })
+    store.show(2, 'swipe')
+    store.show(0, 'footer')
+    expect(store.page).toBe(0)
+    expect(trackMyAppsMetric).toHaveBeenCalledOnce()
+    store.show(2, 'footer')
+    expect(trackMyAppsMetric).toHaveBeenLastCalledWith(expect.objectContaining({ event: 'viewed', entry: 'footer' }))
+  })
+
   it('drops a big card in the free spot closest to where it is held', async () => {
     const icons = Array.from({ length: 7 }, (_, i) => `nimiq/icon-${i}`)
     catalog.listings = [listing(swap), ...icons.map(listing)]

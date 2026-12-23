@@ -3,6 +3,7 @@ import { Preferences } from '@capacitor/preferences'
 import { defineStore } from 'pinia'
 import * as v from 'valibot'
 import { computed, ref, shallowRef } from 'vue'
+import { trackMiniAppCatalogLoadFailed } from '@/lib/analytics'
 
 const CATALOG_URL = 'https://raw.githubusercontent.com/nimiq/awesome/main/src/data/dist/nimiq-mini-app-catalog.json'
 const CACHE_KEY = 'miniAppsCatalogV1'
@@ -205,6 +206,7 @@ export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
     loadingPromise = (async () => {
       isLoading.value = true
       hasRefreshError.value = false
+      let status: number | undefined
       try {
         const response = await CapacitorHttp.get({
           url: CATALOG_URL,
@@ -213,6 +215,7 @@ export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
           connectTimeout: 5000,
           responseType: 'json',
         })
+        status = response.status
         const parsed = response.status >= 200 && response.status < 300
           ? parseMiniAppCatalog(response.data)
           : undefined
@@ -224,6 +227,7 @@ export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
       }
       catch {
         hasRefreshError.value = true
+        trackMiniAppCatalogLoadFailed({ status, has_saved_catalog: listings.value.length > 0 })
       }
       finally {
         isLoading.value = false

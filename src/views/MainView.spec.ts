@@ -42,6 +42,7 @@ const updatePointsBalance = vi.fn()
 const updateTasks = vi.fn()
 const updatePointsStatus = vi.fn()
 const initNotifications = vi.fn()
+const showApps = vi.fn()
 const syncWallets = vi.fn()
 const loggerError = vi.fn()
 const routerReplace = vi.fn()
@@ -178,10 +179,11 @@ vi.mock('@/components/StatusMessage.vue', () => ({
   }),
 }))
 
-vi.mock('@/stores/my-apps', () => ({ useMyApps: () => ({ page: 0, pages: [[]] }) }))
+vi.mock('@/stores/my-apps', () => ({ useMyApps: () => ({ page: 0, pages: [[]], show: showApps }) }))
 
 vi.mock('@/components/TheHomeFooter.vue', () => ({
   default: defineComponent({
+    name: 'TheHomeFooter',
     props: {
       isPaymentDisabled: {
         type: Boolean,
@@ -367,6 +369,7 @@ describe('mainView', () => {
     updatePointsStatus.mockReset()
     updatePointsStatus.mockResolvedValue(undefined)
     initNotifications.mockReset()
+    showApps.mockReset()
     syncWallets.mockReset()
     syncWallets.mockResolvedValue(undefined)
     loggerError.mockReset()
@@ -474,6 +477,13 @@ describe('mainView', () => {
     consensus.value = 'established'
     await vi.waitFor(() => expect(wrapper.text()).not.toContain('Establishing consensus...'))
     expect(wrapper.get('[data-testid="home-footer"]').attributes('data-hide-page-switch')).toBe('false')
+  })
+
+  it('opens My Apps from the footer and reports how it was opened', async () => {
+    const wrapper = await mountComponent()
+    await flushPromises()
+    wrapper.findComponent({ name: 'TheHomeFooter' }).vm.$emit('page', 1)
+    expect(showApps).toHaveBeenCalledExactlyOnceWith(1, 'footer')
   })
 
   it('keeps the Pay entry point enabled when USDT balance exists without a NIM deposit', async () => {

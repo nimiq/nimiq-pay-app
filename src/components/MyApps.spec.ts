@@ -209,9 +209,9 @@ describe('my Apps resize mode', () => {
   })
 
   it.each([
-    { limit: 'Page full', page: 'is full', from: '4 × 2', to: 280, size: 'large' },
-    { limit: 'Max size reached', page: 'has room', from: '4 × 2', to: 420, size: 'expanded' },
-  ])('turns the line red with "$limit" when the page $page', async ({ limit, from, to, size }) => {
+    { limit: 'Page full', metric: 'full', page: 'is full', from: '4 × 2', to: 280, size: 'large' },
+    { limit: 'Max size reached', metric: 'max', page: 'has room', from: '4 × 2', to: 420, size: 'expanded' },
+  ])('turns the line red with "$limit" when the page $page', async ({ limit, metric, from, to, size }) => {
     const { library, wrapper } = mountMyApps()
     library.fits.mockReturnValue(limit !== 'Page full')
     await pickSize(wrapper, from)
@@ -229,6 +229,7 @@ describe('my Apps resize mode', () => {
     await send('pointermove', to)
     await send('pointerup', to)
     expect(wrapper.get('.frame').classes()).not.toContain('limited')
+    expect(trackMyAppsMetric.mock.calls.filter(([call]) => call.event === 'resize_blocked')).toEqual([[{ event: 'resize_blocked', appId: CATALOG, limit: metric, size }]])
     wrapper.unmount()
   })
 

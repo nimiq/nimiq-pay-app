@@ -1,4 +1,4 @@
-import type { DAppOpenSource } from '@/lib/analytics'
+import type { DAppOpenSource, MiniAppLaunchFailure } from '@/lib/analytics'
 import { Capacitor } from '@capacitor/core'
 import { Device } from '@capacitor/device'
 import { Keyboard } from '@capacitor/keyboard'
@@ -11,13 +11,14 @@ import { closeActiveMiniApp, isMiniAppActive, MINI_APP_REQUEST_TIMEOUT_MS, MiniA
 import { clearPersistedSession, clearSession, hasPendingSession } from '@/composables/useMiniAppSession'
 import { useToast } from '@/composables/useToast'
 import { isTestnet } from '@/lib'
-import { trackDAppClosed, trackDAppOpened, trackDAppPopupClosed, trackDAppSheetHeld } from '@/lib/analytics'
+import { trackDAppClosed, trackDAppLaunchFailed, trackDAppOpened, trackDAppPopupClosed, trackDAppSheetHeld } from '@/lib/analytics'
 import { getBundleVersion } from '@/lib/app-version'
 import { requestUserConfirmation, selectLightningAsset } from '@/lib/mini-app-confirmation'
 import { getFaviconUrl } from '@/lib/site-metadata'
 import { safeHostname } from '@/lib/url-safety'
 import { normalizeMiniAppUrl } from '@/modals/mini-app-search'
 import { Fiat } from '@/stores/app'
+import { useMiniAppCatalog } from '@/stores/mini-app-catalog'
 import { useMiniApps } from '@/stores/mini-apps'
 
 const logger = useLogger('MiniAppLauncher')
@@ -127,6 +128,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
 
   const appTitle = options.title || safeHostname(targetUrl, 'Mini App')
   openingMiniAppUrl.value = targetUrl
+  const startedAt = Date.now()
   const toast = useToast()
   const icon = options.icon ?? getFaviconUrl(targetUrl)
   void useMiniApps().ensureBestIcon(targetUrl)
@@ -157,10 +159,11 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
 
   // iOS resolves `openWebView` before the present animation finishes, so the guard
   // must be held until the webview confirms it loaded / failed / closed.
-  const clearGuard = (presented = false) => {
+  const clearGuard = (failure?: MiniAppLaunchFailure) => {
     if (guardCleared)
       return
     guardCleared = true
+    const presented = !failure
     cancelOpening = null
     wasPresented = presented
     // iOS emits browserPageLoaded as the animated present starts and has no event for
@@ -180,23 +183,28 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
     pageLoadedHandle = null
     void pageErrorHandle?.remove()
     pageErrorHandle = null
-    if (presented)
+    if (failure) {
+      const name = useMiniAppCatalog().listings.find(app => normalizeMiniAppUrl(app.url) === targetUrl)?.name
+      trackDAppLaunchFailed({ name, source: options.source, reason: failure, duration_ms: Date.now() - startedAt })
+    }
+    else {
       options.onPresented?.()
+    }
   }
 
-  const failLaunch = (reason: string) => {
+  const failLaunch = (reason: MiniAppLaunchFailure) => {
     logger.warn('Mini App launch failed:', reason, targetUrl)
-    clearGuard()
+    clearGuard(reason)
     toast.setToast({ message: LAUNCH_FAILED_TOAST, type: 'error' })
     void closeActiveMiniApp().catch(() => host?.destroy())
   }
 
   cancelOpening = () => {
     logger.log('Mini App launch cancelled:', targetUrl)
-    clearGuard()
+    clearGuard('cancelled')
     void closeActiveMiniApp().catch(() => host?.destroy())
   }
-  watchdog = setTimeout(failLaunch, 15_000, 'timed out')
+  watchdog = setTimeout(failLaunch, 15_000, 'timeout')
 
   try {
     // Close without animation: on iOS an animated dismiss still runs after close()
@@ -259,7 +267,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
       await hostRef.destroy()
       await ScreenOrientation.lock({ orientation: 'portrait' })
       await h.remove()
-      clearGuard()
+      clearGuard('closed')
       if (wasPresented)
         options.onReturn?.()
     })
@@ -271,14 +279,14 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
     let pageLoaded = false
     const clearGuardWhenPresented = () => {
       if (opened && pageLoaded)
-        clearGuard(true)
+        clearGuard()
     }
     pageLoadedHandle = await InAppBrowser.addListener('browserPageLoaded', () => {
       pageLoaded = true
       clearGuardWhenPresented()
     })
     pageErrorHandle = await InAppBrowser.addListener('pageLoadError', () => {
-      failLaunch('page load error')
+      failLaunch('load_error')
     })
 
     // Keyboard must be hidden before present so the webview isn't sized to the
@@ -331,7 +339,7 @@ export async function launchMiniApp(options: LaunchMiniAppOptions): Promise<void
     // rejection surfaced here (Android rejects openWebView on main-frame errors).
     const alreadyHandled = guardCleared
     logger.error('Failed to open mini-app:', err)
-    clearGuard()
+    clearGuard(openCalled ? 'load_error' : 'setup_error')
     if (!alreadyHandled) {
       toast.setToast({ message: LAUNCH_FAILED_TOAST, type: 'error' })
       // A rejected openWebView leaves the not-yet-shown dialog alive on Android;

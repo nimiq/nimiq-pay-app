@@ -587,7 +587,8 @@ function search() {
 }
 
 function viewAdded() {
-  library.page = toast.value ? library.pageOf(toast.value.item.id) : library.page
+  if (toast.value)
+    library.show(library.pageOf(toast.value.item.id), 'catalog')
   void closeModal()
 }
 

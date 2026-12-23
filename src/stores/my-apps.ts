@@ -43,6 +43,7 @@ export const CATALOG = 'catalog'
 export const COLUMNS = 4
 export const ROWS = 6
 export type Source = 'my_apps' | 'catalog_tile' | 'hero' | 'rail' | 'search' | 'see_all' | 'detail' | 'recent' | 'keep_close'
+export type MyAppsEntryPoint = 'swipe' | 'footer' | 'catalog'
 export type MyAppsMetric
   = | { event: 'open' | 'add' | 'remove', appId: string, source: Source }
     | { event: 'search', hasResults: boolean }
@@ -502,6 +503,20 @@ export const useMyApps = defineStore('my-apps', () => {
     return landed
   }
 
+  function show(target: number, entry: MyAppsEntryPoint) {
+    if (target && !page.value) {
+      trackMyAppsMetric({
+        event: 'viewed',
+        entry,
+        appCount: saved.value.length,
+        pageCount: pages.value.filter(page => page.length).length,
+        bigCount: entries.value.filter(({ app, size }) => app && size !== 'icon').length,
+        catalogSize: library.value.size,
+      })
+    }
+    page.value = target
+  }
+
   function arrangement() {
     return library.value.shortcuts.map(item => ({ ...item }))
   }
@@ -622,7 +637,7 @@ export const useMyApps = defineStore('my-apps', () => {
     void flush()
   })
 
-  return { groupLabels, tabLabels, money, opened, trending, topOpened, page, arrival, pages, entries, pageOf, kind, adds: computed(() => grid.value.adds), fits, storageError, retryStorage, ready, saved, picks, promos, popular, stats, listings, size: computed(() => library.value.size), toggle, resize, move, moveNear, shift, arrangement, restore, persist, metric, endSession }
+  return { groupLabels, tabLabels, money, opened, trending, topOpened, page, arrival, pages, entries, pageOf, kind, adds: computed(() => grid.value.adds), fits, storageError, retryStorage, ready, saved, picks, promos, popular, stats, listings, size: computed(() => library.value.size), toggle, resize, move, moveNear, shift, show, arrangement, restore, persist, metric, endSession }
 })
 
 export function sizeLabel(size: TileSize) {
