@@ -5,7 +5,7 @@ import { sha256Hex } from '@/lib/crypto'
 // would break the "same device + same mini app = same ID" guarantee. SHA-256
 // wraps the raw deviceId so mini apps cannot cross-correlate or reverse it.
 let deviceIdPromise: Promise<string> | null = null
-function getDeviceIdentifier(): Promise<string> {
+export function getDeviceIdentifier(): Promise<string> {
   deviceIdPromise ??= Device.getId().then(({ identifier }) => identifier)
   return deviceIdPromise
 }

@@ -1,79 +1,100 @@
 <script setup lang="ts">
 import type { MiniAppMenuContext, RowDApp } from '@/stores/mini-apps'
 import { IonSkeletonText } from '@ionic/vue'
-import { useIntersectionObserver } from '@vueuse/core'
 import { motion } from 'motion-v'
-import { ref } from 'vue'
-import HorizontalEllipsisIcon from '@/components/icons/horizontal-ellipsis.vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import LoadingSpinnerIcon from '@/components/icons/loading-spinner.vue'
+import MiniAppIcon from '@/components/MiniAppIcon.vue'
+import MiniAppSaveCount from '@/components/MiniAppSaveCount.vue'
 import MiniAppTypeBadge from '@/components/MiniAppTypeBadge.vue'
-import { applyIconFallback } from '@/lib/mini-app-icons'
+import { vHold } from '@/composables/hold'
 import { useMiniApps } from '@/stores/mini-apps'
 
 const props = withDefaults(defineProps<{
   dapp: RowDApp
   opening?: boolean
   disabled?: boolean
-  removable?: boolean
-  tappable?: boolean
   descriptionLoading?: boolean
   buttonTestid?: string
   subtitleTestid?: string
   iconLoadingTestid?: string
-  menuTestid?: string
+  catalog?: boolean
+  play?: boolean
+  featured?: boolean
+  saves?: number
+  saved?: boolean
+  highlight?: string
 }>(), {
   opening: false,
   disabled: false,
-  removable: false,
-  tappable: true,
   descriptionLoading: false,
 })
 
 const emit = defineEmits<{
   (e: 'open'): void
+  (e: 'details'): void
   (e: 'menu', context: MiniAppMenuContext): void
 }>()
 
 function onMenu() {
+  if (props.disabled)
+    return
   emit('menu', {
     app: { name: props.dapp.name, url: props.dapp.url, icon: props.dapp.icon },
-    reportUrl: useMiniApps().getMiniAppReportUrl(props.dapp.url),
-    removable: props.removable,
+    anchor: rootEl.value!.getBoundingClientRect(),
   })
 }
 
+const matchIndex = computed(() => props.highlight ? props.dapp.name.toLowerCase().indexOf(props.highlight.toLowerCase()) : -1)
 const rootEl = ref<HTMLElement>()
-const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
-  if (entry?.isIntersecting) {
-    void useMiniApps().ensureBestIcon(props.dapp.url)
-    stop()
-  }
-})
+const iconLoaded = ref(false)
+onMounted(() => observeIcon(rootEl.value!, () => void useMiniApps().ensureBestIcon(props.dapp.url)))
+onBeforeUnmount(() => iconObserver?.unobserve(rootEl.value!))
+</script>
+
+<script lang="ts">
+const iconRequests = new WeakMap<Element, () => void>()
+let iconObserver: IntersectionObserver | undefined
+
+function observeIcon(element: Element, request: () => void) {
+  iconObserver ??= typeof IntersectionObserver === 'undefined'
+    ? undefined
+    : new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting)
+            continue
+          iconRequests.get(entry.target)?.()
+          iconObserver?.unobserve(entry.target)
+        }
+      })
+  iconRequests.set(element, request)
+  iconObserver?.observe(element)
+}
 </script>
 
 <template>
-  <div ref="rootEl" class="flex items-center gap-3">
-    <component
-      :is="tappable ? 'button' : 'div'"
-      :type="tappable ? 'button' : undefined"
+  <div ref="rootEl" v-hold="onMenu" class="app-row flex items-center gap-3">
+    <button
+      type="button"
       :data-testid="buttonTestid"
-      class="flex items-center gap-3 flex-1 min-w-0 text-left transition-opacity select-none"
-      :class="{ 'opacity-50': disabled, 'cursor-not-allowed': tappable && disabled }"
-      :disabled="tappable && disabled"
-      @click="tappable && emit('open')"
+      class="flex items-center gap-3 flex-1 min-w-0 text-left transition-[opacity,scale] select-none"
+      :class="{ 'opacity-50 cursor-not-allowed': disabled }"
+      :disabled="disabled"
+      @click="catalog ? emit('details') : emit('open')"
     >
-      <div class="relative w-14 h-14 shrink-0">
-        <img
+      <div class="relative shrink-0" :class="featured ? 'w-[72px] h-[72px]' : 'w-14 h-14'">
+        <IonSkeletonText v-if="!iconLoaded" :animated="true" class="absolute inset-0 m-0 size-full rounded-2xl" />
+        <MiniAppIcon
           :src="dapp.icon"
+          :url="dapp.url"
           :alt="dapp.name"
-          class="w-14 h-14 rounded-full object-contain bg-white/10 p-1 transition-opacity pointer-events-none"
-          :class="{ 'opacity-40': opening }"
+          class="w-full h-full rounded-2xl object-contain bg-white outline outline-1 -outline-offset-1 outline-space/[0.06] transition-opacity pointer-events-none"
+          :class="{ 'opacity-40': opening, 'opacity-0': !iconLoaded }"
           draggable="false"
           loading="lazy"
           decoding="async"
-          referrerpolicy="no-referrer"
-          @error="applyIconFallback($event, dapp.url)"
-        >
+          @load="iconLoaded = true"
+        />
         <motion.div
           v-if="opening"
           :data-testid="iconLoadingTestid"
@@ -87,32 +108,40 @@ const { stop } = useIntersectionObserver(rootEl, ([entry]) => {
         <MiniAppTypeBadge v-if="dapp.type" :type="dapp.type" />
       </div>
       <div class="flex flex-col min-w-0">
-        <span class="font-bold text-base">{{ dapp.name }}</span>
+        <span class="font-bold truncate" :class="featured ? 'text-lg' : 'text-base'">
+          <template v-if="highlight && matchIndex >= 0">
+            {{ dapp.name.slice(0, matchIndex) }}<span class="text-sky">{{ dapp.name.slice(matchIndex, matchIndex + highlight.length) }}</span>{{ dapp.name.slice(matchIndex + highlight.length) }}
+          </template>
+          <template v-else>{{ dapp.name }}</template>
+        </span>
         <IonSkeletonText v-if="descriptionLoading" :animated="true" class="h-4 w-3/4 rounded" />
-        <motion.span
+        <span
           v-else
           :key="dapp.description || dapp.url"
           :data-testid="subtitleTestid"
-          class="text-sm text-space/50 truncate"
-          :initial="{ opacity: 0, y: 4 }"
-          :animate="{ opacity: 1, y: 0 }"
-          :transition="{ duration: 0.16, ease: 'easeOut' }"
+          class="subtitle text-sm text-space/50 truncate"
         >
-          {{ dapp.description || dapp.url }}
-        </motion.span>
+          <template v-if="saves !== undefined">
+            <MiniAppSaveCount :count="saves" :saved="saved" /> ·
+          </template>{{ dapp.description || dapp.url }}
+        </span>
       </div>
-    </component>
+    </button>
 
     <button
-      type="button"
-      :data-testid="menuTestid"
+      v-if="catalog" :data-testid="`open-${buttonTestid}`" type="button"
+      :aria-label="$t('Open {name}', { name: dapp.name })"
       :disabled="disabled"
-      aria-haspopup="menu"
-      :aria-label="`More actions for ${dapp.name}`"
-      class="shrink-0 -mr-2 grid place-items-center w-11 h-11 rounded-full text-space/40 transition-colors active:bg-space/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky disabled:opacity-40"
-      @click.stop="onMenu"
+      class="rounded-full py-1.5 px-4 text-[15px] leading-5 font-bold"
+      :class="featured ? 'text-white bg-sky' : 'text-sky bg-space/5'"
+      @click="emit('open')"
     >
-      <HorizontalEllipsisIcon class="w-5 h-[5px]" />
+      {{ play ? $t('Play') : $t('Open') }}
     </button>
   </div>
 </template>
+
+<style scoped>
+.subtitle { animation: subtitle-in 0.16s ease-out; }
+@keyframes subtitle-in { from { opacity: 0; transform: translateY(4px); } }
+</style>

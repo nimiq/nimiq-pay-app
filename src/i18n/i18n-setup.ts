@@ -48,6 +48,11 @@ export const i18nRegistration = createI18n({
 })
 export const i18n = i18nRegistration.global
 
+// webpack-i18n-tools has no msgctxt, so labels that need their own translation carry a " (context)" tag in the msgid.
+export function withoutContext(text: string) {
+  return text.replace(/ \([^)]*\)$/, '')
+}
+
 if (import.meta.env.PROD)
   // trick to not show numbers instead of string before language is loaded
   i18n.missing = (locale: string, key: string) => /^\d+$/.test(key) ? '' : key

@@ -59,6 +59,7 @@ Common mistakes, gotchas, and confusion points in this project. If something sur
 
 - Ionic mounts modal contents before presenting the overlay. In `onMounted`, find the owning `ion-modal` from the component's DOM; `modalController.getTop()` excludes that still-hidden overlay and can return an underlying modal.
 - Ionic 8.8 sets `--ion-safe-area-top: 0px` on sheet modals and puts the root value in `--ion-modal-offset-top`. Heights computed on or inside a sheet must use `var(--ion-modal-offset-top, var(--ion-safe-area-top))`: plain `var(--ion-safe-area-top)` reads 0, so the sheet grows under the status bar or its content runs off the bottom (APP-328).
+- On iOS, adding or removing a direct child of `IonContent` cancels an in-progress touch scroll in any sibling scroller (`overflow-y: auto`). The finger keeps moving, but the page stops until the user lifts it. Android is unaffected. Keep one static wrapper as the only child of `IonContent`, and mount transient UI inside it (`v-if` bars, notices, `AnimatePresence` children); see `MiniAppsModal.vue`. motion-v `AnimatePresence` in its default sync mode (Vue `TransitionGroup`) appends a hidden clone of its child to the parent on every update, so it counts as a child change too.
 - Sibling blocks of the same currency: wrap in one `<template v-if="asset === Asset.USDT">` / `<template v-if="asset === Asset.NIM">` instead of repeating the condition per block.
 - Reuse existing components before creating new ones.
 - `Flow.vue` keeps visited steps mounted in `historyStack`. When wiring step handlers (`done`, `select`, `skip`, `back`, `navigateTo`), always validate the emitting step is still the active step before changing flow state.
@@ -127,6 +128,10 @@ When adding a new currency to the `Fiat` enum in `src/stores/app.ts`, the same v
 
 Release uses `proguard-android-optimize.txt`. With optimization on, R8 folds reads of annotation types that no rule keeps to `null`. Capacitor's `PluginHandle.getPluginAnnotation()` then returns null and `checkPermissions` crashes with an NPE. `android/app/proguard-rules.pro` keeps the Capacitor annotation interfaces; don't remove them. After R8 rule or plugin changes, install a release build and exercise permission flows (push toggle, biometrics, camera). Debug builds are not minified and won't show this.
 
+## Android back gesture
+
+- `SystemGestures.setExclusionRects` keeps the back gesture off the My Apps resize handles. The test Xiaomi (HyperOS 1, Android 13) draws its own strip over the lower 60% of each side edge, 54 physical pixels wide, and ignores exclusion rects. Test this on an emulator with gesture navigation.
+
 ## OTA updates
 
 - `set()` keeps any bundle the auto-update staged, and that bundle replaces the manual install on next background. Call `next()` with the same id first.
@@ -134,7 +139,7 @@ Release uses `proguard-android-optimize.txt`. With optimization on, R8 folds rea
 
 ## CSS — teleported/portaled elements
 
-Anything teleported/portaled to `document.body` (Vue `<Teleport>`, Reka UI `DialogPortal`, etc.) renders invisible by default: `src/theme/variables.css` has `body>div:not(#app) { z-index: -100 }` (keeps the camera-preview web video behind the app), and the `:not(#app)` gives it id-level specificity that beats any utility class like `z-[99999]`. Set the z-index via inline `style` on the portaled element instead (inline wins; the rule has no `!important`) — see `MiniAppActionsSheet.vue`. Don't widen or delete the camera rule.
+Anything teleported/portaled to `document.body` (Vue `<Teleport>`, Reka UI `DialogPortal`, etc.) renders invisible by default: `src/theme/variables.css` has `body>div:not(#app) { z-index: -100 }` (keeps the camera-preview web video behind the app), and the `:not(#app)` gives it id-level specificity that beats any utility class like `z-[99999]`. Set the z-index via inline `style` on the portaled element instead (inline wins; the rule has no `!important`) — see `MiniAppLaunchSplash.vue`. Don't widen or delete the camera rule.
 
 ## Debugging on device
 

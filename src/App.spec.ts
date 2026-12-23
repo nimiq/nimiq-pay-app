@@ -26,7 +26,7 @@ vi.mock('@capacitor/app', () => ({
     minimizeApp,
   },
 }))
-vi.mock('@capacitor/core', () => ({ SystemBars: {}, SystemBarsStyle: {} }))
+vi.mock('@capacitor/core', () => ({ Capacitor: { isPluginAvailable: () => false }, registerPlugin: () => ({}), SystemBars: {}, SystemBarsStyle: {} }))
 vi.mock('@capacitor/screen-orientation', () => ({ ScreenOrientation: {} }))
 vi.mock('@capacitor/status-bar', () => ({ StatusBar: {}, Style: {} }))
 vi.mock('@capawesome/capacitor-android-edge-to-edge-support', () => ({ EdgeToEdge: {} }))

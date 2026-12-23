@@ -103,6 +103,17 @@
   --slide-left-distance: 200px;
 }
 
+:where(.tactile) button {
+  transition: scale .2s ease-out;
+}
+.tactile button:active:not(:disabled) {
+  scale: .96;
+  transition-duration: 80ms;
+}
+.tactile button.round:active:not(:disabled) {
+  scale: .82;
+}
+
 .fade-enter-active, .fade-leave-active {
   transition: opacity .5s;
 }

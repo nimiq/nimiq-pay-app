@@ -8,9 +8,12 @@ import {
   reportCriticalError,
   startPaymentAnalytics,
   trackAppOpened,
+  trackDAppLaunchFailed,
   trackDeepLinkReplayedAfterUnlock,
   trackFeatureOpened,
   trackFundsBlocked,
+  trackMiniAppCatalogLoadFailed,
+  trackMyAppsMetric,
   trackPaymentFailed,
   trackPaymentUnknown,
   trackSwapFailed,
@@ -328,6 +331,34 @@ describe('core analytics events', () => {
         channel: 'modal',
       },
     })
+  })
+
+  it('captures My Apps events with snake_case properties', () => {
+    trackMyAppsMetric({ event: 'impression', appId: 'nimiq/nimshop', railId: 'play_earn', position: 2 })
+    trackMyAppsMetric({ event: 'first_session_end', added: true, firstAddSource: 'hero' })
+    trackMyAppsMetric({ event: 'layout_changed', action: 'reorder', appId: 'nimiq/nimshop' })
+
+    expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
+      { event: 'my_apps_impression', properties: { app_id: 'nimiq/nimshop', rail_id: 'play_earn', position: 2 } },
+      { event: 'my_apps_first_session_end', properties: { added: true, first_add_source: 'hero' } },
+      { event: 'my_apps_layout_changed', properties: { action: 'reorder', app_id: 'nimiq/nimshop' } },
+    ])
+  })
+
+  it('captures My Apps visits, blocked resizes and Mini App failures', () => {
+    trackMyAppsMetric({ event: 'viewed', entry: 'swipe', appCount: 8, pageCount: 2, bigCount: 1, catalogSize: 'large' })
+    trackMyAppsMetric({ event: 'resize_blocked', appId: 'nimiq/nimshop', limit: 'full', size: 'large' })
+    trackDAppLaunchFailed({ name: 'Uniswap', source: 'my_apps', reason: 'timeout', duration_ms: 15_000 })
+    trackDAppLaunchFailed({ source: 'search', reason: 'load_error', duration_ms: 900 })
+    trackMiniAppCatalogLoadFailed({ status: 503, has_saved_catalog: true })
+
+    expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
+      { event: 'my_apps_viewed', properties: { entry: 'swipe', app_count: 8, page_count: 2, big_count: 1, catalog_size: 'large' } },
+      { event: 'my_apps_resize_blocked', properties: { app_id: 'nimiq/nimshop', limit: 'full', size: 'large' } },
+      { event: 'miniapp_launch_failed', properties: { dapp_name: 'Uniswap', source: 'my_apps', reason: 'timeout', duration_ms: 15_000 } },
+      { event: 'miniapp_launch_failed', properties: { source: 'search', reason: 'load_error', duration_ms: 900 } },
+      { event: 'miniapp_catalog_load_failed', properties: { status: 503, has_saved_catalog: true } },
+    ])
   })
 
   it('captures wallet lifecycle events with the expected payloads', () => {

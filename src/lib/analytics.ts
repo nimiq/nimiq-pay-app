@@ -1,5 +1,6 @@
 import type { TypedDataFundsAccessKind } from '@/composables/useMiniAppHost'
 import type { CplRecipientCheck, StepName } from '@/lib/flows/steps.types'
+import type { MyAppsEntryPoint, MyAppsMetric, TileSize } from '@/stores/my-apps'
 import type { TargetedRemoteSignerRecoveryResult } from '@/stores/sync/remote-signers'
 import type { PaymentMethod, Rail, TransactionSendResult, UserReceiptTransaction } from '@/types/transactions'
 import { Device } from '@capacitor/device'
@@ -27,7 +28,7 @@ export function reportCriticalError(error: unknown, context?: Record<string, unk
   reportException(err, { message: err.message, name: err.name, properties: context })
 }
 
-export type DAppOpenSource = 'featured' | 'recent' | 'search' | 'deeplink' | 'competition' | 'resume'
+export type DAppOpenSource = 'my_apps' | 'featured' | 'recent' | 'search' | 'deeplink' | 'resume'
 
 export type AppOpenSource = 'cold_start' | 'resume'
 
@@ -350,8 +351,29 @@ export type Web3RequestType
     | `nimiq_staking_${string}`
     | 'request_device_identifier'
 
+type MyAppsPostHogMetric
+  = | MyAppsMetric
+    | { event: 'detail_viewed', appId: string }
+    | { event: 'layout_changed', action: 'reorder' | 'resize', appId: string, size?: TileSize }
+    | { event: 'viewed', entry: MyAppsEntryPoint, appCount: number, pageCount: number, bigCount: number, catalogSize: TileSize }
+    | { event: 'resize_blocked', appId: string, limit: 'full' | 'max', size?: TileSize }
+
+export function trackMyAppsMetric({ event, ...props }: MyAppsPostHogMetric): void {
+  capture(`my_apps_${event}`, Object.fromEntries(Object.entries(props).flatMap(([key, value]) => value === undefined ? [] : [[key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`), value]])))
+}
+
 export function trackDAppOpened(url: string, name: string, source: DAppOpenSource): void {
   capture('miniapp_opened', { dapp_url: url, dapp_name: name, source })
+}
+
+export type MiniAppLaunchFailure = 'load_error' | 'setup_error' | 'timeout' | 'cancelled' | 'closed'
+
+export function trackDAppLaunchFailed({ name, ...props }: { name?: string, source: DAppOpenSource, reason: MiniAppLaunchFailure, duration_ms: number }): void {
+  capture('miniapp_launch_failed', { ...props, ...(name ? { dapp_name: name } : {}) })
+}
+
+export function trackMiniAppCatalogLoadFailed(props: { status?: number, has_saved_catalog: boolean }): void {
+  capture('miniapp_catalog_load_failed', props)
 }
 
 export function trackDAppSheetHeld(url: string, name: string, requestType: string, heldMs: number, presented: boolean): void {

@@ -3,12 +3,10 @@ import { Preferences } from '@capacitor/preferences'
 import { defineStore } from 'pinia'
 import * as v from 'valibot'
 import { computed, ref, shallowRef } from 'vue'
-import { getFaviconUrl } from '@/lib/site-metadata'
+import { trackMiniAppCatalogLoadFailed } from '@/lib/analytics'
 
 const CATALOG_URL = 'https://raw.githubusercontent.com/nimiq/awesome/main/src/data/dist/nimiq-mini-app-catalog.json'
 const CACHE_KEY = 'miniAppsCatalogV1'
-
-export type CompetitionPricing = 'Free' | 'Freemium' | 'Paid'
 
 export interface CompetitionMiniApp {
   cycle: string
@@ -16,21 +14,22 @@ export interface CompetitionMiniApp {
   category: string
   tagline: string
   description: string
-  pricing?: CompetitionPricing
   url: string
-  repositoryUrl?: string
-  videoUrl?: string
-  icon: string
   thumbnail?: string
   screenshots: string[]
   githubLogin?: string
   xAccount?: string
-  teamName?: string
-  teamMembers: string[]
   submittedAt?: string
+  award?: string
 }
 
-const catalogSchema = v.object({ version: v.literal(1), apps: v.array(v.unknown()) })
+const catalogSchema = v.object({ version: v.literal(1), apps: v.array(v.unknown()), collections: v.fallback(v.array(v.unknown()), []) })
+const collectionSchema = v.object({
+  id: v.pipe(v.string(), v.nonEmpty()),
+  title: v.pipe(v.string(), v.trim(), v.nonEmpty()),
+  description: v.string(),
+  apps: v.array(v.string()),
+})
 const httpsUrl = v.pipe(v.string(), v.url(), v.startsWith('https://'))
 const catalogEntry = v.object({
   id: v.pipe(v.string(), v.nonEmpty()),
@@ -54,17 +53,18 @@ const catalogEntry = v.object({
   submissions: v.array(v.unknown()),
 })
 
-type Listing = Omit<v.InferOutput<typeof catalogEntry>, 'submissions'> & {
+export type Listing = Omit<v.InferOutput<typeof catalogEntry>, 'submissions'> & {
   submissions: CompetitionMiniApp[]
 }
+
+export type Collection = v.InferOutput<typeof collectionSchema>
 
 interface MiniAppCatalog {
   listings: Listing[]
-  submissions: CompetitionMiniApp[]
+  collections: Collection[]
 }
 
 const CYCLE_RE = /^cycle(\d+)$/
-const PRICING = new Set<CompetitionPricing>(['Free', 'Freemium', 'Paid'])
 
 function stringValue(value: unknown): string | undefined {
   if (typeof value !== 'string')
@@ -91,10 +91,6 @@ function isoDate(value: unknown): string | undefined {
   return raw && !Number.isNaN(Date.parse(raw)) ? raw : undefined
 }
 
-function stringArray(value: unknown): string[] {
-  return Array.isArray(value) ? value.map(stringValue).filter((item): item is string => !!item) : []
-}
-
 function urlArray(value: unknown): string[] {
   return Array.isArray(value) ? value.map(httpUrl).filter((item): item is string => !!item) : []
 }
@@ -114,27 +110,19 @@ function parseCompetitionApp(value: unknown): CompetitionMiniApp | undefined {
   if (!cycle || !CYCLE_RE.test(cycle) || !name || !category || !tagline || !description || !url?.startsWith('https:'))
     return undefined
 
-  const pricing = stringValue(item.pricing)
-  const icon = httpUrl(item.icon) ?? getFaviconUrl(url)
-
   return {
     cycle,
     name,
     category,
     tagline,
     description,
-    pricing: pricing && PRICING.has(pricing as CompetitionPricing) ? pricing as CompetitionPricing : undefined,
     url,
-    repositoryUrl: httpUrl(item.source),
-    videoUrl: httpUrl(item.video),
-    icon,
     thumbnail: httpUrl(item.thumbnail),
     screenshots: urlArray(item.screenshots),
     githubLogin: stringValue(item.login),
     xAccount: stringValue(item.xAccount),
-    teamName: stringValue(item.teamName),
-    teamMembers: stringArray(item.teamMembers),
     submittedAt: isoDate(item.submittedAt),
+    award: item.award && typeof item.award === 'object' ? stringValue((item.award as Record<string, unknown>).title) : undefined,
   }
 }
 
@@ -144,15 +132,12 @@ export function parseMiniAppCatalog(value: unknown): MiniAppCatalog | undefined 
     return undefined
 
   const listings: Listing[] = []
-  const submissions: CompetitionMiniApp[] = []
   for (const entry of parsed.output.apps) {
     const result = v.safeParse(catalogEntry, entry)
     if (!result.success)
       continue
     const app = result.output
     const entries = app.submissions.map(parseCompetitionApp).filter(item => item !== undefined)
-    submissions.push(...entries)
-
     if (app.availability !== 'listed' && app.availability !== 'reachable')
       continue
     if (!v.is(httpsUrl, app.url))
@@ -167,9 +152,17 @@ export function parseMiniAppCatalog(value: unknown): MiniAppCatalog | undefined 
     listings.push({ ...app, submissions: entries })
   }
 
-  if (!listings.length && !submissions.length)
+  if (!listings.length)
     return undefined
-  return { listings, submissions }
+  const collectionIds = new Set<string>()
+  const collections = parsed.output.collections.flatMap((item) => {
+    const result = v.safeParse(collectionSchema, item)
+    if (!result.success || collectionIds.has(result.output.id))
+      return []
+    collectionIds.add(result.output.id)
+    return [result.output]
+  })
+  return { listings, collections }
 }
 
 export function competitionCycleNumber(cycle: string): number {
@@ -177,11 +170,10 @@ export function competitionCycleNumber(cycle: string): number {
 }
 
 export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
-  const cached = shallowRef<MiniAppCatalog>({ listings: [], submissions: [] })
+  const cached = shallowRef<MiniAppCatalog>({ listings: [], collections: [] })
   const fresh = shallowRef<MiniAppCatalog>()
   const catalog = computed(() => fresh.value ?? cached.value)
   const isLoading = ref(false)
-  const hasLoaded = ref(false)
   const hasRefreshError = ref(false)
   let loadingPromise: Promise<void> | undefined
 
@@ -194,26 +186,16 @@ export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
       return
     }
 
-    const [list, competition] = await Promise.all([
-      Preferences.get({ key: 'miniAppsRemoteList' }),
-      Preferences.get({ key: 'miniAppsCompetitionFeed' }),
-    ])
+    const list = await Preferences.get({ key: 'miniAppsRemoteList' })
     const legacy = list.value ? JSON.parse(list.value) : []
-    const submissions = competition.value ? JSON.parse(competition.value).apps : []
     cached.value = {
       listings: legacy.map((app: Listing) => ({ ...app, id: `${app.type}/${app.slug}`, availability: 'listed', submissions: [] })),
-      submissions: Array.isArray(submissions) ? submissions : [],
+      collections: [],
     }
   }).catch(() => {})
 
   const listings = computed(() => catalog.value.listings)
-  const submissions = computed(() => catalog.value.submissions)
-  const cycles = computed(() => [...new Set(submissions.value.map(app => app.cycle))]
-    .sort((a, b) => competitionCycleNumber(b) - competitionCycleNumber(a)))
-  const newestCycle = computed(() => cycles.value[0])
-  const newestCycleApps = computed(() => newestCycle.value
-    ? submissions.value.filter(app => app.cycle === newestCycle.value)
-    : [])
+  const collections = computed(() => catalog.value.collections)
 
   async function load() {
     if (fresh.value)
@@ -224,6 +206,7 @@ export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
     loadingPromise = (async () => {
       isLoading.value = true
       hasRefreshError.value = false
+      let status: number | undefined
       try {
         const response = await CapacitorHttp.get({
           url: CATALOG_URL,
@@ -232,6 +215,7 @@ export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
           connectTimeout: 5000,
           responseType: 'json',
         })
+        status = response.status
         const parsed = response.status >= 200 && response.status < 300
           ? parseMiniAppCatalog(response.data)
           : undefined
@@ -243,10 +227,10 @@ export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
       }
       catch {
         hasRefreshError.value = true
+        trackMiniAppCatalogLoadFailed({ status, has_saved_catalog: listings.value.length > 0 })
       }
       finally {
         isLoading.value = false
-        hasLoaded.value = true
       }
     })()
 
@@ -260,12 +244,8 @@ export const useMiniAppCatalog = defineStore('mini-app-catalog', () => {
 
   return {
     listings,
-    submissions,
-    cycles,
-    newestCycle,
-    newestCycleApps,
+    collections,
     isLoading,
-    hasLoaded,
     hasRefreshError,
     load,
   }
