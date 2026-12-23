@@ -455,6 +455,27 @@ export const useMyApps = defineStore('my-apps', () => {
     items.splice(index, 0, item)
   }
 
+  function moveNear(appId: string, column: number, row: number) {
+    const start = entries.value.find(entry => entry.id === appId)
+    if (!start)
+      return
+    const before = library.value.shortcuts
+    const distance = () => {
+      const entry = entries.value.find(item => item.id === appId)
+      return entry?.page === start.page ? Math.hypot(entry.column - column, entry.row - row) : Infinity
+    }
+    const current = distance()
+    let best = { order: before, distance: current }
+    for (const target of pages.value[start.page]) {
+      library.value.shortcuts = before.map(item => ({ ...item }))
+      move(appId, target.id)
+      const next = distance()
+      if (next < current && next <= best.distance)
+        best = { order: library.value.shortcuts, distance: next }
+    }
+    library.value.shortcuts = best.order
+  }
+
   function shift(appId: string, step: number) {
     const from = entries.value.find(entry => entry.id === appId)?.page
     const target = from === undefined ? undefined : pages.value[from + step]
@@ -592,7 +613,7 @@ export const useMyApps = defineStore('my-apps', () => {
     void flush()
   })
 
-  return { groupLabels, tabLabels, money, opened, trending, topOpened, page, arrival, pages, entries, pageOf, kind, adds: computed(() => grid.value.adds), fits, storageError, retryStorage, ready, saved, picks, promos, popular, stats, listings, size: computed(() => library.value.size), toggle, resize, move, shift, arrangement, restore, persist, metric, endSession }
+  return { groupLabels, tabLabels, money, opened, trending, topOpened, page, arrival, pages, entries, pageOf, kind, adds: computed(() => grid.value.adds), fits, storageError, retryStorage, ready, saved, picks, promos, popular, stats, listings, size: computed(() => library.value.size), toggle, resize, move, moveNear, shift, arrangement, restore, persist, metric, endSession }
 })
 
 export function sizeLabel(size: TileSize) {

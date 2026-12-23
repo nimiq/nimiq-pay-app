@@ -1,3 +1,4 @@
+import type { Listing } from '@/stores/mini-app-catalog'
 import type { Entry, TileSize } from '@/stores/my-apps'
 import { flushPromises, mount } from '@vue/test-utils'
 import { motionValue } from 'motion-v'
@@ -67,6 +68,72 @@ async function pickSize(wrapper: ReturnType<typeof mountMyApps>['wrapper'], labe
   await wrapper.findAll('.card .action').find(action => action.text() === 'Widgets')!.trigger('click')
   await wrapper.findAll('.preview').find(preview => preview.text().includes(label))!.trigger('click')
 }
+
+describe('my Apps drag', () => {
+  const app = { id: 'nimiq/app', name: 'App', url: 'https://example.com/', category: 'Games', logo: 'logo.svg', description: '', submissions: [] } as unknown as Listing
+
+  async function lift(size: TileSize, clientX: number, clientY: number) {
+    const { library, wrapper } = mountMyApps()
+    const entry: Entry = { id: app.id, app, size, page: 0, column: 0, row: 2, columns: dimensions[size][0], rows: dimensions[size][1] }
+    const drag = { arrangement: () => [], persist: vi.fn(), move: vi.fn(), moveNear: vi.fn(), toggle: vi.fn() }
+    Object.assign(library, { entries: [entry], pages: [[entry]], listings: new Map([[app.id, app]]), ...drag })
+    await flushPromises()
+    vi.advanceTimersByTime(100)
+    const target = wrapper.get(`[data-entry="${app.id}"]`).element
+    await touch(target, 'pointerdown', clientX, clientY)
+    vi.advanceTimersByTime(420)
+    const send = (type: string, x: number, y: number) => touch(wrapper.get('.library').element, type, x, y)
+    await send('pointermove', clientX, clientY - 20)
+    const overRemove = () => wrapper.get('.remove-zone').classes('over')
+    return { drag, wrapper, send, overRemove }
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    Element.prototype.setPointerCapture = vi.fn()
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.classList.contains('remove-zone') ? new DOMRect(140, 8, 120, 44) : new DOMRect(0, 73, 400, 600)
+    })
+    vi.spyOn(globalThis, 'getComputedStyle').mockReturnValue({ columnGap: '0px', rowGap: '0px', gridTemplateColumns: '100px 100px 100px 100px', gridTemplateRows: '100px 100px 100px 100px 100px 100px' } as CSSStyleDeclaration)
+    return () => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    }
+  })
+
+  it.each([
+    { grabbed: 'by its top edge', from: 280, to: 80 },
+    { grabbed: 'in the middle', from: 420, to: 220 },
+    { grabbed: 'in the middle and pushed past the top row', from: 420, to: 130 },
+  ])('moves a big card to the top row when held $grabbed', async ({ from, to }) => {
+    const { drag, wrapper, send, overRemove } = await lift('showcase', 200, from)
+    await send('pointermove', 200, to)
+    expect(overRemove()).toBe(false)
+    vi.advanceTimersByTime(160)
+    expect(drag.moveNear).toHaveBeenLastCalledWith(app.id, 0, 0)
+    await send('pointerup', 200, to)
+    expect(drag.toggle).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('removes a big card only when the finger is on Remove', async () => {
+    const { drag, wrapper, send, overRemove } = await lift('showcase', 200, 280)
+    await send('pointermove', 200, 53)
+    expect(overRemove()).toBe(false)
+    await send('pointermove', 200, 50)
+    expect(overRemove()).toBe(true)
+    await send('pointerup', 200, 50)
+    expect(drag.toggle).toHaveBeenCalledWith(app.id, 'my_apps')
+    wrapper.unmount()
+  })
+
+  it('keeps the wider Remove area for icons', async () => {
+    const { wrapper, send, overRemove } = await lift('icon', 50, 300)
+    await send('pointermove', 200, 90)
+    expect(overRemove()).toBe(true)
+    wrapper.unmount()
+  })
+})
 
 describe('my Apps resize mode', () => {
   beforeEach(() => {

@@ -327,14 +327,15 @@ function startDrag(event: PointerEvent) {
 
 function drag(event: PointerEvent) {
   const item = dragging.value!
-  if (trashing.value || !dragFrame)
+  const entry = draggedEntry.value
+  if (trashing.value || !dragFrame || !entry)
     return
   const { box, scroll, metrics } = dragFrame
   ghostX.set(event.clientX - box.left - item.dx)
   ghostY.set(event.clientY - box.top + scroll - item.dy)
   const zone = sectionElement.value?.querySelector('.remove-zone')?.getBoundingClientRect()
   overRemove.value = item.id !== CATALOG && !!zone
-    && Math.hypot(Math.max(zone.left - event.clientX, 0, event.clientX - zone.right), Math.max(zone.top - event.clientY, 0, event.clientY - zone.bottom)) < 40
+    && Math.hypot(Math.max(zone.left - event.clientX, 0, event.clientX - zone.right), Math.max(zone.top - event.clientY, 0, event.clientY - zone.bottom)) < (isIcon(entry) ? 40 : 1)
   const side = overRemove.value ? 0 : event.clientX < 28 ? -1 : event.clientX > window.innerWidth - 28 ? 1 : 0
   if (side !== edge) {
     clearTimeout(edgeTimer)
@@ -345,6 +346,17 @@ function drag(event: PointerEvent) {
   if (edge || overRemove.value) {
     clearTimeout(reorderTimer)
     lastTarget = undefined
+    return
+  }
+  if (!isIcon(entry)) {
+    const column = Math.max(0, Math.min(Math.round((event.clientX - item.dx - metrics.rect.left) / (metrics.width + metrics.gapX)), COLUMNS - entry.columns))
+    const row = Math.max(0, Math.min(Math.round((event.clientY - item.dy - metrics.rect.top) / (metrics.height + metrics.gapY)), ROWS - entry.rows))
+    const spot = `${column},${row}`
+    if (spot === lastTarget)
+      return
+    lastTarget = spot
+    clearTimeout(reorderTimer)
+    reorderTimer = setTimeout(() => library.moveNear(item.id, column, row), 160)
     return
   }
   const column = Math.floor((event.clientX - metrics.rect.left) / (metrics.width + metrics.gapX))
@@ -860,7 +872,7 @@ onBeforeUnmount(() => {
 
     <AnimatePresence>
       <motion.div
-        v-if="dragging" key="remove" class="remove-zone" :class="{ over: overRemove, stays: dragging.id === CATALOG }"
+        v-if="dragging" key="remove" class="remove-zone" :class="{ over: overRemove, stays: dragging.id === CATALOG, front: !trashing && draggedEntry && !isIcon(draggedEntry) }"
         :initial="app.showAnimations ? { opacity: 0, y: -12 } : false" :animate="{ opacity: 1, y: trashing === 'in' || trashing === 'closing' ? binDrop : 0, scale: trashing === 'closing' ? [1.08, 1.2, 1.04] : overRemove ? 1.08 : 1 }"
         :exit="app.showAnimations ? { opacity: 0, y: -12 } : undefined" :transition="transition"
       >
@@ -1057,6 +1069,7 @@ small { display: block; color: #1f234880; font-size: 13px; }
 .trash.open .lid { transform: translate(1px, -2px) rotate(28deg); }
 .remove-zone.over { background: #da334d; color: white; }
 .remove-zone.stays { color: #1f2348b3; }
+.remove-zone.front { z-index: 31; }
 .ghost { position: absolute; z-index: 30; top: 0; left: 0; pointer-events: none; }
 .toast { position: absolute; z-index: 20; bottom: 44px; left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 16px 15px 12px; border-radius: 20px; box-shadow: 0 12px 32px #1f23481c, 0 2px 6px #1f23480d; }
 .toast strong { font-size: 16px; }
