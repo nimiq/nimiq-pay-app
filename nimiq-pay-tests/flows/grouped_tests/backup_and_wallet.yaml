@@ -1,0 +1,23 @@
+appId: ${APP_ID}
+name: "Group: backup and wallet"
+
+tags:
+  - franciscoGroup
+  - quarantine
+
+---
+# One session and one wallet for the backup, home and wallet flows (subflows/start_wallet.yaml).
+# Order: the banner flows need a wallet without a backup, so backup_validation (completes it)
+# follows them; usdt_flow keeps USDT selected, so it comes last.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+- runFlow: ../../subflows/create_account.yaml
+- evalScript: ${output.sharedWallet = true}
+
+- runFlow: ../francisco_tests/recovery_words_banner.yaml
+- runFlow: ../francisco_tests/backup_account.yaml
+- runFlow: ../francisco_tests/cryptocity_points.yaml
+- runFlow: ../francisco_tests/logout.yaml
+- runFlow: ../francisco_tests/withdraw_nim_validation.yaml
+- runFlow: ../francisco_tests/backup_validation.yaml
+- runFlow: ../francisco_tests/wallet_import_roundtrip.yaml
+- runFlow: ../francisco_tests/usdt_flow.yaml

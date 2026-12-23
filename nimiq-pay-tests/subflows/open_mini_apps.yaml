@@ -1,0 +1,18 @@
+appId: ${APP_ID}
+---
+# Opens the Mini Apps sheet from home and leaves it at rest.
+# On iOS a tap made while the screen is changing can do nothing: WebKit logs "Single tap
+# recognized", but no click follows (right after home loads; returning_to_app_mini_apps,
+# 2026-12-14). Retry the open, as open_menu.yaml does. The tap is optional because a sheet that
+# opened late hides the button, and a retry would then fail on the tap alone. The Discover wait is
+# the real check.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.navigation.miniAppsBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.miniApps.discoverTitle}
+          timeout: 5000
+- waitForAnimationToEnd

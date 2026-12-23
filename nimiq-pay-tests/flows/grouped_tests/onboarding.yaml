@@ -1,0 +1,17 @@
+appId: ${APP_ID}
+name: "Group: onboarding"
+
+tags:
+  - franciscoGroup
+  - quarantine
+
+---
+# One BrowserStack session for the flows that start from a clean install: each still wipes the
+# app itself. testnet_new_wallet then reuses the last flow's wallet (subflows/start_wallet.yaml)
+# and comes last, as it switches it to testnet.
+- runFlow: ../francisco_tests/import_wrong_words.yaml
+- runFlow: ../francisco_tests/onboarding_pin_errors.yaml
+- runFlow: ../francisco_tests/create_account_and_return_to_account.yaml
+- runFlow: ../francisco_tests/create_new_account_with_pageObject.yaml
+- evalScript: ${output.sharedWallet = true}
+- runFlow: ../francisco_tests/testnet_new_wallet.yaml
