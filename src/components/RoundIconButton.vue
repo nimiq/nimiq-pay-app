@@ -11,5 +11,6 @@ defineProps<{ icon: string, label: string }>()
 </template>
 
 <style scoped>
-.round { display: grid; place-items: center; flex: none; border-radius: 50%; width: 40px; height: 40px; font-size: 20px; --ionicon-stroke-width: 48px; }
+.round { contain: layout; display: grid; place-items: center; flex: none; border-radius: 50%; width: 40px; height: 40px; font-size: 20px; --ionicon-stroke-width: 48px; }
+.round::before { content: ''; position: absolute; inset: -12%; border-radius: 50%; }
 </style>

@@ -117,7 +117,8 @@ function endSwipe(event: TouchEvent) {
 .hero-title strong { font-size: 44px; line-height: 1.05; letter-spacing: -0.02em; color: white; overflow-wrap: anywhere; }
 .meta { display: flex; align-items: center; gap: 4px; font-size: 14px; color: #ffffffa6; }
 .primary { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 12px 28px; border-radius: 30px; background: #0582ca; color: white; font-size: 17px; font-weight: 700; }
-.hero .round { width: 48px; height: 48px; font-size: 22px; background: #ffffff24; color: white; transition: scale .2s ease-out, background-color .2s ease-out, color .2s ease-out; }
+.hero .round { width: 48px; height: 48px; font-size: 22px; background: #ffffff24; color: white; }
+:where(.hero.animated) .round { transition: scale .2s ease-out, background-color .2s ease-out, color .2s ease-out; }
 .hero .round.kept { background: white; color: #ff6b3d; }
 .thumbs { display: flex; gap: 12px; margin-top: 8px; }
 .thumbs button { width: 56px; height: 56px; padding: 0; border-radius: 14px; overflow: hidden; opacity: .7; transition: opacity .2s ease-out, box-shadow .2s ease-out, transform .35s cubic-bezier(0.2,0,0,1), scale .2s ease-out; }
