@@ -239,7 +239,7 @@ pnpm release:browserstack                     # must print 3 "✅ Successfully u
 rm builds/android/NimiqPay-X.Y.Z.* builds/ios/NimiqPay-X.Y.Z.*
 ```
 
-`❌ Error uploading` lines contain BrowserStack credentials: never quote them in report, PR or issue, and tell `log-reader` the same. Fails again → **Blocked on me**.
+Fails again → **Blocked on me**.
 
 ## 10. Release PR
 

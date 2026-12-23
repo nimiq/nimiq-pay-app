@@ -13,13 +13,16 @@ afterEach(() => {
     rmSync(temporaryDirectory, { recursive: true, force: true })
 })
 
-it('passes shell metacharacters in checkout paths and credentials literally to curl', () => {
+const username = 'user-$(printf changed)'
+const accessKey = 'key-`printf changed`-"quoted"\\'
+
+function runUpload(fakeCurl) {
   temporaryDirectory = realpathSync(mkdtempSync(join(tmpdir(), 'browserstack-upload-')))
   const checkout = join(temporaryDirectory, 'checkout $(printf changed) \'quote\'')
   const scripts = join(checkout, 'scripts')
   const builds = join(checkout, 'builds/android')
   const binaries = join(temporaryDirectory, 'bin')
-  const capturedArgs = join(temporaryDirectory, 'args.json')
+  const captured = join(temporaryDirectory, 'curl.json')
   for (const directory of [scripts, builds, binaries])
     mkdirSync(directory, { recursive: true })
 
@@ -27,13 +30,8 @@ it('passes shell metacharacters in checkout paths and credentials literally to c
   writeFileSync(join(checkout, 'package.json'), JSON.stringify({ type: 'module', version: '1.0.0' }))
   const build = join(builds, 'NimiqPay-1.0.0.aab')
   writeFileSync(build, 'test build')
-  writeFileSync(join(binaries, 'curl'), `#!${process.execPath}
-require('node:fs').writeFileSync(process.env.TEST_CURL_ARGS, JSON.stringify(process.argv.slice(2)));
-process.stdout.write(JSON.stringify({ app_url: 'bs://test' }));
-`, { mode: 0o755 })
+  writeFileSync(join(binaries, 'curl'), `#!${process.execPath}\n${fakeCurl}`, { mode: 0o755 })
 
-  const username = 'user-$(printf changed)'
-  const accessKey = 'key-`printf changed`'
   const result = spawnSync(process.execPath, [join(scripts, 'browserstack-upload.js')], {
     encoding: 'utf8',
     env: {
@@ -41,15 +39,27 @@ process.stdout.write(JSON.stringify({ app_url: 'bs://test' }));
       PATH: [binaries, dirname(process.execPath), process.env.PATH].join(delimiter),
       BROWSERSTACK_USERNAME: username,
       BROWSERSTACK_ACCESS_KEY: accessKey,
-      TEST_CURL_ARGS: capturedArgs,
+      TEST_CURL_CAPTURE: captured,
     },
   })
 
+  return { result, build, captured }
+}
+
+it('passes shell metacharacters in checkout paths and credentials literally to curl', () => {
+  const { result, build, captured } = runUpload(`
+const fs = require('node:fs');
+fs.writeFileSync(process.env.TEST_CURL_CAPTURE, JSON.stringify({ args: process.argv.slice(2), config: fs.readFileSync(0, 'utf8') }));
+process.stdout.write(JSON.stringify({ app_url: 'bs://test' }));
+`)
+
   expect(result.status).toBe(0)
-  expect(existsSync(capturedArgs)).toBe(true)
-  expect(JSON.parse(readFileSync(capturedArgs, 'utf8'))).toEqual([
-    '-u',
-    `${username}:${accessKey}`,
+  expect(existsSync(captured)).toBe(true)
+  const { args, config } = JSON.parse(readFileSync(captured, 'utf8'))
+  expect(config).toBe('user = "user-$(printf changed):key-`printf changed`-\\"quoted\\"\\\\"\n')
+  expect(args).toEqual([
+    '-K',
+    '-',
     '-X',
     'POST',
     'https://api-cloud.browserstack.com/app-automate/upload',
@@ -59,4 +69,11 @@ process.stdout.write(JSON.stringify({ app_url: 'bs://test' }));
     'custom_id=NimiqPayAndroid',
   ])
   expect(result.stdout).toContain('Successfully uploaded NimiqPay-1.0.0.aab')
+})
+
+it('does not print credentials when an upload fails', () => {
+  const { result } = runUpload('process.exit(7)')
+
+  expect(result.stderr).toContain('Error uploading NimiqPay-1.0.0.aab')
+  expect(result.stdout + result.stderr).not.toContain('key-')
 })
