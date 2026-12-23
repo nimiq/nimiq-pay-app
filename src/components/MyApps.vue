@@ -6,7 +6,7 @@ import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { IonIcon, IonSkeletonText, useBackButton } from '@ionic/vue'
 import { createReusableTemplate, promiseTimeout, unrefElement, until, useIntervalFn, useTimeoutFn } from '@vueuse/core'
 import { add, card as cardIcon, chevronForward, grid, gridOutline, heart, heartOutline, search, server, trendingUp } from 'ionicons/icons'
-import { animate, AnimatePresence, motion, useMotionValue } from 'motion-v'
+import { animate, AnimatePresence, motion, useMotionValue, useTransform } from 'motion-v'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import CatalogWidgetSheet from '@/components/CatalogWidgetSheet.vue'
 import ArrowUpRightIcon from '@/components/icons/arrow-up-right.vue'
@@ -35,7 +35,13 @@ const [DefineEntry, ReuseEntry] = createReusableTemplate<{ entry: Entry }>()
 const openIcon = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><path class="ionicon-fill-none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" d="M1.3 8.7 8.7 1.3M3 1.3h5.7V7"/></svg>'
 const categoryIcons = { 'Pay': cardIcon, 'Save': server, 'Earn': trendingUp, 'Other apps': grid } as const
 const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] as const
-type Toast = { kind: 'removed', id: string, name: string, order: ReturnType<typeof library.arrangement>, layout: string } | { kind: 'resized', id: string, from: TileSize } | { kind: 'added', id: string }
+const sides = { left: 'w', top: 'n', right: 'e', bottom: 's' } as const
+type Box = Record<keyof typeof sides, number>
+const selectedScale = 0.95
+const frameGap = 10.5
+const iconFrameGap = 4
+const maxSizeSlack = 6
+type Toast = { kind: 'removed', id: string, name: string, order: ReturnType<typeof library.arrangement>, layout: string } | { kind: 'resized', id: typeof CATALOG, from: TileSize } | { kind: 'added', id: string }
 
 const selected = ref<string>()
 const card = ref(false)
@@ -50,8 +56,10 @@ const flightScale = useMotionValue(1)
 const flightOpacity = useMotionValue(1)
 const overRemove = ref(false)
 const trashing = ref<'aim' | 'in' | 'closing'>()
-const resizing = ref<{ id: string, handle: string, left: number, top: number, right: number, bottom: number, from: TileSize, metrics: NonNullable<ReturnType<typeof pageMetrics>>, wanted?: TileSize }>()
-const frame = ref<{ label: string, full: boolean, style: Record<string, string> }>()
+const resizing = ref<{ id: string, handle: string, left: number, top: number, right: number, bottom: number, from: TileSize, metrics: NonNullable<ReturnType<typeof pageMetrics>>, x: number, y: number, frame: Box, wanted?: TileSize, limit?: 'full' | 'max' }>()
+const frame = { left: useMotionValue(0), top: useMotionValue(0), right: useMotionValue(0), bottom: useMotionValue(0) }
+const frameWidth = useTransform(() => frame.right.get() - frame.left.get())
+const frameHeight = useTransform(() => frame.bottom.get() - frame.top.get())
 const toast = ref<Toast>()
 const section = ref()
 const sectionElement = computed(() => unrefElement(section) as HTMLElement | undefined)
@@ -62,17 +70,26 @@ let swipeStart: number | undefined
 const justAdded = ref<Listing>()
 const browsing = ref(false)
 const arriving = ref(new Set<string>())
-const landing = ref<string>()
 const launching = ref<{ app: Listing, icon: DOMRect }>()
 
 const layout = computed(() => library.pages.map(page => page.map(entry => entry.id).join()).join('|'))
 const selectedEntry = computed(() => library.entries.find(entry => entry.id === selected.value))
+const selectedRect = computed(() => selectedEntry.value && entryRect(selectedEntry.value, resizing.value?.metrics))
+const resizeShift = computed(() => {
+  const area = resizing.value
+  const rect = selectedRect.value
+  if (!area || !rect)
+    return { x: 0, y: 0 }
+  const page = area.metrics.rect
+  const left = area.handle.includes('w') ? area.right - rect.width : area.left
+  const top = area.handle.includes('n') ? area.bottom - rect.height : area.top
+  return {
+    x: Math.max(page.left, Math.min(left, page.right - rect.width)) - rect.left,
+    y: Math.max(page.top, Math.min(top, page.bottom - rect.height)) - rect.top,
+  }
+})
 const draggedEntry = computed(() => library.entries.find(entry => entry.id === dragging.value?.id))
 const toastApp = computed(() => toast.value && library.listings.get(toast.value.id))
-const resizedEntry = computed(() => {
-  const current = toast.value
-  return current?.kind === 'resized' ? library.entries.find(entry => entry.id === current.id) : undefined
-})
 const pick = computed(() => justAdded.value ?? library.promos[slide.value % library.promos.length])
 const badge = computed(() => {
   if (pick.value?.featured)
@@ -84,9 +101,11 @@ const wide = computed(() => tile.value[0] > 2)
 const groupCounts = computed(() => Object.fromEntries(groups.map(group => [group, [...library.listings.values()].filter(item => groupFor(item) === group).length])))
 const transition = computed(() => ({ duration: app.showAnimations ? 0.22 : 0, ease: 'easeOut' as const }))
 const entryTransition = computed(() => app.showAnimations
-  ? { type: 'spring' as const, stiffness: 520, damping: 32, layout: { duration: resizing.value || dragging.value ? 0.24 : 0.65, ease: [0.2, 0, 0, 1] as const } }
+  ? { type: 'spring' as const, stiffness: 520, damping: 32, layout: { duration: dragging.value ? 0.24 : selected.value ? 0.3 : 0.65, ease: [0.2, 0, 0, 1] as const } }
   : { duration: 0 })
-const landTransition = computed(() => ({ ...entryTransition.value, type: 'spring' as const, stiffness: 420, damping: 15, opacity: { duration: 0.18, ease: 'easeOut' as const } }))
+const landTransition = computed(() => app.showAnimations
+  ? { ...entryTransition.value, stiffness: 420, damping: 15, opacity: { duration: 0.18, ease: 'easeOut' as const } }
+  : entryTransition.value)
 
 const { start: nextPick } = useTimeoutFn(() => {
   slideStep.value = 1
@@ -150,8 +169,26 @@ watch(layout, (current) => {
     toast.value = undefined
 })
 
+watch([selectedEntry, resizing], ([entry, area], [previous]) => {
+  if (!entry || !selectedRect.value)
+    return
+  const target = frameBox(entry, selectedRect.value)
+  for (const side of Object.keys(sides) as (keyof typeof sides)[]) {
+    if (area?.handle.includes(sides[side]))
+      continue
+    if (app.showAnimations && entry.id === previous?.id)
+      animate(frame[side], target[side], entryTransition.value.layout)
+    else
+      frame[side].jump(target[side])
+  }
+}, { flush: 'post' })
+
 function isIcon(entry: Entry) {
   return entry.size === 'icon'
+}
+
+function iconSize() {
+  return Math.min(58, window.innerWidth * 0.16)
 }
 
 function deselect() {
@@ -183,11 +220,12 @@ function pageMetrics(index = library.page - 1) {
   const style = getComputedStyle(page)
   const gapX = Number.parseFloat(style.columnGap)
   const gapY = Number.parseFloat(style.rowGap)
-  return { rect, gapX, gapY, width: (rect.width - (COLUMNS - 1) * gapX) / COLUMNS, height: (rect.height - (ROWS - 1) * gapY) / ROWS }
+  const width = Number.parseFloat(style.gridTemplateColumns)
+  const height = Number.parseFloat(style.gridTemplateRows)
+  return { rect: new DOMRect(rect.left, rect.top, rect.width, ROWS * (height + gapY) - gapY), gapX, gapY, width, height }
 }
 
-function entryRect(entry: Entry) {
-  const metrics = pageMetrics(entry.page)
+function entryRect(entry: Entry, metrics = pageMetrics(entry.page)) {
   if (!metrics)
     return
   const left = metrics.rect.left + entry.column * (metrics.width + metrics.gapX)
@@ -195,6 +233,16 @@ function entryRect(entry: Entry) {
   const width = entry.columns * (metrics.width + metrics.gapX) - metrics.gapX
   const height = entry.rows * (metrics.height + metrics.gapY) - metrics.gapY
   return { left, top, right: left + width, bottom: top + height, width, height, metrics }
+}
+
+function frameBox(entry: Entry, rect: { left: number, top: number, width: number, height: number }): Box {
+  const { x, y } = sectionPoint(rect.left + resizeShift.value.x, rect.top + resizeShift.value.y)
+  if (isIcon(entry)) {
+    const half = iconSize() / 2 + iconFrameGap
+    return { left: x + rect.width / 2 - half, top: y - iconFrameGap, right: x + rect.width / 2 + half, bottom: y + iconSize() + iconFrameGap }
+  }
+  const inset = { x: rect.width * (1 - selectedScale) / 2 - frameGap, y: rect.height * (1 - selectedScale) / 2 - frameGap }
+  return { left: x + inset.x, top: y + inset.y, right: x + rect.width - inset.x, bottom: y + rect.height - inset.y }
 }
 
 function anchorCard() {
@@ -212,10 +260,10 @@ function press(event: PointerEvent, id: string) {
   }
   if (id === CATALOG)
     pause()
-  const frame = selected.value === id && selectedEntry.value?.size === 'icon' && sectionElement.value?.querySelector('.frame')?.getBoundingClientRect()
-  if (frame) {
-    const x = (event.clientX - frame.left) / frame.width - 0.5
-    const y = (event.clientY - frame.top) / frame.height - 0.5
+  const box = selected.value === id && selectedEntry.value?.size === 'icon' && sectionElement.value?.querySelector('.frame')?.getBoundingClientRect()
+  if (box) {
+    const x = (event.clientX - box.left) / box.width - 0.5
+    const y = (event.clientY - box.top) / box.height - 0.5
     const handle = (y < -0.25 ? 'n' : y > 0.25 ? 's' : '') + (x < -0.25 ? 'w' : x > 0.25 ? 'e' : '')
     if (handle) {
       startResize(event, handle)
@@ -309,39 +357,76 @@ function startResize(event: PointerEvent, handle: string) {
   clearTimeout(timer)
   pressed = undefined
   card.value = false
-  resizing.value = { id: selectedEntry.value.id, handle, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, from: selectedEntry.value.size, metrics: rect.metrics }
+  resizing.value = {
+    id: selectedEntry.value.id,
+    handle,
+    left: rect.left,
+    top: rect.top,
+    right: rect.right,
+    bottom: rect.bottom,
+    from: selectedEntry.value.size,
+    metrics: rect.metrics,
+    x: event.clientX,
+    y: event.clientY,
+    frame: { left: frame.left.get(), top: frame.top.get(), right: frame.right.get(), bottom: frame.bottom.get() },
+  }
   sectionElement.value?.setPointerCapture(event.pointerId)
   resize(event)
 }
 
+function followFinger(line: Box) {
+  const { handle, frame: start, metrics: { rect } } = resizing.value!
+  const page = sectionPoint(rect.left, rect.top)
+  const smallest = iconSize() + 2 * iconFrameGap
+  if (handle.includes('w'))
+    frame.left.jump(Math.max(page.x - frameGap, Math.min(line.left, start.right - smallest)))
+  if (handle.includes('e'))
+    frame.right.jump(Math.min(page.x + rect.width + frameGap, Math.max(line.right, start.left + smallest)))
+  if (handle.includes('n'))
+    frame.top.jump(Math.max(page.y - frameGap, Math.min(line.top, start.bottom - smallest)))
+  if (handle.includes('s'))
+    frame.bottom.jump(Math.min(page.y + rect.height + frameGap, Math.max(line.bottom, start.top + smallest)))
+}
+
+function pulledPastMaxSize(line: Box) {
+  const { handle } = resizing.value!
+  const entry = selectedEntry.value!
+  const [maxColumns, maxRows] = dimensions.expanded
+  if ((/[ew]/.test(handle) && entry.columns < maxColumns) || (/[ns]/.test(handle) && entry.rows < maxRows))
+    return false
+  const rest = frameBox(entry, selectedRect.value!)
+  return (handle.includes('w') && rest.left - line.left > maxSizeSlack)
+    || (handle.includes('e') && line.right - rest.right > maxSizeSlack)
+    || (handle.includes('n') && rest.top - line.top > maxSizeSlack)
+    || (handle.includes('s') && line.bottom - rest.bottom > maxSizeSlack)
+}
+
 function resize(event: PointerEvent) {
   const area = resizing.value!
-  const current = library.entries.find(entry => entry.id === area.id)?.size
+  const current = selectedEntry.value?.size
   const { metrics } = area
   if (!current)
     return
+  const dx = event.clientX - area.x
+  const dy = event.clientY - area.y
+  const line = { left: area.frame.left + dx, top: area.frame.top + dy, right: area.frame.right + dx, bottom: area.frame.bottom + dy }
+  followFinger(line)
   const span = (length: number, cell: number, gap: number) => (length + gap) / (cell + gap)
   const columns = span(area.handle.includes('e') ? event.clientX - area.left : area.handle.includes('w') ? area.right - event.clientX : area.right - area.left, metrics.width, metrics.gapX)
   const rows = span(area.handle.includes('s') ? event.clientY - area.top : area.handle.includes('n') ? area.bottom - event.clientY : area.bottom - area.top, metrics.height, metrics.gapY)
   const sizes = Object.keys(dimensions) as TileSize[]
   const distance = (size: TileSize) => Math.abs(dimensions[size][0] - columns) + Math.abs(dimensions[size][1] - rows)
   const wanted = sizes.reduce((best, size) => distance(size) < distance(best) ? size : best)
-  if (wanted === area.wanted)
-    return
-  area.wanted = wanted
-  const [width, height] = dimensions[wanted]
-  const fitting = sizes
-    .filter(size => dimensions[size][0] <= width && dimensions[size][1] <= height && (size === current || library.fits(size, area.id)))
-    .reduce<TileSize | undefined>((best, size) => !best || dimensions[size][0] * dimensions[size][1] > dimensions[best][0] * dimensions[best][1] ? size : best, undefined)
-  if (fitting)
-    library.resize(fitting, area.id)
-  const pixels = { width: width * (metrics.width + metrics.gapX) - metrics.gapX, height: height * (metrics.height + metrics.gapY) - metrics.gapY }
-  const corner = sectionPoint(area.handle.includes('w') ? area.right - pixels.width : area.left, area.handle.includes('n') ? area.bottom - pixels.height : area.top)
-  frame.value = {
-    label: sizeLabel(wanted),
-    full: fitting !== wanted,
-    style: { left: `${corner.x}px`, top: `${corner.y}px`, width: `${pixels.width}px`, height: `${pixels.height}px` },
+  if (wanted !== area.wanted) {
+    area.wanted = wanted
+    const [width, height] = dimensions[wanted]
+    const fitting = sizes
+      .filter(size => dimensions[size][0] <= width && dimensions[size][1] <= height && (size === current || library.fits(size, area.id)))
+      .reduce<TileSize | undefined>((best, size) => !best || dimensions[size][0] * dimensions[size][1] > dimensions[best][0] * dimensions[best][1] ? size : best, undefined)
+    if (fitting)
+      library.resize(fitting, area.id)
   }
+  area.limit = selectedEntry.value.size !== wanted ? 'full' : pulledPastMaxSize(line) ? 'max' : undefined
 }
 
 function move(event: PointerEvent) {
@@ -394,10 +479,10 @@ function release(event?: PointerEvent) {
   if (resizing.value) {
     const { id, from } = resizing.value
     resizing.value = undefined
-    frame.value = undefined
     const size = library.entries.find(entry => entry.id === id)?.size
     if (size !== from) {
-      showToast({ kind: 'resized', id, from })
+      if (toast.value?.kind === 'resized')
+        toast.value = undefined
       trackMyAppsMetric({ event: 'layout_changed', action: 'resize', appId: id, size })
     }
   }
@@ -423,7 +508,7 @@ async function trash() {
   const entry = draggedEntry.value
   trashing.value = 'in'
   if (bin && entry) {
-    const icon = isIcon(entry) ? Math.min(58, window.innerWidth * 0.16) : Math.min(width, height)
+    const icon = isIcon(entry) ? iconSize() : Math.min(width, height)
     const origin = isIcon(entry) ? icon / 2 : height / 2
     const lift = Math.min(0.5, 26 / icon)
     const mouth = sectionPoint(bin.left + bin.width / 2, bin.top + binDrop + bin.height * 0.35)
@@ -530,13 +615,10 @@ async function land(id: string) {
     if (app.showAnimations)
       await promiseTimeout(450)
   }
-  landing.value = id
   arriving.value.delete(id)
   if (page && library.page && app.showAnimations)
     void Haptics.impact({ style: ImpactStyle.Light }).catch(() => {})
   await promiseTimeout(500)
-  if (landing.value === id)
-    landing.value = undefined
 }
 
 function launch(item: Listing) {
@@ -705,22 +787,18 @@ onBeforeUnmount(() => {
           <motion.div
             v-for="entry in page" :key="entry.id" :data-entry="entry.id"
             class="entry" :class="{ lifted: selected === entry.id && !dragging, spot: dragging?.id === entry.id, app: isIcon(entry) }"
-            :style="{ gridColumn: `${entry.column + 1} / span ${entry.columns}`, gridRow: `${entry.row + 1} / span ${entry.rows}` }"
+            :style="{ gridColumn: `${entry.column + 1} / span ${entry.columns}`, gridRow: `${entry.row + 1} / span ${entry.rows}`, ...(resizing?.id === entry.id && { left: `${resizeShift.x}px`, top: `${resizeShift.y}px` }) }"
             :data-no-page-swipe="selected === entry.id ? '' : undefined"
-            :layout="app.showAnimations && dragging?.id !== entry.id ? (isIcon(entry) ? 'position' : true) : false"
-            :layout-dependency="[entry.column, entry.row, entry.columns, entry.rows].join()"
+            :layout="app.showAnimations && dragging?.id !== entry.id ? (isIcon(entry) || selected === entry.id ? 'position' : true) : false"
+            :layout-dependency="[entry.column, entry.row, entry.columns, entry.rows, ...(resizing?.id === entry.id ? [resizeShift.x, resizeShift.y] : [0, 0])].join()"
             :initial="false"
-            :animate="arriving.has(entry.id) ? { scale: 0.4, opacity: 0 } : { scale: selected === entry.id && !dragging ? (isIcon(entry) ? 1.06 : 1.015) : 1, opacity: 1 }"
-            :transition="landing === entry.id ? landTransition : entryTransition"
+            :animate="arriving.has(entry.id) ? { scale: 0.4, opacity: 0 } : { scale: 1, opacity: 1 }"
+            :transition="arriving.has(entry.id) ? entryTransition : landTransition"
             @pointerdown="press($event, entry.id)"
           >
-            <ReuseEntry :entry="entry" />
-            <span v-if="selected === entry.id && !dragging" class="frame" :class="{ round: isIcon(entry), wide: entry.columns > 3, tall: entry.rows > 3 }">
-              <button
-                v-for="mark in handles" :key="mark" class="mark" :class="mark" :aria-label="$t('Resize')"
-                @pointerdown.stop="startResize($event, mark)"
-              />
-            </span>
+            <div class="tile" :style="selected === entry.id && selectedRect ? { width: `${selectedRect.width}px`, height: `${selectedRect.height}px` } : undefined">
+              <ReuseEntry :entry="entry" />
+            </div>
           </motion.div>
           <motion.button
             v-if="library.adds[pageIndex]" :key="`add-${library.adds[pageIndex].column}-${library.adds[pageIndex].row}`" class="shortcut text-space/50"
@@ -733,6 +811,25 @@ onBeforeUnmount(() => {
         </div>
       </motion.div>
     </div>
+
+    <motion.div
+      v-if="selectedEntry && !dragging" :key="selectedEntry.id" class="frame" :class="{ small: isIcon(selectedEntry), limited: resizing?.limit }"
+      :style="{ x: frame.left, y: frame.top, width: frameWidth, height: frameHeight }"
+      :initial="app.showAnimations ? { opacity: 0, scale: 1.04 } : false" :animate="{ opacity: 1, scale: 1 }" :transition="transition"
+    >
+      <button
+        v-for="mark in handles" :key="mark" class="mark" :class="mark" :aria-label="$t('Resize')"
+        @pointerdown.stop="startResize($event, mark)"
+      >
+        <svg v-if="mark.length === 2" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><path d="M20.4 43.1A28 28 0 0 1 43.1 20.4" /></svg>
+      </button>
+      <motion.span
+        v-if="resizing?.limit" class="limit" :class="{ above: resizing.handle.includes('s') }"
+        :initial="app.showAnimations ? { opacity: 0, scale: 0.8 } : false" :animate="{ opacity: 1, scale: 1 }" :transition="transition"
+      >
+        {{ resizing.limit === 'full' ? $t('Page full') : $t('Max size reached') }}
+      </motion.span>
+    </motion.div>
 
     <AnimatePresence>
       <motion.div
@@ -765,16 +862,13 @@ onBeforeUnmount(() => {
     <motion.div
       v-if="dragging && draggedEntry" class="ghost" :class="{ app: isIcon(draggedEntry) }" inert
       :style="{ x: ghostX, y: ghostY, width: `${dragging.width}px`, height: `${dragging.height}px` }"
-      :initial="{ scale: isIcon(draggedEntry) ? 1.06 : 1.015 }"
+      :initial="{ scale: 0.95 }"
       :animate="{ scale: overRemove ? 0.9 : isIcon(draggedEntry) ? 1.06 : 1.015, opacity: overRemove && !trashing ? 0.7 : 1 }" :transition="transition"
     >
       <motion.div class="flight" :style="{ scale: flightScale, opacity: flightOpacity }">
         <ReuseEntry :entry="draggedEntry" />
       </motion.div>
     </motion.div>
-    <div v-if="frame" class="resize-frame" :class="{ full: frame.full }" :style="frame.style">
-      <span>{{ frame.full ? $t('Page full') : frame.label }}</span>
-    </div>
 
     <AnimatePresence>
       <MiniAppMenu
@@ -807,7 +901,7 @@ onBeforeUnmount(() => {
         <span v-if="toast.id === CATALOG" class="glyph"><IonIcon :icon="CATALOG_ICON" /></span>
         <MiniAppIcon v-else-if="toastApp" class="toast-logo" :src="catalog.logoFor(toastApp)" :url="toastApp.url" />
         <strong v-if="toast.kind === 'resized'" class="min-w-0 mr-auto truncate">
-          {{ toast.id === CATALOG ? $t('The catalog is now {size}', { size: sizeLabel(library.size) }) : $t('{name} is now {size}', { name: toastApp?.name, size: sizeLabel(resizedEntry?.size ?? 'icon') }) }}
+          {{ $t('The catalog is now {size}', { size: sizeLabel(library.size) }) }}
         </strong>
         <strong v-else-if="toast.kind === 'removed'" class="min-w-0 mr-auto truncate">{{ $t('{name} removed', { name: toast.name }) }}</strong>
         <strong v-else class="min-w-0 mr-auto truncate">{{ $t('Added to My Apps') }}</strong>
@@ -833,48 +927,49 @@ onBeforeUnmount(() => {
 .pages { height: calc(100% - 58px); }
 .shortcuts { flex: none; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); grid-template-rows: repeat(6,minmax(78px,1fr)); gap: 16px 10px; }
 .entry { position: relative; min-width: 0; min-height: 0; touch-action: none; }
+.tile { width: 100%; height: 100%; }
+.tactile .tile { transition: width 0.3s cubic-bezier(0.2, 0, 0, 1), height 0.3s cubic-bezier(0.2, 0, 0, 1); }
 .catalog { height: 100%; }
 .shortcut { display: flex; flex-direction: column; align-items: center; gap: 7px; width: 100%; font-size: 12px; font-weight: 600; }
 .shortcut img, .placeholder, .shortcut .glyph { width: min(58px, 16vw); aspect-ratio: 1; height: auto; border-radius: 24%; pointer-events: none; }
 .shortcut img { object-fit: contain; background: white; }
-.shortcut img, .shortcut .glyph { transition: box-shadow 0.2s ease-out; }
+.tactile :is(.catalog, .widget, .shortcut img, .shortcut .glyph) { transition: box-shadow 0.2s ease-out, scale 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
 .shortcut .glyph { font-size: 26px; }
 .placeholder { border: 2px dashed #1f23483d; font-size: 30px; }
+.lifted { z-index: 1; }
 .lifted button:active:not(:disabled) { scale: none; }
+.lifted :is(.catalog, .widget), .lifted .widget:active:not(:disabled) { scale: v-bind(selectedScale); }
+.lifted .shortcut :is(img, .glyph) { scale: 0.86; }
 .lifted .shortcut :is(img, .glyph), .ghost .shortcut :is(img, .glyph) { box-shadow: 0 12px 24px #1f234838, 0 3px 8px #1f23481f; }
 .lifted :is(.catalog, .widget), .ghost :is(.catalog, .widget) { box-shadow: 0 16px 36px #1f234829, 0 3px 10px #1f23481a; }
-.spot > :not(.frame) { visibility: hidden; }
+.spot > * { visibility: hidden; }
 .spot::after { content: ''; position: absolute; inset: 0; border: 2px dashed #0582ca80; border-radius: 24px; background: #0582ca0d; }
 .spot.app::after { inset: 0 auto auto 50%; width: min(58px, 16vw); aspect-ratio: 1; translate: -50% 0; border-radius: 24%; }
-.frame { position: absolute; inset: -3px; pointer-events: none; border: 1.5px solid #0582ca; border-radius: 27px; }
-.frame.round { border-radius: 26%; }
-.app .frame { inset: -4px auto auto 50%; width: calc(min(58px, 16vw) + 8px); aspect-ratio: 1; translate: -50% 0; }
-.mark { position: absolute; width: 40px; height: 40px; margin: -20px; display: grid; place-items: center; touch-action: none; pointer-events: auto; }
+.frame { position: absolute; z-index: 10; top: 0; left: 0; pointer-events: none; border: 1.5px solid #0582ca73; border-radius: 28.75px; }
+.frame.small { border-radius: 17.5px; }
+.tactile :is(.frame, .mark, .mark svg) { transition: border-radius 0.3s ease-out, scale 0.3s ease-out, stroke-width 0.3s ease-out, border-color 0.15s ease-out, color 0.15s ease-out; }
+.mark { position: absolute; width: 40px; height: 40px; margin: -20px; display: grid; place-items: center; touch-action: none; pointer-events: auto; color: #0582ca; }
 .mark.n, .mark.s { left: 50%; }
 .mark.e, .mark.w { top: 50%; }
-.mark.nw, .mark.n, .mark.ne { top: -1.5px; }
-.mark.sw, .mark.s, .mark.se { top: calc(100% + 1.5px); }
-.mark.nw, .mark.w, .mark.sw { left: -1.5px; }
-.mark.ne, .mark.e, .mark.se { left: calc(100% + 1.5px); }
-.mark::after { content: ''; border: 0 solid #0582ca; }
-.mark:is(.nw,.ne,.sw,.se)::after { width: 30px; height: 30px; }
-.round .mark:is(.nw,.ne,.sw,.se)::after { width: 22px; height: 22px; }
-.mark.nw::after { border-width: 4px 0 0 4px; border-top-left-radius: 28px; translate: 13.75px 13.75px; }
-.mark.ne::after { border-width: 4px 4px 0 0; border-top-right-radius: 28px; translate: -13.75px 13.75px; }
-.mark.sw::after { border-width: 0 0 4px 4px; border-bottom-left-radius: 28px; translate: 13.75px -13.75px; }
-.mark.se::after { border-width: 0 4px 4px 0; border-bottom-right-radius: 28px; translate: -13.75px -13.75px; }
-.round .mark.nw::after { border-top-left-radius: 18px; translate: 9.75px 9.75px; }
-.round .mark.ne::after { border-top-right-radius: 18px; translate: -9.75px 9.75px; }
-.round .mark.sw::after { border-bottom-left-radius: 18px; translate: 9.75px -9.75px; }
-.round .mark.se::after { border-bottom-right-radius: 18px; translate: -9.75px -9.75px; }
-.wide .mark:is(.n,.s)::after { width: 30px; height: 4px; border-radius: 2px; background: #0582ca; }
-.tall .mark:is(.e,.w)::after { width: 4px; height: 30px; border-radius: 2px; background: #0582ca; }
-.mark.n::after { translate: 0 0.75px; }
-.mark.s::after { translate: 0 -0.75px; }
-.mark.e::after { translate: -0.75px 0; }
-.mark.w::after { translate: 0.75px 0; }
+.mark:is(.nw, .n, .ne) { top: -0.75px; }
+.mark:is(.sw, .s, .se) { top: calc(100% + 0.75px); }
+.mark:is(.nw, .w, .sw) { left: -0.75px; }
+.mark:is(.ne, .e, .se) { left: calc(100% + 0.75px); }
+.mark:is(.e, .se, .s) { color: #2858dc; }
+.mark svg { width: 40px; height: 40px; overflow: visible; stroke-width: 3.5; }
+.mark.ne svg { rotate: 90deg; }
+.mark.se svg { rotate: 180deg; }
+.mark.sw svg { rotate: 270deg; }
+.small .mark svg { scale: 0.6; stroke-width: 5.5; }
+.mark:is(.n, .e, .s, .w)::after { content: ''; width: 26px; height: 3.5px; border-radius: 2px; background: currentColor; }
+.mark:is(.e, .w)::after { rotate: 90deg; }
+.small .mark::after { content: none; }
+.frame.limited { border-color: #da334d; }
+.frame.limited .mark { color: #da334d; }
+.limit { position: absolute; left: 50%; bottom: -14px; translate: -50% 0; padding: 4px 10px; border-radius: 999px; background: #da334d; color: white; font-size: 12px; font-weight: bold; white-space: nowrap; }
+.limit.above { top: -14px; bottom: auto; }
 .catalog, .widget, .toast { background: white; border-radius: 24px; box-shadow: 0 3px 13px #1f234813, 0 1px 3px #1f23480d; padding: 14px; }
-.catalog, .widget { display: flex; flex-direction: column; gap: 10px; overflow: hidden; transition: box-shadow 0.2s ease-out, scale 0.2s ease-out; }
+.catalog, .widget { display: flex; flex-direction: column; gap: 10px; overflow: hidden; }
 .widget { width: 100%; height: 100%; text-align: left; }
 .logo { flex: none; width: 52px; height: 52px; border-radius: 24%; object-fit: contain; background: white; box-shadow: 0 1px 4px #1f23481f; pointer-events: none; }
 .narrow .logo { width: 40px; height: 40px; }
@@ -893,11 +988,11 @@ small { display: block; color: #1f234880; font-size: 13px; }
 .narrow .jump { padding: 7px; font-size: 8px; }
 .compact .glyph { width: 34px; height: 34px; }
 :is(.catalog, .widget).compact { padding: 10px 12px; }
-.promo { background: linear-gradient(120deg,#1f2348,#0582ca); position: relative; border-radius: 16px; flex: 1; min-height: 72px; overflow: hidden; }
+.promo { background: linear-gradient(120deg,#1f2348,#0582ca); position: relative; border-radius: 16px; flex: 1; min-height: 72px; overflow: hidden; container-type: size; }
 .promo.loading { background: none; }
 .shade { position: absolute; inset: 0; background: linear-gradient(60deg,#131a3bea, #131a3b22); }
 .promo-name { position: absolute; bottom: 10px; left: 12px; right: 88px; color: white; font-size: 20px; }
-.promo-name small { color: white; background: #0582ca; display: inline-block; padding: 2px 6px; text-transform: uppercase; border-radius: 9px; font-weight: bold; font-size: 9px; }
+.promo-name small { color: white; background: #0582ca; width: fit-content; padding: 2px 6px; text-transform: uppercase; border-radius: 9px; font-weight: bold; font-size: 9px; }
 .narrow .promo-name { font-size: 16px; right: 42px; }
 .dots, .add { position: absolute; right: 12px; display: flex; align-items: center; }
 .dots { top: 0; height: 30px; gap: 4px; contain: layout; }
@@ -918,16 +1013,16 @@ small { display: block; color: #1f234880; font-size: 13px; }
 .category-icon { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 7px; color: white; font-size: 13px; }
 .narrow .category { font-size: 13px; gap: 5px; padding: 5px; }
 .narrow .category-icon { width: 20px; height: 20px; font-size: 12px; }
-:is(.tall, .poster, .expanded).catalog { padding: 12px; }
-:is(.poster, .expanded) .glyph { width: 46px; height: 46px; }
+:is(.showcase, .tall, .poster, .expanded).catalog { padding: 12px; }
+:is(.showcase, .poster, .expanded) .glyph { width: 46px; height: 46px; }
 :is(.strip, .panel, .board) .glyph { width: 40px; height: 40px; font-size: 16px; }
-:is(.poster, .expanded) .promo { min-height: 112px; }
 .category-icon.pay { background: linear-gradient(140deg, #0582ca, #2858dc); }
 .category-icon.save { background: #21bca5; }
 .category-icon.earn { background: #e9b213; }
 .category-icon.other { background: #1f234814; color: #1f234899; }
 .count { color: #1f234880; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.tagline { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: #ffffffcc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tagline { display: none; margin-top: 2px; font-size: 13px; font-weight: 500; color: #ffffffcc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@container (min-height: 88px) { .tagline { display: block; } }
 .remove-zone { position: absolute; z-index: 20; top: calc(var(--ion-safe-area-top, 0px) + 8px); left: 0; right: 0; margin: auto; width: fit-content; display: flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; background: white; color: #1f2348; font-weight: bold; box-shadow: 0 6px 18px #1f234824; transition: background-color 0.15s ease-out, color 0.15s ease-out; }
 .trash { width: 20px; height: 20px; overflow: visible; }
 .bin { position: relative; display: grid; }
@@ -939,10 +1034,6 @@ small { display: block; color: #1f234880; font-size: 13px; }
 .remove-zone.over { background: #da334d; color: white; }
 .remove-zone.stays { color: #1f2348b3; }
 .ghost { position: absolute; z-index: 30; top: 0; left: 0; pointer-events: none; }
-.resize-frame { position: absolute; z-index: 20; pointer-events: none; border: 2px dashed #0582ca; border-radius: 24px; background: #0582ca0f; transition: width 0.12s ease-out, height 0.12s ease-out, left 0.12s ease-out, top 0.12s ease-out; }
-.resize-frame.full { border-color: #da334d; background: #da334d0f; }
-.resize-frame span { position: absolute; left: 50%; bottom: -14px; translate: -50% 0; padding: 4px 10px; border-radius: 999px; background: #0582ca; color: white; font-size: 12px; font-weight: bold; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.resize-frame.full span { background: #da334d; }
 .toast { position: absolute; z-index: 20; bottom: 44px; left: 16px; right: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 16px 15px 12px; border-radius: 20px; box-shadow: 0 12px 32px #1f23481c, 0 2px 6px #1f23480d; }
 .toast strong { font-size: 16px; }
 .toast button { font-size: 15px; }

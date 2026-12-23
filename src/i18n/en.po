@@ -78,15 +78,11 @@ msgstr ""
 msgid "{name} is no longer in My Apps"
 msgstr ""
 
-#: src/components/MyApps.vue:229
-msgid "{name} is now {size}"
-msgstr ""
-
 #: src/modals/MiniAppsModal.vue:456
 msgid "{name} is on page {page} of My Apps"
 msgstr ""
 
-#: src/components/MyApps.vue:231
+#: src/components/MyApps.vue:243
 msgid "{name} removed"
 msgstr ""
 
@@ -168,7 +164,7 @@ msgstr ""
 msgid "Add another address"
 msgstr ""
 
-#: src/components/MyApps.vue:150
+#: src/components/MyApps.vue:146
 msgid "Add app"
 msgstr ""
 
@@ -206,7 +202,7 @@ msgstr ""
 msgid "Added"
 msgstr ""
 
-#: src/components/MyApps.vue:232
+#: src/components/MyApps.vue:244
 #: src/modals/MiniAppsModal.vue:455
 msgid "Added to My Apps"
 msgstr ""
@@ -977,7 +973,7 @@ msgstr ""
 
 #: src/components/CatalogWidgetSheet.vue:21
 #: src/components/CatalogWidgetSheet.vue:23
-#: src/components/MyApps.vue:79
+#: src/components/MyApps.vue:96
 #: src/modals/MiniAppsModal.vue:292
 #: src/modals/PointsModal.vue:43
 msgid "Featured"
@@ -985,10 +981,6 @@ msgstr ""
 
 #: src/modals/MiniAppsModal.vue:359
 msgid "Featured Apps"
-msgstr ""
-
-#: src/components/CatalogHero.vue:8
-msgid "Featured in {group}"
 msgstr ""
 
 #: src/modals/MenuModal.vue:34
@@ -1473,6 +1465,10 @@ msgstr ""
 msgid "Max Fee"
 msgstr ""
 
+#: src/components/MyApps.vue:167
+msgid "Max size reached"
+msgstr ""
+
 #: src/lib/mini-app-confirmation.ts:280
 msgid "Max Total Fee"
 msgstr ""
@@ -1487,7 +1483,7 @@ msgid "Message"
 msgstr ""
 
 #: src/components/MyApps.vue:11
-#: src/components/MyApps.vue:202
+#: src/components/MyApps.vue:214
 #: src/modals/MiniAppsModal.vue:26
 msgid "Mini App Catalog"
 msgstr ""
@@ -1737,7 +1733,7 @@ msgstr ""
 #: src/components/CatalogHero.vue:23
 #: src/components/MiniAppDetail.vue:26
 #: src/components/MiniAppRow.vue:65
-#: src/components/MyApps.vue:210
+#: src/components/MyApps.vue:222
 #: src/modals/MiniAppsModal.vue:215
 #: src/modals/MiniAppsModal.vue:431
 msgid "Open"
@@ -1768,7 +1764,7 @@ msgstr ""
 msgid "Other apps"
 msgstr ""
 
-#: src/components/MyApps.vue:195
+#: src/components/MyApps.vue:167
 msgid "Page full"
 msgstr ""
 
@@ -2029,7 +2025,7 @@ msgstr ""
 msgid "Polygon transaction failed"
 msgstr ""
 
-#: src/components/MyApps.vue:80
+#: src/components/MyApps.vue:97
 #: src/modals/MiniAppsModal.vue:154
 #: src/modals/MiniAppsModal.vue:295
 msgid "Popular"
@@ -2158,7 +2154,7 @@ msgid "Relay"
 msgstr ""
 
 #: src/components/MiniAppMenu.vue:26
-#: src/components/MyApps.vue:180
+#: src/components/MyApps.vue:195
 msgid "Remove"
 msgstr ""
 
@@ -2208,7 +2204,7 @@ msgstr ""
 msgid "Resend"
 msgstr ""
 
-#: src/components/MyApps.vue:139
+#: src/components/MyApps.vue:158
 msgid "Resize"
 msgstr ""
 
@@ -2655,7 +2651,7 @@ msgstr ""
 msgid "The backup is a list of 12 English words. Please make sure no one can see your screen before continuing."
 msgstr ""
 
-#: src/components/MyApps.vue:229
+#: src/components/MyApps.vue:241
 msgid "The catalog is now {size}"
 msgstr ""
 
@@ -2746,7 +2742,7 @@ msgstr ""
 msgid "This address could not be parsed."
 msgstr ""
 
-#: src/components/MyApps.vue:163
+#: src/components/MyApps.vue:178
 msgid "This card can't be removed"
 msgstr ""
 
@@ -2897,7 +2893,7 @@ msgstr ""
 msgid "Unable to connect to the Points server"
 msgstr ""
 
-#: src/components/MyApps.vue:234
+#: src/components/MyApps.vue:246
 #: src/modals/MiniAppsModal.vue:459
 msgid "Undo"
 msgstr ""
@@ -3153,11 +3149,11 @@ msgstr ""
 msgid "Why this address is flagged"
 msgstr ""
 
-#: src/components/MyApps.vue:213
+#: src/components/MyApps.vue:225
 msgid "Widgets"
 msgstr ""
 
-#: src/components/MyApps.vue:80
+#: src/components/MyApps.vue:97
 msgid "Winner"
 msgstr ""
 

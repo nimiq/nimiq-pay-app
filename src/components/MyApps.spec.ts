@@ -1,0 +1,160 @@
+import type { Entry, TileSize } from '@/stores/my-apps'
+import { flushPromises, mount } from '@vue/test-utils'
+import { motionValue } from 'motion-v'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { reactive } from 'vue'
+import { CATALOG, dimensions } from '@/stores/my-apps'
+import MyApps from './MyApps.vue'
+
+const { useMyApps, trackMyAppsMetric } = vi.hoisted(() => ({ useMyApps: vi.fn(), trackMyAppsMetric: vi.fn() }))
+vi.mock('@/stores/my-apps', async importOriginal => ({ ...await importOriginal<typeof import('@/stores/my-apps')>(), useMyApps }))
+vi.mock('@/stores/app', () => ({ useApp: () => ({ showAnimations: false, language: 'en', selectedFiat: 'eur' }), kv: vi.fn() }))
+vi.mock('@/stores/mini-apps', () => ({ useMiniApps: () => ({ isLoading: false, logoFor: () => '' }) }))
+vi.mock('@/stores/mini-app-catalog', () => ({ useMiniAppCatalog: vi.fn(), competitionCycleNumber: vi.fn() }))
+vi.mock('@/stores/feature-flags', () => ({ useFeatureFlags: vi.fn() }))
+vi.mock('@/composables/useModal', () => ({ Modal: {}, useModal: () => ({ showModal: vi.fn() }) }))
+vi.mock('@/composables/useMiniAppHost', () => ({ isMiniAppActive: { value: false } }))
+vi.mock('@/lib/mini-app-launcher', () => ({ launchMiniApp: vi.fn(), openingMiniAppUrl: { value: null } }))
+vi.mock('@/lib/analytics', () => ({ trackMyAppsMetric }))
+vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (value: string) => value }, withoutContext: (value: string) => value }))
+vi.mock('@capacitor/haptics', () => ({ Haptics: { impact: async () => {} }, ImpactStyle: {} }))
+
+const translate = (value: string, params: Record<string, unknown> = {}) => value.replace(/\{(\w+)\}/g, (_, key) => String(params[key]))
+const catalogEntry = (size: TileSize): Entry => ({ id: CATALOG, size, page: 0, column: 0, row: 0, columns: dimensions[size][0], rows: dimensions[size][1] })
+
+function mountMyApps() {
+  const library = reactive({
+    page: 1,
+    ready: true,
+    size: 'large' as TileSize,
+    entries: [catalogEntry('large')],
+    pages: [[catalogEntry('large')]],
+    adds: [],
+    promos: [],
+    popular: [],
+    listings: new Map(),
+    groupLabels: {},
+    fits: vi.fn(() => true),
+    endSession: vi.fn(),
+    resize(size: TileSize) {
+      library.size = size
+      library.entries = [catalogEntry(size)]
+      library.pages = [library.entries]
+    },
+  })
+  useMyApps.mockReturnValue(library)
+  const wrapper = mount(MyApps, {
+    props: { offset: motionValue(0) },
+    global: {
+      mocks: { $t: translate },
+      stubs: { MiniAppLaunchSplash: true, MiniAppMenu: { template: '<div class="card"><slot name="actions" /></div>' }, AnimatePresence: { template: '<div><slot /></div>' } },
+    },
+  })
+  return { library, wrapper }
+}
+
+async function pickSize(wrapper: ReturnType<typeof mountMyApps>['wrapper'], label: string) {
+  await wrapper.get('[data-entry=catalog]').trigger('pointerdown', { button: 0 })
+  vi.advanceTimersByTime(420)
+  await flushPromises()
+  await wrapper.findAll('.card .action').find(action => action.text() === 'Widgets')!.trigger('click')
+  await wrapper.findAll('.preview').find(preview => preview.text().includes(label))!.trigger('click')
+}
+
+describe('my Apps resize mode', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    trackMyAppsMetric.mockReset()
+    Element.prototype.setPointerCapture = vi.fn()
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 600))
+    vi.spyOn(globalThis, 'getComputedStyle').mockReturnValue({ columnGap: '0px', rowGap: '0px', gridTemplateColumns: '100px 100px 100px 100px', gridTemplateRows: '100px 100px 100px 100px 100px 100px' } as CSSStyleDeclaration)
+    return () => {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('offers Undo for a size picked from the list', async () => {
+    const { library, wrapper } = mountMyApps()
+    await pickSize(wrapper, '4 × 1')
+    expect(library.size).toBe('banner')
+    expect(wrapper.get('.toast').text()).toContain('The catalog is now 4 × 1')
+    await wrapper.get('.toast button').trigger('click')
+    expect(library.size).toBe('large')
+    expect(wrapper.find('.toast').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('resizes by hand without a notification and drops the one from the list', async () => {
+    const { library, wrapper } = mountMyApps()
+    await pickSize(wrapper, '4 × 1')
+    expect(wrapper.find('.toast').exists()).toBe(true)
+    vi.advanceTimersByTime(100)
+    const handle = wrapper.get('.mark.s').element
+    for (const [type, clientY] of [['pointerdown', 100], ['pointermove', 300], ['pointerup', 300]] as const)
+      handle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 200, clientY }))
+    await flushPromises()
+    expect(library.size).toBe('showcase')
+    expect(wrapper.find('.toast').exists()).toBe(false)
+    expect(trackMyAppsMetric).toHaveBeenLastCalledWith({ event: 'layout_changed', action: 'resize', appId: CATALOG, size: 'showcase' })
+    wrapper.unmount()
+  })
+
+  it('keeps the held line under the finger and settles it on the card after release', async () => {
+    const { library, wrapper } = mountMyApps()
+    await pickSize(wrapper, '4 × 2')
+    vi.advanceTimersByTime(100)
+    const handle = wrapper.get('.mark.s').element
+    const send = (type: string, clientY: number) => handle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 200, clientY }))
+    const expectBottomLine = (expected: number) => vi.waitFor(() => {
+      const { transform, height } = wrapper.get<HTMLElement>('.frame').element.style
+      expect(Number.parseFloat(transform.split('translateY(')[1]) + Number.parseFloat(height)).toBeCloseTo(expected)
+    })
+    await expectBottomLine(205.5)
+    send('pointerdown', 200)
+    send('pointermove', 230)
+    await expectBottomLine(235.5)
+    expect(library.size).toBe('large')
+    send('pointermove', 280)
+    await expectBottomLine(285.5)
+    expect(library.size).toBe('showcase')
+    send('pointerup', 280)
+    await expectBottomLine(303)
+    wrapper.unmount()
+  })
+
+  it.each([
+    { limit: 'Page full', page: 'is full', from: '4 × 2', to: 280, size: 'large' },
+    { limit: 'Max size reached', page: 'has room', from: '4 × 2', to: 420, size: 'expanded' },
+  ])('turns the line red with "$limit" when the page $page', async ({ limit, from, to, size }) => {
+    const { library, wrapper } = mountMyApps()
+    library.fits.mockReturnValue(limit !== 'Page full')
+    await pickSize(wrapper, from)
+    vi.advanceTimersByTime(100)
+    const handle = wrapper.get('.mark.s').element
+    const send = async (type: string, clientY: number) => {
+      handle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 200, clientY }))
+      await flushPromises()
+    }
+    await send('pointerdown', 200)
+    expect(wrapper.find('.limit').exists()).toBe(false)
+    await send('pointermove', to)
+    expect(library.size).toBe(size)
+    expect(wrapper.get('.frame').classes()).toContain('limited')
+    expect(wrapper.get('.limit').text()).toBe(limit)
+    await send('pointermove', 200)
+    expect(wrapper.find('.limit').exists()).toBe(false)
+    await send('pointermove', to)
+    await send('pointerup', to)
+    expect(wrapper.get('.frame').classes()).not.toContain('limited')
+    wrapper.unmount()
+  })
+
+  it('keeps the frame on the card when the rows are taller than the page', async () => {
+    vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue(new DOMRect(0, 0, 400, 450))
+    const { wrapper } = mountMyApps()
+    await pickSize(wrapper, '4 × 2')
+    expect(wrapper.get<HTMLElement>('[data-entry=catalog] .tile').element.style.height).toBe('200px')
+    wrapper.unmount()
+  })
+})

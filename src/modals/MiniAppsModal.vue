@@ -380,6 +380,13 @@ function showTab(group: Group | '') {
     typeFilter.value = 'all'
 }
 
+function centerChip(event: MouseEvent) {
+  const row = event.currentTarget as HTMLElement
+  const chip = (event.target as Element).closest('button')
+  if (chip)
+    row.scrollLeft = chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2
+}
+
 function startSwipe(event: TouchEvent) {
   releaseTab()
   const target = event.target as Element
@@ -760,7 +767,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
               <h1>{{ savedOnly ? $t('All My Apps') : seeAll?.from ? $t('Trending in {group}', { group: library.groupLabels[seeAll.from] }) : seeAll?.list === 'trending' ? $t('Trending now') : thisWeek.length ? $t('New this week') : $t('Recently added') }}</h1>
             </div>
             <template v-if="seeAll">
-              <div v-if="!seeAll.from" class="chips">
+              <div v-if="!seeAll.from" class="chips" @click="centerChip">
                 <button :aria-pressed="!category" @click="category = ''">
                   {{ withoutContext($t('All (filter)')) }}
                 </button>
@@ -977,7 +984,7 @@ function toggleFromMenu(listing: Listing, source: Source) {
                 <span class="ml-1 text-sm font-semibold text-space/50">{{ current.length }}</span>
               </h2>
             </div>
-            <div v-if="browse && (category || selectedType) && typeCounts.size" class="chips">
+            <div v-if="browse && (category || selectedType) && typeCounts.size" :key="category" class="chips" @click="centerChip">
               <button :aria-pressed="!selectedType" @click="selectedType = ''">
                 {{ withoutContext($t('All (filter)')) }} <span>{{ current.length }}</span>
               </button>
@@ -1225,11 +1232,14 @@ function toggleFromMenu(listing: Listing, source: Source) {
 .solid .tab-line { background: #0582ca; }
 :is(.tabs, .switch)::-webkit-scrollbar { display: none; }
 .chips, .rail { overflow-x: auto; scrollbar-width: none; align-items: stretch; scroll-snap-type: x proximity; }
+.chips { position: relative; scroll-snap-type: x mandatory; }
+.chips > * { scroll-snap-align: center; }
 .rail { margin: 0 -24px; padding: 0 24px; scroll-padding: 0 24px; gap: 14px; }
 .rail > * { scroll-snap-align: start; }
 .rail.snap { scroll-snap-type: x mandatory; }
 .rail.snap > * { scroll-snap-stop: always; }
 .chips button, .pill { flex: none; border-radius: 30px; background: #1f23480c; font-weight: 700; padding: 8px 16px; font-size: 14px; }
+.tactile .chips { scroll-behavior: smooth; }
 .tactile .chips button { transition: background-color .2s ease-out, color .2s ease-out, scale .2s ease-out; }
 .chips button span { margin-left: 2px; font-weight: 600; opacity: .55; }
 .chips button[aria-pressed=true] { background: #1f2348; color: white; }

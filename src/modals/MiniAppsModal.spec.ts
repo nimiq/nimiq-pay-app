@@ -564,6 +564,30 @@ describe('mini apps modal', () => {
     wrapper.unmount()
   })
 
+  it('names the category on the hero in Discover only', async () => {
+    const wrapper = mountWithPayStats()
+    await flushPromises()
+    expect(wrapper.get('.hero .badge').text()).toBe('Pay')
+    await wrapper.findAll('.tabs button').find(tab => tab.text() === 'Pay')!.trigger('click')
+    expect(wrapper.find('.hero').exists()).toBe(true)
+    expect(wrapper.find('.hero .badge').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('centers the type pill it selects', async () => {
+    const wrapper = mountWithPayStats()
+    await flushPromises()
+    await wrapper.findAll('.tabs button').find(tab => tab.text() === 'Pay')!.trigger('click')
+    const row = wrapper.get('.chips')
+    const pill = row.findAll('button').at(-1)!
+    Object.defineProperty(row.element, 'clientWidth', { value: 300 })
+    Object.defineProperties(pill.element, { offsetLeft: { value: 400 }, offsetWidth: { value: 100 } })
+    await pill.trigger('click')
+    expect(pill.attributes('aria-pressed')).toBe('true')
+    expect(row.element.scrollLeft).toBe(300)
+    wrapper.unmount()
+  })
+
   it('returns to the Discover sections from a sorted list', async () => {
     const wrapper = mountModal(MiniAppsModal, { view: 'all' })
     await flushPromises()
@@ -690,8 +714,9 @@ describe('mini apps modal', () => {
   function mountWithNewApps(categories = ['Shopping & deals', 'Shopping & deals']) {
     const response = miniAppsResponse()
     const [submission] = response.data.apps[7]!.submissions
+    const submittedAt = new Date().toISOString()
     for (const [i, app] of response.data.apps.slice(1, 1 + categories.length).entries())
-      Object.assign(app, { category: categories[i], submissions: [{ ...submission, submittedAt: new Date().toISOString() }] })
+      Object.assign(app, { category: categories[i], submissions: [{ ...submission, submittedAt }] })
     capacitorHttpGet.mockResolvedValueOnce(response)
     return mountModal()
   }

@@ -76,7 +76,7 @@ function endSwipe(event: TouchEvent) {
     @touchstart.passive="startSwipe" @touchend="endSwipe" @touchcancel="touch = undefined"
   >
     <MiniAppIcon :src="artwork(hero) || store.logoFor(hero)" :url="hero.url" />
-    <span class="badge">{{ category ? $t('Featured in {group}', { group: library.tabLabels[category] }) : library.groupLabels[groupFor(hero)] }}</span>
+    <span v-if="!category" class="badge">{{ library.groupLabels[groupFor(hero)] }}</span>
     <button class="hero-title" @click="emit('details', hero.id)">
       <strong>{{ hero.name }}</strong>
       <span class="line-clamp-2">{{ tagline(hero) }}</span>
