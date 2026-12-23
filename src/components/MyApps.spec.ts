@@ -6,7 +6,7 @@ import { reactive } from 'vue'
 import { CATALOG, dimensions } from '@/stores/my-apps'
 import MyApps from './MyApps.vue'
 
-const { useMyApps, trackMyAppsMetric } = vi.hoisted(() => ({ useMyApps: vi.fn(), trackMyAppsMetric: vi.fn() }))
+const { useMyApps, trackMyAppsMetric, setExclusionRects } = vi.hoisted(() => ({ useMyApps: vi.fn(), trackMyAppsMetric: vi.fn(), setExclusionRects: vi.fn(async (_: { rects: { left: number, top: number, right: number, bottom: number }[] }) => {}) }))
 vi.mock('@/stores/my-apps', async importOriginal => ({ ...await importOriginal<typeof import('@/stores/my-apps')>(), useMyApps }))
 vi.mock('@/stores/app', () => ({ useApp: () => ({ showAnimations: false, language: 'en', selectedFiat: 'eur' }), kv: vi.fn() }))
 vi.mock('@/stores/mini-apps', () => ({ useMiniApps: () => ({ isLoading: false, logoFor: () => '' }) }))
@@ -16,6 +16,8 @@ vi.mock('@/composables/useModal', () => ({ Modal: {}, useModal: () => ({ showMod
 vi.mock('@/composables/useMiniAppHost', () => ({ isMiniAppActive: { value: false } }))
 vi.mock('@/lib/mini-app-launcher', () => ({ launchMiniApp: vi.fn(), openingMiniAppUrl: { value: null } }))
 vi.mock('@/lib/analytics', () => ({ trackMyAppsMetric }))
+vi.mock('@/lib/system-gestures', () => ({ SystemGestures: { setExclusionRects } }))
+vi.mock('@capacitor/core', async importOriginal => ({ ...await importOriginal<typeof import('@capacitor/core')>(), Capacitor: { getPlatform: () => 'android', isPluginAvailable: () => true } }))
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (value: string) => value }, withoutContext: (value: string) => value }))
 vi.mock('@capacitor/haptics', () => ({ Haptics: { impact: async () => {} }, ImpactStyle: {} }))
 
@@ -53,8 +55,13 @@ function mountMyApps() {
   return { library, wrapper }
 }
 
+function touch(target: Element, type: string, clientX: number, clientY: number, isPrimary = true) {
+  target.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, clientX, clientY }), { isPrimary, pointerId: isPrimary ? 1 : 2 }))
+  return flushPromises()
+}
+
 async function pickSize(wrapper: ReturnType<typeof mountMyApps>['wrapper'], label: string) {
-  await wrapper.get('[data-entry=catalog]').trigger('pointerdown', { button: 0 })
+  await wrapper.get('[data-entry=catalog]').trigger('pointerdown', { button: 0, isPrimary: true })
   vi.advanceTimersByTime(420)
   await flushPromises()
   await wrapper.findAll('.card .action').find(action => action.text() === 'Widgets')!.trigger('click')
@@ -65,11 +72,13 @@ describe('my Apps resize mode', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
     trackMyAppsMetric.mockReset()
+    setExclusionRects.mockClear()
     Element.prototype.setPointerCapture = vi.fn()
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 400, 600))
     vi.spyOn(globalThis, 'getComputedStyle').mockReturnValue({ columnGap: '0px', rowGap: '0px', gridTemplateColumns: '100px 100px 100px 100px', gridTemplateRows: '100px 100px 100px 100px 100px 100px' } as CSSStyleDeclaration)
     return () => {
       vi.useRealTimers()
+      vi.unstubAllGlobals()
       vi.restoreAllMocks()
     }
   })
@@ -92,8 +101,7 @@ describe('my Apps resize mode', () => {
     vi.advanceTimersByTime(100)
     const handle = wrapper.get('.mark.s').element
     for (const [type, clientY] of [['pointerdown', 100], ['pointermove', 300], ['pointerup', 300]] as const)
-      handle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 200, clientY }))
-    await flushPromises()
+      await touch(handle, type, 200, clientY)
     expect(library.size).toBe('showcase')
     expect(wrapper.find('.toast').exists()).toBe(false)
     expect(trackMyAppsMetric).toHaveBeenLastCalledWith({ event: 'layout_changed', action: 'resize', appId: CATALOG, size: 'showcase' })
@@ -105,20 +113,20 @@ describe('my Apps resize mode', () => {
     await pickSize(wrapper, '4 × 2')
     vi.advanceTimersByTime(100)
     const handle = wrapper.get('.mark.s').element
-    const send = (type: string, clientY: number) => handle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 200, clientY }))
+    const send = (type: string, clientY: number) => touch(handle, type, 200, clientY)
     const expectBottomLine = (expected: number) => vi.waitFor(() => {
       const { transform, height } = wrapper.get<HTMLElement>('.frame').element.style
       expect(Number.parseFloat(transform.split('translateY(')[1]) + Number.parseFloat(height)).toBeCloseTo(expected)
     })
     await expectBottomLine(205.5)
-    send('pointerdown', 200)
-    send('pointermove', 230)
+    await send('pointerdown', 200)
+    await send('pointermove', 230)
     await expectBottomLine(235.5)
     expect(library.size).toBe('large')
-    send('pointermove', 280)
+    await send('pointermove', 280)
     await expectBottomLine(285.5)
     expect(library.size).toBe('showcase')
-    send('pointerup', 280)
+    await send('pointerup', 280)
     await expectBottomLine(303)
     wrapper.unmount()
   })
@@ -132,10 +140,7 @@ describe('my Apps resize mode', () => {
     await pickSize(wrapper, from)
     vi.advanceTimersByTime(100)
     const handle = wrapper.get('.mark.s').element
-    const send = async (type: string, clientY: number) => {
-      handle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: 200, clientY }))
-      await flushPromises()
-    }
+    const send = (type: string, clientY: number) => touch(handle, type, 200, clientY)
     await send('pointerdown', 200)
     expect(wrapper.find('.limit').exists()).toBe(false)
     await send('pointermove', to)
@@ -155,6 +160,66 @@ describe('my Apps resize mode', () => {
     const { wrapper } = mountMyApps()
     await pickSize(wrapper, '4 × 2')
     expect(wrapper.get<HTMLElement>('[data-entry=catalog] .tile').element.style.height).toBe('200px')
+    wrapper.unmount()
+  })
+
+  it.each([
+    { corner: 'nw', from: [0, 0], to: [399, 199] },
+    { corner: 'ne', from: [400, 0], to: [1, 199] },
+    { corner: 'sw', from: [0, 200], to: [399, 1] },
+    { corner: 'se', from: [400, 200], to: [1, 1] },
+  ])('keeps the frame around the icon when the $corner corner is pulled far past it', async ({ corner, from, to }) => {
+    const { library, wrapper } = mountMyApps()
+    await pickSize(wrapper, '4 × 2')
+    vi.advanceTimersByTime(100)
+    const handle = wrapper.get(`.mark.${corner}`).element
+    await touch(handle, 'pointerdown', from[0], from[1])
+    await touch(handle, 'pointermove', to[0], to[1])
+    expect(library.size).toBe('icon')
+    await vi.waitFor(() => {
+      const { width, height } = wrapper.get<HTMLElement>('.frame').element.style
+      expect({ width, height }).toEqual({ width: '66px', height: '66px' })
+    })
+    wrapper.unmount()
+  })
+
+  it('leaves a resize to the finger that started it', async () => {
+    const { library, wrapper } = mountMyApps()
+    await pickSize(wrapper, '4 × 2')
+    vi.advanceTimersByTime(100)
+    const handle = wrapper.get('.mark.s').element
+    await touch(handle, 'pointerdown', 200, 200)
+    await touch(wrapper.get('.library').element, 'pointerdown', 50, 500, false)
+    await touch(wrapper.get('.mark.n').element, 'pointerdown', 200, 0, false)
+    await touch(wrapper.get('.library').element, 'pointermove', 50, 400, false)
+    await touch(wrapper.get('.library').element, 'pointerup', 50, 400, false)
+    expect(library.size).toBe('large')
+    await touch(handle, 'pointermove', 200, 280)
+    expect(library.size).toBe('showcase')
+    await touch(handle, 'pointerup', 200, 280)
+    expect(trackMyAppsMetric).toHaveBeenLastCalledWith({ event: 'layout_changed', action: 'resize', appId: CATALOG, size: 'showcase' })
+    wrapper.unmount()
+  })
+
+  it('leaves resize mode when the window changes size', async () => {
+    const { wrapper } = mountMyApps()
+    await pickSize(wrapper, '4 × 2')
+    expect(wrapper.find('.frame').exists()).toBe(true)
+    window.dispatchEvent(new Event('resize'))
+    await flushPromises()
+    expect(wrapper.find('.frame').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps the back gesture off the handles while a card is selected', async () => {
+    vi.stubGlobal('devicePixelRatio', 3)
+    const { wrapper } = mountMyApps()
+    await pickSize(wrapper, '4 × 2')
+    const { rects } = setExclusionRects.mock.lastCall![0]
+    expect(rects).toHaveLength(6)
+    expect(rects[0]).toEqual({ left: -61, top: -76, right: 59, bottom: 44 })
+    await touch(wrapper.get('.library').element, 'pointerdown', 200, 500)
+    expect(setExclusionRects).toHaveBeenLastCalledWith({ rects: [] })
     wrapper.unmount()
   })
 })

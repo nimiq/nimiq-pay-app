@@ -128,6 +128,10 @@ When adding a new currency to the `Fiat` enum in `src/stores/app.ts`, the same v
 
 Release uses `proguard-android-optimize.txt`. With optimization on, R8 folds reads of annotation types that no rule keeps to `null`. Capacitor's `PluginHandle.getPluginAnnotation()` then returns null and `checkPermissions` crashes with an NPE. `android/app/proguard-rules.pro` keeps the Capacitor annotation interfaces; don't remove them. After R8 rule or plugin changes, install a release build and exercise permission flows (push toggle, biometrics, camera). Debug builds are not minified and won't show this.
 
+## Android back gesture
+
+- `SystemGestures.setExclusionRects` keeps the back gesture off the My Apps resize handles. The test Xiaomi (HyperOS 1, Android 13) draws its own strip over the lower 60% of each side edge, 54 physical pixels wide, and ignores exclusion rects. Test this on an emulator with gesture navigation.
+
 ## OTA updates
 
 - `set()` keeps any bundle the auto-update staged, and that bundle replaces the manual install on next background. Call `next()` with the same id first.

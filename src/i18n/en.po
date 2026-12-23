@@ -82,7 +82,7 @@ msgstr ""
 msgid "{name} is on page {page} of My Apps"
 msgstr ""
 
-#: src/components/MyApps.vue:243
+#: src/components/MyApps.vue:244
 msgid "{name} removed"
 msgstr ""
 
@@ -164,7 +164,7 @@ msgstr ""
 msgid "Add another address"
 msgstr ""
 
-#: src/components/MyApps.vue:146
+#: src/components/MyApps.vue:147
 msgid "Add app"
 msgstr ""
 
@@ -202,7 +202,7 @@ msgstr ""
 msgid "Added"
 msgstr ""
 
-#: src/components/MyApps.vue:244
+#: src/components/MyApps.vue:245
 #: src/modals/MiniAppsModal.vue:455
 msgid "Added to My Apps"
 msgstr ""
@@ -686,7 +686,7 @@ msgstr ""
 msgid "Could not persist Polygon swap transaction"
 msgstr ""
 
-#: src/components/MyApps.vue:119
+#: src/components/MyApps.vue:120
 msgid "Could not sync My Apps on this device. Try again"
 msgstr ""
 
@@ -973,7 +973,7 @@ msgstr ""
 
 #: src/components/CatalogWidgetSheet.vue:21
 #: src/components/CatalogWidgetSheet.vue:23
-#: src/components/MyApps.vue:96
+#: src/components/MyApps.vue:99
 #: src/modals/MiniAppsModal.vue:292
 #: src/modals/PointsModal.vue:43
 msgid "Featured"
@@ -1465,7 +1465,7 @@ msgstr ""
 msgid "Max Fee"
 msgstr ""
 
-#: src/components/MyApps.vue:167
+#: src/components/MyApps.vue:168
 msgid "Max size reached"
 msgstr ""
 
@@ -1483,7 +1483,7 @@ msgid "Message"
 msgstr ""
 
 #: src/components/MyApps.vue:11
-#: src/components/MyApps.vue:214
+#: src/components/MyApps.vue:215
 #: src/modals/MiniAppsModal.vue:26
 msgid "Mini App Catalog"
 msgstr ""
@@ -1512,7 +1512,7 @@ msgid "Most opened"
 msgstr ""
 
 #: src/components/MiniAppHeartButton.vue:2
-#: src/components/MyApps.vue:113
+#: src/components/MyApps.vue:114
 #: src/components/TheHomeFooter.vue:18
 msgid "My Apps"
 msgstr ""
@@ -1733,7 +1733,7 @@ msgstr ""
 #: src/components/CatalogHero.vue:23
 #: src/components/MiniAppDetail.vue:26
 #: src/components/MiniAppRow.vue:65
-#: src/components/MyApps.vue:222
+#: src/components/MyApps.vue:223
 #: src/modals/MiniAppsModal.vue:215
 #: src/modals/MiniAppsModal.vue:431
 msgid "Open"
@@ -1764,7 +1764,7 @@ msgstr ""
 msgid "Other apps"
 msgstr ""
 
-#: src/components/MyApps.vue:167
+#: src/components/MyApps.vue:168
 msgid "Page full"
 msgstr ""
 
@@ -2025,7 +2025,7 @@ msgstr ""
 msgid "Polygon transaction failed"
 msgstr ""
 
-#: src/components/MyApps.vue:97
+#: src/components/MyApps.vue:100
 #: src/modals/MiniAppsModal.vue:154
 #: src/modals/MiniAppsModal.vue:295
 msgid "Popular"
@@ -2154,7 +2154,7 @@ msgid "Relay"
 msgstr ""
 
 #: src/components/MiniAppMenu.vue:26
-#: src/components/MyApps.vue:195
+#: src/components/MyApps.vue:196
 msgid "Remove"
 msgstr ""
 
@@ -2204,7 +2204,7 @@ msgstr ""
 msgid "Resend"
 msgstr ""
 
-#: src/components/MyApps.vue:158
+#: src/components/MyApps.vue:159
 msgid "Resize"
 msgstr ""
 
@@ -2239,7 +2239,7 @@ msgstr ""
 msgid "Save (Mini App category)"
 msgstr ""
 
-#: src/components/MyApps.vue:116
+#: src/components/MyApps.vue:117
 msgid "Saved"
 msgstr ""
 
@@ -2287,7 +2287,7 @@ msgstr ""
 msgid "Scan the QR code to send NIM to this address"
 msgstr ""
 
-#: src/components/MyApps.vue:115
+#: src/components/MyApps.vue:116
 #: src/modals/MiniAppsModal.vue:28
 msgid "Search"
 msgstr ""
@@ -2651,7 +2651,7 @@ msgstr ""
 msgid "The backup is a list of 12 English words. Please make sure no one can see your screen before continuing."
 msgstr ""
 
-#: src/components/MyApps.vue:241
+#: src/components/MyApps.vue:242
 msgid "The catalog is now {size}"
 msgstr ""
 
@@ -2742,7 +2742,7 @@ msgstr ""
 msgid "This address could not be parsed."
 msgstr ""
 
-#: src/components/MyApps.vue:178
+#: src/components/MyApps.vue:179
 msgid "This card can't be removed"
 msgstr ""
 
@@ -2893,7 +2893,7 @@ msgstr ""
 msgid "Unable to connect to the Points server"
 msgstr ""
 
-#: src/components/MyApps.vue:246
+#: src/components/MyApps.vue:247
 #: src/modals/MiniAppsModal.vue:459
 msgid "Undo"
 msgstr ""
@@ -3149,11 +3149,11 @@ msgstr ""
 msgid "Why this address is flagged"
 msgstr ""
 
-#: src/components/MyApps.vue:225
+#: src/components/MyApps.vue:226
 msgid "Widgets"
 msgstr ""
 
-#: src/components/MyApps.vue:97
+#: src/components/MyApps.vue:100
 msgid "Winner"
 msgstr ""
 

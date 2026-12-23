@@ -2,9 +2,10 @@
 import type { MotionValue } from 'motion-v'
 import type { Listing } from '@/stores/mini-app-catalog'
 import type { Entry, TileSize } from '@/stores/my-apps'
+import { Capacitor } from '@capacitor/core'
 import { Haptics, ImpactStyle } from '@capacitor/haptics'
 import { IonIcon, IonSkeletonText, useBackButton } from '@ionic/vue'
-import { createReusableTemplate, promiseTimeout, unrefElement, until, useIntervalFn, useTimeoutFn } from '@vueuse/core'
+import { createReusableTemplate, promiseTimeout, unrefElement, until, useEventListener, useIntervalFn, useTimeoutFn } from '@vueuse/core'
 import { add, card as cardIcon, chevronForward, grid, gridOutline, heart, heartOutline, search, server, trendingUp } from 'ionicons/icons'
 import { animate, AnimatePresence, motion, useMotionValue, useTransform } from 'motion-v'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
@@ -21,6 +22,7 @@ import { i18n } from '@/i18n/i18n-setup'
 import { trackMyAppsMetric } from '@/lib/analytics'
 import { CATALOG_ICON } from '@/lib/mini-app-icons'
 import { launchMiniApp, openingMiniAppUrl } from '@/lib/mini-app-launcher'
+import { SystemGestures } from '@/lib/system-gestures'
 import { useApp } from '@/stores/app'
 import { useMiniApps } from '@/stores/mini-apps'
 import { artwork, CATALOG, COLUMNS, dimensions, groupFor, groups, ROWS, sizeLabel, tagline, useMyApps } from '@/stores/my-apps'
@@ -41,6 +43,7 @@ const selectedScale = 0.95
 const frameGap = 10.5
 const iconFrameGap = 4
 const maxSizeSlack = 6
+const handleReach = 20
 type Toast = { kind: 'removed', id: string, name: string, order: ReturnType<typeof library.arrangement>, layout: string } | { kind: 'resized', id: typeof CATALOG, from: TileSize } | { kind: 'added', id: string }
 
 const selected = ref<string>()
@@ -170,9 +173,10 @@ watch(layout, (current) => {
 })
 
 watch([selectedEntry, resizing], ([entry, area], [previous]) => {
-  if (!entry || !selectedRect.value)
+  const target = entry && selectedRect.value && frameBox(entry, selectedRect.value)
+  keepBackGestureOff(target)
+  if (!target)
     return
-  const target = frameBox(entry, selectedRect.value)
   for (const side of Object.keys(sides) as (keyof typeof sides)[]) {
     if (area?.handle.includes(sides[side]))
       continue
@@ -182,6 +186,28 @@ watch([selectedEntry, resizing], ([entry, area], [previous]) => {
       frame[side].jump(target[side])
   }
 }, { flush: 'post' })
+
+useEventListener(window, 'resize', () => {
+  release()
+  deselect()
+})
+
+function keepBackGestureOff(lines?: Box) {
+  if (!Capacitor.isPluginAvailable('SystemGestures'))
+    return
+  const { left, top } = sectionElement.value!.getBoundingClientRect()
+  const { scrollTop } = sectionElement.value!
+  const pixels = (length: number) => Math.round(length * window.devicePixelRatio)
+  const rects = lines
+    ? [lines.left, lines.right].flatMap(x => [lines.top, (lines.top + lines.bottom) / 2, lines.bottom].map(y => ({
+        left: pixels(left + x - handleReach),
+        top: pixels(top + y - scrollTop - handleReach),
+        right: pixels(left + x + handleReach),
+        bottom: pixels(top + y - scrollTop + handleReach),
+      })))
+    : []
+  void SystemGestures.setExclusionRects({ rects }).catch(() => {})
+}
 
 function isIcon(entry: Entry) {
   return entry.size === 'icon'
@@ -374,27 +400,26 @@ function startResize(event: PointerEvent, handle: string) {
   resize(event)
 }
 
-function followFinger(line: Box) {
-  const { handle, frame: start, metrics: { rect } } = resizing.value!
+function followFinger(line: Box, rest: Box) {
+  const { handle, metrics: { rect } } = resizing.value!
   const page = sectionPoint(rect.left, rect.top)
   const smallest = iconSize() + 2 * iconFrameGap
   if (handle.includes('w'))
-    frame.left.jump(Math.max(page.x - frameGap, Math.min(line.left, start.right - smallest)))
+    frame.left.jump(Math.max(page.x - frameGap, Math.min(line.left, rest.right - smallest)))
   if (handle.includes('e'))
-    frame.right.jump(Math.min(page.x + rect.width + frameGap, Math.max(line.right, start.left + smallest)))
+    frame.right.jump(Math.min(page.x + rect.width + frameGap, Math.max(line.right, rest.left + smallest)))
   if (handle.includes('n'))
-    frame.top.jump(Math.max(page.y - frameGap, Math.min(line.top, start.bottom - smallest)))
+    frame.top.jump(Math.max(page.y - frameGap, Math.min(line.top, rest.bottom - smallest)))
   if (handle.includes('s'))
-    frame.bottom.jump(Math.min(page.y + rect.height + frameGap, Math.max(line.bottom, start.top + smallest)))
+    frame.bottom.jump(Math.min(page.y + rect.height + frameGap, Math.max(line.bottom, rest.top + smallest)))
 }
 
-function pulledPastMaxSize(line: Box) {
+function pulledPastMaxSize(line: Box, rest: Box) {
   const { handle } = resizing.value!
   const entry = selectedEntry.value!
   const [maxColumns, maxRows] = dimensions.expanded
   if ((/[ew]/.test(handle) && entry.columns < maxColumns) || (/[ns]/.test(handle) && entry.rows < maxRows))
     return false
-  const rest = frameBox(entry, selectedRect.value!)
   return (handle.includes('w') && rest.left - line.left > maxSizeSlack)
     || (handle.includes('e') && line.right - rest.right > maxSizeSlack)
     || (handle.includes('n') && rest.top - line.top > maxSizeSlack)
@@ -410,7 +435,6 @@ function resize(event: PointerEvent) {
   const dx = event.clientX - area.x
   const dy = event.clientY - area.y
   const line = { left: area.frame.left + dx, top: area.frame.top + dy, right: area.frame.right + dx, bottom: area.frame.bottom + dy }
-  followFinger(line)
   const span = (length: number, cell: number, gap: number) => (length + gap) / (cell + gap)
   const columns = span(area.handle.includes('e') ? event.clientX - area.left : area.handle.includes('w') ? area.right - event.clientX : area.right - area.left, metrics.width, metrics.gapX)
   const rows = span(area.handle.includes('s') ? event.clientY - area.top : area.handle.includes('n') ? area.bottom - event.clientY : area.bottom - area.top, metrics.height, metrics.gapY)
@@ -426,7 +450,9 @@ function resize(event: PointerEvent) {
     if (fitting)
       library.resize(fitting, area.id)
   }
-  area.limit = selectedEntry.value.size !== wanted ? 'full' : pulledPastMaxSize(line) ? 'max' : undefined
+  const rest = frameBox(selectedEntry.value, selectedRect.value!)
+  followFinger(line, rest)
+  area.limit = selectedEntry.value.size !== wanted ? 'full' : pulledPastMaxSize(line, rest) ? 'max' : undefined
 }
 
 function move(event: PointerEvent) {
@@ -487,6 +513,13 @@ function release(event?: PointerEvent) {
     }
   }
   pressed = undefined
+}
+
+function ignoreOtherFingers(event: PointerEvent) {
+  if (!event.isPrimary)
+    event.stopPropagation()
+  else if (event.type === 'pointerdown')
+    held = false
 }
 
 function down(event: PointerEvent) {
@@ -655,6 +688,7 @@ const { unregister } = useBackButton(10, (processNextHandler) => {
 })
 onBeforeUnmount(() => {
   release()
+  keepBackGestureOff()
   unregister()
   if (library.page)
     library.endSession()
@@ -769,7 +803,8 @@ onBeforeUnmount(() => {
     ref="section"
     class="library absolute inset-0 overflow-y-auto overflow-x-hidden touch-pan-y" :class="{ tactile: app.showAnimations }" layout-scroll
     :data-no-page-swipe="card || sheet || dragging || resizing ? '' : undefined"
-    @pointerdown.capture="held = false" @pointerdown="down" @pointermove="move" @pointerup="release" @pointercancel="release" @contextmenu.prevent
+    @pointerdown.capture="ignoreOtherFingers" @pointermove.capture="ignoreOtherFingers" @pointerup.capture="ignoreOtherFingers" @pointercancel.capture="ignoreOtherFingers"
+    @pointerdown="down" @pointermove="move" @pointerup="release" @pointercancel="release" @contextmenu.prevent
   >
     <header class="flex items-center gap-2 mx-1.5 mb-5">
       <h1 class="text-2xl font-bold mr-auto">
@@ -934,6 +969,7 @@ onBeforeUnmount(() => {
 .shortcut img, .placeholder, .shortcut .glyph { width: min(58px, 16vw); aspect-ratio: 1; height: auto; border-radius: 24%; pointer-events: none; }
 .shortcut img { object-fit: contain; background: white; }
 .tactile :is(.catalog, .widget, .shortcut img, .shortcut .glyph) { transition: box-shadow 0.2s ease-out, scale 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.tactile .widget:active:not(:disabled) { transition-duration: 80ms; }
 .shortcut .glyph { font-size: 26px; }
 .placeholder { border: 2px dashed #1f23483d; font-size: 30px; }
 .lifted { z-index: 1; }
