@@ -795,7 +795,7 @@ msgstr ""
 msgid "Don't open"
 msgstr ""
 
-#: src/stores/my-apps.ts:162
+#: src/stores/my-apps.ts:163
 msgid "Earn"
 msgstr ""
 
@@ -1756,11 +1756,11 @@ msgid "Opens the catalog"
 msgstr ""
 
 #: src/components/MyApps.vue:73
-#: src/stores/my-apps.ts:165
+#: src/stores/my-apps.ts:166
 msgid "Other"
 msgstr ""
 
-#: src/stores/my-apps.ts:163
+#: src/stores/my-apps.ts:164
 msgid "Other apps"
 msgstr ""
 
@@ -1774,7 +1774,7 @@ msgstr ""
 
 #: src/components/PaymentPreview.vue:252
 #: src/components/TheHomeFooter.vue:44
-#: src/stores/my-apps.ts:160
+#: src/stores/my-apps.ts:161
 msgid "Pay"
 msgstr ""
 
@@ -2235,7 +2235,7 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
-#: src/stores/my-apps.ts:161
+#: src/stores/my-apps.ts:162
 msgid "Save (Mini App category)"
 msgstr ""
 
