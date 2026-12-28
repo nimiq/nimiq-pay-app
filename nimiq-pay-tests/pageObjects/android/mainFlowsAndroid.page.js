@@ -218,6 +218,7 @@ output.withdraw = {
     enterInNimBtn: "Enter amount in NIM",
     // Shown instead of enterInNimBtn while the amount is in NIM; the unit is kept across opens.
     enterInUsdBtn: "Enter amount in USD",
+    // Stays in the hierarchy when an amount is typed (AmountInput.vue widthPlaceholder).
     emptyAmount: " 0 ",
     // Address picker sheet ("Choose an address"); the list is empty after clearState.
     addAnotherAddressBtn: "Add another address",
@@ -375,8 +376,8 @@ output.miniApps = {
     filterAllBtn: "^ALL$",
     filterNimiqBtn: "^NIMIQ$",
     filterEvmBtn: "^EVM$",
-    // Above a category's list: how many apps pass the filter.
-    listCount: "[0-9]+ apps",
+    // Heads the Other list only while no filter is on (MiniAppsModal.vue).
+    unfilteredTitle: "Al[l] othe[r] apps.*",
     // Every row of the list says which chain its app runs on.
     nimiqEntry: ".* Runs on Nimiq .*",
     evmEntry: ".* Runs on EVM .*",

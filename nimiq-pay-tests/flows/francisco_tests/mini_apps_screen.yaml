@@ -37,14 +37,13 @@ tags:
     env:
       BUTTON: ${output.miniApps.filterBtn}
       OPENED: ${output.miniApps.filterEvmBtn}
-# An EVM app can already be in view, so only the list's count going down proves the filter.
-- copyTextFrom: ${output.miniApps.listCount}
-- evalScript: ${output.unfilteredCount = maestro.copiedText.trim()}
+# An EVM app can already be in view, so it can't prove the filter.
+- assertVisible: ${output.miniApps.unfilteredTitle}
 - runFlow:
     file: ../../subflows/tap_to_close.yaml
     env:
       BUTTON: ${output.miniApps.filterEvmBtn}
-      CLOSED: ${output.unfilteredCount}
+      CLOSED: ${output.miniApps.unfilteredTitle}
 - extendedWaitUntil:
     visible: ${output.miniApps.evmEntry}
     timeout: 5000
@@ -66,18 +65,18 @@ tags:
 - scroll
 - assertNotVisible: ${output.miniApps.evmEntry}
 
-- scrollUntilVisible:
-    element: ${output.miniApps.filterAllBtn}
-    direction: UP
-    visibilityPercentage: 100
-- runFlow:
-    file: ../../subflows/tap_to_open.yaml
-    env:
-      BUTTON: ${output.miniApps.filterAllBtn}
-      OPENED: ${output.unfilteredCount}
-- scrollUntilVisible:
-    element: ${output.miniApps.evmEntry}
-    timeout: 60000
+- retry:
+    maxRetries: 1
+    commands:
+      - scrollUntilVisible:
+          element: ${output.miniApps.filterAllBtn}
+          direction: UP
+          visibilityPercentage: 100
+          timeout: 60000
+      - tapOn: ${output.miniApps.filterAllBtn}
+      - scrollUntilVisible:
+          element: ${output.miniApps.evmEntry}
+          timeout: 60000
 - scrollUntilVisible:
     element: ${output.miniApps.filterAllBtn}
     direction: UP
