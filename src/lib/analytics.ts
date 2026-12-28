@@ -372,6 +372,10 @@ export function trackDAppLaunchFailed({ name, ...props }: { name?: string, sourc
   capture('miniapp_launch_failed', { ...props, ...(name ? { dapp_name: name } : {}) })
 }
 
+export function trackMiniAppWarningClosed(props: { confirmed: boolean, flagged_chars: number, link_length: number }): void {
+  capture('miniapp_warning_closed', props)
+}
+
 export function trackMiniAppCatalogLoadFailed(props: { status?: number, has_saved_catalog: boolean }): void {
   capture('miniapp_catalog_load_failed', props)
 }

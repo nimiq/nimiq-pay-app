@@ -91,6 +91,18 @@ describe('miniAppWarningModal', () => {
     expect(openIdx).toBeLessThan(cancelIdx)
   })
 
+  it('puts "Open anyway" after the address in the scroll area and keeps "Don\'t open" outside it', async () => {
+    const wrapper = await mountModal({ url: `https://${'\u00E9'.repeat(40)}.example.com/` })
+    const scroller = wrapper.get('.ion-content-scroll-host.overflow-y-auto')
+
+    expect(scroller.findAll('[data-test="suspicious-chars"] li')).toHaveLength(40)
+    expect(scroller.findAll('button').map(b => b.text())).toEqual(['Open anyway'])
+    const host = scroller.get('[data-test="hostname"]').element
+    const open = scroller.get('button').element
+    expect(host.compareDocumentPosition(open)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(wrapper.text()).toContain('Don\'t open')
+  })
+
   it('lists each suspicious character with position and reason', async () => {
     const wrapper = await mountModal({ url: 'https://ex\u0430mple.com/' })
 
