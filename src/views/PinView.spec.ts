@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import LoadingSpinner from '@/components/icons/loading-spinner.vue'
 import PinInput from '@/components/PinInput.vue'
-import { PAGE_LOAD_ID } from '@/lib/app-resume'
+import { DEFERRED_DEEPLINK_MAX_AGE_MS, PAGE_LOAD_ID } from '@/lib/app-resume'
 
 const state = vi.hoisted(() => ({
   clearSession: vi.fn(async () => {}),
@@ -12,6 +12,10 @@ const state = vi.hoisted(() => ({
   handleDeepLink: vi.fn(async () => {}),
   trackDeepLinkReplayedAfterUnlock: vi.fn(),
   decrypt: vi.fn(),
+  isBiometricEnabled: { value: false },
+  allowAnyPhoneUnlock: { value: false },
+  getPinFromSecureStorage: vi.fn(async (): Promise<{ success: boolean, pinCode?: string, error: string | null }> => ({ success: false, error: null })),
+  setPinToSecureStorage: vi.fn(async () => ({ success: true })),
   launchMiniApp: vi.fn(async () => {}),
   replace: vi.fn(async () => {}),
   session: undefined as { url: string, title: string } | undefined,
@@ -58,9 +62,11 @@ vi.mock('@/composables/useBiometric', () => ({
     updateBiometryInfo: vi.fn(async () => {}),
     addBiometricResumeListener: vi.fn(async () => {}),
     removeBiometricResumeListener: vi.fn(),
-    getPinFromSecureStorage: vi.fn(async () => ({ success: false, error: null })),
-    isBiometricEnabled: ref(false),
-    isBiometricSupported: ref(false),
+    getPinFromSecureStorage: state.getPinFromSecureStorage,
+    isBiometricEnabled: state.isBiometricEnabled,
+    allowAnyPhoneUnlock: state.allowAnyPhoneUnlock,
+    setPinToSecureStorage: state.setPinToSecureStorage,
+    isBiometricSupported: ref(true),
     BiometryErrorType: { userCancel: 'userCancel' },
   }),
 }))
@@ -88,12 +94,17 @@ describe('pinView', () => {
   beforeEach(() => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     state.decrypt.mockReset()
+    state.isBiometricEnabled.value = false
+    state.allowAnyPhoneUnlock.value = false
+    state.getPinFromSecureStorage.mockReset().mockResolvedValue({ success: false, error: null })
+    state.setPinToSecureStorage.mockClear()
     state.replace.mockClear()
     state.closeActiveMiniApp.mockClear()
     state.launchMiniApp.mockReset()
     state.handleDeepLink.mockClear()
     state.trackDeepLinkReplayedAfterUnlock.mockClear()
     state.clearSession.mockClear()
+    state.logger.log.mockClear()
     state.session = undefined
     sessionStorage.clear()
   })
@@ -140,6 +151,54 @@ describe('pinView', () => {
     expect(state.replace).toHaveBeenCalledTimes(1)
   })
 
+  it('turns biometric unlock off when the biometric PIN is rejected', async () => {
+    state.isBiometricEnabled.value = true
+    state.allowAnyPhoneUnlock.value = true
+    state.getPinFromSecureStorage.mockResolvedValueOnce({ success: true, pinCode: '1111', error: null })
+    state.decrypt.mockResolvedValue('Invalid PIN')
+    await mountPinView()
+
+    expect(state.decrypt).toHaveBeenCalledExactlyOnceWith('1111')
+    expect(state.isBiometricEnabled.value).toBe(false)
+    expect(state.allowAnyPhoneUnlock.value).toBe(false)
+    expect(wrapper.text()).toContain('Biometric unlock was turned off. Enter your PIN, then turn it on again in Settings.')
+  })
+
+  it('keeps biometric unlock on when the biometric PIN fails for another reason', async () => {
+    state.isBiometricEnabled.value = true
+    state.getPinFromSecureStorage.mockResolvedValueOnce({ success: true, pinCode: '1111', error: null })
+    state.decrypt.mockResolvedValue('Something went wrong decrypting the database. Try reloading the app.')
+    await mountPinView()
+
+    expect(state.decrypt).toHaveBeenCalledExactlyOnceWith('1111')
+    expect(state.isBiometricEnabled.value).toBe(true)
+  })
+
+  it('keeps biometric unlock on when a typed PIN is rejected', async () => {
+    state.isBiometricEnabled.value = true
+    state.allowAnyPhoneUnlock.value = true
+    state.decrypt.mockResolvedValue('Invalid PIN')
+    await mountPinView()
+
+    await typePin('2222')
+
+    expect(state.decrypt).toHaveBeenCalledExactlyOnceWith('2222')
+    expect(state.isBiometricEnabled.value).toBe(true)
+    expect(state.allowAnyPhoneUnlock.value).toBe(true)
+    expect(wrapper.text()).toContain('Invalid PIN')
+  })
+
+  it('does not store a typed PIN for biometric unlock', async () => {
+    state.isBiometricEnabled.value = true
+    state.decrypt.mockResolvedValue(undefined)
+    await mountPinView()
+
+    await typePin('2222')
+
+    expect(state.replace).toHaveBeenCalledWith('/app')
+    expect(state.setPinToSecureStorage).not.toHaveBeenCalled()
+  })
+
   it('shows an error instead of a stuck spinner when navigation fails', async () => {
     state.decrypt.mockResolvedValue(undefined)
     state.replace.mockResolvedValueOnce(new Error('Navigation aborted') as never)
@@ -173,6 +232,7 @@ describe('pinView', () => {
     state.decrypt.mockResolvedValue(undefined)
     state.session = { url: 'https://app.example', title: 'Example' }
     sessionStorage.setItem('deferredDeepLink', 'nimiqpay://miniapp?url=https%3A%2F%2Fother.example')
+    sessionStorage.setItem('deferredDeepLinkHeldAt', String(Date.now()))
     await mountPinView()
     state.closeActiveMiniApp.mockClear()
 
@@ -194,12 +254,32 @@ describe('pinView', () => {
     state.decrypt.mockResolvedValue(undefined)
     sessionStorage.setItem('deferredDeepLink', 'nimiqpay://miniapp?url=https%3A%2F%2Fother.example')
     sessionStorage.setItem('deferredDeepLinkPage', heldOnPage)
+    sessionStorage.setItem('deferredDeepLinkHeldAt', String(Date.now()))
     await mountPinView()
 
     await typePin()
 
     expect(state.trackDeepLinkReplayedAfterUnlock).toHaveBeenCalledExactlyOnceWith(pageReloaded)
     expect(sessionStorage.getItem('deferredDeepLinkPage')).toBeNull()
+  })
+
+  it('drops a deeplink held for more than the max age and relaunches the hidden Mini App', async () => {
+    const url = 'lightning:lnbc10u1pjexampleexampleexampleexample'
+    state.decrypt.mockResolvedValue(undefined)
+    state.session = { url: 'https://app.example', title: 'Example' }
+    sessionStorage.setItem('deferredDeepLink', url)
+    sessionStorage.setItem('deferredDeepLinkPage', PAGE_LOAD_ID)
+    sessionStorage.setItem('deferredDeepLinkHeldAt', String(Date.now() - DEFERRED_DEEPLINK_MAX_AGE_MS - 60_000))
+    await mountPinView()
+
+    await typePin()
+
+    expect(state.handleDeepLink).not.toHaveBeenCalled()
+    expect(state.trackDeepLinkReplayedAfterUnlock).not.toHaveBeenCalled()
+    expect(state.launchMiniApp).toHaveBeenCalledWith(expect.objectContaining({ url: 'https://app.example', keepCookies: true }))
+    expect(state.logger.log).toHaveBeenCalledWith(expect.stringContaining('Dropped held deeplink'))
+    expect(JSON.stringify(state.logger.log.mock.calls)).not.toContain(url)
+    expect(sessionStorage).toHaveLength(0)
   })
 
   it('relaunches the hidden Mini App when no deeplink is held', async () => {

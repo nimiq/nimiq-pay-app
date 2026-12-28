@@ -146,7 +146,7 @@ async function openChatLink(url: string) {
 </script>
 
 <template>
-  <div class="overlay" :class="{ visible: shown }">
+  <div data-no-page-swipe class="overlay" :class="{ visible: shown }">
     <div class="shrink-0 w-6 h-6 ml-24 border-[12px] border-l-transparent border-r-transparent border-t-transparent border-b-white" />
     <div class="bg-white rounded-2xl overflow-hidden flex flex-col flex-1 min-h-0 relative">
       <IonToolbar>
@@ -209,6 +209,10 @@ async function openChatLink(url: string) {
       </div>
 
       <template v-else>
+        <p class="shrink-0 px-4 pb-2 text-xs text-space/60">
+          {{ $t('Nimiq will never ask for your recovery words in chat or by notification.') }}
+        </p>
+
         <div ref="messageListRef" class="flex-grow overflow-y-auto p-4 flex flex-col gap-3">
           <div v-if="messages.length === 0" class="flex-grow flex items-center justify-center text-space/40 text-sm">
             {{ $t('Start a conversation...') }}

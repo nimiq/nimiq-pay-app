@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { ref } from 'vue'
 
 const state = vi.hoisted(() => ({
@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   isAndroid: true,
   localNotificationsStatus: undefined as any,
   locked: false,
+  isAppInBackground: false,
   schedule: vi.fn(async (_args: any) => {}),
   createChannel: vi.fn(async (_args: any) => {}),
   checkPermissions: vi.fn(async () => ({ display: 'prompt' as 'prompt' | 'granted' | 'denied' | 'prompt-with-rationale' })),
@@ -23,6 +24,17 @@ const state = vi.hoisted(() => ({
   formatUsdtAmount: vi.fn((_amount: number) => '5.00 USDT'),
   formatCrypto: vi.fn((_amount?: number, _options?: object) => '123.456 NIM'),
   pushListeners: [] as string[],
+  pushCallbacks: {} as Record<string, (e: any) => Promise<void> | void>,
+  pushCreateChannel: vi.fn(async (_args: any) => {}),
+  liveChat: {
+    enabled: false,
+    shown: false,
+    pushToken: '',
+    unregisterPushToken: vi.fn(async () => {}),
+  },
+  modals: [] as Array<{ canDismiss: boolean }>,
+  log: vi.fn(),
+  showModal: vi.fn(),
 }))
 
 vi.mock('@capacitor/local-notifications', () => ({
@@ -39,16 +51,32 @@ vi.mock('@capacitor/push-notifications', () => ({
   PushNotifications: {
     checkPermissions: vi.fn(async () => ({ receive: 'granted' as const })),
     requestPermissions: vi.fn(async () => ({ receive: 'granted' as const })),
-    addListener: vi.fn(async (event: string) => {
+    addListener: vi.fn(async (event: string, cb: (e: any) => Promise<void> | void) => {
       state.pushListeners.push(event)
+      state.pushCallbacks[event] = cb
     }),
     register: vi.fn(),
-    createChannel: vi.fn(),
+    createChannel: (args: any) => state.pushCreateChannel(args),
     unregister: vi.fn(),
     removeAllListeners: vi.fn(async () => {
       state.pushListeners = []
     }),
     getDeliveredNotifications: vi.fn(async () => ({ notifications: [] })),
+  },
+}))
+
+vi.mock('@ionic/vue', () => ({
+  modalController: {
+    getTop: async () => {
+      const top = state.modals.at(-1)
+      return top && {
+        dismiss: async () => {
+          if (top.canDismiss)
+            state.modals.pop()
+          return top.canDismiss
+        },
+      }
+    },
   },
 }))
 
@@ -72,12 +100,12 @@ vi.mock('@/composables/useDevice', () => ({
 }))
 
 vi.mock('@/composables/useLogger', () => ({
-  useLogger: () => ({ log: vi.fn(), error: vi.fn() }),
+  useLogger: () => ({ log: state.log, error: vi.fn() }),
 }))
 
 vi.mock('@/composables/useModal', () => ({
   Modal: {},
-  useModal: () => ({ showModal: vi.fn() }),
+  useModal: () => ({ showModal: state.showModal }),
 }))
 
 vi.mock('@/composables/useCurrencyFormatter', () => ({
@@ -123,6 +151,14 @@ vi.mock('@/stores/conn', () => ({
   }),
 }))
 
+vi.mock('@/stores/locks', () => ({
+  useLocks: () => ({ isAppInBackground: state.isAppInBackground }),
+}))
+
+vi.mock('@/stores/livechat', () => ({
+  useLiveChat: () => state.liveChat,
+}))
+
 vi.mock('@/stores/transactions', () => ({
   useTransactions: () => ({
     get transactions() { return state.transactions },
@@ -154,6 +190,8 @@ describe('useNotifications — local notifications', () => {
     state.isAndroid = true
     state.localNotificationsStatus = ref('granted')
     state.locked = false
+    state.isAppInBackground = false
+    sessionStorage.clear()
     state.schedule.mockReset()
     state.schedule.mockResolvedValue(undefined)
     state.createChannel.mockReset()
@@ -176,6 +214,15 @@ describe('useNotifications — local notifications', () => {
     state.formatCrypto.mockClear()
     state.formatCrypto.mockReturnValue('123.456 NIM')
     state.pushListeners = []
+    state.pushCallbacks = {}
+    state.pushCreateChannel.mockClear()
+    state.liveChat.enabled = false
+    state.liveChat.shown = false
+    state.liveChat.pushToken = ''
+    state.liveChat.unregisterPushToken.mockClear()
+    state.modals = []
+    state.log.mockClear()
+    state.showModal.mockClear()
   })
 
   describe('scheduleIncomingPaymentNotification gates', () => {
@@ -462,6 +509,135 @@ describe('useNotifications — local notifications', () => {
       await useNotifications().registerNotifications()
       await useNotifications().init()
       expect(state.pushListeners).toEqual(['registration', 'registrationError', 'pushNotificationReceived', 'pushNotificationActionPerformed'])
+    })
+
+    it('hands the registration token to the live chat', async () => {
+      const { useNotifications } = await import('./useNotifications')
+      await useNotifications().registerNotifications()
+
+      await state.pushCallbacks.registration({ value: 'fcm-token' })
+
+      expect(state.liveChat.pushToken).toBe('fcm-token')
+      expect(JSON.stringify(state.log.mock.calls)).not.toContain('fcm-token')
+    })
+
+    it.each([
+      { action: 'openUrl', url: 'https://phishing.test' },
+      { action: 'initializeFlow', actionExtra: 'cryptoLinkPayment' },
+      { url: 'nimiqpay://miniapp/phishing.test' },
+    ])('opens nothing when a push with data %o is tapped', async (data) => {
+      const { useNotifications } = await import('./useNotifications')
+      await useNotifications().registerNotifications()
+
+      await state.pushCallbacks.pushNotificationActionPerformed({ actionId: 'tap', notification: { data } })
+
+      expect(state.initializeFlow).not.toHaveBeenCalled()
+      expect(state.showModal).not.toHaveBeenCalled()
+      expect(state.closeActiveMiniApp).not.toHaveBeenCalled()
+      expect(state.liveChat.shown).toBe(false)
+    })
+
+    it('opens the live chat over a Mini App and stacked modals when a support reply push is tapped', async () => {
+      state.modals = [{ canDismiss: true }, { canDismiss: true }]
+      const { useNotifications } = await import('./useNotifications')
+      await useNotifications().registerNotifications()
+
+      await state.pushCallbacks.pushNotificationActionPerformed({
+        actionId: 'tap',
+        notification: { data: { action: 'openLiveChat', session_id: '1760000000.000001' } },
+      })
+
+      expect(state.waitForUnlock).toHaveBeenCalled()
+      expect(state.closeActiveMiniApp).toHaveBeenCalled()
+      expect(state.modals).toEqual([])
+      expect(state.liveChat.enabled).toBe(true)
+      expect(state.liveChat.shown).toBe(true)
+    })
+
+    it('stops closing modals at one that cannot be dismissed when a support reply push is tapped', async () => {
+      state.modals = [{ canDismiss: true }, { canDismiss: false }, { canDismiss: true }]
+      const { useNotifications } = await import('./useNotifications')
+      await useNotifications().registerNotifications()
+
+      await state.pushCallbacks.pushNotificationActionPerformed({
+        actionId: 'tap',
+        notification: { data: { action: 'openLiveChat', session_id: '1760000000.000001' } },
+      })
+
+      expect(state.modals).toEqual([{ canDismiss: true }, { canDismiss: false }])
+      expect(state.liveChat.shown).toBe(true)
+    })
+
+    it('opens the live chat after the app reloads on resume when a push was tapped in the background', async () => {
+      state.isAppInBackground = true
+      const oldPage = await import('./useNotifications')
+      await oldPage.useNotifications().registerNotifications()
+      await state.pushCallbacks.pushNotificationActionPerformed({
+        actionId: 'tap',
+        notification: { data: { action: 'openLiveChat', session_id: '1760000000.000001' } },
+      })
+      expect(state.liveChat.shown).toBe(false)
+
+      vi.resetModules()
+      state.isAppInBackground = false
+      const reloadedPage = await import('./useNotifications')
+      await reloadedPage.useNotifications().init()
+
+      expect(state.liveChat.shown).toBe(true)
+    })
+
+    it('performs a tap held in the background only once', async () => {
+      state.isAppInBackground = true
+      const { useNotifications } = await import('./useNotifications')
+      await useNotifications().registerNotifications()
+      await state.pushCallbacks.pushNotificationActionPerformed({
+        actionId: 'tap',
+        notification: { data: { action: 'openLiveChat', session_id: '1760000000.000001' } },
+      })
+
+      await useNotifications().performHeldPushTap()
+      expect(state.liveChat.shown).toBe(true)
+
+      state.liveChat.shown = false
+      await useNotifications().performHeldPushTap()
+      expect(state.liveChat.shown).toBe(false)
+    })
+
+    it('drops a tap held in the background for more than 5 minutes', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      onTestFinished(() => void vi.useRealTimers())
+      state.isAppInBackground = true
+      const { useNotifications } = await import('./useNotifications')
+      await useNotifications().registerNotifications()
+      await state.pushCallbacks.pushNotificationActionPerformed({
+        actionId: 'tap',
+        notification: { data: { action: 'openLiveChat', session_id: '1760000000.000001' } },
+      })
+
+      vi.setSystemTime(Date.now() + 6 * 60 * 1000)
+      await useNotifications().performHeldPushTap()
+
+      expect(state.liveChat.shown).toBe(false)
+      expect(sessionStorage.length).toBe(0)
+    })
+
+    it('gives support replies their own Android channel', async () => {
+      const { useNotifications } = await import('./useNotifications')
+      await useNotifications().registerNotifications()
+
+      expect(state.pushCreateChannel).toHaveBeenCalledWith(expect.objectContaining({ id: 'rewards' }))
+      expect(state.pushCreateChannel).toHaveBeenCalledWith(expect.objectContaining({ id: 'support', importance: 4 }))
+    })
+
+    it('stops support reply pushes when push notifications are turned off, without waiting for Walkie-Talkie', async () => {
+      state.liveChat.unregisterPushToken.mockReturnValueOnce(new Promise(() => {}))
+      const { useNotifications } = await import('./useNotifications')
+      await useNotifications().registerNotifications()
+
+      await useNotifications().unregisterNotifications()
+
+      expect(state.liveChat.unregisterPushToken).toHaveBeenCalled()
+      expect(state.pushListeners).toEqual([])
     })
   })
 })

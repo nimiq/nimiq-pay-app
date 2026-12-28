@@ -20,6 +20,7 @@ import { useNotifications } from '@/composables/useNotifications'
 import { usePolygonSync } from '@/composables/usePolygonSync'
 import { toCoins } from '@/composables/usePrice'
 import { i18n } from '@/i18n/i18n-setup'
+import { isMiniAppsEnabled } from '@/lib'
 import { trackUpdatingConnection } from '@/lib/analytics'
 import { initializeFlow } from '@/lib/flows'
 import { FlowName } from '@/lib/flows/steps.types'
@@ -93,6 +94,9 @@ onBeforeUnmount(() => {
 })
 
 const referralInfo = computedAsync(async () => {
+  if (!isCryptocityPointsEnabled.value || !phoneNumberVerified.value)
+    return null
+
   const { data, error } = await getReferralInfo()
   if (error) {
     logger.error('Error getting referral info:', error)
@@ -101,7 +105,7 @@ const referralInfo = computedAsync(async () => {
   return data
 })
 const referralRewardAmount = computed(() => toCoins(referralInfo.value?.reward || 0, Crypto.NIM))
-const referralClaimsRemaining = computed(() => referralInfo.value?.claims_remaining || 0)
+const referralClaimsRemaining = computed(() => isCryptocityPointsEnabled.value ? referralInfo.value?.claims_remaining || 0 : 0)
 
 function openPointsFromHomeHeader() {
   if (isCampaignActive.value) {
@@ -181,7 +185,7 @@ async function handleRefresh(event: CustomEvent) {
   event.detail.complete()
 }
 
-watch([referralCode, phoneNumberVerified, isCampaignActive], () => {
+watch([referralCode, phoneNumberVerified, isCampaignActive, isCryptocityPointsEnabled], () => {
   const verifyNumberNotification = {
     id: 'verify-phone-number',
     get title() { return i18n.t('Activate Cashback & Rewards') },
@@ -194,10 +198,13 @@ watch([referralCode, phoneNumberVerified, isCampaignActive], () => {
     action: () => initializeFlow(FlowName.VerifyPhone, { analyticsSource: 'home_notification' }),
   }
 
-  if (phoneNumberVerified.value) {
+  if (phoneNumberVerified.value || !isCryptocityPointsEnabled.value) {
     removeLocalNotification(verifyNumberNotification.id, false)
     removeLocalNotification(claimRewardsNotification.id, false)
   }
+
+  if (!isCryptocityPointsEnabled.value)
+    return
 
   if (referralCode.value && phoneNumberVerified.value)
     redeemReferral()
@@ -293,7 +300,7 @@ onMounted(() => {
         </div>
       </motion.div>
     </IonHeader>
-    <IonContent class="ion-padding scroll-smooth">
+    <IonContent class="ion-padding scroll-smooth" :class="{ 'with-page-switch': isMiniAppsEnabled }">
       <IonRefresher slot="fixed" @ion-refresh="handleRefresh($event)">
         <IonRefresherContent />
       </IonRefresher>
@@ -375,5 +382,13 @@ ion-header {
 
 ion-content {
   --background: var(--colors-gray);
+}
+
+ion-content.with-page-switch {
+  --padding-bottom: calc(var(--ion-padding, 16px) + 36px);
+}
+
+ion-content.with-page-switch::part(scroll) {
+  touch-action: pan-y;
 }
 </style>

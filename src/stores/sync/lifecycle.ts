@@ -34,7 +34,7 @@ export const useSyncLifecycle = defineStore('sync-lifecycle', () => {
   const { isProcessingRemote, isSendingTx, isSyncingWallets, headChangePendingDrainLock, headChangeUpdatesLock } = storeToRefs(useLocks())
   const { updateBalances } = useSyncBalances()
   const { handleFunds, checkRemoteValidity, extendValidity, checkHtlcState, checkExpiredSwapHtlcs, maybeCheckHtlcState } = useSyncHtlc()
-  const { verifyRemoteSignersDb } = useSyncRemoteSigners()
+  const { retryStrayHtlcs, verifyRemoteSignersDb } = useSyncRemoteSigners()
   const { updateSingleTransaction, updateTransactionHistory, updateTransactionsInDb } = useSyncTransactions()
   const syncState = useSyncState()
   const { pendingTransactions, pendingPaymentTransactions, pendingRemoteDrainTxs, isTransactionPending, isVerifyingRemoteSignersDb, nodesAreSynced, walletContextGeneration } = storeToRefs(syncState)
@@ -211,6 +211,9 @@ export const useSyncLifecycle = defineStore('sync-lifecycle', () => {
     const updatesId = await registeringClient.addHeadChangedListener(async () => {
       if (!isListenerContextCurrent(context))
         return
+
+      if (localHeight.value % Nimiq.Policy.BLOCKS_PER_BATCH === 0)
+        retryStrayHtlcs().catch(error => logger.error('Error retrying stray HTLC recovery', error))
 
       if (headChangeUpdatesLock.value)
         return

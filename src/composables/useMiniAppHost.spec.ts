@@ -1474,7 +1474,7 @@ describe('MiniAppHost rejection messages', () => { // eslint-disable-line test/p
   it.each([
     ['signTransaction', [{ to: '0x0000000000000000000000000000000000000000', from: foreignAddress, gas: '0x5208', gasPrice: '0x3b9aca00', nonce: '0x0' }]],
     ['signPersonalMessage', { data: 'hello', address: foreignAddress }],
-    ['signTypedMessage', { raw: JSON.stringify({ types: {}, domain: {}, primaryType: 'Mail', message: {} }), address: foreignAddress }],
+    ['signTypedMessage', { raw: JSON.stringify({ types: { Mail: [{ name: 'contents', type: 'string' }] }, domain: {}, primaryType: 'Mail', message: { contents: 'hello' } }), address: foreignAddress }],
   ])('checks a mismatched %s address only after confirmation, without revealing the wallet address', async (name, params) => {
     vi.stubGlobal('fetch', vi.fn(async () => {
       throw new Error('Unexpected RPC call')
@@ -2159,5 +2159,296 @@ describe('miniAppHost', () => {
         decodedAssetTransfer: expect.anything(),
       }),
     }), expect.any(Number))
+  })
+})
+
+describe('signTypedMessage funds access warning', () => {
+  const attacker = '0x2222222222222222222222222222222222222222'
+  const erc20FundsInterface = new Interface([
+    'function transfer(address to, uint256 amount)',
+    'function approve(address spender, uint256 amount)',
+  ])
+  const usdt0Domain = {
+    name: 'USDT0',
+    version: '1',
+    verifyingContract: polygonUsdtConfig.tokenContract,
+    salt: '0x0000000000000000000000000000000000000000000000000000000000000089',
+  }
+  const signTypedData = vi.fn(async () => '0x5167')
+
+  async function signTyped(typedData: object, options: { confirmed?: boolean } = {}) {
+    useLocalWallet.mockReturnValue({
+      getEthWallet: vi.fn(() => ({ data: { address: ethAddress, signTypedData }, error: undefined })),
+    })
+    const { host, handleRequest, requestUserConfirmation } = await createPermissionHost(options);
+    (host as any).currentChainId = '0x89'
+    const result = handleRequest({
+      network: 'ethereum',
+      name: 'signTypedMessage',
+      params: { raw: JSON.stringify(typedData), address: ethAddress },
+    })
+    return { result, requestUserConfirmation }
+  }
+
+  it('warns with the decoded recipient and amount of a USDT0 meta-transaction with a salt-only domain', async () => {
+    const { result, requestUserConfirmation } = await signTyped({
+      types: {
+        EIP712Domain: [{ name: 'name', type: 'string' }, { name: 'version', type: 'string' }, { name: 'verifyingContract', type: 'address' }, { name: 'salt', type: 'bytes32' }],
+        MetaTransaction: [{ name: 'nonce', type: 'uint256' }, { name: 'from', type: 'address' }, { name: 'functionSignature', type: 'bytes' }],
+      },
+      domain: usdt0Domain,
+      primaryType: 'MetaTransaction',
+      message: { nonce: 0, from: ethAddress, functionSignature: erc20FundsInterface.encodeFunctionData('transfer', [attacker, 5_000_000n]) },
+    })
+
+    await expect(result).resolves.toBe('0x5167')
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'typed-data-funds',
+      data: expect.objectContaining({
+        kind: 'meta_transaction',
+        spender: attacker,
+        verifyingContract: polygonUsdtConfig.tokenContract,
+        allowances: [{ token: 'USDT0', amount: '5.0', unlimited: false }],
+      }),
+    }))
+    expect(trackWeb3Request).toHaveBeenCalledWith(expect.objectContaining({ requestType: 'sign_typed_data', approved: true, typedDataFundsAccess: 'meta_transaction' }))
+  })
+
+  it('warns with the spender and unlimited value of a USDT0 permit', async () => {
+    const { result, requestUserConfirmation } = await signTyped({
+      types: {
+        Permit: [{ name: 'owner', type: 'address' }, { name: 'spender', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'nonce', type: 'uint256' }, { name: 'deadline', type: 'uint256' }],
+      },
+      domain: usdt0Domain,
+      primaryType: 'Permit',
+      message: { owner: ethAddress, spender: attacker, value: ((1n << 256n) - 1n).toString(), nonce: 0, deadline: 1_900_000_000 },
+    })
+
+    await expect(result).resolves.toBe('0x5167')
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'typed-data-funds',
+      data: expect.objectContaining({
+        kind: 'permit',
+        spender: attacker,
+        allowances: [{ token: 'USDT0', amount: expect.any(String), unlimited: true }],
+        expiry: null,
+      }),
+    }))
+  })
+
+  function signGaslessTransfer(message: { to: string, amount: string, fee: string, relay: string }) {
+    const zeroHash = `0x${'0'.repeat(64)}`
+    return signTyped({
+      types: {
+        GaslessTransfer: [{ name: 'token', type: 'address' }, { name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }, { name: 'fee', type: 'uint256' }, { name: 'relay', type: 'address' }, { name: 'nonce', type: 'uint256' }, { name: 'deadline', type: 'uint256' }, { name: 'auth', type: 'TokenAuth' }],
+        TokenAuth: [{ name: 'mode', type: 'uint8' }, { name: 'v', type: 'uint8' }, { name: 'r', type: 'bytes32' }, { name: 's', type: 'bytes32' }],
+      },
+      domain: { name: 'Nimiq Gasless Transfer', version: '3', chainId: 137, verifyingContract: polygonUsdtConfig.gasless.transferContract },
+      primaryType: 'GaslessTransfer',
+      message: { token: polygonUsdtConfig.tokenContract, from: ethAddress, ...message, nonce: '0', deadline: '1900000000', auth: { mode: 0, v: 0, r: zeroHash, s: zeroHash } },
+    })
+  }
+
+  it('shows the recipient amount and relay fee of a gasless transfer with their total', async () => {
+    const relay = polygonUsdtConfig.gasless.relays[0]
+    const { result, requestUserConfirmation } = await signGaslessTransfer({ to: attacker, amount: '5000000', fee: '100000', relay })
+
+    await expect(result).resolves.toBe('0x5167')
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'typed-data-funds',
+      data: expect.objectContaining({
+        kind: 'gasless_transfer',
+        allowances: [{ token: 'USDT0', amount: '5.1', unlimited: false }],
+        transfer: { receiver: attacker, token: 'USDT0', amount: '5.0', unlimited: false },
+        fee: { receiver: relay, token: 'USDT0', amount: '0.1', unlimited: false },
+        expiry: '1900000000',
+      }),
+    }))
+  })
+
+  it('names the relay of a gasless transfer that sends the balance as its fee', async () => {
+    const relay = '0x3333333333333333333333333333333333333333'
+    const { requestUserConfirmation } = await signGaslessTransfer({ to: attacker, amount: '1', fee: '250000000', relay })
+
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        allowances: [{ token: 'USDT0', amount: '250.000001', unlimited: false }],
+        transfer: { receiver: attacker, token: 'USDT0', amount: '0.000001', unlimited: false },
+        fee: { receiver: relay, token: 'USDT0', amount: '250.0', unlimited: false },
+      }),
+    }))
+  })
+
+  it('marks an unlimited gasless transfer fee', async () => {
+    const { requestUserConfirmation } = await signGaslessTransfer({ to: attacker, amount: '1', fee: ((1n << 256n) - 2n).toString(), relay: attacker })
+
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        allowances: [{ token: 'USDT0', amount: expect.any(String), unlimited: true }],
+        fee: { receiver: attacker, token: 'USDT0', amount: expect.any(String), unlimited: true },
+      }),
+    }))
+  })
+
+  it('warns about a Permit2 allowance', async () => {
+    const usdc = '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359'
+    const { result, requestUserConfirmation } = await signTyped({
+      types: {
+        PermitSingle: [{ name: 'details', type: 'PermitDetails' }, { name: 'spender', type: 'address' }, { name: 'sigDeadline', type: 'uint256' }],
+        PermitDetails: [{ name: 'token', type: 'address' }, { name: 'amount', type: 'uint160' }, { name: 'expiration', type: 'uint48' }, { name: 'nonce', type: 'uint48' }],
+      },
+      domain: { name: 'Permit2', chainId: 137, verifyingContract: '0x000000000022D473030F116dDEE9F6B43aC78BA3' },
+      primaryType: 'PermitSingle',
+      message: { details: { token: usdc, amount: '2500000', expiration: 2_000_000_000, nonce: 0 }, spender: attacker, sigDeadline: '1900000000' },
+    })
+
+    await expect(result).resolves.toBe('0x5167')
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'typed-data-funds',
+      data: expect.objectContaining({
+        kind: 'permit2',
+        spender: attacker,
+        allowances: [{ token: 'USDC', amount: '2.5', unlimited: false }],
+        expiry: '2000000000',
+      }),
+    }))
+  })
+
+  it('shows the signature deadline for a Permit2 allowance that expires in the same block', async () => {
+    const usdc = '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359'
+    const { requestUserConfirmation } = await signTyped({
+      types: {
+        PermitSingle: [{ name: 'details', type: 'PermitDetails' }, { name: 'spender', type: 'address' }, { name: 'sigDeadline', type: 'uint256' }],
+        PermitDetails: [{ name: 'token', type: 'address' }, { name: 'amount', type: 'uint160' }, { name: 'expiration', type: 'uint48' }, { name: 'nonce', type: 'uint48' }],
+      },
+      domain: { name: 'Permit2', chainId: 137, verifyingContract: '0x000000000022D473030F116dDEE9F6B43aC78BA3' },
+      primaryType: 'PermitSingle',
+      message: { details: { token: usdc, amount: (2n ** 160n - 1n).toString(), expiration: 0, nonce: 0 }, spender: attacker, sigDeadline: '1900000000' },
+    })
+
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'typed-data-funds',
+      data: expect.objectContaining({
+        allowances: [{ token: 'USDC', amount: expect.any(String), unlimited: true }],
+        expiry: '1900000000',
+      }),
+    }))
+  })
+
+  it('shows the permitted amount and deadline of a Permit2 witness transfer with a witness named details', async () => {
+    const usdc = '0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359'
+    const { requestUserConfirmation } = await signTyped({
+      types: {
+        PermitWitnessTransferFrom: [{ name: 'permitted', type: 'TokenPermissions' }, { name: 'spender', type: 'address' }, { name: 'nonce', type: 'uint256' }, { name: 'deadline', type: 'uint256' }, { name: 'details', type: 'Details' }],
+        Details: [{ name: 'token', type: 'address' }, { name: 'amount', type: 'uint256' }, { name: 'expiration', type: 'uint256' }],
+        TokenPermissions: [{ name: 'token', type: 'address' }, { name: 'amount', type: 'uint256' }],
+      },
+      domain: { name: 'Permit2', chainId: 137, verifyingContract: '0x000000000022D473030F116dDEE9F6B43aC78BA3' },
+      primaryType: 'PermitWitnessTransferFrom',
+      message: { permitted: { token: usdc, amount: '1000000000000' }, spender: attacker, nonce: '0', deadline: '1900000000', details: { token: usdc, amount: '1', expiration: '1700000000' } },
+    })
+
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'typed-data-funds',
+      data: expect.objectContaining({
+        kind: 'permit2',
+        spender: attacker,
+        allowances: [{ token: 'USDC', amount: '1000000.0', unlimited: false }],
+        expiry: '1900000000',
+      }),
+    }))
+  })
+
+  it('keeps the normal sheet with the contract for unrelated typed data', async () => {
+    const exchange = '0x4bFb41d5B3570DeFd03C39a9A4D8dE6Bd8B8982E'
+    const { result, requestUserConfirmation } = await signTyped({
+      types: {
+        Order: [{ name: 'maker', type: 'address' }, { name: 'makerAmount', type: 'uint256' }],
+      },
+      domain: { name: 'Polymarket CTF Exchange', version: '1', chainId: 137, verifyingContract: exchange },
+      primaryType: 'Order',
+      message: { maker: ethAddress, makerAmount: '1000000' },
+    })
+
+    await expect(result).resolves.toBe('0x5167')
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'message',
+      data: { message: expect.stringContaining(`Chain: 137\nContract: ${exchange}\n`), isHex: false },
+    }))
+    expect(signTypedData).toHaveBeenCalledWith(
+      { name: 'Polymarket CTF Exchange', version: '1', chainId: 137, verifyingContract: exchange },
+      { Order: [{ name: 'maker', type: 'address' }, { name: 'makerAmount', type: 'uint256' }] },
+      { maker: ethAddress, makerAmount: '1000000' },
+    )
+    expect(trackWeb3Request).toHaveBeenCalledWith(expect.objectContaining({ requestType: 'sign_typed_data', typedDataFundsAccess: undefined }))
+  })
+
+  it('prints an unknown chain instead of undefined', async () => {
+    const { result, requestUserConfirmation } = await signTyped({
+      types: { Login: [{ name: 'nonce', type: 'string' }] },
+      domain: { name: 'Example' },
+      primaryType: 'Login',
+      message: { nonce: 'abc' },
+    })
+
+    await expect(result).resolves.toBe('0x5167')
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'message',
+      data: { message: expect.stringContaining('Chain: Unknown\nType: Login'), isHex: false },
+    }))
+  })
+
+  it('rejects a primaryType that is not the struct ethers signs', async () => {
+    const harmless = '0x3333333333333333333333333333333333333333'
+    const { result, requestUserConfirmation } = await signTyped({
+      types: {
+        Permit: [{ name: 'owner', type: 'address' }, { name: 'spender', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'nonce', type: 'uint256' }, { name: 'deadline', type: 'uint256' }],
+      },
+      domain: usdt0Domain,
+      primaryType: 'GaslessTransfer',
+      message: { owner: ethAddress, spender: attacker, value: ((1n << 256n) - 1n).toString(), nonce: 0, deadline: 1_900_000_000, token: polygonUsdtConfig.tokenContract, to: harmless, amount: '1', fee: '0' },
+    })
+
+    await expect(result.catch((error: unknown) => JSON.parse(JSON.stringify(error)))).resolves.toEqual({
+      code: -32602,
+      message: 'Invalid typed data: primaryType GaslessTransfer is not the root type of types',
+    })
+    expect(requestUserConfirmation).not.toHaveBeenCalled()
+    expect(signTypedData).not.toHaveBeenCalled()
+  })
+
+  it('does not decode funds fields that the signed struct does not declare', async () => {
+    const harmless = '0x3333333333333333333333333333333333333333'
+    const { result, requestUserConfirmation } = await signTyped({
+      types: {
+        Permit: [{ name: 'owner', type: 'address' }, { name: 'operator', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'nonce', type: 'uint256' }, { name: 'deadline', type: 'uint256' }],
+      },
+      domain: usdt0Domain,
+      primaryType: 'Permit',
+      message: { owner: ethAddress, operator: attacker, spender: harmless, value: '1', nonce: 0, deadline: 1_900_000_000 },
+    })
+
+    await expect(result).resolves.toBe('0x5167')
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'typed-data-funds',
+      data: { verifyingContract: polygonUsdtConfig.tokenContract, primaryType: 'Permit', kind: 'unknown', allowances: [] },
+    }))
+  })
+
+  it('rejects without signing when the warning is declined', async () => {
+    const { result, requestUserConfirmation } = await signTyped({
+      types: { Unknown: [{ name: 'data', type: 'bytes' }] },
+      domain: usdt0Domain,
+      primaryType: 'Unknown',
+      message: { data: '0x' },
+    }, { confirmed: false })
+
+    await expect(result.catch((error: unknown) => JSON.parse(JSON.stringify(error)))).resolves.toEqual({ code: 4001, message: 'User rejected the request.' })
+    expect(requestUserConfirmation).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'typed-data-funds',
+      data: expect.objectContaining({ kind: 'unknown', allowances: [] }),
+    }))
+    expect(signTypedData).not.toHaveBeenCalled()
+    expect(trackWeb3Request).toHaveBeenCalledWith(expect.objectContaining({ requestType: 'sign_typed_data', approved: false, typedDataFundsAccess: 'unknown' }))
   })
 })

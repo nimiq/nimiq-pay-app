@@ -1,6 +1,6 @@
 import type { ComponentProps, ComponentRef } from '@ionic/core'
 import type { FeatureName } from '@/lib/analytics'
-import { modalController } from '@ionic/vue'
+import { createAnimation, modalController } from '@ionic/vue'
 import { createSharedComposable } from '@vueuse/core'
 import { defineAsyncComponent } from 'vue'
 import { useLogger } from '@/composables/useLogger'
@@ -31,6 +31,24 @@ export enum Modal {
   Changelog = '@/modals/ChangelogModal.vue',
 }
 
+function push(leaving: boolean) {
+  return (baseEl: HTMLElement) => {
+    const root = baseEl.shadowRoot ?? baseEl
+    const behind = baseEl.parentElement?.querySelector<HTMLElement>(':scope > ion-router-outlet')
+    const span = (hidden: string | number, shown: string | number) => (leaving ? [shown, hidden] : [hidden, shown]) as [string | number, string | number]
+    const animation = createAnimation()
+      .duration(leaving ? 300 : 500)
+      .easing(leaving ? 'cubic-bezier(0.4,0,0.2,1)' : 'cubic-bezier(0.32,0.72,0,1)')
+      .addAnimation([
+        createAnimation().addElement(root.querySelector('ion-backdrop')!).fromTo('opacity', ...span(0.01, 0.12)),
+        createAnimation().addElement(root.querySelector('.modal-wrapper')!).beforeStyles({ 'box-shadow': '-12px 0 32px #1f234833' }).afterClearStyles(['box-shadow']).fromTo('transform', ...span('translateX(100%)', 'translateX(0)')).fromTo('opacity', 1, 1),
+      ])
+    if (behind)
+      animation.addAnimation(createAnimation().addElement(behind).fill('none').fromTo('transform', ...span('translateX(0)', 'translateX(-28%)')))
+    return animation
+  }
+}
+
 interface ModalAnalyticsOptions {
   featureName: FeatureName
   source: string
@@ -39,8 +57,8 @@ interface ModalAnalyticsOptions {
 function _useModal() {
   const allModals: HTMLIonModalElement[] = []
 
-  async function showModal(modal: Modal, options?: { isOnTop?: boolean, isFullscreen?: boolean, isSmall?: boolean, showHandle?: boolean, componentProps?: ComponentProps<ComponentRef>, canDismiss?: boolean, analytics?: ModalAnalyticsOptions }): Promise<HTMLIonModalElement | undefined> {
-    const { isOnTop, isFullscreen, isSmall, showHandle, componentProps, canDismiss = true, analytics } = options || {}
+  async function showModal(modal: Modal, options?: { isOnTop?: boolean, isFullscreen?: boolean, isSmall?: boolean, showHandle?: boolean, componentProps?: ComponentProps<ComponentRef>, canDismiss?: boolean, analytics?: ModalAnalyticsOptions, push?: boolean }): Promise<HTMLIonModalElement | undefined> {
+    const { isOnTop, isFullscreen, isSmall, showHandle, componentProps, canDismiss = true, analytics, push: pushed } = options || {}
     if (import.meta.env.MODE === 'development')
       logger.log('showModal', modal)
 
@@ -84,7 +102,7 @@ function _useModal() {
         component = defineAsyncComponent(() => import(Modal.Points))
         break
       case Modal.MiniApps:
-        component = defineAsyncComponent(() => import(Modal.MiniApps))
+        component = (await import(Modal.MiniApps)).default
         break
       case Modal.MiniAppWarning:
         component = defineAsyncComponent(() => import(Modal.MiniAppWarning))
@@ -114,6 +132,9 @@ function _useModal() {
       initialBreakpoint: isFullscreen ? undefined : 1,
       breakpoints: isFullscreen ? undefined : [0, 1],
       componentProps,
+      ...(pushed && (await import('@/stores/app')).useApp().showAnimations
+        ? { enterAnimation: push(false), leaveAnimation: push(true) }
+        : {}),
     })
     if (isSmall) {
       modalToShow.style.setProperty('--height', 'auto')
@@ -121,8 +142,11 @@ function _useModal() {
       // ion-content, so the cap clips their bottom buttons; keep Ionic 8's uncapped height.
       modalToShow.style.setProperty('--max-height', 'auto')
     }
-    if (isFullscreen)
+    if (isFullscreen) {
       modalToShow.style.setProperty('--border-radius', '0')
+      modalToShow.style.setProperty('--width', '100%')
+      modalToShow.style.setProperty('--height', '100%')
+    }
 
     allModals.unshift(modalToShow)
     await modalToShow.present()

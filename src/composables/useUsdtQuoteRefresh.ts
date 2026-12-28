@@ -123,10 +123,7 @@ export function useUsdtQuoteRefresh(
 
     quoteLoading.value = !quote.value
     try {
-      quote.value = await polygonUsdt.refreshTransferQuote(
-        request.value,
-        { previousQuote: quote.value || undefined },
-      )
+      quote.value = await polygonUsdt.refreshTransferQuote(request.value)
       error.value = ''
     }
     catch (err) {

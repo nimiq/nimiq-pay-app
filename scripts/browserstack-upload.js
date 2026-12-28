@@ -46,8 +46,8 @@ files.forEach((file) => {
     try {
       console.log(`📦 Uploading ${path.basename(file.path)}...`)
       const output = execFileSync('curl', [
-        '-u',
-        `${BS_USERNAME}:${BS_ACCESS_KEY}`,
+        '-K',
+        '-',
         '-X',
         'POST',
         'https://api-cloud.browserstack.com/app-automate/upload',
@@ -55,7 +55,7 @@ files.forEach((file) => {
         `file=@${file.path}`,
         '-F',
         `custom_id=${file.customId}`,
-      ], { encoding: 'utf8' })
+      ], { encoding: 'utf8', input: `user = ${JSON.stringify(`${BS_USERNAME}:${BS_ACCESS_KEY}`)}\n` })
 
       const response = JSON.parse(output)
       if (response.app_url) {

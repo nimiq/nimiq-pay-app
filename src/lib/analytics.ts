@@ -1,3 +1,6 @@
+import type { TypedDataFundsAccessKind } from '@/composables/useMiniAppHost'
+import type { CplRecipientCheck, StepName } from '@/lib/flows/steps.types'
+import type { MyAppsEntryPoint, MyAppsMetric, TileSize } from '@/stores/my-apps'
 import type { TargetedRemoteSignerRecoveryResult } from '@/stores/sync/remote-signers'
 import type { PaymentMethod, Rail, TransactionSendResult, UserReceiptTransaction } from '@/types/transactions'
 import { Device } from '@capacitor/device'
@@ -25,7 +28,7 @@ export function reportCriticalError(error: unknown, context?: Record<string, unk
   reportException(err, { message: err.message, name: err.name, properties: context })
 }
 
-export type DAppOpenSource = 'featured' | 'recent' | 'search' | 'deeplink' | 'competition' | 'resume'
+export type DAppOpenSource = 'my_apps' | 'featured' | 'recent' | 'search' | 'deeplink' | 'resume'
 
 export type AppOpenSource = 'cold_start' | 'resume'
 
@@ -79,6 +82,10 @@ export function trackWalletImported(): void {
   capture('wallet_imported', { entry_method: 'import' })
 }
 
+export function trackWalletImportStep(step: StepName, outcome: 'viewed' | 'error' | 'exited'): void {
+  capture('wallet_import_step', { step, outcome })
+}
+
 export function trackDeepLinkReplayedAfterUnlock(pageReloaded: boolean): void {
   capture('deeplink_replayed_after_unlock', { page_reloaded: pageReloaded })
 }
@@ -110,6 +117,8 @@ export interface PaymentEventProperties {
   transfer_type: Rail | undefined
   amount_range: AmountRange
   is_atomic_swap: boolean
+  cpl_recipient_check?: CplRecipientCheck
+  has_message: boolean
 }
 
 export type PaymentAnalyticsStatus = 'started' | 'completed' | 'failed' | 'cancelled' | 'unknown'
@@ -137,6 +146,8 @@ export function buildPaymentAnalyticsProps(opts: {
   rail: Rail | undefined
   amount: number
   transfer: Transfer | undefined
+  cplRecipientCheck?: CplRecipientCheck
+  hasMessage: boolean
 }): PaymentEventProperties {
   const { decimals } = assetRegistry[opts.asset]
   const humanAmount = opts.amount / (10 ** decimals)
@@ -146,6 +157,8 @@ export function buildPaymentAnalyticsProps(opts: {
     transfer_type: opts.rail,
     amount_range: getAmountRange(humanAmount),
     is_atomic_swap: opts.transfer === Transfer.UserPaymentToAtomicSwap,
+    cpl_recipient_check: opts.cplRecipientCheck,
+    has_message: opts.hasMessage,
   }
 }
 
@@ -313,6 +326,14 @@ export function trackStrayHtlcRecovery(props: {
   capture('stray_htlc_recovery', props)
 }
 
+export function trackUsdtPaymentRecovery(props: { outcome: 'resolved' | 'rejected' | 'unknown' }): void {
+  capture('usdt_payment_recovery', props)
+}
+
+export function trackHistorySyncKeptStoredTxs(props: { count: number }): void {
+  capture('history_sync_kept_stored_txs', props)
+}
+
 export function trackSyncSlow(props: { duration_ms: number, finished: boolean, discovery_complete?: boolean, error_count?: number }): void {
   capture('sync_slow', { stage: 'remote_signer_verification', ...props })
 }
@@ -330,8 +351,29 @@ export type Web3RequestType
     | `nimiq_staking_${string}`
     | 'request_device_identifier'
 
+type MyAppsPostHogMetric
+  = | MyAppsMetric
+    | { event: 'detail_viewed', appId: string }
+    | { event: 'layout_changed', action: 'reorder' | 'resize', appId: string, size?: TileSize }
+    | { event: 'viewed', entry: MyAppsEntryPoint, appCount: number, pageCount: number, bigCount: number, catalogSize: TileSize }
+    | { event: 'resize_blocked', appId: string, limit: 'full' | 'max', size?: TileSize }
+
+export function trackMyAppsMetric({ event, ...props }: MyAppsPostHogMetric): void {
+  capture(`my_apps_${event}`, Object.fromEntries(Object.entries(props).flatMap(([key, value]) => value === undefined ? [] : [[key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`), value]])))
+}
+
 export function trackDAppOpened(url: string, name: string, source: DAppOpenSource): void {
   capture('miniapp_opened', { dapp_url: url, dapp_name: name, source })
+}
+
+export type MiniAppLaunchFailure = 'load_error' | 'setup_error' | 'timeout' | 'cancelled' | 'closed'
+
+export function trackDAppLaunchFailed({ name, ...props }: { name?: string, source: DAppOpenSource, reason: MiniAppLaunchFailure, duration_ms: number }): void {
+  capture('miniapp_launch_failed', { ...props, ...(name ? { dapp_name: name } : {}) })
+}
+
+export function trackMiniAppCatalogLoadFailed(props: { status?: number, has_saved_catalog: boolean }): void {
+  capture('miniapp_catalog_load_failed', props)
 }
 
 export function trackDAppSheetHeld(url: string, name: string, requestType: string, heldMs: number, presented: boolean): void {
@@ -362,9 +404,12 @@ export function trackWeb3Request(opts: {
   exceededProviderTimeout?: boolean
   broadcastMs?: number
   broadcastResult?: 'hash' | 'rpc_error' | 'timeout' | 'network_error'
+  typedDataFundsAccess?: TypedDataFundsAccessKind
 }): void {
   capture('miniapp_web3_request', {
     request_type: opts.requestType,
+    ...(opts.requestType.startsWith('nimiq_staking_') ? { transaction_kind: 'staking' } : {}),
+    ...(opts.requestType === 'nimiq_send_transaction' ? { transaction_kind: 'send' } : {}),
     blockchain: opts.blockchain,
     dapp_url: opts.dappUrl,
     dapp_name: opts.dappName,
@@ -379,6 +424,7 @@ export function trackWeb3Request(opts: {
     ...(opts.exceededProviderTimeout === undefined ? {} : { exceeded_provider_timeout: opts.exceededProviderTimeout }),
     ...(opts.broadcastMs === undefined ? {} : { broadcast_ms: opts.broadcastMs }),
     ...(opts.broadcastResult === undefined ? {} : { broadcast_result: opts.broadcastResult }),
+    ...(opts.typedDataFundsAccess === undefined ? {} : { typed_data_funds_access: opts.typedDataFundsAccess }),
   })
 }
 

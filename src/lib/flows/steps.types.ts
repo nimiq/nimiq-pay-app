@@ -126,6 +126,7 @@ export interface State {
   [StepName.NimAddressInput]: string
   [StepName.TransactionList]: ExternalTransaction
   [StepName.ComingSoon]: string
+  startedFromDeepLink?: boolean
 }
 
 export interface NavigationControl {
@@ -280,10 +281,13 @@ export const stepEmits: EmitsOptions = {
   navigateTo: (_: NavigateToOptions) => true,
 }
 
+export type CplRecipientCheck = 'match' | 'unverified'
+
 export type PaymentRequestData = Pick<Transaction, 'recipient' | 'amount' | 'message' | 'merchantName' | 'merchantCategory' | 'rail' | 'paymentRef' | 'fee' | 'invoiced' | 'meta' | 'fiatAmount' | 'fiatFeeAmount' | 'fiatCurrency' | 'railMerchantId' | 'recipientType' | 'senderType' | 'recipientData' | 'senderData' | 'asset' | 'chain'>
   & {
     transfer: Transfer.UserPayment | Transfer.UserPaymentToMerchant | Transfer.UserPaymentToAtomicSwap | Transfer.Staking
     feeIncludedInAmount?: boolean
+    cplRecipientCheck?: CplRecipientCheck
     swap?: {
       fees: { asset: string, amount: number, included: boolean, source: 'NETWORK' | 'SERVICE', percentage?: number }[]
     }

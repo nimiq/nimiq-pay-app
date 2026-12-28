@@ -3,12 +3,13 @@ import type { PaymentRequestData } from '@/lib/flows/steps.types'
 import type { AsyncOption } from '@/types'
 import type { MerchantTransaction } from '@/types/transactions'
 import { defineStore, storeToRefs } from 'pinia'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { usePointsApi } from '@/composables/useApi'
 import { useLogger } from '@/composables/useLogger'
 import { toMs } from '@/composables/useTime'
 import { useToast } from '@/composables/useToast'
 import { i18n } from '@/i18n/i18n-setup'
+import { useFeatureFlags } from '@/stores/feature-flags'
 import { useLocalWallet } from '@/stores/local-wallet'
 import { useTransactions } from '@/stores/transactions'
 import { markAsUnknownTransactionTitle, MerchantCategory, PaymentMethod, PointsHashPrefix, Rail, Transfer } from '@/types/transactions'
@@ -20,11 +21,14 @@ export const usePoints = defineStore('points', () => {
   const api = usePointsApi()
   const { publicKey, localAddress } = storeToRefs(useLocalWallet())
   const { phoneNumber, pointsToken, referralCode } = storeToRefs(useApp())
-  const pointsBalance = ref(0)
+  const { isCryptocityPointsEnabled } = storeToRefs(useFeatureFlags())
+  const balance = ref(0)
+  const pointsBalance = computed(() => isCryptocityPointsEnabled.value ? balance.value : 0)
   const tasks: Ref<Task[] | undefined> = ref(undefined)
   const nextRequestCapTs = ref(0)
   const incrementalRequestCap = ref(1e3 * 30)
-  const isCampaignActive = ref(false)
+  const isCampaignRunning = ref(false)
+  const isCampaignActive = computed(() => isCryptocityPointsEnabled.value && isCampaignRunning.value)
 
   async function authorize(phoneNumberInput: string) {
     const { error, hasError } = await api.authorize({ phoneNumber: phoneNumberInput, publicKey })
@@ -69,12 +73,15 @@ export const usePoints = defineStore('points', () => {
       return { success: false, error: error?.message || i18n.t('Something went wrong deleting the account') }
 
     pointsToken.value = ''
-    pointsBalance.value = 0
+    balance.value = 0
     tasks.value = undefined
     return { success: true, error: undefined }
   }
 
   async function updatePointsBalance(): AsyncOption<string> {
+    if (!isCryptocityPointsEnabled.value)
+      return
+
     if (!pointsToken.value)
       return i18n.t('Phone number not verified')
 
@@ -82,17 +89,20 @@ export const usePoints = defineStore('points', () => {
     if (hasError)
       return error?.message || i18n.t('Something went wrong updating your Points')
 
-    pointsBalance.value = data.balance
+    balance.value = data.balance
   }
 
   async function updateStatus() {
+    if (!isCryptocityPointsEnabled.value)
+      return
+
     const { data, error, hasError } = await api.getStatus()
     if (hasError) {
-      isCampaignActive.value = false
+      isCampaignRunning.value = false
       return error?.message || i18n.t('Unable to connect to the Points server')
     }
 
-    isCampaignActive.value = data.campaign_running
+    isCampaignRunning.value = data.campaign_running
   }
 
   async function getAllTasks() {
@@ -151,6 +161,9 @@ export const usePoints = defineStore('points', () => {
   }
 
   async function getReferralInfo() {
+    if (!isCryptocityPointsEnabled.value)
+      return { data: undefined, error: undefined }
+
     if (!pointsToken.value)
       return { data: undefined, error: i18n.t('Phone number not verified') }
 
@@ -174,6 +187,9 @@ export const usePoints = defineStore('points', () => {
   }
 
   async function redeemReferral() {
+    if (!isCryptocityPointsEnabled.value)
+      return
+
     if (!phoneNumber.value)
       return { data: undefined, error: i18n.t('Phone number missing') }
     if (!pointsToken.value)

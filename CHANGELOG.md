@@ -2,6 +2,64 @@
 
 All notable changes to Nimiq Pay.
 
+## 2.27.0 — 2026-12-23
+
+### Meet My Apps
+Keep your favorite Mini Apps together on their own page, right next to Home. Arrange them in any order and resize them to suit you.
+
+_How to use:_ Swipe sideways from Home to open My Apps. To add a Mini App, tap the heart on its page in the catalog. Press and hold an app in My Apps to see its options.
+
+### A fresh way to discover Mini Apps
+The Mini Apps catalog has a new full-screen design with trending picks, new arrivals and collections. Each Mini App also has its own page with pictures and details, so you can take a look before opening it.
+
+_How to use:_ Open the Mini Apps catalog and browse Discover, or switch between the Pay, Save, Earn and Other tabs. You can also use search to find a specific Mini App.
+
+### Know when support replies
+You can now get a notification when our support team answers you in Live Chat, so there's no need to keep checking. Tap it to go straight to your conversation.
+
+_How to use:_ Start a Live Chat and allow notifications when asked.
+
+### Smoother biometric unlock
+Biometric unlock now keeps working after you change your PIN. We also fixed cases where an old PIN was used by mistake and caused an "Invalid PIN" message.
+
+### More reliable payments and history
+Payments keep their original details, such as messages and store names, while your history updates. Failed USDT payments now stay correctly marked as failed, and incoming deposits are handled more reliably.
+
+## 2.26.1 — 2026-12-14
+
+### Safer Mini App signing
+Before you approve a Mini App request that could move tokens from your wallet, Nimiq Pay now shows a red warning. It lists who can receive the funds, the amount, any fee and when the permission expires.
+
+### Payment links open reliably
+Scanning or opening a Nimiq payment link now goes straight to the payment preview instead of getting stuck on the scanner.
+
+### Clearer payment link errors
+If a payment link can't be used, for example because its message is too long, you now see an error explaining why.
+
+### Your chosen payment stays put
+If you scan or type a different code while a payment link is still loading, the slower result no longer replaces the payment you picked or shows an error at the PIN step.
+
+## 2.26.0 — 2026-12-14
+
+### Face unlock and screen lock on Android
+On Android, you can now unlock the app with face unlock or your phone's screen lock. It is off by default because anyone who knows your screen lock could then open the app.
+
+_How to use:_ Go to Settings > Security, turn on "Allow face unlock and screen lock" and confirm with your app PIN.
+
+### Open Nimiq payment links
+Nimiq payment links now open straight into the payment screen and keep the message in the link. The app always asks for your PIN before paying from a link. If a link opens the app while it is locked, it expires after 5 minutes.
+
+_How to use:_ Tap a Nimiq payment link on your phone. The app opens with the payment ready to review.
+
+### Safer checkout payments
+Before you pay a store order, the app checks that the order isn't already paid, that the payment goes to the order's recipient and that the order is in a currency you can pay. If the NIM amount doesn't match the order price, you'll see a warning.
+
+### New way to send USDT
+USDT transfers now go through Nimiq's own relay, which pays the network fee and takes its fee in USDT. Paying Lightning invoices with USDT is paused for now.
+
+### Fixes and improvements
+Mini Apps can use the microphone on Android. When a Mini App opens a link, the warning now shows the site that will really open. The home screen tells you when connecting takes longer than usual, and on Android, Back on the main screen minimizes the app. We also filled in missing German, French, Portuguese and Spanish translations.
+
 ## 2.25.0 — 2026-11-30
 
 ### Tappable links in support chat

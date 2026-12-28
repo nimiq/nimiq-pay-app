@@ -329,3 +329,12 @@ describe('liveChat links', () => {
     expect(wrapper.text()).toContain('Attach logs')
   })
 })
+
+it('warns that Nimiq never asks for recovery words during a conversation', async () => {
+  conversationEnded.value = false
+  messages.value = [message('1', 'agent:Ana', 'Hi, how can I help?')]
+
+  const wrapper = await mountChat()
+
+  expect(wrapper.text()).toContain('Nimiq will never ask for your recovery words in chat or by notification.')
+})

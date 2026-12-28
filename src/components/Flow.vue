@@ -15,7 +15,8 @@ import { useSharedPinInput } from '@/composables/useSharedPinInput'
 
 import { useToast } from '@/composables/useToast'
 import { i18n } from '@/i18n/i18n-setup'
-import { inputSteps, isInputStep, StepName } from '@/lib/flows/steps.types'
+import { trackWalletImportStep } from '@/lib/analytics'
+import { FlowName, inputSteps, isInputStep, StepName } from '@/lib/flows/steps.types'
 
 const props = defineProps({
   flow: {
@@ -41,6 +42,7 @@ const logger = useLogger('Flow.vue')
 const { onDone: originalOnFlowDone, onCancel: originalOnFlowCancel, steps: stepsInFlow, flowName, initialStep, backButtonNavigates } = props.flow!
 const activeIndex = ref(Math.max(stepsInFlow.findIndex(s => s.step === initialStep), 0))
 const historyStack: Ref<Step[]> = ref(stepsInFlow.slice(0, activeIndex.value + 1))
+const activeStep = computed(() => historyStack.value[activeIndex.value])
 
 const emptyState = inputSteps.reduce((state, stepName) => ({ ...state, [stepName]: undefined }), {} as State)
 const state = ref({ ...emptyState, ...props.initialState })
@@ -73,8 +75,11 @@ function makeFlowHandler(originalHandler?: FlowHookCb, role?: CloseRole): () => 
       }
 
       const { prevent } = await originalHandler(state.value, { err, setToast }) || { prevent: false }
-      if (!hasError)
+      if (!hasError) {
         hasRunSuccessfully.set(flowName, true)
+        if (role === 'cancel' && flowName === FlowName.Login)
+          trackWalletImportStep(activeStep.value.step, 'exited')
+      }
 
       if (!hasError && !props.isClosing && !prevent)
         await useModal().closeModal({ role })
@@ -118,8 +123,10 @@ onBeforeUnmount(() => {
     sharedPin.releaseElement(sharedPinInputEl.value)
 })
 
-const activeStep = computed(() => historyStack.value[activeIndex.value])
 const activeStepScrollerItem = computed(() => scrollerItems.value[activeIndex.value])
+
+if (flowName === FlowName.Login)
+  watch(() => activeStep.value.step, step => trackWalletImportStep(step, 'viewed'), { immediate: true })
 
 const allowBack = computed(() => activeIndex.value > 0 && activeStep.value?.goBackBy !== -1 && activeStep.value?.allowGoBack !== false)
 
@@ -173,6 +180,8 @@ function canHandleInactiveBackEvent(stepName: StepName, targetStep: StepName) {
 function defaultErrorHandler(errorMessage: string) {
   stepCompletionInProgress.value = null
   const activeStepName = activeStep.value.step
+  if (flowName === FlowName.Login && !props.isClosing)
+    trackWalletImportStep(activeStepName, 'error')
   if (isInputStep(activeStepName) && !props.isClosing) {
     errors.value[activeStepName] = errorMessage
     window.setTimeout(() => errors.value[activeStepName] = '', 10 * 1e3)

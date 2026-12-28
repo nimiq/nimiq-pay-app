@@ -1,22 +1,20 @@
 import type { RowDApp } from '@/stores/mini-apps'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
 import { describe, expect, it, vi } from 'vitest'
 import MiniAppRow from './MiniAppRow.vue'
 
-const REPORT_URL = 'https://nimpay.app/miniapps/evm/evm-mini-wallet/report'
-
 vi.mock('@/stores/mini-apps', () => ({
-  useMiniApps: () => ({
-    getMiniAppReportUrl: (url: string) => (url.includes('evm-mini-wallet') ? REPORT_URL : undefined),
-  }),
+  useMiniApps: () => ({ ensureBestIcon: vi.fn() }),
 }))
 
 interface RowProps {
   dapp: RowDApp
-  removable?: boolean
-  tappable?: boolean
-  menuTestid?: string
+  saves?: number
+  saved?: boolean
+  disabled?: boolean
   buttonTestid?: string
+  subtitleTestid?: string
 }
 
 function mountRow(props: RowProps) {
@@ -34,45 +32,43 @@ const awesomeApp = { url: 'https://evm-mini-wallet.vercel.app/', name: 'EVM Mini
 const otherApp = { url: 'https://example.com/', name: 'Example', icon: '' }
 
 describe('miniAppRow', () => {
-  it('always shows the kebab (Share applies to every Mini App)', () => {
-    const reportable = mountRow({ dapp: awesomeApp, menuTestid: 'menu' })
-    expect(reportable.find('[data-testid="menu"]').exists()).toBe(true)
+  async function longPress(wrapper: ReturnType<typeof mountRow>) {
+    await flushPromises()
+    await wrapper.find('[data-testid="row"]').trigger('pointerdown')
+    await new Promise(resolve => setTimeout(resolve, 500))
+    await wrapper.find('[data-testid="row"]').trigger('click')
+  }
 
-    const plain = mountRow({ dapp: otherApp, menuTestid: 'menu' })
-    expect(plain.find('[data-testid="menu"]').exists()).toBe(true)
-  })
-
-  it('emits menu without a report url for non awesome-list apps', async () => {
-    const wrapper = mountRow({ dapp: otherApp, menuTestid: 'menu' })
-    await wrapper.find('[data-testid="menu"]').trigger('click')
+  it('opens the menu on long press instead of the row tap', async () => {
+    const wrapper = mountRow({ dapp: otherApp, buttonTestid: 'row' })
+    await longPress(wrapper)
 
     expect(wrapper.emitted('menu')?.[0]).toEqual([{
       app: { name: 'Example', url: 'https://example.com/', icon: '' },
-      reportUrl: undefined,
-      removable: false,
+      anchor: expect.objectContaining({ top: expect.any(Number) }),
     }])
+    expect(wrapper.emitted('open')).toBeUndefined()
   })
 
-  it('emits menu with the report url and removable flag', async () => {
-    const wrapper = mountRow({ dapp: awesomeApp, removable: true, menuTestid: 'menu' })
-    await wrapper.find('[data-testid="menu"]').trigger('click')
-
-    expect(wrapper.emitted('menu')?.[0]).toEqual([{
-      app: { name: 'EVM Mini Wallet', url: 'https://evm-mini-wallet.vercel.app/', icon: '' },
-      reportUrl: REPORT_URL,
-      removable: true,
-    }])
+  it('does not open the menu on a long press while disabled', async () => {
+    const wrapper = mountRow({ dapp: awesomeApp, disabled: true, buttonTestid: 'row' })
+    await longPress(wrapper)
+    expect(wrapper.emitted('menu')).toBeUndefined()
   })
 
-  it('emits open when tappable and the row body is clicked', async () => {
+  it('emits open when the row body is clicked', async () => {
     const wrapper = mountRow({ dapp: awesomeApp, buttonTestid: 'row' })
     await wrapper.find('[data-testid="row"]').trigger('click')
     expect(wrapper.emitted('open')).toHaveLength(1)
   })
 
-  it('does not emit open when not tappable (parent owns the tap)', async () => {
-    const wrapper = mountRow({ dapp: awesomeApp, tappable: false, buttonTestid: 'row' })
-    await wrapper.find('[data-testid="row"]').trigger('click')
-    expect(wrapper.emitted('open')).toBeUndefined()
+  it('shows the heart count, counting the user\'s own heart before stats include it', () => {
+    setActivePinia(createPinia())
+    const subtitle = (props: Partial<RowProps>) => mountRow({ dapp: otherApp, subtitleTestid: 'subtitle', ...props }).find('[data-testid="subtitle"]')
+    expect(subtitle({}).text()).toBe('https://example.com/')
+    expect(subtitle({ saves: 0 }).text()).toContain('0 ·')
+    expect(subtitle({ saves: 0, saved: true }).text()).toContain('1 ·')
+    expect(subtitle({ saves: 0, saved: true }).find('.text-\\[\\#ff6b3d\\]').exists()).toBe(true)
+    expect(subtitle({ saves: 1200, saved: true }).text()).toContain('1.2K ·')
   })
 })

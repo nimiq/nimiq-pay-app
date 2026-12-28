@@ -27,7 +27,7 @@ const state = vi.hoisted(() => {
   const addRemoteSigner = vi.fn(() => Promise.resolve())
   const addReceiptTransactions = vi.fn()
   const toUnknownPaymentToMerchantTransaction = vi.fn()
-  const saveTransactions = vi.fn()
+  const saveNewTransactions = vi.fn()
   const logger = {
     log: vi.fn(),
     warn: vi.fn(),
@@ -79,7 +79,7 @@ const state = vi.hoisted(() => {
     addRemoteSigner,
     addReceiptTransactions,
     toUnknownPaymentToMerchantTransaction,
-    saveTransactions,
+    saveNewTransactions,
     logger,
   }
 })
@@ -294,7 +294,7 @@ vi.mock('@/stores/transactions', () => {
     sendTx: state.sendTx,
     addReceiptTransactions: state.addReceiptTransactions,
     toUnknownPaymentToMerchantTransaction: state.toUnknownPaymentToMerchantTransaction,
-    saveTransactions: state.saveTransactions,
+    saveNewTransactions: state.saveNewTransactions,
     updateTransactionCashbackClaimed: vi.fn(),
     updateTransactionStatus: vi.fn(),
     refreshFromDb: vi.fn(() => Promise.resolve()),
@@ -390,7 +390,7 @@ describe('useSync remote signer reconciliation', () => {
     state.addRemoteSigner.mockResolvedValue(undefined)
     state.addReceiptTransactions.mockReset()
     state.toUnknownPaymentToMerchantTransaction.mockReset()
-    state.saveTransactions.mockReset()
+    state.saveNewTransactions.mockReset()
     state.logger.log.mockReset()
     state.logger.warn.mockReset()
     state.logger.error.mockReset()

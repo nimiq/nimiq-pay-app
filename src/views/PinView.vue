@@ -6,6 +6,7 @@ import { storeToRefs } from 'pinia'
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import PinInput from '@/components/PinInput.vue'
+import { useBiometric } from '@/composables/useBiometric'
 import { useDecrypt } from '@/composables/useDecrypt'
 import { useDevice } from '@/composables/useDevice'
 import { useLogger } from '@/composables/useLogger'
@@ -13,7 +14,7 @@ import { closeActiveMiniApp } from '@/composables/useMiniAppHost'
 import { clearSession, getSession, hasPendingSession } from '@/composables/useMiniAppSession'
 import { i18n } from '@/i18n/i18n-setup'
 import { trackDeepLinkReplayedAfterUnlock } from '@/lib/analytics'
-import { DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID } from '@/lib/app-resume'
+import { takeDeferredDeepLink } from '@/lib/app-resume'
 import { promiseWithTimeout } from '@/lib/utils'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
@@ -21,6 +22,7 @@ import { useConn } from '@/stores/conn'
 const logger = useLogger('PinView')
 const { dbExists } = storeToRefs(useConn())
 const { decrypt, decrypted } = useDecrypt()
+const { isBiometricEnabled, allowAnyPhoneUnlock } = useBiometric()
 const router = useRouter()
 const errorMsg = ref('')
 
@@ -31,7 +33,7 @@ let isSubmitting = false
 const titleRef = ref<HTMLElement | null>(null)
 onLongPress(titleRef, () => logger.sendReport(), { delay: 1000, distanceThreshold: false, modifiers: { prevent: true } })
 
-async function handleSubmit(pin: string) {
+async function handleSubmit(pin: string, isBiometricPin = false) {
   if (pin.length < 4 || isSubmitting)
     return false
   isSubmitting = true
@@ -43,7 +45,14 @@ async function handleSubmit(pin: string) {
     const error = await promiseWithTimeout(decrypt(pin), UNLOCK_PHASE_TIMEOUT)
     logger.log('🔓 handleSubmit: decrypt done', { error })
     if (error) {
-      errorMsg.value = error
+      if (isBiometricPin && error === i18n.t('Invalid PIN')) {
+        isBiometricEnabled.value = false
+        allowAnyPhoneUnlock.value = false
+        errorMsg.value = i18n.t('Biometric unlock was turned off. Enter your PIN, then turn it on again in Settings.')
+      }
+      else {
+        errorMsg.value = error
+      }
       window.setTimeout(() => {
         errorMsg.value = ''
       }, 2000)
@@ -53,10 +62,7 @@ async function handleSubmit(pin: string) {
     // A Mini App hidden before the reload is relaunched, not reattached: its page may
     // have navigated off origin while no host was listening, and the plugin can't
     // report the current URL. Cookies stay so the user remains logged in.
-    const deferredDeepLink = sessionStorage.getItem(DEFERRED_DEEPLINK_KEY)
-    const deferredDeepLinkPage = sessionStorage.getItem(DEFERRED_DEEPLINK_PAGE_KEY)
-    sessionStorage.removeItem(DEFERRED_DEEPLINK_KEY)
-    sessionStorage.removeItem(DEFERRED_DEEPLINK_PAGE_KEY)
+    const deferredDeepLink = takeDeferredDeepLink()
     const session = getSession()
     if (session && deferredDeepLink) {
       await clearSession()
@@ -94,9 +100,9 @@ async function handleSubmit(pin: string) {
       throw navigationFailure
     logger.log('🔓 handleSubmit: router.replace(/app) done')
     if (deferredDeepLink) {
-      trackDeepLinkReplayedAfterUnlock(deferredDeepLinkPage !== PAGE_LOAD_ID)
+      trackDeepLinkReplayedAfterUnlock(deferredDeepLink.pageReloaded)
       const { handleDeepLink } = await import('@/lib/deep-link')
-      void handleDeepLink({ url: deferredDeepLink }).catch(err => logger.error('Deferred deeplink failed:', err))
+      void handleDeepLink({ url: deferredDeepLink.url }).catch(err => logger.error('Deferred deeplink failed:', err))
     }
   }
   catch (err) {

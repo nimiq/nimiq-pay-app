@@ -1,12 +1,12 @@
 ---
 name: ship
-description: 'Use for Nimiq Pay (nimiq/nimiq-pay-app) work on a Linear issue (team key `APP`, e.g. "APP-" plus a number), a GitHub issue or an open PR, ending in a reviewed, device-tested PR. Triggers - "/ship <issue>", "ship / work on / fix <issue>", "ship next", "which issues next, give me N", "is <issue> still relevant?", "don''t ship yet, but work on <issue>", a pasted "Work on Linear issue APP-…" block, batches ("ship <issue>, <issue>", "use workflow to ship…"), "test / run PR #<n> on device", "get screenshots for PR #<n>", "review PR #<n>", "resolve conflicts in PR #<n>", "check CI on PR #<n>", "is the PR ready to merge?", "address the review comments", "merged, clean up", and "use ship" for work in another Nimiq repo. Use even when the user doesn''t name the skill. Works the same from Claude Code and Codex.'
+description: 'Use for Nimiq Pay (nimiq/nimiq-pay-app) work on a Linear issue (team key `APP`, e.g. "APP-" plus a number), a GitHub issue or an open PR, ending in a reviewed, device-tested PR. Triggers - "/ship <issue>", "ship / work on / fix <issue>", "ship next", "which issues next, give me N", "is <issue> still relevant?", "don''t ship yet, but work on <issue>", a pasted "Work on Linear issue APP-…" block, batches ("ship <issue>, <issue>", "use workflow to ship…"), "test / run PR #<n> on device", "get screenshots for PR #<n>", "review PR #<n>", "resolve conflicts in PR #<n>", "check CI on PR #<n>", "is the PR ready to merge?", "address the review comments", "commit and push" / "push it" on a branch with an open PR, "update the PR description", "merged, clean up", and "use ship" for work in another Nimiq repo. Use even when the user doesn''t name the skill. Works the same from Claude Code and Codex.'
 ---
 # Ship a Nimiq Pay issue
 
 User hands Linear issue, gets back finished, reviewed, device-tested PR. Everything user used to type by hand ("commit and open PR", "/code-review", "is this merge blocking?", "will this affect normal users?", "add before/after screenshots", "update the PR description") part of run. Run whole job, stop at end with report. Only earlier stop: plan approval when fix has real trade-offs (phase 3).
 
-**Done means:** PR on nimiq/nimiq-pay-app with signed commit closing issue; lint, typecheck, tests pass locally + CI; review findings handled; Before/After device table with checked screenshots (or one-line reason can't device-test); found bugs filed in Linear; Linear issue commented; final report. Anything less = unfinished, not stopping point.
+**Done means:** PR on nimiq/nimiq-pay-app with signed commit closing issue; lint, typecheck, tests pass locally + CI; review findings handled; PR body + screenshots true for pushed head; Before/After table from phone with checked screenshots (or one-line reason phone test not possible); found bugs filed in Linear; Linear issue commented; final report. Anything less = unfinished, not stopping point.
 
 Invoking skill = user's explicit request to create branch + worktree, commit, push, open PR for issue. Does **not** authorize merging, force-pushing shared branches, releases, OTA tags, or changes to other repos (unless user asks: `references/other-repo.md`).
 
@@ -26,6 +26,7 @@ Below, `<ISSUE>` = Linear ID (`APP-` + number), `<issue>` its lowercase form.
   - "test it", "get screenshots": phase 7 Before (main) / After (PR head), then put table in PR body (`references/pr.md`). Bug doesn't reproduce on main → say so, recommend `Refs` + rewording PR.
 - `review <PR>`: read-only. Repo `reviewer` agent with brief in `references/review.md`, unless user names another reviewer. Follow `references/land.md` steps 1-3, 5 (list threads, don't reply) and 6 (full diff if no earlier round; report findings, don't fix). End with `READY TO MERGE` / `NOT READY`. No commits, no pushes.
 - `land <PR>` (or `land` for all your open PRs): take open PR to merge-ready, clean up after merge. Covers "resolve conflicts", "update the branch", "check CI", "address the review comments". See `references/land.md`.
+- "commit and push", "push it", "update the PR description" on branch with open PR: whole "Every push to an open PR" list under phase 8. Push alone = unfinished.
 - `sweep`: review open PRs one by one instead of issues. See `references/batch.md`.
 - Another repo ("use ship" for nimiq-website, a plugin, the provider, …): `references/other-repo.md`.
 
@@ -54,6 +55,7 @@ Message without tool call ends turn; work stops until user returns. Don't end tu
 - offer to continue "unless you'd prefer otherwise"
 - list of decisions when none block remaining work
 - stopping because phase finished or turn got long
+- pausing over another agent's warning or a minor reversible side effect: check it against code, decide, note it in report
 
 Put status notes in same message as next tool call, keep going. Only stops: plan approval for real trade-offs (phase 3), something only user can do (iPhone unlock, phone PIN), something destructive or outside repo, final report. Permission prompts for risky commands stay on; this doesn't override them.
 
@@ -119,21 +121,22 @@ Outside that stop, ask mid-run only for: iPhone passcode or unlock, phone-level 
 - Follow repo's `CLAUDE.md`/`AGENTS.md`: additive SQLite migrations, listener cleanup, `executeSet` values, Mini Apps naming, no `*.po` edits.
 - Smallest diff fixing root cause. Reuse existing helpers. No wrappers, no drive-by refactors.
 - Add/adjust vitest coverage that fails on main, passes on branch.
+- Performance issue: measure first, fix biggest cause. Keep change only if clearly faster and every test passes. Before/after times go in PR.
 - No PostHog event separates failing path from normal use → add one minimal event or property in same PR (no amounts, addresses, keys or URLs). Say in PR that frequency becomes measurable from next release.
 
 ### 5. Gates (max 3 review rounds)
 
-1. `pnpm lint`, `pnpm typecheck`, `pnpm vitest run`. Check exit code, not only pass counts (unhandled rejections fail CI).
-2. Simplify pass on diff.
-3. **Scope check:** every hunk must be needed for issue. Drop rest; file out-of-scope bugs found per "Handling the result" in `references/review.md` instead of fixing here.
-4. Fresh-context review with brief in `references/review.md`, default model, using repo `reviewer` agent. Round 1 full diff; later rounds delta since last-reviewed commit plus prior findings. Keep round count, last-reviewed commit, whether any round said `HUMAN REVIEW: required` in `state.md`. Fix `Important` findings, re-review. File real user-facing `Pre-existing` findings in Linear without asking (`references/review.md`).
-   **Budget: 3 rounds**, counting every reviewer in loop (repo reviewer, council, extra reviewers user asks for). Still `Important` after round 3 = approach problem, not one more patch. Stop looping. Simpler design removes bug class → redo fix once, count restarts. Otherwise keep finding open under **Blocked on me**, don't call PR merge-ready. New batch of outside review feedback (human or bot PR comments) gets own 3 rounds.
-5. **Security review, only if any reviewer round said `HUMAN REVIEW: required`.** Once per issue, after review loop, security brief in `references/review.md`. Not built-in `security-review` skill: reads committed diff only, empty before phase 8. Real findings block like `Important`: fix, re-run checks, re-check with same brief. Pass failed or finding still open → **Blocked on me**, no PR.
-6. One final review on strongest model, once per change. Start only after last reviewer round has no open `Important`, never alongside a round. May run parallel with security review. Blockers → fix, re-check with default model. No second final review on same change (token cost).
+1. Simplify pass on diff.
+2. **Scope check:** every hunk must be needed for issue. Drop rest; file out-of-scope bugs found per "Handling the result" in `references/review.md` instead of fixing here.
+3. `pnpm lint`, `pnpm typecheck`, `pnpm vitest run`, once per batch of edits: here, then after each round's fixes. Check exit code, not only pass counts (unhandled rejections fail CI). Note result in `state.md`; it holds until next code edit.
+4. Fresh-context review with brief in `references/review.md`, default model, using repo `reviewer` agent. Round 1 full diff. Later rounds: nothing committed yet → full diff plus prior findings; PR open → delta since last-reviewed commit plus prior findings. Keep round count, last-reviewed commit, whether any round said `HUMAN REVIEW: required` in `state.md`. Check each `Important` finding against code: real → fix, wrong → reject with one-line reason, which closes it. Something fixed → re-review; all rejected → loop done. File real user-facing `Pre-existing` findings in Linear without asking (`references/review.md`).
+   **Budget: 3 rounds**, counting every reviewer in loop (repo reviewer, council, extra reviewers user asks for). Still `Important` after round 3 = approach problem, not one more patch. Stop looping. Simpler design removes bug class → redo fix once, count restarts. Otherwise finding goes under **Blocked on me**: no PR yet → don't open one, PR open → `NOT READY`. New batch of outside review feedback (human or bot PR comments) gets own 3 rounds.
+5. **Security review, only if any reviewer round said `HUMAN REVIEW: required`.** Once per change, after review loop, security brief in `references/review.md`. Not built-in `security-review` skill: reads committed diff only, empty before phase 8. Real findings block like `Important`: fix, re-run checks, re-check with same brief. Pass failed or finding still open → **Blocked on me**: no PR yet → don't open one, PR open → `NOT READY`.
+6. One final review on strongest model, once per change. **Skip when whole diff changes only UI text, styling or docs** (plus tests that only follow them; no logic, config or dependencies) and no round said `HUMAN REVIEW: required`; note skip in `state.md` and report. Start only after last reviewer round has no open `Important`, never alongside a round. May run parallel with security review. Blockers → fix, re-check with default model. No second final review on same change (token cost).
 
 Every finding needs: production reachability, who affected, worst case. Replaces user's "is this merge blocking? can this really happen?" round.
 
-**Scope added after PR open** (user asks for more in same PR): new change, in scope for scope check. Add as new signed commit (no amend, no force-push). Before reporting, run gates on delta: reviewer rounds since last-reviewed commit with fresh 3-round budget, then one final review on delta. Changed behavior → phase 7 again, then update table + body (`gh pr edit`). Don't offer any of it as optional.
+**Scope added after PR open** (user asks for more in same PR): new change, in scope for scope check. Add as new signed commit (no amend, no force-push). Before reporting, run gates on delta: reviewer rounds since last-reviewed commit with fresh 3-round budget, security review if one of those rounds said `HUMAN REVIEW: required` (even if first one already ran), then one final review on delta. Same skip rules as steps 5 and 6, judged on delta. Then "Every push to an open PR" list under phase 8. Don't offer any of it as optional.
 
 ### 6. User impact
 
@@ -141,7 +144,9 @@ Fill impact matrix from `references/pr.md` (new install, upgraded from old versi
 
 ### 7. Device test with Before/After
 
-Read `references/device.md`, run `scripts/device-preflight.sh` first. Show bug on `main` build ("Before") and fix on branch ("After"), one row per scenario, capture per `references/annotate.md` (still, clip, flow or log image) into `<state>`. Time-based scenario: measure it (seconds, counts) on both sides. App in English for every set unless scenario tests a language (`references/device.md`). Right before each Before set and each After set run `scripts/verify-build.sh <worktree> android|ios [device]`, record printed stamp in `state.md`. Nonzero exit = wrong build on device: fix it, no screenshots until passes. Even if change not visual, capture screen where behavior shows (flow step, toast, result state). Skip phase only when nothing runs on device (CI, docs, tooling, USDT HTLC paths on testnet); give one-line reason in PR.
+Read `references/device.md`, run `scripts/device-preflight.sh` first. Show bug on `main` build ("Before") and fix on branch ("After"), one row per scenario, capture per `references/annotate.md` (still, clip, flow or log image) into `<state>`. Time-based scenario: measure it (seconds, counts) on both sides. App in English for every set unless scenario tests a language (`references/device.md`). Right before each Before set and each After set run `scripts/verify-build.sh <worktree> android|ios [device]`, record printed stamp in `state.md`. Nonzero exit = wrong build on device: fix it, no screenshots until passes. Even if change not visual, capture screen where behavior shows (flow step, toast, result state).
+
+**Phone connected + change reaches app → test runs on phone**, for first PR and for every later push that changes behavior. Unit tests, browser render, emulator, or store value read over CDP = extra evidence, not phone test. Phone can't be used right now → "Phone not free" in `references/device.md`. Only changes with nothing to run on device (CI, docs, tooling, USDT HTLC paths on testnet) go without; give one-line reason in PR.
 
 **Check every screenshot before using it.** Open each PNG, confirm:
 - shows scenario its row claims
@@ -155,7 +160,7 @@ End phase with "When done" in `references/device.md` (close sessions, restore ph
 
 ### 8. Ship
 
-1. Run lint, typecheck, tests again on final tree.
+1. Lint, typecheck, tests green on final tree. Code unchanged since last green run in `state.md` → don't re-run.
 2. One signed commit (user's git config signs). Conventional Commits, terse, last line `Closes <ISSUE>`. No `Co-Authored-By`, no "Generated with", no AI attribution anywhere: user's rule overrides harness defaults. Verify with `git log --show-signature -1`.
 3. `git push -u origin <branch>`, then `gh pr create --repo nimiq/nimiq-pay-app --base main` with screenshots attached (`references/pr.md`). Title = commit subject. Body from `references/pr.md`, run through `humanizer` skill.
 4. Check every Before/After cell shows its image (`references/pr.md`).
@@ -163,11 +168,25 @@ End phase with "When done" in `references/device.md` (close sessions, restore ph
 6. Comment on Linear issue: one line + full PR URL (never bare `#N`: Linear links it to wrong repo). Move to In Review if team has that state.
 7. Watch CI (`gh pr checks <n> --watch`). Fix failures caused by change. Report pre-existing failures without fixing.
 
+#### Every push to an open PR
+
+Same list for one-line fix, review fix, rebase, or user's plain "commit and push". Copy into `state.md`, tick each before reporting:
+
+- [ ] Gates on delta (phase 5)
+- [ ] Phone: delta changes behavior → phase 7 at new head, new Before/After per changed screen
+- [ ] Signed commit pushed, GitHub shows Verified
+- [ ] PR body: updated per "Updating an existing body" in `references/pr.md`
+- [ ] CI watched to end
+
+Phone test before push when phone free. Phone not free → push, update body with what's true now, phone line stays open, verdict `NOT READY`.
+
 ### 9. Report and stop
 
-Open report with two lines, before anything else:
+Open report with these lines, before anything else:
 - `READY TO MERGE` or `NOT READY: <what blocks, in user terms>`. Code-level concerns left → `NOT READY`, never a footnote.
 - `Left:` each remaining step with owner (`user`, `agent`, `CI`), or `Left: nothing`.
+- `PR body:` `matches <short SHA>`, or what is still wrong in it.
+- `Phone:` `tested <short SHA> on <device>`, `open: <why, what user must do>`, or `nothing to test: <why>`.
 
 Then exactly these headings:
 

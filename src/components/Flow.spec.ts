@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   closeModal: vi.fn(async () => {}),
   scrollDone: Promise.resolve(),
   setToast: vi.fn(),
+  trackWalletImportStep: vi.fn(),
   logger: {
     error: vi.fn(),
     log: vi.fn(),
@@ -71,6 +72,13 @@ vi.mock('@/composables/useModal', () => ({
   }),
 }))
 
+vi.mock('@capacitor/haptics', () => ({
+  Haptics: { notification: vi.fn(async () => {}) },
+  NotificationType: { Error: 'error' },
+}))
+
+vi.mock('@/lib/analytics', () => ({ trackWalletImportStep: state.trackWalletImportStep }))
+
 vi.mock('@/i18n/i18n-setup', () => ({ i18n: { t: (text: string) => text } }))
 
 vi.mock('@/composables/useToast', () => ({
@@ -84,9 +92,45 @@ describe('flow', () => {
     state.scrollDone = Promise.resolve()
     state.closeModal.mockClear()
     state.setToast.mockClear()
+    state.trackWalletImportStep.mockClear()
     state.logger.error.mockClear()
     state.logger.log.mockClear()
     state.logger.warn.mockClear()
+  })
+
+  it('tracks the active import step, errors and exit without recording input', async () => {
+    const inputStep = markRaw(defineComponent({
+      emits: ['done'],
+      template: '<button data-testid="import-submit" @click="$emit(\'done\', [\'private\'])">Submit</button>',
+    }))
+    const beforeNext = vi.fn<NonNullable<Flow['steps'][number]['beforeNext']>>()
+      .mockImplementationOnce(async (_state, { err }) => err('private error'))
+      .mockImplementationOnce(async (_state, { next }) => next())
+    const flow: Flow = {
+      flowName: FlowName.Login,
+      steps: [
+        { step: StepName.RecoveryWordsStep, main: inputStep, beforeNext },
+        { step: StepName.PinCode, main: inputStep },
+      ],
+    }
+
+    const { default: FlowComponent } = await import('./Flow.vue')
+    const wrapper = mount(FlowComponent, { props: { flow, isClosing: false, height: 'h-max' } })
+
+    await wrapper.get('[data-testid="import-submit"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="import-submit"]').trigger('click')
+    await flushPromises()
+    await wrapper.setProps({ isClosing: true })
+    await flushPromises()
+
+    expect(state.trackWalletImportStep.mock.calls).toEqual([
+      [StepName.RecoveryWordsStep, 'viewed'],
+      [StepName.RecoveryWordsStep, 'error'],
+      [StepName.PinCode, 'viewed'],
+      [StepName.PinCode, 'exited'],
+    ])
+    wrapper.unmount()
   })
 
   it('ignores done events emitted by inactive steps after navigation', async () => {

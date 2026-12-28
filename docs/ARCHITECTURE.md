@@ -47,7 +47,7 @@ The cosigner is a WebSocket service (`src/composables/useApi.ts`). Its trusted p
 
 ## USDT on Polygon
 
-USDT uses ethers v6 (`src/stores/polygon-usdt.ts`, `src/lib/polygon/`). Transfers are gasless through OpenGSN relays (`src/lib/polygon/opengsn.ts`). The default RPC is a public endpoint. `VITE_POLYGON_RPC_URL` overrides it.
+USDT uses ethers v6 (`src/stores/polygon-usdt.ts`, `src/lib/polygon/`). Transfers are gasless through Nimiq's GaslessTransfer contract and relay, using `@nimiq/gasless-sdk` (`src/lib/polygon/gasless.ts`): the user signs a token permit and a transfer intent, the relay pays the gas and takes its fee in USDT. GaslessTransfer only moves tokens between addresses, so funding and refunding Lightning swap HTLCs has no relay: `src/lib/polygon/htlc-relay.ts` rejects both, and paying a Lightning invoice with USDT is disabled until that relay exists. The default RPC is a public endpoint. `VITE_POLYGON_RPC_URL` overrides it.
 
 ## Flows
 
@@ -57,7 +57,9 @@ User journeys such as setup, login, payment and backup are flows: step-by-step s
 
 Mini Apps are third-party web apps that open inside Nimiq Pay and can request accounts, signatures and payments.
 
-The catalog comes from [`nimiq/awesome`](https://github.com/nimiq/awesome) (`src/stores/mini-apps.ts`). Opening a URL that isn't in the catalog shows an anti-scam warning first.
+Discover and the competition archive share [one catalog](https://raw.githubusercontent.com/nimiq/awesome/main/src/data/dist/nimiq-mini-app-catalog.json) (`src/stores/mini-app-catalog.ts`). Discover shows curated listings (`listed`) and competition entries marked `reachable`. The archive keeps each cycle's HTTPS submissions, including those marked `unavailable` or `unconfirmed`.
+
+Only curated listings have report links. Deep links show an anti-scam warning unless the URL matches a curated listing or a recently viewed URL (`src/stores/mini-apps.ts`).
 
 `@capgo/capacitor-inappbrowser` opens each Mini App in a separate WebView and injects `web3-provider.js` before the page's own scripts run (`src/lib/mini-app-launcher.ts`). That script, built in `web3-provider/` from `vendor/trust-web3-provider`, exposes `window.nimiq` and an EIP-1193 `window.ethereum`, which is also announced through EIP-6963.
 
@@ -77,7 +79,7 @@ Mini Apps are off unless `VITE_ENABLE_MINI_APPS` is set.
 | Notifications feed | In-app announcements | `src/composables/useApi.ts` |
 | Fastspot | Lightning swaps | `src/composables/useFastspotV1.ts`, `useFastspotV2.ts` |
 | GoCrypto | Point-of-sale payments | `src/composables/useGoCrypto.ts` |
-| Polygon RPC, OpenGSN relays | USDT | `src/lib/polygon/` |
+| Polygon RPC, Nimiq gasless relay | USDT | `src/lib/polygon/` |
 | PostHog | Analytics, feature flags, error reports | `src/lib/analytics.ts` |
 | Capgo updater + Cloudflare R2 | Signed OTA web bundles | `capacitor.config.ts`, [README](../README.md#over-the-air-updates-ota) |
 | Firebase Cloud Messaging | Push notifications | `android/`, `ios/` |

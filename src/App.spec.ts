@@ -1,7 +1,7 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
-import { DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID } from '@/lib/app-resume'
+import { DEFERRED_DEEPLINK_HELD_AT_KEY, DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_MAX_AGE_MS, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID } from '@/lib/app-resume'
 
 const listeners = vi.hoisted(() => new Map<string, (...args: any[]) => unknown>())
 const handleDeepLink = vi.hoisted(() => vi.fn())
@@ -11,6 +11,7 @@ const isAppStarting = ref(false)
 const isAppInBackground = ref(false)
 const refreshFromDb = vi.fn()
 const updateTransactionHistory = vi.fn()
+const performHeldPushTap = vi.hoisted(() => vi.fn())
 const minimizeApp = vi.hoisted(() => vi.fn())
 const canGoBack = vi.fn(() => false)
 const topModal = vi.fn()
@@ -25,7 +26,7 @@ vi.mock('@capacitor/app', () => ({
     minimizeApp,
   },
 }))
-vi.mock('@capacitor/core', () => ({ SystemBars: {}, SystemBarsStyle: {} }))
+vi.mock('@capacitor/core', () => ({ Capacitor: { isPluginAvailable: () => false }, registerPlugin: () => ({}), SystemBars: {}, SystemBarsStyle: {} }))
 vi.mock('@capacitor/screen-orientation', () => ({ ScreenOrientation: {} }))
 vi.mock('@capacitor/status-bar', () => ({ StatusBar: {}, Style: {} }))
 vi.mock('@capawesome/capacitor-android-edge-to-edge-support', () => ({ EdgeToEdge: {} }))
@@ -54,6 +55,9 @@ vi.mock('@/composables/useModal', () => ({ Modal: {}, useModal: () => ({ showMod
 vi.mock('@/composables/useApi', () => ({
   useRemoteSignerApi: () => ({ getStatus: vi.fn().mockResolvedValue({ hasError: true }) }),
 }))
+vi.mock('@/composables/useNotifications', () => ({ useNotifications: () => ({ performHeldPushTap }) }))
+vi.mock('@/composables/useMiniAppHost', () => ({ closeActiveMiniApp: vi.fn(), getActiveMiniAppSession: vi.fn(), hideActiveMiniApp: vi.fn() }))
+vi.mock('@/composables/useMiniAppSession', () => ({ clearSession: vi.fn(), saveSession: vi.fn() }))
 vi.mock('@/lib/analytics', () => ({ trackCurrentAppOpen: vi.fn() }))
 vi.mock('@/lib/deep-link', () => ({ handleDeepLink }))
 vi.mock('@/lib/index', () => ({ isDev: false }))
@@ -83,6 +87,7 @@ describe('app resume', () => {
     listeners.clear()
     refreshFromDb.mockReset()
     updateTransactionHistory.mockReset()
+    performHeldPushTap.mockReset()
     isAppStarting.value = false
   })
 
@@ -104,6 +109,39 @@ describe('app resume', () => {
 
     expect(refreshFromDb).toHaveBeenCalledOnce()
     expect(updateTransactionHistory).toHaveBeenCalledOnce()
+  })
+
+  it('performs a push tap held in the background once the app is in the foreground', async () => {
+    decrypted.value = true
+    isAppInBackground.value = true
+    performHeldPushTap.mockImplementation(() => expect(isAppInBackground.value).toBe(false))
+
+    await resumeApp()
+
+    expect(performHeldPushTap).toHaveBeenCalledOnce()
+  })
+
+  it('leaves a held push tap for after the unlock while the wallet is locked', async () => {
+    decrypted.value = false
+
+    await resumeApp()
+
+    expect(performHeldPushTap).not.toHaveBeenCalled()
+  })
+
+  it('leaves a held push tap for the next page when it reloads after a long time in the background', async () => {
+    decrypted.value = true
+    vi.useFakeTimers({ toFake: ['Date'] })
+    onTestFinished(() => void vi.useRealTimers())
+    mount((await import('./App.vue')).default)
+    listeners.get('pause')!()
+    vi.setSystemTime(Date.now() + 3 * 60 * 1000)
+
+    await listeners.get('resume')!()
+    await flushPromises()
+
+    expect(performHeldPushTap).not.toHaveBeenCalled()
+    expect(isAppInBackground.value).toBe(true)
   })
 })
 
@@ -128,11 +166,13 @@ describe('deep link on a cold start', () => {
   ])('holds the link for the PIN screen while the wallet is locked (isWeb: $isWeb)', async (wallet) => {
     Object.assign(platform, wallet)
     decrypted.value = false
+    const heldAfter = Date.now()
 
     await openDeepLink()
 
     expect(sessionStorage.getItem(DEFERRED_DEEPLINK_KEY)).toBe(url)
     expect(sessionStorage.getItem(DEFERRED_DEEPLINK_PAGE_KEY)).toBe(PAGE_LOAD_ID)
+    expect(Number(sessionStorage.getItem(DEFERRED_DEEPLINK_HELD_AT_KEY))).toBeGreaterThanOrEqual(heldAfter)
     expect(handleDeepLink).not.toHaveBeenCalled()
   })
 
@@ -153,6 +193,42 @@ describe('deep link on a cold start', () => {
 
     expect(sessionStorage.getItem(DEFERRED_DEEPLINK_KEY)).toBeNull()
     expect(handleDeepLink).toHaveBeenCalledWith({ url })
+  })
+})
+
+describe('held deep link on resume', () => {
+  const url = 'nimiqpay://miniapp?url=https%3A%2F%2Fcinima.app'
+
+  function holdDeepLink(heldAgoMs: number) {
+    sessionStorage.setItem(DEFERRED_DEEPLINK_KEY, url)
+    sessionStorage.setItem(DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID)
+    sessionStorage.setItem(DEFERRED_DEEPLINK_HELD_AT_KEY, String(Date.now() - heldAgoMs))
+  }
+
+  beforeEach(() => {
+    listeners.clear()
+    handleDeepLink.mockReset()
+    sessionStorage.clear()
+    isAppStarting.value = false
+    decrypted.value = true
+  })
+
+  it('opens a link held for less than the max age', async () => {
+    holdDeepLink(DEFERRED_DEEPLINK_MAX_AGE_MS - 60_000)
+
+    await resumeApp()
+
+    expect(handleDeepLink).toHaveBeenCalledExactlyOnceWith({ url })
+    expect(sessionStorage).toHaveLength(0)
+  })
+
+  it('drops a link held for more than the max age', async () => {
+    holdDeepLink(DEFERRED_DEEPLINK_MAX_AGE_MS + 60_000)
+
+    await resumeApp()
+
+    expect(handleDeepLink).not.toHaveBeenCalled()
+    expect(sessionStorage).toHaveLength(0)
   })
 })
 

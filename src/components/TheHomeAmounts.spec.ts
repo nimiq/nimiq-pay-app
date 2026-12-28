@@ -20,6 +20,7 @@ const hasDismissedPendingNimHint = ref(false)
 const handleFunds = vi.fn(async (_bypassThreshold?: boolean) => {})
 const htlcHistoryChecked = ref<boolean | undefined>(false)
 const htlcCheckHoldStartedAt = ref<number | undefined>()
+const recoveringStrayBalance = ref(0)
 const showModal = vi.fn()
 const getTopModal = vi.fn(() => Promise.resolve(undefined as unknown))
 
@@ -54,6 +55,7 @@ vi.mock('@/stores/sync', () => ({
     isTransactionPending,
     htlcHistoryChecked,
     htlcCheckHoldStartedAt,
+    recoveringStrayBalance,
     handleFunds,
   }),
 }))
@@ -194,6 +196,7 @@ describe('theHomeAmounts', () => {
     handleFunds.mockReset().mockResolvedValue(undefined)
     htlcHistoryChecked.value = false
     htlcCheckHoldStartedAt.value = undefined
+    recoveringStrayBalance.value = 0
     showModal.mockReset()
     getTopModal.mockReset()
     getTopModal.mockResolvedValue(undefined)
@@ -339,6 +342,32 @@ describe('theHomeAmounts', () => {
 
     expect(wrapper.find('[data-testid="top-up-icon"]').exists()).toBe(true)
     expect(wrapper.find('[data-testid="fiat-amount"]').text()).toBe('25')
+  })
+
+  it('shows NIM being recovered from a stray HTLC without adding it to the main balance', async () => {
+    homeBalanceState.value = 'resolved-remote'
+    remoteBalance.value = 1_308_297
+    recoveringStrayBalance.value = 126_617_808
+
+    const wrapper = await mountComponent()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="recovering-nim"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="fiat-amount"]').text()).toBe('1308297')
+  })
+
+  it('hides the recovering line when nothing is being recovered or USDT is active', async () => {
+    homeBalanceState.value = 'resolved-remote'
+    remoteBalance.value = 25
+
+    const wrapper = await mountComponent()
+    await flushPromises()
+    expect(wrapper.find('[data-testid="recovering-nim"]').exists()).toBe(false)
+
+    recoveringStrayBalance.value = 100
+    activeAsset.value = Asset.USDT
+    await flushPromises()
+    expect(wrapper.find('[data-testid="recovering-nim"]').exists()).toBe(false)
   })
 
   it('opens the pending NIM hint after 48 continuous hours', async () => {

@@ -10,12 +10,13 @@ import { isTestnet, nimiqDomainUrl } from '@/lib'
 import { Asset, Chain } from '@/lib/assets'
 import { addressesEqual, isValidEthAddress } from '@/lib/ethereum'
 import { polygonUsdtConfig } from '@/lib/polygon/config'
+import { isPolygonHtlcRelayAvailable } from '@/lib/polygon/htlc-relay'
 import { SQLQuery } from '@/lib/sql-queries'
 import { startSwapStep } from '@/lib/swap-telemetry'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
 import { MerchantCategory, Rail, Transfer } from '@/types/transactions'
-import { useCplApi } from './useApi'
+import { isCplOrderPayable, useCplApi } from './useApi'
 import { parseBitcoinLightningInvoice } from './useBitcoinLightning'
 import { useFastspotApiV2 } from './useFastspotV2'
 import { GOCRYPTO_ID_PARAM, parseGoCryptoRequestLink } from './useGoCrypto'
@@ -25,6 +26,9 @@ const { query, run } = useConn()
 
 const CPL_URL_ID_PARAM = 'cpl_id'
 const LN_URL_PARAM = 'lightning'
+const NIM_MESSAGE_MAX_BYTES = 64
+const CPL_CURRENCY_BY_PROTOCOL: Record<string, string> = { 'nimiq:': 'nim', 'bitcoin:': 'btc', 'polygon:': 'usdc' }
+const SUPPORTED_CPL_CURRENCIES = ['nim']
 
 export enum QRDataFormat {
   NimiqAddress = 'nimiqAddress',
@@ -105,7 +109,7 @@ export function useStringParser() {
       return { error: i18n.t('Invalid URL'), data: undefined }
     }
 
-    if (url.protocol === 'ethereum:' || url.protocol === 'polygon:')
+    if ((url.protocol === 'ethereum:' || url.protocol === 'polygon:') && !url.searchParams.has(CPL_URL_ID_PARAM))
       return parsePolygonRequestLink(content)
 
     const rail = getRailFromUrl(url)
@@ -152,7 +156,8 @@ export function useStringParser() {
 
   // CPL uses the following format: https://github.com/nimiq/nimiq-utils/blob/0b1cf9123c8f2218255eefdf48407fe14f5e8873/src/request-link-encoding/RequestLinkEncoding.ts#L217
   async function parseCPLUrl({ searchParams, pathname: recipient, protocol }: URL): Promise<Result<PaymentRequestData, string>> {
-    if (protocol !== 'nimiq:') {
+    const currency = CPL_CURRENCY_BY_PROTOCOL[protocol]
+    if (!SUPPORTED_CPL_CURRENCIES.includes(currency)) {
       return {
         error: i18n.t('Invalid link format. CPLinks are only supported for NIM.'),
         data: undefined,
@@ -172,7 +177,6 @@ export function useStringParser() {
       return { error: i18n.t('Invalid CPLink. Missing amount or recipient.'), data: undefined }
 
     const fee = 0
-    const merchantName = searchParams.get('label') || undefined
     const transfer = Transfer.UserPaymentToMerchant
     const rail = Rail.CryptoPaymentLink
     const paymentRef = searchParams.get(CPL_URL_ID_PARAM)
@@ -181,15 +185,27 @@ export function useStringParser() {
     if (!paymentRef)
       return { error: i18n.t('Invalid CPLink. Missing id.'), data: undefined }
 
-    const { data: cplRes, error } = await useCplApi().getOrderById({ id: paymentRef })
+    const cplApi = useCplApi()
+    const [{ data: cplRes, error }, checkoutRecipient] = await Promise.all([
+      cplApi.getOrderById({ id: paymentRef }),
+      cplApi.getCheckoutRecipient({ id: paymentRef, currency }),
+    ])
     if (error || !cplRes)
       return { error: i18n.t('Invalid CPLink. Could not fetch payment details.'), data: undefined }
 
-    const { fiatCurrency, fiatAmount, itemDescription } = cplRes
+    const { acceptedCurrencies, brandName, fiatCurrency, fiatAmount, itemDescription, status } = cplRes
+    if (!isCplOrderPayable(status))
+      return { error: i18n.t('This order is already paid.'), data: undefined }
+    if (!acceptedCurrencies.includes(currency))
+      return { error: i18n.t('This CPLink doesn\'t match its order.'), data: undefined }
+    if (checkoutRecipient && ValidationUtils.normalizeAddress(checkoutRecipient) !== ValidationUtils.normalizeAddress(recipient))
+      return { error: i18n.t('This CPLink doesn\'t match its order.'), data: undefined }
+    const cplRecipientCheck = checkoutRecipient ? 'match' : 'unverified'
+    const merchantName = brandName || searchParams.get('label') || undefined
     const fiatFeeAmount = 0
     const message = searchParams.get('message') || itemDescription
 
-    const data: PaymentRequestData = { recipient, amount: lunaAmount, message, fee, merchantName, merchantCategory, rail, paymentRef, transfer, fiatAmount, fiatCurrency, fiatFeeAmount, asset: Asset.NIM, chain: Chain.Nimiq }
+    const data: PaymentRequestData = { recipient, amount: lunaAmount, message, fee, merchantName, merchantCategory, rail, paymentRef, transfer, fiatAmount, fiatCurrency, fiatFeeAmount, asset: Asset.NIM, chain: Chain.Nimiq, cplRecipientCheck }
 
     return { data, error: undefined }
   }
@@ -235,6 +251,9 @@ export function useStringParser() {
     const amountBtc = Number.parseInt(amountSection.value) / 1e11
 
     const isUsdt = (sellAsset ?? useApp().activeAsset) === Asset.USDT
+    if (isUsdt && !isPolygonHtlcRelayAvailable)
+      return { error: i18n.t('Lightning payments with USDT are temporarily unavailable.'), data: undefined }
+
     const sellAssetId = isUsdt ? AssetId.USDT_MATIC : AssetId.NIM
     const swapQuoteCacheKey = `${sellAssetId}:${decoded.paymentRequest}`
 
@@ -336,6 +355,10 @@ export function useStringParser() {
     if (!Number.isSafeInteger(lunaAmount) || nimAmount < 0)
       return { error: i18n.t('Invalid amount'), data: undefined }
 
+    const message = searchParams.get('message') || undefined
+    if (message && new TextEncoder().encode(message).length > NIM_MESSAGE_MAX_BYTES)
+      return { error: i18n.t('The payment message is too long.'), data: undefined }
+
     const data: PaymentRequestData = {
       recipient,
       amount: lunaAmount,
@@ -344,7 +367,7 @@ export function useStringParser() {
       rail: Rail.NimiqWallet,
       paymentRef: '',
       transfer: Transfer.UserPaymentToMerchant,
-      message: undefined,
+      message,
       asset: Asset.NIM,
       chain: Chain.Nimiq,
     }

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { App } from '@capacitor/app'
-import { SystemBars, SystemBarsStyle } from '@capacitor/core'
+import { Capacitor, SystemBars, SystemBarsStyle } from '@capacitor/core'
 import { ScreenOrientation } from '@capacitor/screen-orientation'
 import { StatusBar, Style } from '@capacitor/status-bar'
 import { EdgeToEdge } from '@capawesome/capacitor-android-edge-to-edge-support'
@@ -19,9 +19,10 @@ import { useDevice } from '@/composables/useDevice'
 import { useLogger } from '@/composables/useLogger'
 import { Modal, useModal } from '@/composables/useModal'
 import { trackCurrentAppOpen } from '@/lib/analytics'
-import { DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID, shouldPreserveMiniAppSession, shouldReloadAppAfterBackground } from '@/lib/app-resume'
+import { DEFERRED_DEEPLINK_HELD_AT_KEY, DEFERRED_DEEPLINK_KEY, DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID, shouldPreserveMiniAppSession, shouldReloadAppAfterBackground, takeDeferredDeepLink } from '@/lib/app-resume'
 import { isDev } from '@/lib/index'
 import { isMockEnabled } from '@/lib/mock-mode'
+import { StatusBarColor } from '@/lib/status-bar-color'
 import { useApp } from '@/stores/app'
 import { useConn } from '@/stores/conn'
 import { useFeatureFlags } from '@/stores/feature-flags'
@@ -59,6 +60,8 @@ onMounted(async () => {
 
   if (!useDevice().isWeb) {
     try {
+      if (Capacitor.isPluginAvailable('StatusBarColor'))
+        await StatusBarColor.setColor({ color: '#00000000' })
       await StatusBar.setBackgroundColor({ color: '#F8F8F8' })
       await StatusBar.setStyle({ style: Style.Light })
       await SystemBars.setStyle({ style: SystemBarsStyle.Light })
@@ -102,6 +105,7 @@ App.addListener('appUrlOpen', async (event) => {
     logger.log('Deeplink held until resume or unlock')
     sessionStorage.setItem(DEFERRED_DEEPLINK_KEY, event.url)
     sessionStorage.setItem(DEFERRED_DEEPLINK_PAGE_KEY, PAGE_LOAD_ID)
+    sessionStorage.setItem(DEFERRED_DEEPLINK_HELD_AT_KEY, String(Date.now()))
     return
   }
   const { handleDeepLink } = await import('@/lib/deep-link')
@@ -164,11 +168,10 @@ App.addListener('resume', async () => {
     return
   }
   lastPauseTimestamp = 0
-  const heldDeepLink = useDecrypt().decrypted.value ? sessionStorage.getItem(DEFERRED_DEEPLINK_KEY) : null
+  const heldDeepLink = useDecrypt().decrypted.value ? takeDeferredDeepLink() : null
   if (heldDeepLink) {
-    sessionStorage.removeItem(DEFERRED_DEEPLINK_KEY)
     void import('@/lib/deep-link')
-      .then(({ handleDeepLink }) => handleDeepLink({ url: heldDeepLink }))
+      .then(({ handleDeepLink }) => handleDeepLink({ url: heldDeepLink.url }))
       .catch(err => logger.error('Held deeplink failed:', err))
   }
   const { useRemoteSignerApi } = await import('@/composables/useApi')
@@ -176,6 +179,11 @@ App.addListener('resume', async () => {
   const { height: localHeight } = storeToRefs(useNimiqNetwork())
   const { isAppStarting, isAppInBackground } = storeToRefs(useLocks())
   isAppInBackground.value = false
+  if (useDecrypt().decrypted.value) {
+    void import('@/composables/useNotifications')
+      .then(({ useNotifications }) => useNotifications().performHeldPushTap())
+      .catch(err => logger.error('Held push tap failed:', err))
+  }
 
   if (isAppStarting.value)
     return
@@ -190,7 +198,7 @@ App.addListener('resume', async () => {
   }
 
   void Posthog.reloadFeatureFlags()
-    .then(() => Promise.all([useFeatureFlags().refreshUsdtMaintenance(), useFeatureFlags().refreshCryptocityPoints()]))
+    .then(() => Promise.all([useFeatureFlags().refreshUsdtMaintenance(), useFeatureFlags().refreshCryptocityPoints(), useFeatureFlags().refreshMyAppsDefaults()]))
     .catch(error => logger.error('Failed to reload feature flags', error))
 
   const { getStatus } = useRemoteSignerApi()

@@ -26,6 +26,8 @@ vi.mock('@/lib/analytics', () => ({
   trackFeatureOpened: state.trackFeatureOpened,
 }))
 
+vi.mock('@/modals/MiniAppsModal.vue', () => ({ default: {} }))
+
 vi.mock('@/stores/app', () => ({
   useApp: () => ({
     activeAsset: 'NIM',

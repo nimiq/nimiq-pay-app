@@ -28,7 +28,7 @@ export function upsertPlainPendingByHash(collection: RecoverablePlainTransaction
 
 export const useSyncState = defineStore('sync-state', () => {
   const { height: localHeight, lastMacroBlockHeight, headTimestamp } = storeToRefs(useNimiqNetwork())
-  const { remoteHeight, end, start } = storeToRefs(useRemoteSigner())
+  const { remoteAddress, remoteHeight, end, start } = storeToRefs(useRemoteSigner())
 
   const nodesAreSynced = computedAsync(() => remoteHeight.value > (localHeight.value - MAX_BLOCK_HEIGHT_MISMATCH) && remoteHeight.value < (localHeight.value + MAX_BLOCK_HEIGHT_MISMATCH), false)
 
@@ -47,8 +47,12 @@ export const useSyncState = defineStore('sync-state', () => {
   const pendingPaymentTransactions: Ref<PlainTransactionDetails[]> = ref([])
   const pendingRemoteDrainTxs: Ref<TransactionSentByUser[]> = ref([])
   const pendingHtlcCreationTransactions: Ref<RecoverablePlainTransactionDetails[]> = ref([])
+  const isCreationActivated = (transaction: Pick<PlainTransactionDetails, 'recipient' | 'timestamp'>) => !!remoteAddress.value
+    && (transaction.recipient === remoteAddress.value.toUserFriendlyAddress()
+      || (typeof transaction.timestamp === 'number' && start.value >= transaction.timestamp))
   const hasPendingHtlcCreation = computed(() => pendingHtlcCreationTransactions.value.some(
-    transaction => transaction.state !== 'included' && transaction.state !== 'confirmed',
+    transaction => transaction.state !== 'confirmed'
+      && (transaction.state !== 'included' || !isCreationActivated(transaction)),
   ))
   const isTransactionPending = computed(() => pendingTransactions.value.length > 0
     || pendingRemoteDrainTxs.value.length > 0
@@ -114,6 +118,7 @@ export const useSyncState = defineStore('sync-state', () => {
     pendingHtlcCreationTransactions,
     isTransactionPending,
     hasPendingHtlcCreation,
+    isCreationActivated,
     isVerifyingRemoteSignersDb,
     isUpdatingBalancesNow,
     shouldUpdateBalancesAgain,

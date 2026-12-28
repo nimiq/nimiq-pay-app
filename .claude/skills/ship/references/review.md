@@ -1,6 +1,6 @@
 # Review brief
 
-Both agents have repo `reviewer` agent (`.claude/agents/reviewer.md` with hunter/verifier panel, `.codex/agents/reviewer.toml` single-pass). Use it for every review unless user names other reviewer. Call it with brief below as INTENT so every finding carries production reachability, who's affected, worst case. Pass verbatim, plus: issue ID and summary, worktree path, diff command (`git -C <worktree> diff --merge-base origin/main` plus untracked files from `git -C <worktree> ls-files --others --exclude-standard`), round number, and on re-reviews prior findings and last-reviewed commit.
+Both agents have repo `reviewer` agent (`.claude/agents/reviewer.md` with hunter/verifier panel, `.codex/agents/reviewer.toml` single-pass). Use it for every review unless user names other reviewer. Call it with brief below as INTENT so every finding carries production reachability, who's affected, worst case. Pass verbatim, plus: issue ID and summary, worktree path, diff command (`git -C <worktree> diff --merge-base origin/main` plus untracked files from `git -C <worktree> ls-files --others --exclude-standard`), round number, and on re-reviews prior findings. Last-reviewed commit only once fixes are committed: with it, reviewer reads `<commit>..HEAD`, empty while they're uncommitted.
 
 ---
 
@@ -31,7 +31,7 @@ No style, naming, nits. If nothing blocks, say so in one line.
 - Give "never `git checkout`" line from brief to any extra reviewer user asks for too (council, other models).
 - Check each finding's evidence against code before acting. Reviewers sometimes confidently wrong.
 - Fix `Important`.
-- `Pre-existing` or out-of-scope finding, real and user-facing: file in Linear without asking. First search for duplicate (`list_issues` with key terms). None → Appsolut team, Todo, assigned to user, related to `<ISSUE>`, short repro, no suggested fix, full GitHub URLs (never bare `#N`). Unmeasured frequency → add "Metrics first" line naming event to add. List IDs under Found. Never offer to file instead. Not user-facing or not real → list under Found only.
+- `Pre-existing` or out-of-scope finding, real and user-facing: file in Linear without asking. First search Linear for duplicate by key terms. None → Appsolut team, Todo, assigned to user, related to `<ISSUE>`, short repro, no suggested fix, full GitHub URLs (never bare `#N`). Unmeasured frequency → add "Metrics first" line naming event to add. List IDs under Found. Never offer to file instead. Not user-facing or not real → list under Found only.
 - Rejected findings: write one-line reason in `state.md`, and in PR under Decisions if human reviewer likely raises same thing.
 
 ## Security brief

@@ -21,6 +21,7 @@ export const useSync = defineStore('sync', () => {
   const { handleFunds } = useSyncHtlc()
   const { syncWallets } = useSyncLifecycle()
   const { recoverRemoteSigner, verifyRemoteSignersDb } = useSyncRemoteSigners()
+  const { recoveringStrayBalance } = storeToRefs(useSyncRemoteSigners())
   const { updateSingleTransaction, updateTransactionHistory } = useSyncTransactions()
   const {
     pendingTransactions,
@@ -54,6 +55,7 @@ export const useSync = defineStore('sync', () => {
     lastFundsBlockReason,
     handleFunds,
     recoverRemoteSigner,
+    recoveringStrayBalance,
     verifyRemoteSignersDb,
   }
 })

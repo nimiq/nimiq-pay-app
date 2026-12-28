@@ -1,6 +1,5 @@
 export * from './abis'
 export * from './config'
-export * from './opengsn'
+export * from './legacy-fee-pool'
 export * from './rpc-override'
 export * from './types'
-export * from './uniswap'

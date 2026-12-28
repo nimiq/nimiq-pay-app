@@ -55,6 +55,20 @@ export const useFeatureFlags = defineStore('featureFlags', () => {
   }
   void refreshCryptocityPoints()
 
+  const myAppsDefaults = ref<string[]>([])
+  async function refreshMyAppsDefaults() {
+    try {
+      const { value } = await Posthog.getFeatureFlagPayload({ key: 'my-apps-defaults' })
+      const ids: unknown = typeof value === 'string' ? JSON.parse(value) : value
+      if (Array.isArray(ids))
+        myAppsDefaults.value = ids.filter((item): item is string => typeof item === 'string')
+    }
+    catch (error) {
+      logger.error('Error fetching My Apps defaults flag:', error)
+    }
+  }
+  void refreshMyAppsDefaults()
+
   const polygonRpcUrl = computedAsync(async () => {
     if (polygonRpcOverride) {
       logger.log('Polygon RPC override active', polygonRpcOverride)
@@ -86,6 +100,8 @@ export const useFeatureFlags = defineStore('featureFlags', () => {
     refreshUsdtMaintenance,
     isCryptocityPointsEnabled,
     refreshCryptocityPoints,
+    myAppsDefaults,
+    refreshMyAppsDefaults,
     polygonRpcUrl,
   }
 })

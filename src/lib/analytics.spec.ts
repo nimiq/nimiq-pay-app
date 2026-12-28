@@ -8,9 +8,12 @@ import {
   reportCriticalError,
   startPaymentAnalytics,
   trackAppOpened,
+  trackDAppLaunchFailed,
   trackDeepLinkReplayedAfterUnlock,
   trackFeatureOpened,
   trackFundsBlocked,
+  trackMiniAppCatalogLoadFailed,
+  trackMyAppsMetric,
   trackPaymentFailed,
   trackPaymentUnknown,
   trackSwapFailed,
@@ -20,6 +23,7 @@ import {
   trackWalletCreated,
   trackWalletEntrySelected,
   trackWalletImported,
+  trackWeb3Request,
 } from './analytics'
 
 const state = vi.hoisted(() => ({
@@ -157,6 +161,7 @@ describe('buildPaymentAnalyticsProps', () => {
       rail: Rail.CryptoPaymentLink,
       amount: 1_000_000,
       transfer: Transfer.UserPaymentToMerchant,
+      hasMessage: false,
     })
     expect(props.amount_range).toBe('1-10')
   })
@@ -171,8 +176,40 @@ describe('buildPaymentAnalyticsProps', () => {
       rail: Rail.CryptoPaymentLink,
       amount: 50_000_000,
       transfer: Transfer.UserPaymentToMerchant,
+      hasMessage: false,
     })
     expect(props.amount_range).toBe('10-100')
+  })
+
+  it('reports whether a CPLink recipient was checked against its order', async () => {
+    const { Asset } = await import('@/lib/assets')
+    const { PaymentMethod, Rail, Transfer } = await import('@/types/transactions')
+    const props = buildPaymentAnalyticsProps({
+      asset: Asset.NIM,
+      paymentMethod: PaymentMethod.NIM,
+      payWithPuntos: false,
+      rail: Rail.CryptoPaymentLink,
+      amount: 1_000_000,
+      transfer: Transfer.UserPaymentToMerchant,
+      cplRecipientCheck: 'unverified',
+      hasMessage: false,
+    })
+    expect(props.cpl_recipient_check).toBe('unverified')
+  })
+
+  it('reports whether the payment request carries a message', async () => {
+    const { Asset } = await import('@/lib/assets')
+    const { PaymentMethod, Rail, Transfer } = await import('@/types/transactions')
+    const props = buildPaymentAnalyticsProps({
+      asset: Asset.NIM,
+      paymentMethod: PaymentMethod.NIM,
+      payWithPuntos: false,
+      rail: Rail.NimiqWallet,
+      amount: 125_000,
+      transfer: Transfer.UserPaymentToMerchant,
+      hasMessage: true,
+    })
+    expect(props.has_message).toBe(true)
   })
 })
 
@@ -296,6 +333,34 @@ describe('core analytics events', () => {
     })
   })
 
+  it('captures My Apps events with snake_case properties', () => {
+    trackMyAppsMetric({ event: 'impression', appId: 'nimiq/nimshop', railId: 'play_earn', position: 2 })
+    trackMyAppsMetric({ event: 'first_session_end', added: true, firstAddSource: 'hero' })
+    trackMyAppsMetric({ event: 'layout_changed', action: 'reorder', appId: 'nimiq/nimshop' })
+
+    expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
+      { event: 'my_apps_impression', properties: { app_id: 'nimiq/nimshop', rail_id: 'play_earn', position: 2 } },
+      { event: 'my_apps_first_session_end', properties: { added: true, first_add_source: 'hero' } },
+      { event: 'my_apps_layout_changed', properties: { action: 'reorder', app_id: 'nimiq/nimshop' } },
+    ])
+  })
+
+  it('captures My Apps visits, blocked resizes and Mini App failures', () => {
+    trackMyAppsMetric({ event: 'viewed', entry: 'swipe', appCount: 8, pageCount: 2, bigCount: 1, catalogSize: 'large' })
+    trackMyAppsMetric({ event: 'resize_blocked', appId: 'nimiq/nimshop', limit: 'full', size: 'large' })
+    trackDAppLaunchFailed({ name: 'Uniswap', source: 'my_apps', reason: 'timeout', duration_ms: 15_000 })
+    trackDAppLaunchFailed({ source: 'search', reason: 'load_error', duration_ms: 900 })
+    trackMiniAppCatalogLoadFailed({ status: 503, has_saved_catalog: true })
+
+    expect(state.capture.mock.calls.map(([call]) => call)).toEqual([
+      { event: 'my_apps_viewed', properties: { entry: 'swipe', app_count: 8, page_count: 2, big_count: 1, catalog_size: 'large' } },
+      { event: 'my_apps_resize_blocked', properties: { app_id: 'nimiq/nimshop', limit: 'full', size: 'large' } },
+      { event: 'miniapp_launch_failed', properties: { dapp_name: 'Uniswap', source: 'my_apps', reason: 'timeout', duration_ms: 15_000 } },
+      { event: 'miniapp_launch_failed', properties: { source: 'search', reason: 'load_error', duration_ms: 900 } },
+      { event: 'miniapp_catalog_load_failed', properties: { status: 503, has_saved_catalog: true } },
+    ])
+  })
+
   it('captures wallet lifecycle events with the expected payloads', () => {
     trackWalletEntrySelected('create_with_promo_code')
     trackWalletCreated({ entryMethod: 'create_with_promo_code', hasReferralCode: true })
@@ -316,6 +381,27 @@ describe('core analytics events', () => {
       event: 'wallet_imported',
       properties: { entry_method: 'import' },
     })
+  })
+
+  it.each([
+    ['nimiq_staking_add_stake', 'staking'],
+    ['nimiq_send_transaction', 'send'],
+    ['nimiq_sign', undefined],
+  ] as const)('classifies %s without changing its request type', (requestType, transactionKind) => {
+    trackWeb3Request({
+      requestType,
+      blockchain: 'nimiq',
+      dappUrl: 'https://example.test/',
+      dappName: 'Test',
+      approved: true,
+      success: false,
+    })
+
+    expect(state.capture).toHaveBeenCalledWith({
+      event: 'miniapp_web3_request',
+      properties: expect.objectContaining({ request_type: requestType }),
+    })
+    expect(state.capture.mock.calls[0][0].properties.transaction_kind).toBe(transactionKind)
   })
 
   it('captures a held deeplink replayed after unlock without its URL', () => {
@@ -495,6 +581,7 @@ describe('trackPaymentUnknown', () => {
       transfer_type: undefined,
       amount_range: '1-10',
       is_atomic_swap: true,
+      has_message: false,
       duration_ms: 31000,
       error_reason: 'Timeout for NQ07 0000 0000 0000 0000 0000 0000 0000 0000',
     })
@@ -523,6 +610,7 @@ describe('failure error reasons', () => {
       transfer_type: undefined,
       amount_range: '1-10',
       is_atomic_swap: false,
+      has_message: false,
       error_reason: 'Rejected for NQ07 0000 0000 0000 0000 0000 0000 0000 0000',
     })
 

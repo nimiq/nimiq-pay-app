@@ -56,10 +56,10 @@ describe('qr scanner mock controls', () => {
     vi.useRealTimers()
   })
 
-  async function mountScanner(isVisible = false) {
+  async function mountScanner(isVisible = false, errorMsg?: string) {
     const { default: QRScanner } = await import('./QRScanner.vue')
     return shallowMount(QRScanner, {
-      props: { isVisible, expect: 'payment-request' },
+      props: { isVisible, expect: 'payment-request', errorMsg },
       global: { mocks: { $t: (text: string) => text } },
     })
   }
@@ -101,6 +101,15 @@ describe('qr scanner mock controls', () => {
 
     expect(scanner.start).toHaveBeenCalledOnce()
     expect(toast.current).toBe('No permission to use the camera')
+  })
+
+  it('keeps showing an error raised before the scanner starts', async () => {
+    scanner.start.mockResolvedValue(undefined)
+    await mountScanner(true, 'The payment message is too long.')
+    await vi.advanceTimersByTimeAsync(250)
+
+    expect(scanner.start).toHaveBeenCalledOnce()
+    expect(toast.current).toBe('The payment message is too long.')
   })
 
   it('clears the activation spinner after successful scanner startup', async () => {

@@ -1031,6 +1031,29 @@ describe('useSyncLifecycle', () => {
       expect(handleFunds).toHaveBeenCalledOnce()
     })
 
+    it('retries stray HTLC recovery each batch while a verification holds the head listener', async () => {
+      state.consensus = 'established'
+      const { useSyncRemoteSigners } = await import('./remote-signers')
+      const verifyRemoteSignersDb = vi.spyOn(useSyncRemoteSigners(), 'verifyRemoteSignersDb').mockResolvedValue(undefined)
+      const retryStrayHtlcs = vi.spyOn(useSyncRemoteSigners(), 'retryStrayHtlcs').mockResolvedValue(undefined)
+      const { useSyncLifecycle } = await import('./lifecycle')
+      await useSyncLifecycle().syncWallets()
+      const headListener = vi.mocked(state.client.addHeadChangedListener).mock.calls.at(-1)![0]
+      const { useSyncState } = await import('./state')
+      useSyncState().htlcExtensionsWalked = true
+      state.remoteBalance = 0
+      verifyRemoteSignersDb.mockClear().mockReturnValue(new Promise(() => {}))
+      retryStrayHtlcs.mockClear()
+
+      state.height = 10 * Nimiq.Policy.BLOCKS_PER_BATCH
+      void headListener()
+      await vi.waitFor(() => expect(verifyRemoteSignersDb).toHaveBeenCalledOnce())
+      state.height += Nimiq.Policy.BLOCKS_PER_BATCH
+      await headListener()
+
+      expect(retryStrayHtlcs).toHaveBeenCalledTimes(2)
+    })
+
     it.each([[false, 50_000, true], [true, 50_000, false], [false, 0, false]])('retries verification every 10 blocks while funded, checked=%s and local=%s', async (checked, local, verified) => {
       state.consensus = 'established'
       const { useSyncRemoteSigners } = await import('./remote-signers')

@@ -1,6 +1,6 @@
 import type { MaybeRef, Ref } from 'vue'
-import { useScroll } from '@vueuse/core'
-import { computed, onMounted, ref, toValue } from 'vue'
+import { useResizeObserver, useScroll } from '@vueuse/core'
+import { computed, ref, toValue } from 'vue'
 import { useLogger } from '@/composables/useLogger'
 
 const logger = useLogger('useCarousel')
@@ -30,14 +30,12 @@ export function useCarousel(scroller: MaybeRef<HTMLElement | undefined>, options
     )
   }
 
-  onMounted(async () => {
-    if (elRef.value && activeIndex.value >= 0 && activeIndex.value < elRef.value.children.length) {
-      const item = elRef.value.children[activeIndex.value]
-      window.requestAnimationFrame(() =>
-        item.scrollIntoView({ behavior: 'instant', inline: 'center', block: 'nearest' }),
-      )
-      setTimeout(() => item.scrollIntoView({ behavior: 'instant', inline: 'center', block: 'nearest' }), 50)
-    }
+  let scrollerWidth = 0
+  useResizeObserver(elRef, ([{ contentRect }]) => {
+    if (contentRect.width === scrollerWidth)
+      return
+    scrollerWidth = contentRect.width
+    elRef.value?.children[activeIndex.value]?.scrollIntoView({ behavior: 'instant', inline: 'center', block: 'nearest' })
   })
 
   return {

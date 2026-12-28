@@ -184,6 +184,13 @@ export const UPSERT_POLYGON_HISTORY_TX = `${SQLQuery.UpsertTx.replace('INSERT OR
     fee = excluded.fee,
     raw = COALESCE(excluded.raw, transactions.raw)`
 
+export const INSERT_TX_IF_MISSING = `${SQLQuery.UpsertTx.replace('INSERT OR REPLACE', 'INSERT')}
+  ON CONFLICT(hash) DO NOTHING`
+
+export function selectStoredTxHashes(count: number) {
+  return `SELECT hash FROM transactions WHERE hash IN (${Array.from({ length: count }).fill('?').join(', ')})`
+}
+
 export const DEFAULT_LIMIT = 30
 
 interface Migration {

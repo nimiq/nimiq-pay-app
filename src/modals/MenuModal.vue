@@ -87,7 +87,7 @@ onLongPress(
       v-if="isMiniAppsEnabled"
       :icon="AppsIcon"
       :title="$t('Mini Apps')"
-      @click="showModal(Modal.MiniApps, { analytics: { featureName: 'mini_apps', source: 'menu' } })"
+      @click="showModal(Modal.MiniApps, { isFullscreen: true, analytics: { featureName: 'mini_apps', source: 'menu' } })"
     />
 
     <span class="uppercase text-space/60 font-bold text-sm mt-6">

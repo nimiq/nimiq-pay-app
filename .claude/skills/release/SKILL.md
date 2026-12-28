@@ -1,17 +1,21 @@
 ---
 name: release
-description: 'Nimiq Pay releases. Native mode (App Store / Google Play) - preflight (main pulled, submodules current, checks green), `release-X.Y.Z` branch off main, `pnpm i18n:sync` + `chore: languages` commit, `ota.json` decision from the native diff, reviewed in-app changelog, the `pnpm release:beta` run (release-it: beta builds, signed tag, GitHub release, BrowserStack), release PR to main, App Store / Play store notes; stops before the manual `pnpm release`, signing and store upload. OTA mode (`ota`) - checks native compatibility, migrations and `ota.json`, then pushes a signed `ota-vX.Y.Z` tag from main and watches the publish workflow. Use whenever the user says "/release", "release 2.x.y", "do the release", "prepare the release", "run release:beta", "new native version", "cut a release", "release an OTA", "push an OTA update", "ota tag", or asks for the release PR or store changelog for a new version, even without naming the skill. Works the same from Claude Code and Codex.'
+description: 'Use for any Nimiq Pay release: a native App Store / Google Play version, or an OTA web-bundle update for versions already installed. Triggers - the user says "/release", "release 2.x.y", "do the release", "prepare the release", "run release:beta", "new native version", "cut a release", "release an OTA", "push an OTA update", "ota tag", or asks for the release PR or store changelog for a new version, even without naming the skill. Works the same from Claude Code and Codex.'
 ---
 # Nimiq Pay releases
 
 Two modes:
 
-- **Native** (default): full beta-release routine, then repo left ready for user's manual final steps: `pnpm release`, signed store build, store upload. Steps 1-12 below.
+- **Native** (default): full beta-release routine, then repo left ready for user's manual final steps: last language sync, PR merge, signed store build, store upload. Steps 1-12 below.
 - **OTA** (`ota` argument): web-bundle update for already-installed native versions. Shared preflight (step 1), then `references/ota.md`.
 
-Run whole job, stop at end with report. Only earlier stops: failed preflight check, submodule or `main` question (step 1), version question, `main` moving under release branch (step 8), or release-it failure after tag pushed.
+Run whole job, stop at end with report. Only earlier stops: failed preflight check, submodule or `main` question (step 1), version question, `main` moving under release branch (step 8), or release-it failure after its release commit.
 
-Invoking native mode = user's explicit request to: create branch `release-X.Y.Z`, commit (languages, `ota.json`, release), push branch and tag, run release-it (TestFlight / Play beta build-number bumps, public GitHub release, BrowserStack upload), open release PR. Invoking OTA mode = request to open changelog PR (with `ota.json` change if needed) and, once merged, push `ota-vX.Y.Z` tag. Neither authorizes: merging PRs, `pnpm release`, store uploads, force-push, moving or reusing tags, or changes to other repos.
+**Done means:**
+- Native: every check in step 9 passes, release PR open, store notes and manual steps in report.
+- OTA: publish workflow green for signed `ota-vX.Y.Z` tag, or changelog PR open and waiting for user's merge.
+
+Invoking native mode = user's explicit request to: create branch `release-X.Y.Z`, commit (languages, `ota.json`, release), push branch and tag, run release-it (TestFlight / Play beta build-number bumps, public GitHub release, BrowserStack upload), open release PR. Invoking OTA mode = request to open changelog PR (with `ota.json` change if needed) and, once merged, push `ota-vX.Y.Z` tag. Neither authorizes: merging PRs, `pnpm release` or any store build, store uploads, force-push, moving or reusing tags, or changes to other repos.
 
 Sign every commit and tag. No AI attribution in commits or PR body. Run prose others read (PR body, store notes, changelog entry) through `humanizer` skill.
 
@@ -22,6 +26,8 @@ Sign every commit and tag. No AI attribution in commits or PR body. Run prose ot
 - `sdk`: publishing `@nimiq/mini-app-sdk` to npm not this skill: use `trust-web3-provider` skill ("Publish @nimiq/mini-app-sdk").
 
 ## 1. Preflight (both modes)
+
+Shell variables (`PREV`, `MAIN_AT`, `SINCE`, `LAST_OTA`) don't survive between agent tool calls. Set them again in every call that uses them: with empty one, `git log` prints nothing, exits 0, and reads as "no changes". Note `PREV` and `MAIN_AT` values now and later set them to those values, not by running their command again: once step 8 creates tag, `PREV` command returns `X.Y.Z` itself, and `origin/main` may have moved.
 
 Stop and report under **Blocked on me** if any check fails. Don't work around it.
 
@@ -70,7 +76,7 @@ git -C vendor/trust-web3-provider log --oneline HEAD..FETCH_HEAD   # upstream co
 
 ### Checks on `main`
 
-`pnpm install --frozen-lockfile`, then lint, typecheck, tests. In Claude Code delegate to `test-runner` agent; in Codex run `pnpm lint`, `pnpm typecheck`, `pnpm test` directly and check exit code, not only pass counts. Failures on main block release; report them, don't fix in release branch.
+`pnpm install --frozen-lockfile`, then `pnpm lint`, `pnpm typecheck`, `pnpm test:unit run`. In Claude Code delegate to `test-runner` agent, giving it these exact commands; in Codex run them directly. Check exit code, not only pass counts. Failures on main block release; report them, don't fix in release branch.
 
 **OTA mode: continue in `references/ota.md`.**
 
@@ -151,11 +157,20 @@ git fetch origin main
 git log --oneline HEAD..origin/main           # must be empty
 ```
 
-Not empty: stop and ask. Options: merge `origin/main` into branch (signed merge commit), then regenerate changelog with `--force` and redo step 7 review; or release without those commits and say so in PR. Never rebase or force-push release branch.
+Not empty: stop and ask which one:
+
+- **Release without those commits.** Say so in PR.
+- **Include them.** Earlier steps only covered old `main`, so redo them:
+  1. `git restore --staged --worktree CHANGELOG.md src/data/changelog.json` (step 7 left them uncommitted), then `git merge -S --no-edit origin/main`. Conflict → `git merge --abort`, stop and report.
+  2. Set `MAIN_AT` again. On branch redo step 1 "Submodules" and checks, then steps 4 (languages), 5 (`ota.json`), 6 (push), 7 (changelog and review).
+  3. Run check above again.
+
+Never rebase or force-push release branch.
 
 This = `pnpm release:beta` minus interactive parts. `scripts/release-beta.mjs` asks for AI CLI on stdin and doesn't forward flags, and release-it can't prompt without TTY, so call release-it same way script does:
 
 ```bash
+set -o pipefail                               # else exit status is tee's, always 0
 CHANGELOG_AI=<claude|codex> pnpm exec dotenv -- release-it X.Y.Z --ci \
   --git.tagArgs=-s --no-git.requireCleanWorkingDir 2>&1 | tee /tmp/release-X.Y.Z.log
 ```
@@ -168,12 +183,37 @@ CHANGELOG_AI=<claude|codex> pnpm exec dotenv -- release-it X.Y.Z --ci \
 
 What it does (`.release-it.json`): bumps versions, runs `pnpm build:ios` and `pnpm build:android` (fastlane `beta` lanes; build numbers from TestFlight and Play), commits `🚀 Release vX.Y.Z`, tags, pushes, creates draft GitHub release with `.ipa`, `.app.tgz`, `.aab`, `.apk`, uploads to BrowserStack, publishes release, deletes local builds.
 
-Takes 20-40 minutes. Run in background, wait for exit (Claude Code: `run_in_background`, then wait for completion notification; in T3 Code use `t3_background_wait`). Don't poll with sleep loops. Check exit status and log tail; in Claude Code hand log to `log-reader` agent on failure.
+Takes 20-40 minutes. Run in background, wait for exit (Claude Code: `run_in_background` with `timeout: 7200000`, since default kills it after 30 minutes, then wait for completion notification; in T3 Code use `t3_background_wait`). Don't poll with sleep loops. Check exit status and log tail; in Claude Code hand log to `log-reader` agent on failure.
 
-**On failure**, find where it stopped before doing anything:
+**On failure**, release-it leaves bumped files, commit and tag as they are. Find where it stopped before doing anything:
 
-- Before `🚀 Release v` commit (preflight, changelog, build): fix cause, `git restore` version files bump touched if any, rerun same command.
-- After tag pushed (GitHub release, asset upload, BrowserStack): **don't rerun release-it**, would release again. Finish remaining steps by hand only if user agrees: `gh release upload X.Y.Z <assets>`, `node scripts/browserstack-upload.js`, `gh release edit X.Y.Z --draft=false`. Report done and remaining under **Blocked on me**.
+```bash
+git log -1 --format=%s                        # 🚀 Release vX.Y.Z = release commit made
+git tag -l X.Y.Z                              # local tag
+git ls-remote origin refs/heads/release-X.Y.Z refs/tags/X.Y.Z   # what was pushed
+gh release view X.Y.Z --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
+```
+
+**No release commit** (preflight, changelog, build, commit itself): fix cause, undo version bump, rerun same command. Keep two reviewed changelog files.
+
+```bash
+git restore --staged --worktree package.json android/app/build.gradle ios/App/App.xcodeproj/project.pbxproj ios/App/App/Info.plist
+```
+
+**Release commit exists:** never rerun release-it, version already bumped. Fix cause, tell user which steps below are missing, and do those only after they agree, in this order. No answer → list them under **Blocked on me**.
+
+1. No local tag: `git tag -s X.Y.Z -m "Release X.Y.Z"`.
+2. Branch or tag not on origin: `git push origin release-X.Y.Z X.Y.Z`. Rejected → stop and report, never force.
+3. No GitHub release:
+   ```bash
+   # without --since, range starts at this release's own commit and "All changes" comes out empty
+   LAST=$(git log --grep='🚀 Release v' --skip=1 -n1 --pretty=%H)
+   node scripts/generate-changelog.mjs X.Y.Z --print-latest --since="$LAST" > /tmp/notes-X.Y.Z.md
+   gh release create X.Y.Z --verify-tag --draft --title "Release X.Y.Z" --notes-file /tmp/notes-X.Y.Z.md
+   ```
+4. Fewer than four assets: `gh release upload X.Y.Z --clobber builds/ios/NimiqPay-X.Y.Z.ipa builds/ios/NimiqPay-X.Y.Z.app.tgz builds/android/NimiqPay-X.Y.Z.aab builds/android/NimiqPay-X.Y.Z.apk`
+5. BrowserStack uploads missing (step 9 check): `pnpm release:browserstack`.
+6. Still draft: `gh release edit X.Y.Z --draft=false`. Then delete `NimiqPay-X.Y.Z.*` from `builds/ios` and `builds/android`.
 
 ## 9. Verify
 
@@ -185,9 +225,21 @@ git rev-parse HEAD origin/release-X.Y.Z   # same commit
 gh release view X.Y.Z --json isDraft,assets --jq '{isDraft, assets: [.assets[].name]}'
 gh api repos/nimiq/nimiq-pay-app/commits/$(git rev-parse HEAD) --jq .commit.verification.verified
 git fetch origin main && git log --oneline HEAD..origin/main   # empty, or list it under Found
+grep -c '✅ Successfully uploaded' /tmp/release-X.Y.Z.log       # 3: .aab, .apk, .ipa on BrowserStack
 ```
 
 Release not draft, four assets, GitHub shows commit verified. Commits landing on `main` during run not in this release: list them in report so user knows they need next release or OTA.
+
+Fewer than 3 BrowserStack uploads: upload script exits 0 when upload fails, so release looks fine. release-it already deleted local builds; fetch them from GitHub release and upload again, still on `release-X.Y.Z`:
+
+```bash
+gh release download X.Y.Z -D builds/android -p '*.aab' -p '*.apk'
+gh release download X.Y.Z -D builds/ios -p '*.ipa'
+pnpm release:browserstack                     # must print 3 "✅ Successfully uploaded" lines
+rm builds/android/NimiqPay-X.Y.Z.* builds/ios/NimiqPay-X.Y.Z.*
+```
+
+Fails again → **Blocked on me**.
 
 ## 10. Release PR
 
@@ -214,19 +266,29 @@ In T3 Code, link PR (`link_pull_request`). Don't merge it.
 From reviewed changelog entry plus OTA entries newer than `$PREV` (store users may never have received those OTAs) write:
 
 - **App Store "What's New"**
-- **Google Play release notes**, 500 characters max (count them)
+- **Google Play release notes**, 500 characters max (count header, newlines and bullets too)
 
-One change per line: no headings, paragraphs, emojis, issue IDs. Put single-platform fix only in that store's notes. Run through `humanizer`. Put them in final report so user can paste at upload time.
+Exact shape for both:
+
+```
+What's new in X.Y.Z:
+
+- First change
+- Second change
+```
+
+No paragraphs, emojis, issue IDs. Put single-platform fix only in that store's notes. Run through `humanizer`. Put them in final report so user can paste at upload time.
 
 ## 12. Report
 
 End with three headings:
 
 - **Blocked on me**: anything that stopped run, plus manual steps, in order:
-  1. Review and merge PR `#N` with **merge commit**.
-  2. From `release-X.Y.Z` at tag `X.Y.Z`, run `pnpm release` (syncs languages again, then `ionic cap build --prod`). If sync changes `*.po` files, commit them to branch before building.
-  3. Build, sign, upload store binaries. Beta `.aab` from release-it is Debug build (fastlane `beta` lane), not Play artifact.
-  4. After upload, store notes below.
-  5. Later OTA updates for this version: once stores approved X.Y.Z and PR merged, run this skill with `ota`.
+  1. On `release-X.Y.Z`, before merging: `pnpm i18n:sync`. If `src/i18n/*.po` changed, commit them as in step 4 and push, so PR carries them to `main`.
+  2. Review and merge PR `#N` with **merge commit**.
+  3. Still on `release-X.Y.Z`: `pnpm release` (syncs languages again, no-op unless Weblate changed since step 1, then `ionic cap build --prod`). `*.po` changed anyway → build has translations `main` lacks until next sync; commit them through PR if an OTA goes out before then.
+  4. Build, sign, upload store binaries. Beta `.aab` from release-it is Debug build (fastlane `beta` lane), not Play artifact.
+  5. After upload, store notes below.
+  6. Later OTA updates for this version: once stores approved X.Y.Z and PR merged, run this skill with `ota`.
 - **Changed**: branch, commits (hash + subject), tag, GitHub release URL, PR URL, `ota.json` decision.
 - **Found**: native diff summary, changelog edits made, anything odd in log. Then App Store and Google Play notes.

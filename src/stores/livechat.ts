@@ -3,12 +3,12 @@ import { App } from '@capacitor/app'
 import { Device } from '@capacitor/device'
 import { useStorageAsync } from '@vueuse/core'
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useLogger } from '@/composables/useLogger'
 import { isTestnet } from '@/lib'
 import { logDiagnostics } from '@/lib/diagnostics'
-import { closeSession as apiCloseSession, sendMessage as apiSendMessage, startSession as apiStartSession, uploadAttachment as apiUploadAttachment, getHistory, getStatus, isSessionClosed, MAX_ATTACHMENT_SIZE } from '@/lib/walkie-talkie'
-import { kvPreferences, useApp } from './app'
+import { closeSession as apiCloseSession, registerPushToken as apiRegisterPushToken, sendMessage as apiSendMessage, startSession as apiStartSession, unregisterPushToken as apiUnregisterPushToken, uploadAttachment as apiUploadAttachment, getHistory, getStatus, isSessionClosed, MAX_ATTACHMENT_SIZE } from '@/lib/walkie-talkie'
+import { kvPreferences, PushNotificationsStatus, useApp } from './app'
 import { useLocalWallet } from './local-wallet'
 
 export const useLiveChat = defineStore('livechat', () => {
@@ -25,6 +25,33 @@ export const useLiveChat = defineStore('livechat', () => {
   const online = ref(false)
 
   const conversationEnded = ref(true)
+  const pushToken = ref('')
+
+  watch([sessionId, pushToken], async ([id, token]) => {
+    if (!id || !token)
+      return
+    const userId = useLocalWallet().localAddress.toUserFriendlyAddress().replaceAll(' ', '')
+    try {
+      await apiRegisterPushToken(userId, token)
+    }
+    catch (e) {
+      useLogger('livechat').error('Failed to register push token for support replies', e)
+    }
+  })
+
+  async function unregisterPushToken() {
+    const token = pushToken.value
+    pushToken.value = ''
+    if (!token)
+      return
+    const userId = useLocalWallet().localAddress.toUserFriendlyAddress().replaceAll(' ', '')
+    try {
+      await apiUnregisterPushToken(userId, token)
+    }
+    catch (e) {
+      useLogger('livechat').error('Failed to unregister push token for support replies', e)
+    }
+  }
 
   function reset() {
     enabled.value = false
@@ -127,6 +154,10 @@ export const useLiveChat = defineStore('livechat', () => {
       const preamble = await buildSupportPreamble(walletAddress)
       const result = await apiStartSession(userId, preamble)
       sessionId.value = result.session_id
+      if (useApp().pushNotificationsStatus === PushNotificationsStatus.PROMPT) {
+        const { useNotifications } = await import('@/composables/useNotifications')
+        useNotifications().registerNotifications().catch(e => useLogger('livechat').error('Failed to ask for push notifications', e))
+      }
     }
     return sessionId.value
   }
@@ -164,7 +195,9 @@ export const useLiveChat = defineStore('livechat', () => {
     lastMessageId,
     online,
     conversationEnded,
+    pushToken,
     reset,
+    unregisterPushToken,
     sendMessage,
     sendLogs,
     closeSession,

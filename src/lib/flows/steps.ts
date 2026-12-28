@@ -145,6 +145,10 @@ export const pinCodeConfirmStep: StepInit = async ({ flowName }) => {
       if (flowName === Flow.ChangePin)
         return next()
 
+      const { isBiometricSupported, isBiometricEnabled, allowAnyPhoneUnlock } = (await import('@/composables/useBiometric')).useBiometric()
+      allowAnyPhoneUnlock.value = false
+      isBiometricEnabled.value = false
+
       const { isWeb } = (await import('@/composables/useDevice')).useDevice()
       const { decrypt, decrypted } = (await import('@/composables/useDecrypt')).useDecrypt()
 
@@ -163,8 +167,6 @@ export const pinCodeConfirmStep: StepInit = async ({ flowName }) => {
         err(i18n.t('Something went wrong decrypting the database'))
         return
       }
-
-      const { isBiometricSupported } = (await import('@/composables/useBiometric')).useBiometric()
 
       if (isBiometricSupported.value) {
         next()
@@ -328,13 +330,15 @@ export const qrCodeScannerStep: StepInit<{ expect: QRDataFormat, overrideHeight?
     allowGoBack,
     overrideHeight: defaultProps?.overrideHeight,
     main: markRaw(props => h(QRScanner, { ...props, ...defaultProps })),
-    async beforeRender(state, { navigateTo }) {
+    async beforeRender(state, { navigateTo, err }) {
       const { qrCodeScanner } = state
-      if (qrCodeScanner && typeof qrCodeScanner === 'string') {
+      if (defaultProps?.expect === QRDataFormat.PaymentRequest && qrCodeScanner && typeof qrCodeScanner === 'string') {
         const { getPaymentRequestData } = (await import('@/composables/useStringParser')).useStringParser()
         const { data, error } = await getPaymentRequestData(qrCodeScanner)
-        if (error || !data)
-          return console.error('Error parsing QR code/invoice when opening from appUrlOpen/detected invoice:', error)
+        if (state[StepName.QRCodeScanner] !== qrCodeScanner)
+          return
+        if (!data)
+          return err(error)
         state[StepName.QRCodeScanner] = data
         // iOS needs to have the modal half open before scrolling works
         if (useDevice().isIOS)
@@ -454,7 +458,7 @@ export const paymentPreviewStep: StepInit = async () => {
       title.value = qrCodeScanner.merchantName || i18n.t('Payment preview')
       merchantCategory.value = qrCodeScanner.merchantCategory
     },
-    beforeNext: async ({ qrCodeScanner: request }, { navigateTo, finalizeFlow }) => {
+    beforeNext: async ({ qrCodeScanner: request, startedFromDeepLink }, { navigateTo, finalizeFlow }) => {
       if (typeof request === 'string') {
         const msg = `Request is a string: ${request}`
         const error = new Error(msg)
@@ -462,7 +466,7 @@ export const paymentPreviewStep: StepInit = async () => {
         throw error
       }
 
-      if ((await import('@/stores/app')).useApp().shouldAskPin())
+      if (startedFromDeepLink || (await import('@/stores/app')).useApp().shouldAskPin())
         navigateTo({ step: StepName.PinCode })
       else
         finalizeFlow()
@@ -656,7 +660,7 @@ export const transactionDetail: StepInit = async () => {
 export const backupIntroductionStep: StepInit = async () => ({
   step: StepName.BackupIntroduction,
   get title() { return i18n.t('There is no "Forgot password"') },
-  get description() { return i18n.t('Create a backup. It\'s the only way to recover your account.') },
+  get description() { return `${i18n.t('Create a backup. It\'s the only way to recover your account.')} ${i18n.t('Nimiq will never ask for your recovery words in chat or by notification.')}` },
   main: markRaw(BackupIntroduction),
 } satisfies Step)
 

@@ -1,10 +1,12 @@
 # CLAUDE.md
 
-Common mistakes, gotchas, and confusion points in this project. If something surprises you, alert the developer and add it here.
+Common mistakes, gotchas, and confusion points in this project. If something surprises you, alert the developer, and add it here if the next session would hit it too.
 
 ## Collaboration
 
-- Keep going when no input is needed. Stop and ask only when blocked, when requirements are ambiguous, or before destructive actions.
+- Keep going when no input is needed. Stop and ask only when blocked, when requirements are ambiguous, when a rule here says to ask, or before destructive actions.
+- Do what was asked. List other work worth doing at the end and leave it alone.
+- Check findings and warnings from other agents against the code before acting on them. They can be wrong.
 
 ## Simplicity
 
@@ -59,16 +61,17 @@ Common mistakes, gotchas, and confusion points in this project. If something sur
 
 - Ionic mounts modal contents before presenting the overlay. In `onMounted`, find the owning `ion-modal` from the component's DOM; `modalController.getTop()` excludes that still-hidden overlay and can return an underlying modal.
 - Ionic 8.8 sets `--ion-safe-area-top: 0px` on sheet modals and puts the root value in `--ion-modal-offset-top`. Heights computed on or inside a sheet must use `var(--ion-modal-offset-top, var(--ion-safe-area-top))`: plain `var(--ion-safe-area-top)` reads 0, so the sheet grows under the status bar or its content runs off the bottom (APP-328).
+- On iOS, adding or removing a direct child of `IonContent` cancels an in-progress touch scroll in any sibling scroller (`overflow-y: auto`). The finger keeps moving, but the page stops until the user lifts it. Android is unaffected. Keep one static wrapper as the only child of `IonContent`, and mount transient UI inside it (`v-if` bars, notices, `AnimatePresence` children); see `MiniAppsModal.vue`. motion-v `AnimatePresence` in its default sync mode (Vue `TransitionGroup`) appends a hidden clone of its child to the parent on every update, so it counts as a child change too.
 - Sibling blocks of the same currency: wrap in one `<template v-if="asset === Asset.USDT">` / `<template v-if="asset === Asset.NIM">` instead of repeating the condition per block.
 - Reuse existing components before creating new ones.
 - `Flow.vue` keeps visited steps mounted in `historyStack`. When wiring step handlers (`done`, `select`, `skip`, `back`, `navigateTo`), always validate the emitting step is still the active step before changing flow state.
-- Animations: prefer `motion-v` (use the `motion` skill).
+- Animations: prefer `motion-v` (use the `motion-design` skill if installed).
 
 ## Testing
 
 - New feature or big UI change: check for existing tests; if none, add tests covering it. Maestro for e2e — in `nimiq-pay-tests`.
-- Run tests only before committing or when debugging a test failure.
-- Vitest also discovers tests in nested `.claude/worktrees` checkouts. Exclude local agent directories with `pnpm test:unit run --exclude '**/.claude/**' --exclude '**/.codex/**'` when testing the current checkout.
+- Run the full suite once, when the change is done. It takes seconds. Run it again only if code changed since the last green run.
+- Migrations, sync, signing, HTLC recovery and payments can lose or lock funds. Check those changes as much as the risk needs, beyond the one run.
 
 ### Maestro on BrowserStack
 
@@ -99,6 +102,16 @@ Common mistakes, gotchas, and confusion points in this project. If something sur
 - Client listeners (`client.addTransactionListener`, `client.addHeadChangedListener`) return a numeric ID and must be cleaned up via `client.removeListener` before re-registering. Anything registered inside a store action that can run more than once (e.g. logout → login) must capture the ID and remove the previous one first; see `registerWalletListeners` in `src/stores/sync/lifecycle.ts` and `init` in `src/stores/remote-signer.ts` for the canonical pattern.
 - On login/sync paths, hydrate UI state from the local DB cache (e.g. `useTransactions().refreshFromDb()`) before any network call. Never show an empty list while waiting for consensus when the data is already on disk.
 
+## Polygon USDT relays
+
+- Plain USDT transfers go through `@nimiq/gasless-sdk` (`src/lib/polygon/gasless.ts`). The GaslessTransfer contract has no HTLC support, so USDT → Lightning swaps are disabled: `src/lib/polygon/htlc-relay.ts` rejects HTLC fee quotes, funding and refunds, and `isPolygonHtlcRelayAvailable` makes the string parser reject a Lightning invoice paid with USDT. The swap and refund code in `src/stores/polygon-usdt.ts` stays. To re-enable them, implement `fetchPolygonHtlcFeeSnapshot` and `relayHtlcTransaction` in `htlc-relay.ts` and set the flag to `true`.
+- `relayHtlcTransaction` must call `beforeRelay` before contacting the relay and `beforeBroadcast(hash)` before the transaction can reach the chain. The swap and refund recovery rows are written in those callbacks.
+- `polygonUsdtConfig.gasless` pins the contract, relay addresses and deploy block. The relay client compares them with the relay's `/v1/info` and throws `pin_mismatch` on any difference, including the token list (`POLYGON_TOKENS` holds USDC and USDT0).
+- Store the signed `TransferVersion` in `polygon_payment_attempts` before submitting. Never persist or log a `SignedTransfer`, a submit body or a token signature.
+- A stored attempt blocks the sender's next payment until `confirmOnChain` at the finalized block reports `expired`, `nonce_consumed` or `other_payment_executed`. A relay `failed` or `expired` does not prove the transfer cannot execute, even when the SDK marks it `final` and lists no broadcast. No timeout clears an attempt.
+- `relayGaslessTransfer` calls `onBroadcast(hash)` once the relay reports its transaction. `sendPayment` then stores the hash in the attempt's `relay_hash` and adds the `pending` history row. The relay can mine the transfer under another hash after a speed-up, so move the row with `replacePolygonTransactionHash` before updating its status. A ruled-out attempt marks its row `failed`.
+- `src/lib/polygon/gasless.ts` pulls in viem. Load it with a dynamic `import()` so it stays out of the startup bundle.
+
 ## Data & schema
 
 ### SQLite statement batches
@@ -121,9 +134,18 @@ To evolve a table, leave its `Create*Table` query untouched and add a new `ALTER
 
 When adding a new currency to the `Fiat` enum in `src/stores/app.ts`, the same value must also be added to the `Fiat` enum of the published `@nimiq/mini-app-sdk` package (source: `packages/mini-app-sdk/types.ts` on the `nimiq` branch of `nimiq/trust-web3-provider`) so Mini Apps consuming the host's fiat type stay in sync. Warn the developer about this dual-update requirement whenever modifying the `Fiat` enum — do not silently update only one side.
 
+## Push notifications
+
+- Anyone with a leaked Firebase service account key can send any push, with any `data`, to every device. Treat push `data` as untrusted: `performAction` in `src/composables/useNotifications.ts` may only open fixed screens. Never add an action that opens a URL, prefills a payment or starts a signature from push `data`.
+- Never log the FCM token. Users share `logs.txt` with support.
+
 ## Android release R8
 
 Release uses `proguard-android-optimize.txt`. With optimization on, R8 folds reads of annotation types that no rule keeps to `null`. Capacitor's `PluginHandle.getPluginAnnotation()` then returns null and `checkPermissions` crashes with an NPE. `android/app/proguard-rules.pro` keeps the Capacitor annotation interfaces; don't remove them. After R8 rule or plugin changes, install a release build and exercise permission flows (push toggle, biometrics, camera). Debug builds are not minified and won't show this.
+
+## Android back gesture
+
+- `SystemGestures.setExclusionRects` keeps the back gesture off the My Apps resize handles. The test Xiaomi (HyperOS 1, Android 13) draws its own strip over the lower 60% of each side edge, 54 physical pixels wide, and ignores exclusion rects. Test this on an emulator with gesture navigation.
 
 ## OTA updates
 
@@ -132,7 +154,7 @@ Release uses `proguard-android-optimize.txt`. With optimization on, R8 folds rea
 
 ## CSS — teleported/portaled elements
 
-Anything teleported/portaled to `document.body` (Vue `<Teleport>`, Reka UI `DialogPortal`, etc.) renders invisible by default: `src/theme/variables.css` has `body>div:not(#app) { z-index: -100 }` (keeps the camera-preview web video behind the app), and the `:not(#app)` gives it id-level specificity that beats any utility class like `z-[99999]`. Set the z-index via inline `style` on the portaled element instead (inline wins; the rule has no `!important`) — see `MiniAppActionsSheet.vue`. Don't widen or delete the camera rule.
+Anything teleported/portaled to `document.body` (Vue `<Teleport>`, Reka UI `DialogPortal`, etc.) renders invisible by default: `src/theme/variables.css` has `body>div:not(#app) { z-index: -100 }` (keeps the camera-preview web video behind the app), and the `:not(#app)` gives it id-level specificity that beats any utility class like `z-[99999]`. Set the z-index via inline `style` on the portaled element instead (inline wins; the rule has no `!important`) — see `MiniAppLaunchSplash.vue`. Don't widen or delete the camera rule.
 
 ## Debugging on device
 

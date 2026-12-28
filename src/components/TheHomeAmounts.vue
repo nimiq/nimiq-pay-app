@@ -21,7 +21,7 @@ import { useSync } from '@/stores/sync'
 
 const { remoteBalance: balance, homeBalanceState, lastKnownRemoteBalance } = storeToRefs(useRemoteSigner())
 const { balance: usdtBalance, lastKnownBalance: lastKnownUsdtBalance, homeBalanceState: usdtHomeBalanceState } = storeToRefs(usePolygonUsdt())
-const { isTransactionPending, htlcHistoryChecked, htlcCheckHoldStartedAt } = storeToRefs(useSync())
+const { isTransactionPending, htlcHistoryChecked, htlcCheckHoldStartedAt, recoveringStrayBalance } = storeToRefs(useSync())
 const { handleFunds } = useSync()
 const logger = useLogger('TheHomeAmounts')
 const { showAnimations, activeAsset, hasDismissedPendingNimHint } = storeToRefs(useApp())
@@ -34,6 +34,7 @@ const isNimHtlcTransition = computed(() =>
 )
 
 const pendingNim = computed(() => activeAsset.value === Asset.NIM ? localBalance.value : 0)
+const recoveringNim = computed(() => activeAsset.value === Asset.NIM ? recoveringStrayBalance.value : 0)
 
 const displayedBalance = computed(() => {
   if (activeAsset.value === Asset.USDT) {
@@ -158,6 +159,11 @@ async function handlePendingNimClick() {
         </PopoverContent>
       </PopoverPortal>
     </PopoverRoot>
+    <Transition name="pending">
+      <span v-if="recoveringNim > 0" data-testid="recovering-nim" class="text-space/40 text-sm font-semibold select-none">
+        +<CryptoAmount :amount="recoveringNim" :currency="Crypto.NIM" />&nbsp;{{ $t('recovering') }}
+      </span>
+    </Transition>
   </div>
 </template>
 

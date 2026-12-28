@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent } from 'vue'
+import { defineComponent, ref } from 'vue'
 import { Asset } from '@/lib/assets'
 import { Rail, Transfer } from '@/types/transactions'
 import { FlowName, StepName } from './steps.types'
@@ -12,7 +12,6 @@ const state = vi.hoisted(() => ({
     dismiss: vi.fn(async () => {}),
   })),
   primeTransferFee: vi.fn(() => new Promise(() => {})),
-  primeHtlcFee: vi.fn(() => new Promise(() => {})),
   polygonSendPayment: vi.fn(),
   polygonSendSwapPayment: vi.fn(),
   isUsdtMaintenanceActive: false,
@@ -23,6 +22,10 @@ const state = vi.hoisted(() => ({
   trackWalletImported: vi.fn(),
   routerReplace: vi.fn(async () => {}),
   decrypt: vi.fn(async () => undefined),
+  changePin: vi.fn(async (): Promise<string | undefined> => undefined),
+  isBiometricEnabled: { value: false },
+  allowAnyPhoneUnlock: { value: false },
+  setPinToSecureStorage: vi.fn(async (): Promise<{ success: boolean, error?: string }> => ({ success: true })),
   decrypted: { value: true },
   phoneNumberVerified: false,
   showModal: vi.fn(async () => {}),
@@ -34,6 +37,7 @@ const state = vi.hoisted(() => ({
   trackPaymentCompleted: vi.fn(),
   reportCriticalError: vi.fn(),
   payWithPoints: vi.fn(),
+  getOrderById: vi.fn(),
 }))
 
 vi.mock('@ionic/vue', () => ({
@@ -72,8 +76,17 @@ vi.mock('@/composables/useStringParser', () => ({
 vi.mock('@/composables/useDecrypt', () => ({
   useDecrypt: () => ({
     decrypt: state.decrypt,
+    changePin: state.changePin,
     decrypted: state.decrypted,
     clearPinInputTs: state.clearPinInputTs,
+  }),
+}))
+
+vi.mock('@/composables/useBiometric', () => ({
+  useBiometric: () => ({
+    isBiometricEnabled: state.isBiometricEnabled,
+    allowAnyPhoneUnlock: state.allowAnyPhoneUnlock,
+    setPinToSecureStorage: state.setPinToSecureStorage,
   }),
 }))
 
@@ -92,7 +105,6 @@ vi.mock('@/stores/app', () => ({
 vi.mock('@/stores/polygon-usdt', () => ({
   usePolygonUsdt: () => ({
     primeTransferFee: state.primeTransferFee,
-    primeHtlcFee: state.primeHtlcFee,
     sendPayment: state.polygonSendPayment,
     sendSwapPayment: state.polygonSendSwapPayment,
   }),
@@ -130,6 +142,16 @@ vi.mock('@/stores/points', () => ({
   usePoints: () => ({ payWithPoints: state.payWithPoints }),
 }))
 
+vi.mock('@vueuse/core', async importOriginal => ({
+  ...await importOriginal<typeof import('@vueuse/core')>(),
+  useWebSocket: () => ({ data: ref(), send: vi.fn() }),
+}))
+
+vi.mock('@/composables/useApi', async importOriginal => ({
+  ...await importOriginal<typeof import('@/composables/useApi')>(),
+  useCplApi: () => ({ getOrderById: state.getOrderById }),
+}))
+
 vi.mock('@/router', () => ({
   default: {
     replace: state.routerReplace,
@@ -149,6 +171,7 @@ vi.mock('./steps', () => {
     qrCodeScannerStep: vi.fn(async () => step),
     paymentRequestManualInputStep: vi.fn(async () => step),
     paymentPreviewStep: vi.fn(async () => step),
+    pinCodeChange: vi.fn(async () => step),
     pinCodeStep: vi.fn(async () => step),
     pinCodeConfirmStep: vi.fn(async () => step),
     enableBiometricStep: vi.fn(async () => step),
@@ -185,7 +208,6 @@ describe('initializeFlow analytics and setup hooks', () => {
     state.closeModal.mockClear()
     state.create.mockClear()
     state.primeTransferFee.mockClear()
-    state.primeHtlcFee.mockClear()
     state.isNimiqAsset = false
     state.isUsdtMaintenanceActive = false
     state.activeAsset = 'NIM'
@@ -206,6 +228,7 @@ describe('initializeFlow analytics and setup hooks', () => {
     state.reportCriticalError.mockClear()
     state.payWithPoints.mockReset()
     state.payWithPoints.mockResolvedValue({ data: {}, error: undefined })
+    state.getOrderById.mockReset()
   })
 
   it('warms the Polygon transfer fee snapshot without blocking payment flow initialization for USDT', async () => {
@@ -215,7 +238,6 @@ describe('initializeFlow analytics and setup hooks', () => {
 
     expect(state.closeModal).toHaveBeenCalledTimes(1)
     expect(state.primeTransferFee).toHaveBeenCalledTimes(1)
-    expect(state.primeHtlcFee).toHaveBeenCalledTimes(1)
     expect(state.create).toHaveBeenCalledTimes(1)
   })
 
@@ -310,6 +332,47 @@ describe('initializeFlow analytics and setup hooks', () => {
     expect(state.routerReplace).not.toHaveBeenCalled()
   })
 
+  describe('change PIN', () => {
+    const pins = { [StepName.PinCodeChange]: '1111', [StepName.PinCode]: '2222', [StepName.PinCodeConfirm]: '2222' }
+
+    beforeEach(() => {
+      state.changePin.mockClear()
+      state.isBiometricEnabled.value = true
+      state.allowAnyPhoneUnlock.value = true
+      state.setPinToSecureStorage.mockReset()
+      state.setPinToSecureStorage.mockResolvedValue({ success: true })
+    })
+
+    it('stores the new PIN for biometric unlock without a biometric prompt', async () => {
+      const { initializeFlow } = await import('./index')
+      await initializeFlow(FlowName.ChangePin)
+      const err = vi.fn()
+
+      await getLastCreatedFlow().onDone(pins, { err, setToast: vi.fn() })
+
+      expect(err).not.toHaveBeenCalled()
+      expect(state.changePin).toHaveBeenCalledWith('2222', '1111')
+      expect(state.setPinToSecureStorage).toHaveBeenCalledWith('2222', true, { skipAuth: true })
+      expect(state.isBiometricEnabled.value).toBe(true)
+      expect(state.setToast).toHaveBeenCalledWith({ message: 'PIN change successful' })
+    })
+
+    it('turns biometric unlock off when the new PIN cannot be stored', async () => {
+      state.setPinToSecureStorage.mockResolvedValue({ success: false, error: 'Error using SecureStorage' })
+      const { initializeFlow } = await import('./index')
+      await initializeFlow(FlowName.ChangePin)
+      const err = vi.fn()
+
+      await getLastCreatedFlow().onDone(pins, { err, setToast: vi.fn() })
+
+      expect(err).not.toHaveBeenCalled()
+      expect(state.isBiometricEnabled.value).toBe(false)
+      expect(state.allowAnyPhoneUnlock.value).toBe(false)
+      expect(state.setToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }))
+      expect(state.setToast).not.toHaveBeenCalledWith({ message: 'PIN change successful' })
+    })
+  })
+
   it('reports the payment state readably when the scanned request has no data', async () => {
     const { initializeFlow } = await import('./index')
     await initializeFlow(FlowName.Payment)
@@ -323,6 +386,7 @@ describe('initializeFlow analytics and setup hooks', () => {
 
   it('pays a scanned CryptoPaymentLink request with Points', async () => {
     state.isNimiqAsset = true
+    state.getOrderById.mockResolvedValue({ data: { status: 'pending' }, error: undefined })
     const { initializeFlow } = await import('./index')
     await initializeFlow(FlowName.Payment)
     const flow = getLastCreatedFlow()
@@ -345,6 +409,86 @@ describe('initializeFlow analytics and setup hooks', () => {
     expect(state.sendTx).not.toHaveBeenCalled()
     expect(err).not.toHaveBeenCalled()
     expect(state.trackPaymentCompleted).toHaveBeenCalledTimes(1)
+  })
+
+  describe('cryptoPaymentLink order recheck at Pay', () => {
+    const cplRequest = {
+      transfer: Transfer.UserPaymentToMerchant,
+      recipient: 'NQ22 MERCHANT',
+      amount: 10,
+      rail: Rail.CryptoPaymentLink,
+      paymentRef: 'cpl-ref',
+    }
+
+    async function payCplOrder(payWithPuntos: boolean) {
+      state.isNimiqAsset = true
+      const { initializeFlow } = await import('./index')
+      await initializeFlow(FlowName.Payment)
+      const err = vi.fn()
+      await getLastCreatedFlow().onDone({
+        [StepName.QRCodeScanner]: cplRequest,
+        [StepName.PaymentPreview]: { payWithPuntos },
+      }, { err, setToast: vi.fn() })
+      return err
+    }
+
+    it.each([
+      ['NIM', false],
+      ['Points', true],
+    ])('does not pay with %s when the order was paid after scanning', async (_, payWithPuntos) => {
+      state.getOrderById.mockResolvedValue({ data: { status: 'confirmed' }, error: undefined })
+
+      const err = await payCplOrder(payWithPuntos)
+
+      expect(state.getOrderById).toHaveBeenCalledWith({ id: 'cpl-ref' })
+      expect(err).toHaveBeenCalledWith('This order is already paid.')
+      expect(state.sendTx).not.toHaveBeenCalled()
+      expect(state.payWithPoints).not.toHaveBeenCalled()
+      expect(state.trackPaymentCompleted).not.toHaveBeenCalled()
+    })
+
+    it('does not pay when the order cannot be fetched at Pay', async () => {
+      state.getOrderById.mockResolvedValue({ data: undefined, error: { error: { code: 500, message: 'down', status: 'UNAVAILABLE' } } })
+
+      const err = await payCplOrder(false)
+
+      expect(err).toHaveBeenCalledWith('Invalid CPLink. Could not fetch payment details.')
+      expect(state.sendTx).not.toHaveBeenCalled()
+    })
+
+    it('does not pay when the order lookup never answers', async () => {
+      state.getOrderById.mockReturnValue(new Promise(() => {}))
+      state.isNimiqAsset = true
+      const { initializeFlow } = await import('./index')
+      await initializeFlow(FlowName.Payment)
+      await Promise.all([import('@/lib/utils'), import('@/composables/useApi')])
+      vi.useFakeTimers()
+      try {
+        const err = vi.fn()
+        const done = getLastCreatedFlow().onDone({
+          [StepName.QRCodeScanner]: cplRequest,
+          [StepName.PaymentPreview]: { payWithPuntos: false },
+        }, { err, setToast: vi.fn() })
+        await vi.advanceTimersByTimeAsync(15_000)
+        await done
+
+        expect(err).toHaveBeenCalledWith('Invalid CPLink. Could not fetch payment details.')
+        expect(state.sendTx).not.toHaveBeenCalled()
+      }
+      finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('pays a CPL order that is still pending at Pay', async () => {
+      state.getOrderById.mockResolvedValue({ data: { status: 'pending' }, error: undefined })
+
+      const err = await payCplOrder(false)
+
+      expect(err).not.toHaveBeenCalled()
+      expect(state.sendTx).toHaveBeenCalledTimes(1)
+      expect(state.sendTx).toHaveBeenCalledWith(expect.objectContaining({ paymentRef: 'cpl-ref' }))
+    })
   })
 
   it('does not complete or fail an uncertain NIM payment', async () => {

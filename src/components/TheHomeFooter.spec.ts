@@ -19,7 +19,6 @@ const recentlyViewedDApps = ref([
 const knownIcons = ref<Record<string, string>>({})
 const iconForUrl = (url: string) => knownIcons.value[url.replace(/\/$/, '')]
 
-const showModal = vi.fn()
 const initializeFlow = vi.fn()
 
 vi.mock('@ionic/vue', () => ({
@@ -49,15 +48,6 @@ vi.mock('@/components/AssetSwitcher.vue', () => ({
 vi.mock('@/composables/useDevice', () => ({
   useDevice: () => ({
     isIOS: false,
-  }),
-}))
-
-vi.mock('@/composables/useModal', () => ({
-  Modal: {
-    MiniApps: 'MiniApps',
-  },
-  useModal: () => ({
-    showModal,
   }),
 }))
 
@@ -109,7 +99,6 @@ describe('theHomeFooter', () => {
       { name: 'Beta', url: 'https://beta.app', icon: 'beta.png' },
     ]
     knownIcons.value = {}
-    showModal.mockReset()
     initializeFlow.mockReset()
   })
 
@@ -253,7 +242,7 @@ describe('theHomeFooter', () => {
     })
   })
 
-  it('passes modal analytics metadata when opening mini apps', async () => {
+  it('switches pages and retires the first-use hint', async () => {
     const { default: TheHomeFooter } = await import('./TheHomeFooter.vue')
     const wrapper = mount(TheHomeFooter, {
       props: {
@@ -266,13 +255,16 @@ describe('theHomeFooter', () => {
       },
     })
 
+    expect(wrapper.find('.hint').exists()).toBe(true)
     await wrapper.find('[aria-label="Mini Apps"]').trigger('click')
 
-    expect(showModal).toHaveBeenCalledWith('MiniApps', {
-      analytics: {
-        featureName: 'mini_apps',
-        source: 'footer',
-      },
-    })
+    expect(wrapper.emitted('page')).toEqual([[1]])
+    await wrapper.setProps({ page: 1 })
+    await wrapper.find('[aria-label="Home"]').trigger('click')
+    expect(wrapper.emitted('page')).toEqual([[1], [0]])
+    await wrapper.setProps({ page: 0 })
+    expect(wrapper.find('.hint').exists()).toBe(false)
+    expect(localStorage.getItem('myAppsHintSeen')).toBe('1')
+    localStorage.removeItem('myAppsHintSeen')
   })
 })

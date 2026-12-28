@@ -2,6 +2,8 @@ import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { defineComponent, ref } from 'vue'
 
+const isCryptocityPointsEnabled = ref(false)
+const getReferralInfo = vi.fn(async () => ({ data: null, error: null }))
 const localNotifications = ref([{ id: 'first', title: 'First notification' }])
 
 enableAutoUnmount(afterEach)
@@ -66,7 +68,7 @@ vi.mock('@/stores/app', () => ({
   }),
 }))
 vi.mock('@/stores/feature-flags', () => ({
-  useFeatureFlags: () => ({ isUsdtMaintenanceActive: ref(false), isCryptocityPointsEnabled: ref(false) }),
+  useFeatureFlags: () => ({ isUsdtMaintenanceActive: ref(false), isCryptocityPointsEnabled }),
 }))
 vi.mock('@/stores/livechat', () => ({
   useLiveChat: () => ({ enabled: ref(false), shown: ref(false), initFromBackground: vi.fn() }),
@@ -81,7 +83,7 @@ vi.mock('@/stores/points', () => ({
     updatePointsBalance: vi.fn(),
     updateStatus: vi.fn(),
     redeemReferral: vi.fn(),
-    getReferralInfo: vi.fn(async () => ({ data: null, error: null })),
+    getReferralInfo,
   }),
 }))
 vi.mock('@/stores/remote-signer', () => ({
@@ -93,6 +95,31 @@ vi.mock('@/stores/sync', () => ({
 vi.mock('@/stores/transactions', () => ({ useTransactions: () => ({ refreshFromDb: vi.fn() }) }))
 
 describe('homeView notifications', () => {
+  it('only requests referral information when the Points flag is enabled', async () => {
+    getReferralInfo.mockClear()
+    const notifications = localNotifications.value
+    localNotifications.value = []
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(0)
+    onTestFinished(() => {
+      raf.mockRestore()
+      localNotifications.value = notifications
+    })
+    isCryptocityPointsEnabled.value = false
+    onTestFinished(() => {
+      isCryptocityPointsEnabled.value = false
+    })
+    const { default: HomeView } = await import('./HomeView.vue')
+    mount(HomeView, { global: { mocks: { $t: (value: string) => value, $tc: (value: string) => value } } })
+    await flushPromises()
+
+    expect(getReferralInfo).not.toHaveBeenCalled()
+
+    isCryptocityPointsEnabled.value = true
+    await flushPromises()
+
+    expect(getReferralInfo).toHaveBeenCalledOnce()
+  })
+
   it('scrolls the notification list element to the first notification on mount', async () => {
     const scrollTo = vi.fn()
     Object.defineProperty(Element.prototype, 'scrollTo', { value: scrollTo, configurable: true })

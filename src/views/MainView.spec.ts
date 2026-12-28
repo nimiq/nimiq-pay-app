@@ -1,5 +1,5 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { computed, defineComponent, ref } from 'vue'
 import { Asset, Chain } from '@/lib/assets'
 
@@ -34,6 +34,7 @@ const isConsensusNeeded = ref(false)
 const isScannerActive = ref(false)
 const localBalance = ref(0)
 const htlcThreshold = ref(0)
+const isCryptocityPointsEnabled = ref(false)
 const isUsdtMaintenanceActive = ref(false)
 const usdtMaintenanceNotice = ref('USDT maintenance notice')
 
@@ -41,6 +42,7 @@ const updatePointsBalance = vi.fn()
 const updateTasks = vi.fn()
 const updatePointsStatus = vi.fn()
 const initNotifications = vi.fn()
+const showApps = vi.fn()
 const syncWallets = vi.fn()
 const loggerError = vi.fn()
 const routerReplace = vi.fn()
@@ -48,6 +50,7 @@ const libState = vi.hoisted(() => ({
   isTestnet: false,
 }))
 const capture = vi.hoisted(() => vi.fn())
+const windowListeners = vi.hoisted(() => new Map<string, () => void>())
 const capacitor = vi.hoisted(() => ({
   addListener: vi.fn(),
   removeListener: vi.fn(),
@@ -109,6 +112,11 @@ vi.mock('@vueuse/core', async () => {
     until: () => ({
       toBe: (value: unknown) => (value === 'established' && consensusWait.promise) || Promise.resolve(),
     }),
+    useEventListener: (target: unknown, event: string, handler: () => void) => {
+      if (target === window)
+        windowListeners.set(event, handler)
+      return () => {}
+    },
     useSwipe: () => ({
       lengthX: ref(0),
       isSwiping: ref(false),
@@ -144,6 +152,14 @@ vi.mock('@/components/icons/WorldIcon.vue', () => ({
   }),
 }))
 
+vi.mock('@/components/MyApps.vue', () => ({
+  __esModule: true,
+  default: defineComponent({
+    name: 'MyApps',
+    template: '<div data-testid="my-apps" />',
+  }),
+}))
+
 vi.mock('@/components/PaymentRequestDetectedNotification.vue', () => ({
   default: defineComponent({
     name: 'PaymentRequestDetectedNotification',
@@ -163,15 +179,19 @@ vi.mock('@/components/StatusMessage.vue', () => ({
   }),
 }))
 
+vi.mock('@/stores/my-apps', () => ({ useMyApps: () => ({ page: 0, pages: [[]], show: showApps }) }))
+
 vi.mock('@/components/TheHomeFooter.vue', () => ({
   default: defineComponent({
+    name: 'TheHomeFooter',
     props: {
       isPaymentDisabled: {
         type: Boolean,
         required: true,
       },
+      hidePageSwitch: Boolean,
     },
-    template: '<div data-testid="home-footer" :data-disabled="String(isPaymentDisabled)" />',
+    template: '<div data-testid="home-footer" :data-disabled="String(isPaymentDisabled)" :data-hide-page-switch="String(hidePageSwitch)" />',
   }),
 }))
 
@@ -205,6 +225,7 @@ vi.mock('@/i18n/i18n-setup', () => ({
 
 vi.mock('@/lib', () => ({
   isDev: false,
+  isMiniAppsEnabled: true,
   debounceDelay: 0,
   debounceMaxWait: 0,
   get isTestnet() {
@@ -226,7 +247,7 @@ vi.mock('@/stores/app', () => ({
 }))
 
 vi.mock('@/stores/feature-flags', () => ({
-  useFeatureFlags: () => ({ isUsdtMaintenanceActive, usdtMaintenanceNotice }),
+  useFeatureFlags: () => ({ isCryptocityPointsEnabled, isUsdtMaintenanceActive, usdtMaintenanceNotice }),
 }))
 
 vi.mock('@/stores/conn', () => ({
@@ -318,6 +339,7 @@ describe('mainView', () => {
     activeAsset.value = Asset.NIM
     displayedPaymentRequests.value = []
     phoneNumberVerified.value = false
+    isCryptocityPointsEnabled.value = false
     isRemoteOk.value = true
     isHtlcActive.value = true
     remoteBalance.value = 0
@@ -347,6 +369,7 @@ describe('mainView', () => {
     updatePointsStatus.mockReset()
     updatePointsStatus.mockResolvedValue(undefined)
     initNotifications.mockReset()
+    showApps.mockReset()
     syncWallets.mockReset()
     syncWallets.mockResolvedValue(undefined)
     loggerError.mockReset()
@@ -362,6 +385,60 @@ describe('mainView', () => {
     stringParser.getPaymentRequestData.mockReset()
     consensusWait.promise = undefined
     device.isIOS = false
+  })
+
+  it('moves the mounted My Apps panel with the viewport width while on Home', async () => {
+    const initialWidth = window.innerWidth
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => {
+      vi.useRealTimers()
+      window.innerWidth = initialWidth
+    })
+    window.innerWidth = 400
+    const wrapper = await mountComponent()
+    await vi.advanceTimersByTimeAsync(1500)
+    vi.useRealTimers()
+    const panel = () => wrapper.get('[data-testid="my-apps"]').element.parentElement!
+    await vi.waitFor(() => expect(panel().style.transform).toContain('400px'))
+
+    window.innerWidth = 800
+    windowListeners.get('resize')!()
+
+    await vi.waitFor(() => expect(panel().style.transform).toContain('800px'))
+    wrapper.unmount()
+  })
+
+  it('only loads Points after the feature flag is enabled', async () => {
+    phoneNumberVerified.value = true
+    await mountComponent()
+    await flushPromises()
+
+    expect(updatePointsStatus).not.toHaveBeenCalled()
+    expect(updatePointsBalance).not.toHaveBeenCalled()
+    expect(updateTasks).not.toHaveBeenCalled()
+
+    isCryptocityPointsEnabled.value = true
+    await flushPromises()
+
+    expect(updatePointsStatus).toHaveBeenCalledOnce()
+    expect(updatePointsBalance).toHaveBeenCalledOnce()
+    expect(updateTasks).toHaveBeenCalledOnce()
+  })
+
+  it('loads the Points balance if the saved token arrives after the flag', async () => {
+    isCryptocityPointsEnabled.value = true
+    await mountComponent()
+    await flushPromises()
+
+    expect(updatePointsStatus).toHaveBeenCalledOnce()
+    expect(updatePointsBalance).not.toHaveBeenCalled()
+    expect(updateTasks).not.toHaveBeenCalled()
+
+    phoneNumberVerified.value = true
+    await flushPromises()
+
+    expect(updatePointsBalance).toHaveBeenCalledOnce()
+    expect(updateTasks).toHaveBeenCalledOnce()
   })
 
   it('logs a rejected wallet sync instead of leaving it unhandled', async () => {
@@ -395,9 +472,18 @@ describe('mainView', () => {
     isConsensusDelayed.value = true
     await flushPromises()
     expect(wrapper.text()).toContain('Establishing consensus...')
+    expect(wrapper.get('[data-testid="home-footer"]').attributes('data-hide-page-switch')).toBe('true')
 
     consensus.value = 'established'
     await vi.waitFor(() => expect(wrapper.text()).not.toContain('Establishing consensus...'))
+    expect(wrapper.get('[data-testid="home-footer"]').attributes('data-hide-page-switch')).toBe('false')
+  })
+
+  it('opens My Apps from the footer and reports how it was opened', async () => {
+    const wrapper = await mountComponent()
+    await flushPromises()
+    wrapper.findComponent({ name: 'TheHomeFooter' }).vm.$emit('page', 1)
+    expect(showApps).toHaveBeenCalledExactlyOnceWith(1, 'footer')
   })
 
   it('keeps the Pay entry point enabled when USDT balance exists without a NIM deposit', async () => {

@@ -1,5 +1,84 @@
 [
   {
+    "version": "2.27.0",
+    "date": "2026-12-23",
+    "highlights": [
+      {
+        "title": "Meet My Apps",
+        "description": "Keep your favorite Mini Apps together on their own page, right next to Home. Arrange them in any order and resize them to suit you.",
+        "howTo": "Swipe sideways from Home to open My Apps. To add a Mini App, tap the heart on its page in the catalog. Press and hold an app in My Apps to see its options."
+      },
+      {
+        "title": "A fresh way to discover Mini Apps",
+        "description": "The Mini Apps catalog has a new full-screen design with trending picks, new arrivals and collections. Each Mini App also has its own page with pictures and details, so you can take a look before opening it.",
+        "howTo": "Open the Mini Apps catalog and browse Discover, or switch between the Pay, Save, Earn and Other tabs. You can also use search to find a specific Mini App."
+      },
+      {
+        "title": "Know when support replies",
+        "description": "You can now get a notification when our support team answers you in Live Chat, so there's no need to keep checking. Tap it to go straight to your conversation.",
+        "howTo": "Start a Live Chat and allow notifications when asked."
+      },
+      {
+        "title": "Smoother biometric unlock",
+        "description": "Biometric unlock now keeps working after you change your PIN. We also fixed cases where an old PIN was used by mistake and caused an \"Invalid PIN\" message."
+      },
+      {
+        "title": "More reliable payments and history",
+        "description": "Payments keep their original details, such as messages and store names, while your history updates. Failed USDT payments now stay correctly marked as failed, and incoming deposits are handled more reliably."
+      }
+    ]
+  },
+  {
+    "version": "2.26.1",
+    "date": "2026-12-14",
+    "highlights": [
+      {
+        "title": "Safer Mini App signing",
+        "description": "Before you approve a Mini App request that could move tokens from your wallet, Nimiq Pay now shows a red warning. It lists who can receive the funds, the amount, any fee and when the permission expires."
+      },
+      {
+        "title": "Payment links open reliably",
+        "description": "Scanning or opening a Nimiq payment link now goes straight to the payment preview instead of getting stuck on the scanner."
+      },
+      {
+        "title": "Clearer payment link errors",
+        "description": "If a payment link can't be used, for example because its message is too long, you now see an error explaining why."
+      },
+      {
+        "title": "Your chosen payment stays put",
+        "description": "If you scan or type a different code while a payment link is still loading, the slower result no longer replaces the payment you picked or shows an error at the PIN step."
+      }
+    ]
+  },
+  {
+    "version": "2.26.0",
+    "date": "2026-12-14",
+    "highlights": [
+      {
+        "title": "Face unlock and screen lock on Android",
+        "description": "On Android, you can now unlock the app with face unlock or your phone's screen lock. It is off by default because anyone who knows your screen lock could then open the app.",
+        "howTo": "Go to Settings > Security, turn on \"Allow face unlock and screen lock\" and confirm with your app PIN."
+      },
+      {
+        "title": "Open Nimiq payment links",
+        "description": "Nimiq payment links now open straight into the payment screen and keep the message in the link. The app always asks for your PIN before paying from a link. If a link opens the app while it is locked, it expires after 5 minutes.",
+        "howTo": "Tap a Nimiq payment link on your phone. The app opens with the payment ready to review."
+      },
+      {
+        "title": "Safer checkout payments",
+        "description": "Before you pay a store order, the app checks that the order isn't already paid, that the payment goes to the order's recipient and that the order is in a currency you can pay. If the NIM amount doesn't match the order price, you'll see a warning."
+      },
+      {
+        "title": "New way to send USDT",
+        "description": "USDT transfers now go through Nimiq's own relay, which pays the network fee and takes its fee in USDT. Paying Lightning invoices with USDT is paused for now."
+      },
+      {
+        "title": "Fixes and improvements",
+        "description": "Mini Apps can use the microphone on Android. When a Mini App opens a link, the warning now shows the site that will really open. The home screen tells you when connecting takes longer than usual, and on Android, Back on the main screen minimizes the app. We also filled in missing German, French, Portuguese and Spanish translations."
+      }
+    ]
+  },
+  {
     "version": "2.25.0",
     "date": "2026-11-30",
     "highlights": [
