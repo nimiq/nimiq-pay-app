@@ -64,7 +64,7 @@ maestro test \
   --output=nimiq-pay-tests/tests_output/maestro_report.html \
   -e APP_ID=com.nimiq.pay.debug \
   -e PIN=1111 \
-  nimiq-pay-tests/flows/francisco_tests/create_new_account_with_pageObject.yaml
+  nimiq-pay-tests/flows/francisco_tests/create_account_and_return_to_account.yaml
 
 Test with a subflow 
 maestro test \
@@ -90,8 +90,7 @@ maestro test \
 
 
 # Upload Pay App in APK to BrowserStack
-# For your own BrowserStack runs: the debug test APK (com.nimiq.pay.debug, Mini Apps on, over-the-air updates off).
-# CI's suite doesn't use it: it runs the dev team's release builds (alberto_O8FErZ/NimiqPayAndroidAPK and NimiqPayiOS).
+# The debug test APK (com.nimiq.pay.debug, Mini Apps on, over-the-air updates off). CI builds and uploads its own for each run.
 node scripts/build-test-apk.mjs
 pnpm exec dotenv -- node scripts/browserstack-apk-upload.js --apk android/app/build/outputs/apk/debug/app-debug.apk
 
@@ -110,8 +109,7 @@ maestro test \
   --output=nimiq-pay-tests/tests_output/maestro_report.html \
   -e APP_ID=com.nimiq.pay.debug \
   -e PIN=1111 \
-  nimiq-pay-tests/flows/francisco_tests/create_new_account_with_pageObject.yaml
-  nimiq-pay-tests/flows/francisco_tests/create_new_account_with_pageObject.yaml
+  nimiq-pay-tests/flows/francisco_tests/create_account_and_return_to_account.yaml
 
 # Open HTML Report File 
 open nimiq-pay-tests/tests_output/maestro_report.html

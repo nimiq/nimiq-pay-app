@@ -1,7 +1,5 @@
 import { execSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
 import fs from 'node:fs'
-import path from 'node:path'
 import process, { env } from 'node:process'
 import { fileURLToPath } from 'node:url'
 
@@ -22,8 +20,7 @@ export function disableOtaUpdates(config) {
   return { ...config, plugins: { ...config.plugins, CapacitorUpdater: { ...updater, autoUpdate: 'off' } } }
 }
 
-/** Whether the packaged APK ships with over-the-air updates off; the upload gate uses it too. */
-export function apkHasOtaDisabled(apkPath) {
+function apkHasOtaDisabled(apkPath) {
   const packaged = JSON.parse(execSync(`unzip -p "${apkPath}" assets/capacitor.config.json`, { encoding: 'utf8' }))
   return packaged.plugins?.CapacitorUpdater?.autoUpdate === 'off'
 }
@@ -34,10 +31,6 @@ export function run(command, options = {}) {
 }
 
 function main() {
-  // Before building: `pnpm build:web` rewrites src/i18n/en.po, which would mark every build dirty.
-  const commit = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim()
-  const dirty = execSync('git status --porcelain', { encoding: 'utf8' }).trim() !== ''
-
   // Mini Apps flows are part of the suite, so the test build always ships them.
   run('pnpm build:web', { env: { ...env, VITE_ENABLE_MINI_APPS: 'true' } })
   run('pnpm exec cap sync android')
@@ -53,12 +46,8 @@ function main() {
     throw new Error(`${DEBUG_APK} still has over-the-air updates enabled.`)
   }
 
-  // The APK hash lets the upload script reject this record for an APK built some other way.
-  const apkSha256 = createHash('sha256').update(fs.readFileSync(DEBUG_APK)).digest('hex')
-  fs.writeFileSync(path.join(path.dirname(DEBUG_APK), 'build-commit.json'), `${JSON.stringify({ commit: `${commit}${dirty ? '-dirty' : ''}`, apkSha256 }, null, 2)}\n`)
-
-  console.log(`✅ ${DEBUG_APK} built from ${commit}${dirty ? ' (with uncommitted changes)' : ''}, over-the-air updates off`)
-  console.log('   Upload it with: node scripts/browserstack-apk-upload.js --apk android/app/build/outputs/apk/debug/app-debug.apk --set-repo-variables')
+  console.log(`✅ ${DEBUG_APK} built, over-the-air updates off`)
+  console.log(`   Upload it with: node scripts/browserstack-apk-upload.js --apk ${DEBUG_APK}`)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

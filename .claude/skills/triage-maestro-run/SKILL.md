@@ -9,9 +9,9 @@ Triage the Maestro run `$ARGUMENTS`. This is shadow mode: report only. Never sta
 
 ## 1. Get the run
 
-- A number is a GitHub Actions run id of the "Nimiq Pay - Maestro Suite (Suite Only)" workflow (formerly "… Android (Suite Only)"):
-  `mkdir -p maestro-triage/<id> && gh run download <id> -p 'maestro-results*' -D maestro-triage/<id>`
-  Each artifact lands in its own subfolder, and each subfolder is a run to triage on its own: `maestro-results-android` and `maestro-results-ios`, or `maestro-results` (Android only) for runs of the older workflow file.
+- A number is a GitHub Actions run id of the "Nimiq Pay - Maestro Suite (Grouped)" workflow. Its artifacts are `maestro-results-<platform>-<group>`; put each platform's in one folder:
+  `for p in android ios; do mkdir -p maestro-triage/<id>/$p; gh run download <id> -p "maestro-results-$p*" -D maestro-triage/<id>/$p/artifacts; done`
+  Each `<platform>/artifacts/<artifact>/` is a run to triage on its own. "Flow" below means the group; `failingStep` starts with the flow of the group that failed, and that is the flow file to look at.
   (`maestro-triage/` is gitignored: the evidence can show recovery words.)
 - Otherwise it is a local folder that contains `maestro-reports/` and `maestro-evidence/` (e.g. output of `scripts/browserstack-maestro-run.js`).
 
@@ -28,11 +28,11 @@ Read every `RUN/maestro-reports/*/result.json`. Triage each flow whose `outcome`
   - in the build: `git log --oneline -20 <commit> -- src/`
   - app side, after the build (not in the tested APK): `git log --oneline <commit>..HEAD -- src/`
   - test side, after the build: `git log --oneline <commit>..HEAD -- nimiq-pay-tests/`
-  If it is null or unknown, say so; the triager must then not lean on "what changed". Runs test the dev team's latest release build (`.apk`, `.ipa`; Android runs up to the 2026-12-02 suite run used our debug APK with a known commit), so `appCommit` is null and the app can differ from the branch's `src/`; tell the triager the platform.
+  If it is null or unknown, say so; the triager must then not lean on "what changed". iOS runs test the dev team's latest release `.ipa`, so `appCommit` is null there and the app can differ from the branch's `src/`; tell the triager the platform.
 
 ## 4. Run the triagers in parallel
 
-Send ONE message with one `Agent` call per flow, `subagent_type: maestro-failure-triager`. Each prompt contains only: the flow name, its platform, the absolute paths of its `result.json`, its evidence folder, its flow file (`nimiq-pay-tests/<result.flow>`), and the three labelled commit lists from step 3. Do not paste log contents into the prompt.
+Send ONE message with one `Agent` call per flow, `subagent_type: maestro-failure-triager`. Each prompt contains only: the flow name, its platform, the absolute paths of its `result.json`, its evidence folder, its group file (`nimiq-pay-tests/<result.flow>`) and the flow file named in `failingStep`, and the three labelled commit lists from step 3. Do not paste log contents into the prompt.
 
 ## 5. Check every verdict
 

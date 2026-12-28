@@ -108,10 +108,10 @@ catch (error) {
 
 console.log('📤 Uploading Maestro test suite to BrowserStack...')
 
-const curlArgs = ['-u', `${BS_USERNAME}:${BS_ACCESS_KEY}`, '-X', 'POST', 'https://api-cloud.browserstack.com/app-automate/maestro/v2/test-suite', '-F', `file=@${zipPath}`, '-F', `custom_id=${customId}`]
+const curlArgs = ['-K', '-', '-X', 'POST', 'https://api-cloud.browserstack.com/app-automate/maestro/v2/test-suite', '-F', `file=@${zipPath}`, '-F', `custom_id=${customId}`]
 
 try {
-  const output = execFileSync('curl', curlArgs, { encoding: 'utf8' })
+  const output = execFileSync('curl', curlArgs, { encoding: 'utf8', input: `user = ${JSON.stringify(`${BS_USERNAME}:${BS_ACCESS_KEY}`)}\n` })
   console.log(output.trim())
 
   // curl exits 0 on HTTP errors too, so only a returned bs:// URL counts as an upload.

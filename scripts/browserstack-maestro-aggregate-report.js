@@ -62,12 +62,10 @@ function artifactLinks(testcase) {
 const OUTCOME_LABELS = {
   PASSED: 'passed',
   PASSED_ON_RETRY: 'passed on infra retry',
-  INTERMITTENT: 'intermittent (needs human)',
-  DETERMINISTIC: 'deterministic failure',
   APP_BUG: 'app crash',
   INFRA: 'BrowserStack infra',
   HARNESS: 'CI/harness',
-  UNKNOWN: 'unclassified',
+  UNKNOWN: 'failed',
   NOT_RUN: 'not run',
 }
 
@@ -89,10 +87,13 @@ function outcomeCell(flow) {
 }
 
 function signalOf(result) {
-  return result.signal ?? result.attempts?.find(attempt => attempt.signal)?.signal
+  if (result.signal) {
+    return result.signal
+  }
+  // A pass on retry is explained by its failed attempt, a failure by its last one.
+  return (result.ok ? result.attempts?.find(attempt => attempt.signal) : result.attempts?.at(-1))?.signal
 }
 
-// The first step that failed: for an INTERMITTENT flow the last attempt passed and has none.
 function failingStep(result) {
   return result.attempts?.find(attempt => attempt.failingStep)?.failingStep
 }
@@ -132,7 +133,7 @@ export function renderSlackSummary(flows) {
       return `• ${escapeSlack(flow.name)}${result.quarantine ? ' [quarantine, non-blocking]' : ''}: ${escapeSlack(OUTCOME_LABELS[result.outcome] ?? result.outcome)}${signal ? ` (${escapeSlack(signal)})` : ''}${step ? ` at ${escapeSlack(step)}` : ''}`
     })
 
-  return [`${flows.length} flows: ${headline || 'none'}`, ...lines].join('\n')
+  return [`${flows.length} groups: ${headline || 'none'}`, ...lines].join('\n')
 }
 
 export function renderAggregateReport(flows) {

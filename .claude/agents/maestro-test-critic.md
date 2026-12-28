@@ -17,10 +17,10 @@ False passes (most severe):
 Flakiness:
 - `assertVisible` right after an action that needs the network (consensus, cosigner, faucet, Mini App list, prices): needs `extendedWaitUntil` with a realistic timeout (30 s+ for consensus/cosigner).
 - Fixed waits instead of waiting for a condition; taps on targets a toast can cover; selectors that match two elements.
-- Assumptions about state left by other flows (every suite flow starts from `create_account`, a fresh wallet).
+- Assumptions about state left by other flows (alone, a flow starts from a fresh wallet; in its group in `flows/grouped_tests/`, from the wallet and settings the flows before it left).
 
 Conventions:
-- `appId: ${APP_ID}` and `${PIN}`, never hard-coded; selectors in `pageObjects/android/mainFlowsAndroid.page.js`; tags `franciscoTest` and, for new flows, `quarantine`.
+- `appId: ${APP_ID}` and `${PIN}`, never hard-coded; selectors in `pageObjects/android/mainFlowsAndroid.page.js`; tag `franciscoTest`; the flow is in exactly one group.
 - Only commands available in Maestro 2.6.1 (what BrowserStack runs); never `jsEngine: rhino`.
 - Maestro sees text, `aria-label` and HTML `id` only, never `data-testid`. Flows also run on iOS, where HTML `id` is invisible and `back` does nothing: flag either outside a `when: platform:` branch (iOS rules in `nimiq-pay-tests/CLAUDE.md`). Check selectors against the source in `src/` and, when a device is available, against `inspect_screen`.
 

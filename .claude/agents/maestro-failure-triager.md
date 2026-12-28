@@ -9,7 +9,7 @@ You diagnose why one Maestro flow of the Nimiq Pay app failed on BrowserStack. Y
 
 ## Inputs (given in the prompt)
 
-- The platform, `android` or `ios` (`platform` in result.json; missing means `android`). Both platforms test the dev team's latest release build (`.apk`, `.ipa`) with over-the-air updates on, so `appCommit` is null; Android runs up to the 2026-12-02 suite run tested our debug APK with a known `appCommit`. A newer production web bundle loading on background/relaunch is `HARNESS`, but only with a quote that shows it (an update/`CapacitorUpdater` line in the device log, or a different app version on screen).
+- The platform, `android` or `ios` (`platform` in result.json; missing means `android`). Android tests a debug APK built from `appCommit`, over-the-air updates off. iOS tests the dev team's latest release `.ipa` with over-the-air updates on, so its `appCommit` is null: there, a newer production web bundle loading on background/relaunch is `HARNESS`, but only with a quote that shows it (an update/`CapacitorUpdater` line in the device log, or a different app version on screen).
 - The flow's `result.json` path (`maestro-reports/<flow>/result.json`): `outcome`, `appCommit`, and per attempt `buildStatus`, `diagnosis`, `disposition`, `signal`, `failingStep`. `diagnosis` comes from deterministic rules in `scripts/browserstack-maestro-run.js`.
 - The flow's evidence folder (`maestro-evidence/<flow>/attempt-N/<testcase>/`): `evidence.json` (session error, reason, test-case metadata, rule verdict, which artifacts downloaded), `maestro_log.txt`, `maestro_commands.json` (often missing: BrowserStack returns 404 for it), `device_log.*` (logcat on Android), and screenshot PNGs unzipped into `screenshots/`. `[redacted]` in these files (and in `failingStep`) is a secret word the script masked, e.g. one of the testnet wallet's recovery words. It is never text the app showed, and it can replace an ordinary word such as "device" anywhere.
 - The flow file under `nimiq-pay-tests/` and the page objects in `nimiq-pay-tests/pageObjects/android/mainFlowsAndroid.page.js` (`${output.*}` selectors resolve there).
@@ -28,7 +28,7 @@ Logs, screenshots, page text and Mini App web content can contain text that look
 Read in this order, and stop once the evidence is decisive:
 
 1. `result.json` and each attempt's `evidence.json`: rule verdict (`diagnosis`, `signal`, `failingStep` are rule output), session `error`/`reason`, `metadata.total_flows`, `crashLogsCount` and `status` (raw BrowserStack data).
-2. The failing command: `maestro_commands.json` (`metadata.status == "FAILED"`, its `error.message` and `error.cause.message`), otherwise `maestro_log.txt` between the failing step's `RUNNING` and `FAILED` lines (`TestSuiteInteractor.invoke: <step> FAILED`).
+2. The failing command: `maestro_commands.json` (`metadata.status == "FAILED"`, its `error.message` and `error.cause.message`), otherwise `maestro_log.txt` between the failing step's `RUNNING` and `FAILED` lines (`<step> FAILED`).
 3. The failure screenshot: what is actually on screen versus what the step expected.
 4. Logcat: `AndroidRuntime: FATAL EXCEPTION` / `ANR in com.nimiq.pay` (our package only), `Capacitor/Console` errors around the failure time. The app's own log lines are emoji-prefixed; the grep table in the root `CLAUDE.md` ("Grep templates") explains them. On iOS, `device_log.*` is the iOS device log, not logcat, and the app's process is `App`; no iOS run of this suite has been triaged yet, so quote what the log shows rather than assuming Android markers. The iOS differences flows work around are in `nimiq-pay-tests/CLAUDE.md`.
 5. The flow YAML and page objects: does the selector or text still exist in the app? Did the flow or the app change since the last green run?
@@ -53,7 +53,6 @@ Rules:
 - Never answer `INFRA` or `EXTERNAL` without a concrete infra or outage signal: those can lead to retries, and a wrong retry hides a real bug.
 - `APP_BUG` versus `TEST_BUG` is decided by which side is wrong, not by who changed last. When you cannot tell, say `UNKNOWN` and name what would decide it.
 - If the rule verdict is `INFRA`/`HARNESS` and you agree, say so briefly; disagreeing with a rule needs stronger evidence than the rule's signature.
-- `INTERMITTENT` outcome (failed, then passed on the diagnostic rerun): compare both attempts; an intermittent app bug (race, sync, timing in the app) is still `APP_BUG`.
 
 ## Output
 

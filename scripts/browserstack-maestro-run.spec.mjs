@@ -21,7 +21,6 @@ import {
   renderReport,
   resolveOutcome,
   runAttempt,
-  shouldRetry,
   stopOrphanedBuild,
   summarizeResults,
   writeAttemptReport,
@@ -270,10 +269,20 @@ ${ASSERTION_LOG}`
     expect(verdict).toMatchObject({ diagnosis: 'APP_BUG', disposition: 'NO_RETRY' })
   })
 
-  it('leaves a plain assertion failure UNKNOWN for a diagnostic rerun', () => {
+  it('retries when the app was sent to the iOS Home Screen, unless it crashed', () => {
+    const homeScreen = [{
+      command: { runFlowCommand: {} },
+      metadata: { status: 'FAILED', error: { message: 'Assertion is false: "About" is visible', hierarchyRoot: { attributes: {}, children: [{ attributes: { 'resource-id': 'Home screen icons' } }] } } },
+    }]
+
+    expect(diagnoseTestcase({ session: {}, testcase: FAILED_TESTCASE, commands: homeScreen })).toMatchObject({ diagnosis: 'INFRA', disposition: 'RETRYABLE' })
+    expect(diagnoseTestcase({ session: {}, testcase: { ...FAILED_TESTCASE, crash_logs_count: '1' }, commands: homeScreen })).toMatchObject({ diagnosis: 'APP_BUG', disposition: 'NO_RETRY' })
+  })
+
+  it('never retries a plain assertion failure', () => {
     const verdict = diagnoseTestcase({ session: {}, testcase: FAILED_TESTCASE, maestroLog: ASSERTION_LOG })
 
-    expect(verdict).toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'DIAGNOSTIC' })
+    expect(verdict).toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED' })
   })
 
   it('trusts the failing command over unrelated log noise', () => {
@@ -377,8 +386,29 @@ e [ INFO] maestro.cli.runner.TestSuiteInteractor.invoke: Assert that "Pay" is vi
 })
 
 describe('findFailingStep', () => {
-  it('returns the last step Maestro logged as FAILED', () => {
+  it('names the step that failed', () => {
     expect(findFailingStep(ASSERTION_LOG)).toBe('Assert that "Pay" is visible')
+  })
+
+  it('names the step and its flow, not the retries and subflows around it', () => {
+    // Maestro 2.6.1, iOS run 49520694979, with a retry that failed twice.
+    const line = (step, status) => `12:22:11.267 [ INFO] maestro.cli.runner.TestSuiteInteractor.runFlow$lambda$21$lambda$6: ${step} ${status}`
+    const log = [
+      line('Run ../francisco_tests/settings_payments.yaml', 'RUNNING'),
+      line('Run ../../subflows/open_menu.yaml', 'RUNNING'),
+      line('Retry 2 times', 'RUNNING'),
+      line('Tap on (Optional) "Open menu"', 'RUNNING'),
+      line('Assert that "Settings" is visible', 'RUNNING'),
+      line('Assert that "Settings" is visible', 'FAILED'),
+      line('Tap on (Optional) "Open menu"', 'RUNNING'),
+      line('Assert that "Settings" is visible', 'RUNNING'),
+      line('Assert that "Settings" is visible', 'FAILED'),
+      line('Retry 2 times', 'FAILED'),
+      line('Run ../../subflows/open_menu.yaml', 'FAILED'),
+      line('Run ../francisco_tests/settings_payments.yaml', 'FAILED'),
+    ].join('\n')
+
+    expect(findFailingStep(log)).toBe('settings_payments: Assert that "Settings" is visible')
   })
 
   it('returns undefined when nothing failed', () => {
@@ -406,15 +436,15 @@ describe('diagnoseAttempt', () => {
 
   it('never lets an API error after a recorded failure make it retryable', () => {
     // Break-it B1: an assertion failure followed by poll errors became PASSED_ON_RETRY.
-    const verdict = diagnoseAttempt(failedSummary, [{ diagnosis: 'UNKNOWN', disposition: 'DIAGNOSTIC', failingStep: 'Assert that "Settings" is visible' }], { waitError: new Error('500') })
+    const verdict = diagnoseAttempt(failedSummary, [{ diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED', failingStep: 'Assert that "Settings" is visible' }], { waitError: new Error('500') })
 
-    expect(verdict).toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'DIAGNOSTIC' })
+    expect(verdict).toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED' })
   })
 
-  it('reruns as a diagnostic when the build failed but its sessions could not be read', () => {
+  it('does not retry a failed build whose sessions could not be read', () => {
     const verdict = diagnoseAttempt({ ok: false, rows: [], buildStatus: 'failed' }, [], { sessionsError: new Error('500') })
 
-    expect(verdict).toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'DIAGNOSTIC' })
+    expect(verdict).toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED' })
   })
 
   it('keeps a pass green but surfaces crash logs captured during it', () => {
@@ -423,10 +453,10 @@ describe('diagnoseAttempt', () => {
     expect(verdict).toMatchObject({ diagnosis: 'PASSED', signal: 'Passed, but app crash logs were captured (1)' })
   })
 
-  it('reruns a build that hit our timeout as a diagnostic', () => {
+  it('does not retry a build that hit our timeout', () => {
     const verdict = diagnoseAttempt({ ok: false, rows: [], buildStatus: 'running' }, [], { waitError: Object.assign(new Error('Timed out'), { timedOut: true }) })
 
-    expect(verdict).toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'DIAGNOSTIC' })
+    expect(verdict).toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED' })
   })
 
   it('stops the suite when the API was unreachable for the whole wait', () => {
@@ -465,9 +495,9 @@ describe('diagnoseAttempt', () => {
     expect(diagnoseAttempt(summary)).toMatchObject({ diagnosis: 'INFRA', disposition: 'RETRYABLE' })
     expect(diagnoseAttempt({ ...summary, buildStatus: 'stopped' }, [], { waitError: Object.assign(new Error('500'), { transient: true }) }))
       .toMatchObject({ diagnosis: 'INFRA', disposition: 'RETRYABLE' })
-    // The same build without the session error stays a diagnostic rerun.
+    // The same build without the session error is not explained, so it is not retried.
     expect(diagnoseAttempt(summarizeResults(buildFixture({ status: 'error' }), [sessionFixture(queued)])))
-      .toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'DIAGNOSTIC' })
+      .toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED' })
   })
 
   it('does not retry a finished build without test cases, nor stop the suite for it', () => {
@@ -477,62 +507,18 @@ describe('diagnoseAttempt', () => {
   })
 })
 
-describe('shouldRetry', () => {
-  const options = { attemptNumber: 1, maxAttempts: 2, secondsLeft: 5000, timeoutSeconds: 900 }
-
-  it('retries retryable and diagnostic attempts', () => {
-    expect(shouldRetry({ disposition: 'RETRYABLE' }, options)).toBe(true)
-    expect(shouldRetry({ disposition: 'DIAGNOSTIC' }, options)).toBe(true)
-  })
-
-  it('never retries app bugs, fatal problems or passes', () => {
-    for (const disposition of ['NO_RETRY', 'FATAL', 'NONE']) {
-      expect(shouldRetry({ disposition }, options)).toBe(false)
-    }
-  })
-
-  it('respects the attempt cap and the wall-clock budget', () => {
-    expect(shouldRetry({ disposition: 'RETRYABLE' }, { ...options, attemptNumber: 2 })).toBe(false)
-    expect(shouldRetry({ disposition: 'RETRYABLE' }, { ...options, secondsLeft: 600 })).toBe(false)
-  })
-})
-
 describe('resolveOutcome', () => {
   const passed = { diagnosis: 'PASSED', disposition: 'NONE' }
   const infra = { diagnosis: 'INFRA', disposition: 'RETRYABLE' }
-  const unknown = { diagnosis: 'UNKNOWN', disposition: 'DIAGNOSTIC', failingStep: 'Assert that "Pay" is visible' }
 
-  it('passes on the first attempt', () => {
+  it('tells a clean pass from a pass after an infrastructure retry', () => {
     expect(resolveOutcome([passed])).toEqual({ outcome: 'PASSED', ok: true })
-  })
-
-  it('accepts a pass after an infra retry', () => {
     expect(resolveOutcome([infra, passed])).toEqual({ outcome: 'PASSED_ON_RETRY', ok: true })
   })
 
-  it('never turns a diagnostic rerun into green', () => {
-    expect(resolveOutcome([unknown, passed])).toEqual({ outcome: 'INTERMITTENT', ok: false })
-  })
-
-  it('marks a failure at the same step twice as deterministic', () => {
-    expect(resolveOutcome([unknown, { ...unknown }])).toEqual({ outcome: 'DETERMINISTIC', ok: false })
-  })
-
-  it('takes the cause a diagnostic rerun finds, but not an infra hiccup on it', () => {
-    expect(resolveOutcome([unknown, { diagnosis: 'TEST_BUG', disposition: 'NO_RETRY' }])).toEqual({ outcome: 'TEST_BUG', ok: false })
-    expect(resolveOutcome([unknown, infra])).toEqual({ outcome: 'UNKNOWN', ok: false })
-  })
-
-  it('stays UNKNOWN when the rerun failed elsewhere', () => {
-    expect(resolveOutcome([unknown, { ...unknown, failingStep: 'Tap on "Settings"' }])).toEqual({ outcome: 'UNKNOWN', ok: false })
-  })
-
-  it('reports infra twice as INFRA', () => {
+  it('takes the last diagnosis of a failure', () => {
     expect(resolveOutcome([infra, infra])).toEqual({ outcome: 'INFRA', ok: false })
-  })
-
-  it('never turns a diagnostic rerun green, even after an earlier infra retry', () => {
-    expect(resolveOutcome([infra, unknown, passed])).toEqual({ outcome: 'INTERMITTENT', ok: false })
+    expect(resolveOutcome([infra, { diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED' }])).toEqual({ outcome: 'UNKNOWN', ok: false })
   })
 })
 
@@ -632,17 +618,21 @@ describe('readReservedWordSources', () => {
 
 describe('prepareSecrets', () => {
   it('sends and masks the named values, and reports sources sharing a word', () => {
-    const prepared = prepareSecrets(['WORDS'], { WORDS: SECRET_PHRASE }, () => ({ 'flows/a.yaml': 'about', 'flows/b.yaml': 'zoo' }))
+    const prepared = prepareSecrets(['MAESTRO_WORDS'], { MAESTRO_WORDS: SECRET_PHRASE }, () => ({ 'flows/a.yaml': 'about', 'flows/b.yaml': 'zoo' }))
 
-    expect(prepared).toEqual({ variables: { WORDS: SECRET_PHRASE }, secrets: [SECRET_PHRASE], reservedSources: ['flows/a.yaml'] })
+    expect(prepared).toEqual({ variables: { MAESTRO_WORDS: SECRET_PHRASE }, secrets: [SECRET_PHRASE], reservedSources: ['flows/a.yaml'] })
   })
 
   it('refuses an unset variable and reads no sources without secrets', () => {
-    expect(() => prepareSecrets(['WORDS'], {}, () => ({}))).toThrow(/WORDS: the environment variable is not set/)
+    expect(() => prepareSecrets(['MAESTRO_WORDS'], {}, () => ({}))).toThrow(/MAESTRO_WORDS: the environment variable is not set/)
     const readSources = () => {
       throw new Error('read')
     }
     expect(prepareSecrets([], {}, readSources)).toEqual({ variables: {}, secrets: [], reservedSources: [] })
+  })
+
+  it('refuses to send any other credential to BrowserStack', () => {
+    expect(() => prepareSecrets(['BROWSERSTACK_ACCESS_KEY'], { BROWSERSTACK_ACCESS_KEY: 'key' }, () => ({}))).toThrow(/only MAESTRO_\* variables/)
   })
 })
 
@@ -675,6 +665,7 @@ describe('writeAttemptReport', () => {
 describe('collectEvidence', () => {
   const ARTIFACTS = {
     'https://api.browserstack.com/log': { key: 'maestro_log', contentType: 'text/plain', body: `${ASSERTION_LOG}
+16:01:05.900 [ INFO] maestro.cli.runner.TestSuiteInteractor.invoke: Input text absurd RUNNING
 16:01:06.000 [ INFO] maestro.cli.runner.TestSuiteInteractor.invoke: Input text absurd FAILED` },
     'https://api.browserstack.com/commands': {
       key: 'maestro_commands',
@@ -875,13 +866,13 @@ describe('runAttempt after a failed build request', () => {
   const payload = { execute: ['flows/francisco_tests/about.yaml'], devices: ['iPhone 17 Pro-26'] }
   const orphan = { id: 'orphan', status: 'running', input_capabilities: payload }
 
-  async function attemptWith(lookups, { started } = {}) {
+  async function attemptWith(lookups, { started, postError = Object.assign(new Error('503 Service Unavailable'), { status: 503, transient: true }) } = {}) {
     const request = async (endpoint, options) => {
       if (started && endpoint === '/ios/build') {
         return started
       }
       if (options?.method === 'POST' || !(endpoint in lookups)) {
-        throw Object.assign(new Error('503 Service Unavailable'), { status: 503, transient: true })
+        throw postError
       }
       return lookups[endpoint]
     }
@@ -910,6 +901,13 @@ describe('runAttempt after a failed build request', () => {
 
   it('is retryable when no build was started', async () => {
     expect(await attemptWith({ '/builds?limit=10': [] })).toMatchObject({ disposition: 'RETRYABLE', marker: null })
+  })
+
+  it('retries a 422 without a reason, but not one that names a bad payload', async () => {
+    const rejected = message => ({ postError: Object.assign(new Error(`POST /ios/build failed with 422: {"message":"${message}"}`), { status: 422 }) })
+
+    expect(await attemptWith({ '/builds?limit=10': [] }, rejected('An unexpected error occurred.'))).toMatchObject({ disposition: 'RETRYABLE' })
+    expect(await attemptWith({ '/builds?limit=10': [] }, rejected('[BROWSERSTACK_INVALID_APP_PARAMS]'))).toMatchObject({ disposition: 'FATAL' })
   })
 
   it('checks for an orphan when the response has no build id', async () => {

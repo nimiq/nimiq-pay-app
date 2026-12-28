@@ -145,11 +145,11 @@ Options:
   --suite <value>          BrowserStack test suite identifier or custom_id (required)
   --device <value>         BrowserStack device string, required, e.g. "Google Pixel 7 Pro-13.0"
   --platform <value>       Platform of the app and device: android or ios (default: android)
-  --flow <value>           Flow file or folder inside the uploaded suite to execute (default: flows/francisco_tests/create_new_account_with_pageObject.yaml)
+  --flow <value>           Flow file or folder inside the uploaded suite to execute (default: flows/francisco_tests/create_account_and_return_to_account.yaml)
   --env <KEY=VALUE>        Environment variable exposed to the flows via BrowserStack's
                            setEnvVariables; repeat for several (e.g. APP_ID, PIN)
   --secret-env <NAME>      Like --env, with the value read from the environment variable NAME
-                           (or .env): it stays off the command line and is masked in the
+                           (or .env), MAESTRO_* only: it stays off the command line and is masked in the
                            evidence files and failing step (screenshots are not kept);
                            repeat for several
   --project <value>        BrowserStack project name (default: Maestro Nimiq Pay)
@@ -157,8 +157,8 @@ Options:
   --evidence <dir>         Where logs/screenshots of failed attempts are saved; keep it out of
                            anything published (default: maestro-evidence/<flow name>)
   --timeout <seconds>      How long to wait for each build attempt (default: ${DEFAULT_TIMEOUT_SECONDS})
-  --max-attempts <n>       Attempts per flow, including the first one (default: ${DEFAULT_MAX_ATTEMPTS})
-  --deadline <epoch>       Unix time (seconds) after which no further attempt is started
+  --max-attempts <n>       Attempts per flow, including the first one (default: ${DEFAULT_MAX_ATTEMPTS}).
+                           Only a BrowserStack infrastructure failure starts another one
   --locale <value>         Device region passed to BrowserStack, e.g. US
   --language <value>       Device language passed to BrowserStack, e.g. en
   --maestro-version <v>    Maestro version BrowserStack runs, e.g. 2.6.1
@@ -258,6 +258,10 @@ export function findSecretWordSources(secrets, sources) {
 export function prepareSecrets(names, environment, sources) {
   const variables = {}
   for (const name of names) {
+    // The value goes to BrowserStack, and .env holds other credentials.
+    if (!name.startsWith('MAESTRO_')) {
+      throw new Error(`--secret-env ${name}: only MAESTRO_* variables can be sent to the flows.`)
+    }
     if (!environment[name]) {
       throw new Error(`--secret-env ${name}: the environment variable is not set.`)
     }
@@ -334,7 +338,7 @@ export function summarizeResults(build, sessions) {
   return { rows, counts, buildStatus, ok, crashLogs, neverStarted }
 }
 
-/** The Maestro command that failed, from BrowserStack's maestro_commands (an array of {command, metadata}). */
+/** The first top-level command that failed, from BrowserStack's maestro_commands (an array of {command, metadata}). */
 function findFailedCommand(commands) {
   if (!Array.isArray(commands)) {
     return undefined
@@ -349,15 +353,39 @@ function findFailedCommand(commands) {
   return {
     name: Object.keys(failed.command ?? {})[0],
     message: [error.message, error.cause?.message].filter(Boolean).join('\n'),
+    // SpringBoard's own container. iOS exposes no HTML ids, so no web content can carry this one.
+    onIosHomeScreen: JSON.stringify(error.hierarchyRoot ?? {}).includes('"resource-id":"Home screen icons"'),
   }
 }
 
-const FAILED_STEP = /TestSuiteInteractor\.invoke: (.+) FAILED\s*$/
+// `TestSuiteInteractor.runFlow$lambda$21$lambda$10: <step> FAILED` on Maestro 2.6.1; other versions
+// log another method name.
+const STEP_LINE = /TestSuiteInteractor\.\S+: (.+) (RUNNING|FAILED)\s*$/
+const RUN_FLOW_STEP = /^Run (?:\S+\/)?([\w-]+)\.ya?ml$/
 
-/** The last step Maestro logged as FAILED, e.g. `Assert that "Settings" is visible`. */
+/**
+ * Index of the line of the step that failed. Maestro logs it first, then a FAILED line for every
+ * retry and subflow around it, so it is the first FAILED after the last RUNNING.
+ */
+function findFailedStepIndex(lines) {
+  const steps = lines.map(line => line.match(STEP_LINE)?.[2])
+  return steps.indexOf('FAILED', steps.lastIndexOf('RUNNING') + 1)
+}
+
+/**
+ * The step that failed, e.g. `Assert that "Settings" is visible`. In a group, the flow it belongs
+ * to comes first: `about: Assert that "Settings" is visible`.
+ */
 export function findFailingStep(maestroLog) {
-  const matches = [...String(maestroLog ?? '').matchAll(new RegExp(FAILED_STEP.source, 'gm'))]
-  return matches.at(-1)?.[1]
+  const lines = String(maestroLog ?? '').split(/\r?\n/)
+  const failedIndex = findFailedStepIndex(lines)
+  if (failedIndex < 0) {
+    return undefined
+  }
+
+  const [step, ...around] = lines.slice(failedIndex).map(line => line.match(STEP_LINE)?.[1]).filter(Boolean)
+  const flow = around.map(wrapper => wrapper.match(RUN_FLOW_STEP)?.[1]).findLast(Boolean)
+  return flow ? `${flow}: ${step}` : step
 }
 
 /**
@@ -367,10 +395,10 @@ export function findFailingStep(maestroLog) {
  */
 export function failureContext(maestroLog) {
   const lines = String(maestroLog ?? '').split(/\r?\n/)
-  const failedIndex = lines.findLastIndex(line => FAILED_STEP.test(line))
+  const failedIndex = findFailedStepIndex(lines)
   if (failedIndex >= 0) {
-    const step = lines[failedIndex].match(FAILED_STEP)[1]
-    const runningIndex = lines.slice(0, failedIndex).findLastIndex(line => line.trimEnd().endsWith(`TestSuiteInteractor.invoke: ${step} RUNNING`))
+    const step = lines[failedIndex].match(STEP_LINE)[1]
+    const runningIndex = lines.slice(0, failedIndex).findLastIndex(line => line.trimEnd().endsWith(`: ${step} RUNNING`))
     return withoutElementDumps(lines.slice(runningIndex >= 0 ? runningIndex : failedIndex, failedIndex + 1))
   }
 
@@ -414,8 +442,8 @@ export function findAppCrash(deviceLog, packages) {
 
 /**
  * Deterministic diagnosis of one test case that did not pass. Only signatures seen in real
- * runs are classified; everything else stays UNKNOWN and gets a diagnostic rerun, because
- * guessing INFRA for an app or test bug would retry it into a false green.
+ * runs are classified; everything else stays UNKNOWN and is not retried, because guessing INFRA
+ * for an app or test bug would retry it into a false green.
  */
 export function diagnoseTestcase({ session, testcase, maestroLog = '', commands, deviceLog = '', appId, bundleId }) {
   // BrowserStack returns the count as a string.
@@ -451,16 +479,22 @@ export function diagnoseTestcase({ session, testcase, maestroLog = '', commands,
     return { diagnosis: 'TEST_BUG', disposition: 'NO_RETRY', signal: `Flow launches ${missingPackage}, but the uploaded app is ${bundleId ?? 'unknown'}` }
   }
 
+  // Seen on four different BrowserStack iPhones, mostly while the flow only waited, with no crash and
+  // no tap that explains it.
+  if (failedCommand?.onIosHomeScreen) {
+    return { diagnosis: 'INFRA', disposition: 'RETRYABLE', signal: 'The app was sent to the iOS Home Screen, with no crash recorded' }
+  }
+
   const match = FAILURE_SIGNATURES.find(({ pattern }) => pattern.test(evidence))
   if (match) {
     return { diagnosis: match.diagnosis, disposition: match.disposition, signal: match.signal }
   }
 
-  return { diagnosis: 'UNKNOWN', disposition: 'DIAGNOSTIC', signal: '' }
+  return { diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED', signal: '' }
 }
 
 // Most severe first: a crash or a broken setup must never hide behind a retryable sibling.
-const DISPOSITION_SEVERITY = ['FATAL', 'NO_RETRY', 'DIAGNOSTIC', 'RETRYABLE']
+const DISPOSITION_SEVERITY = ['FATAL', 'NO_RETRY', 'UNEXPLAINED', 'RETRYABLE']
 
 /**
  * Combine the per-test-case diagnoses of one build attempt into a single verdict. What the test
@@ -490,7 +524,7 @@ export function diagnoseAttempt(summary, diagnoses = [], { waitError, sessionsEr
   }
 
   if (waitError?.timedOut) {
-    return { diagnosis: 'UNKNOWN', disposition: 'DIAGNOSTIC', signal: 'Build did not finish in time and was stopped' }
+    return { diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED', signal: 'Build did not finish in time and was stopped' }
   }
 
   // Only when nothing says the build itself failed: then the API problem is all we know.
@@ -505,56 +539,23 @@ export function diagnoseAttempt(summary, diagnoses = [], { waitError, sessionsEr
     return { diagnosis: 'HARNESS', disposition: 'NO_RETRY', signal: 'No test cases reported; the flow path probably does not exist in the uploaded suite' }
   }
 
-  return { diagnosis: 'UNKNOWN', disposition: 'DIAGNOSTIC', signal: `Build finished with status "${summary.buildStatus}"` }
+  return { diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED', signal: `Build finished with status "${summary.buildStatus}"` }
 }
 
-/** Whether another attempt is worth starting for this flow. */
-export function shouldRetry(attempt, { attemptNumber, maxAttempts, secondsLeft = Infinity, timeoutSeconds }) {
-  return attemptNumber < maxAttempts
-    && ['RETRYABLE', 'DIAGNOSTIC'].includes(attempt.disposition)
-    && secondsLeft > timeoutSeconds
-}
-
-/**
- * Final outcome of a flow across its attempts. A diagnostic rerun is evidence, never a pass:
- * passing on it means INTERMITTENT (possibly a real intermittent app bug), not green.
- */
+/** Final outcome of a flow across its attempts. Only infrastructure failures get another attempt. */
 export function resolveOutcome(attempts) {
-  const first = attempts[0]
   const last = attempts.at(-1)
 
-  if (first.diagnosis === 'PASSED') {
-    return { outcome: 'PASSED', ok: true }
-  }
-
-  if (attempts.length === 1) {
-    return { outcome: first.diagnosis, ok: false }
-  }
-
-  const previous = attempts.slice(0, -1)
-  const onlyInfraRetries = previous.every(attempt => attempt.disposition === 'RETRYABLE')
-
   if (last.diagnosis === 'PASSED') {
-    return onlyInfraRetries ? { outcome: 'PASSED_ON_RETRY', ok: true } : { outcome: 'INTERMITTENT', ok: false }
+    return { outcome: attempts.length > 1 ? 'PASSED_ON_RETRY' : 'PASSED', ok: true }
   }
 
-  // A rerun that finds a cause (crash, wrong app, missing flow) explains the first failure too;
-  // an infra or API hiccup on the rerun does not.
-  if (onlyInfraRetries || ['NO_RETRY', 'FATAL'].includes(last.disposition)) {
-    return { outcome: last.diagnosis, ok: false }
-  }
-
-  const before = attempts.at(-2)
-  if (last.diagnosis === 'UNKNOWN' && before.failingStep && before.failingStep === last.failingStep) {
-    return { outcome: 'DETERMINISTIC', ok: false }
-  }
-
-  return { outcome: 'UNKNOWN', ok: false }
+  return { outcome: last.diagnosis, ok: false }
 }
 
 /**
  * HTML report of one build. With `result` (the flow's outcome across attempts) the page leads
- * with that outcome: after a diagnostic rerun the last build can be green while the flow is not.
+ * with that outcome, so a pass that needed a retry says so.
  */
 export function renderReport(build, sessions, result = undefined) {
   const { rows, counts, buildStatus, ok } = summarizeResults(build, sessions)
@@ -635,7 +636,7 @@ export function renderReport(build, sessions, result = undefined) {
 `
 }
 
-function createApiClient(username, accessKey) {
+function createApiClient(username, accessKey, secrets = []) {
   const authorization = `Basic ${Buffer.from(`${username}:${accessKey}`).toString('base64')}`
 
   // GETs are retried on network errors, 429 and 5xx: a single dropped poll used to fail the
@@ -679,7 +680,8 @@ function createApiClient(username, accessKey) {
 
       const transient = response.status === 429 || response.status >= 500
       if (!transient || attempt >= attempts) {
-        throw Object.assign(new Error(`${method} ${endpoint} failed with ${response.status}: ${body.slice(0, 300)}`), { status: response.status, transient })
+        // The body may echo the payload, and a cut-off echo escapes GitHub's secret masking.
+        throw Object.assign(new Error(`${method} ${endpoint} failed with ${response.status}: ${redactSecrets(body, secrets).slice(0, 300)}`), { status: response.status, transient })
       }
       await sleep(RETRY_BASE_DELAY_MS * 2 ** (attempt - 1))
     }
@@ -926,10 +928,11 @@ export async function runAttempt(client, payload, { platform, timeoutSeconds, ev
     })
   }
   catch (error) {
-    // The error body may echo the payload, and a cut-off echo escapes GitHub's secret masking.
-    console.error(`❌ ${redactSecrets(error.message, secrets)}`)
-    // 429 is BrowserStack's parallel/rate limit: worth another attempt after a pause, unlike other 4xx.
+    console.error(`❌ ${error.message}`)
+    // 429 is BrowserStack's parallel/rate limit: worth another attempt after a pause, unlike other
+    // 4xx. So is a 422 without a reason (seen once, for a payload that worked before and after).
     const fatal = error.status >= 400 && error.status < 500 && error.status !== 429
+      && !(error.status === 422 && error.message.includes('An unexpected error occurred'))
     if (error.status === 429) {
       await sleep(RATE_LIMIT_PAUSE_MS)
     }
@@ -1056,25 +1059,22 @@ async function main() {
     throw new Error('BrowserStack credentials not found. Set BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY or pass --username/--access-key.')
   }
 
-  const client = createApiClient(username, accessKey)
-
   const buildToStop = getArgValue(args, '--stop-build')
   if (buildToStop) {
-    await stopBuild(client.request, buildToStop)
+    await stopBuild(createApiClient(username, accessKey).request, buildToStop)
     return
   }
 
   const app = getArgValue(args, '--app', env.BROWSERSTACK_APP_ID)
   const suite = getArgValue(args, '--suite', env.BROWSERSTACK_TEST_SUITE_ID)
   const device = getArgValue(args, '--device', env.BROWSERSTACK_DEVICE)
-  const flow = getArgValue(args, '--flow', 'flows/francisco_tests/create_new_account_with_pageObject.yaml')
+  const flow = getArgValue(args, '--flow', 'flows/francisco_tests/create_account_and_return_to_account.yaml')
   const project = getArgValue(args, '--project', 'Maestro Nimiq Pay')
   const output = getArgValue(args, '--output', 'nimiq-pay-tests/tests_output/maestro_report.html')
   const flowName = path.basename(flow, path.extname(flow))
   const evidenceDirectory = getArgValue(args, '--evidence', path.join('maestro-evidence', flowName))
   const timeoutSeconds = Number(getArgValue(args, '--timeout', String(DEFAULT_TIMEOUT_SECONDS)))
   const maxAttempts = Number(getArgValue(args, '--max-attempts', String(DEFAULT_MAX_ATTEMPTS)))
-  const deadline = Number(getArgValue(args, '--deadline', 'Infinity'))
   const platform = getArgValue(args, '--platform', 'android')
 
   if (!['android', 'ios'].includes(platform)) {
@@ -1146,13 +1146,13 @@ async function main() {
   console.log(`🔎 Evidence of failed attempts: ${evidenceDirectory}`)
   console.log(JSON.stringify(redactEnvValues(payload), null, 2))
 
+  const client = createApiClient(username, accessKey, secrets)
   const { directory, htmlName } = resolveReportPaths(output)
   const attempts = []
 
   for (let attemptNumber = 1; ; attemptNumber += 1) {
     if (attemptNumber > 1) {
-      const previous = attempts.at(-1)
-      console.log(`🔁 Attempt ${attemptNumber}: ${previous.disposition === 'DIAGNOSTIC' ? 'diagnostic rerun (its result is evidence, never a pass)' : `retrying ${previous.diagnosis}`}`)
+      console.log(`🔁 Attempt ${attemptNumber}: retrying ${attempts.at(-1).diagnosis}`)
     }
 
     const attempt = await runAttempt(client, payload, {
@@ -1165,8 +1165,7 @@ async function main() {
     writeAttemptReport(path.join(directory, `attempt-${attemptNumber}`), attempt, { secrets })
     console.log(`🩺 Attempt ${attemptNumber}: ${attempt.diagnosis}${attempt.signal ? ` — ${attempt.signal}` : ''}${attempt.failingStep ? ` (step: ${attempt.failingStep})` : ''}`)
 
-    const secondsLeft = deadline - Date.now() / 1000
-    if (!shouldRetry(attempt, { attemptNumber, maxAttempts, secondsLeft, timeoutSeconds })) {
+    if (attempt.disposition !== 'RETRYABLE' || attemptNumber >= maxAttempts) {
       break
     }
   }

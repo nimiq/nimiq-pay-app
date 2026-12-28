@@ -1,7 +1,6 @@
 {
   "permissions": {
     "allow": [
-      "Bash(node scripts/browserstack-maestro-run.js:*)",
       "Bash(node scripts/browserstack-maestro-aggregate-report.js:*)",
       "Bash(maestro test:*)",
       "Bash(scripts/maestro-local.sh:*)",

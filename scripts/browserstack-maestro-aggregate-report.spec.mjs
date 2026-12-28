@@ -69,17 +69,17 @@ describe('renderAggregateReport', () => {
 })
 
 describe('outcomes', () => {
-  const intermittent = {
+  const failed = {
     name: 'top_up_flow',
     result: {
-      outcome: 'INTERMITTENT',
+      outcome: 'UNKNOWN',
       ok: false,
       attempts: [
+        { diagnosis: 'INFRA', signal: 'Device dropped off ADB', failingStep: null },
         { diagnosis: 'UNKNOWN', signal: '', failingStep: 'Assert that "Top Up" is visible' },
-        { diagnosis: 'PASSED', signal: '', failingStep: null },
       ],
     },
-    report: { build: { id: 'b2', status: 'passed' }, sessions: [{ testcases: { data: [{ testcases: [{ name: 'top_up_flow', status: 'passed' }] }] } }] },
+    report: { build: { id: 'b2', status: 'failed' }, sessions: [{ testcases: { data: [{ testcases: [{ name: 'top_up_flow', status: 'failed' }] }] } }] },
   }
   const retried = {
     name: 'recovery_words_banner',
@@ -87,19 +87,19 @@ describe('outcomes', () => {
   }
   const passed = { name: 'about', result: { outcome: 'PASSED', ok: true, attempts: [{ diagnosis: 'PASSED', signal: '' }] } }
 
-  it('never shows a flow that only passed its diagnostic rerun as passed', () => {
-    const html = renderAggregateReport([intermittent])
+  it('shows a failed flow with its attempts and failing step', () => {
+    const html = renderAggregateReport([failed])
 
-    expect(html).toContain('intermittent (needs human)')
     expect(html).toContain('badge failed')
     expect(html).toContain('2 attempts')
+    expect(html).toContain('step: Assert that &quot;Top Up&quot; is visible')
   })
 
   it('summarises every non-passing flow for Slack, including infra retries', () => {
-    const summary = renderSlackSummary([passed, intermittent, retried])
+    const summary = renderSlackSummary([passed, failed, retried])
 
-    expect(summary.split('\n')[0]).toBe('3 flows: 1 passed · 1 intermittent (needs human) · 1 passed on infra retry')
-    expect(summary).toContain('• top_up_flow: intermittent (needs human) at Assert that "Top Up" is visible')
+    expect(summary.split('\n')[0]).toBe('3 groups: 1 passed · 1 failed · 1 passed on infra retry')
+    expect(summary).toContain('• top_up_flow: failed at Assert that "Top Up" is visible')
     expect(summary).toContain('• recovery_words_banner: passed on infra retry (BrowserStack could not start the session)')
     expect(summary).not.toContain('• about')
   })
@@ -107,7 +107,7 @@ describe('outcomes', () => {
   it('marks quarantined flows as non-blocking', () => {
     const summary = renderSlackSummary([{ name: 'new_flow', result: { outcome: 'UNKNOWN', ok: false, quarantine: true, attempts: [] } }])
 
-    expect(summary).toContain('• new_flow [quarantine, non-blocking]: unclassified')
+    expect(summary).toContain('• new_flow [quarantine, non-blocking]: failed')
     expect(renderAggregateReport([{ name: 'new_flow', result: { outcome: 'UNKNOWN', ok: false, quarantine: true, attempts: [] } }])).toContain('quarantine</span>')
   })
 
@@ -145,13 +145,13 @@ describe('generateAggregateReport', () => {
       flow: 'flows/francisco_tests/skipped_flow.yaml',
       outcome: 'NOT_RUN',
       ok: false,
-      signal: 'Skipped: wall-clock budget exhausted',
+      signal: 'The job ended without a result',
       attempts: [],
     }))
 
     generateAggregateReport(reportsDirectory)
 
-    expect(fs.readFileSync(path.join(reportsDirectory, 'index.html'), 'utf8')).toContain('Skipped: wall-clock budget exhausted')
-    expect(fs.readFileSync(path.join(reportsDirectory, 'slack-summary.txt'), 'utf8')).toContain('• skipped_flow: not run (Skipped: wall-clock budget exhausted)')
+    expect(fs.readFileSync(path.join(reportsDirectory, 'index.html'), 'utf8')).toContain('The job ended without a result')
+    expect(fs.readFileSync(path.join(reportsDirectory, 'slack-summary.txt'), 'utf8')).toContain('• skipped_flow: not run (The job ended without a result)')
   })
 })
