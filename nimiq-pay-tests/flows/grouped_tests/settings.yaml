@@ -17,11 +17,11 @@ tags:
 - runFlow: ../francisco_tests/whats_new_card.yaml
 - runFlow: ../francisco_tests/whats_new.yaml
 - runFlow: ../francisco_tests/about.yaml
-# The APK CI builds has no support server: its address and key are only available to release builds,
-# such as the iOS one tested here. Run live_chat on its own to cover a local Android build.
+# CI sets LIVECHAT=1 when its builds have a support server (repository variable
+# VITE_WALKIE_TALKIE_URL and secret VITE_WALKIE_TALKIE_API_KEY).
 - runFlow:
     when:
-      platform: iOS
+      true: ${LIVECHAT == '1'}
     file: ../francisco_tests/live_chat.yaml
 - runFlow: ../francisco_tests/settings_categories.yaml
 - runFlow: ../francisco_tests/settings_payments.yaml

@@ -47,7 +47,7 @@ function main() {
   }
 
   console.log(`✅ ${DEBUG_APK} built, over-the-air updates off`)
-  console.log(`   Upload it with: node scripts/browserstack-apk-upload.js --apk ${DEBUG_APK}`)
+  console.log(`   Upload it with: node scripts/browserstack-app-upload.js --app ${DEBUG_APK}`)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

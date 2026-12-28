@@ -26,7 +26,7 @@
     "changelog": "node scripts/generate-changelog.mjs",
     "release:browserstack": "dotenv node scripts/browserstack-upload.js",
     "release:bs": "pnpm release:browserstack",
-    "release:browserstack:apk": "dotenv node scripts/browserstack-apk-upload.js",
+    "release:browserstack:apk": "dotenv -- node scripts/browserstack-app-upload.js",
     "release:bs:apk": "pnpm release:browserstack:apk",
     "upload:browserstack:maestro": "node scripts/browserstack-maestro-upload.js",
     "run:browserstack:maestro": "node scripts/browserstack-maestro-run.js",

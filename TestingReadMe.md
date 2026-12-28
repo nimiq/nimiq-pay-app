@@ -92,7 +92,11 @@ maestro test \
 # Upload Pay App in APK to BrowserStack
 # The debug test APK (com.nimiq.pay.debug, Mini Apps on, over-the-air updates off). CI builds and uploads its own for each run.
 node scripts/build-test-apk.mjs
-pnpm exec dotenv -- node scripts/browserstack-apk-upload.js --apk android/app/build/outputs/apk/debug/app-debug.apk
+pnpm exec dotenv -- node scripts/browserstack-app-upload.js --app android/app/build/outputs/apk/debug/app-debug.apk
+
+# The same for iOS (needs a Mac): an unsigned app, which BrowserStack signs
+node scripts/build-test-ios.mjs --device
+pnpm exec dotenv -- node scripts/browserstack-app-upload.js --app ios/DerivedData/NimiqPay-unsigned.ipa
 
 # Upload Maestro Test Suite to BrowserStack, under an id of your own: CI owns francisco_tests
 node scripts/browserstack-maestro-upload.js --custom-id <your-own-id>

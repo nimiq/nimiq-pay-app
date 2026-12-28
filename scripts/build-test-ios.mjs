@@ -7,18 +7,29 @@ import { disableOtaUpdates, run } from './build-test-apk.mjs'
 
 const GENERATED_CONFIG = 'ios/App/App/capacitor.config.json'
 const DERIVED_DATA = 'ios/DerivedData'
-const SIMULATOR_APP = `${DERIVED_DATA}/Build/Products/Debug-iphonesimulator/App.app`
+const UNSIGNED_IPA = 'NimiqPay-unsigned.ipa'
+const SIMULATOR = {
+  app: `${DERIVED_DATA}/Build/Products/Debug-iphonesimulator/App.app`,
+  // Ad hoc signing needs no Apple account. Never CODE_SIGNING_ALLOWED=NO: the app then lacks
+  // `application-identifier`, every Keychain call fails and onboarding shows a decryption error.
+  settings: `-configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER=`,
+}
+const DEVICE = {
+  app: `${DERIVED_DATA}/Build/Products/Release-iphoneos/App.app`,
+  // BrowserStack signs every app it installs, so this needs no Apple account either.
+  settings: `-configuration Release -sdk iphoneos -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO`,
+}
 const PROVIDER_BUNDLE = 'web3-provider/dist/provider.js'
 const PO_FILE = 'src/i18n/en.po'
 const PODFILE_LOCK = 'ios/App/Podfile.lock'
 const COCOAPODS_LINE = /^COCOAPODS: .*$/m
 
 /**
- * Refuse a simulator app the suite can't trust: over-the-air updates on, or a Mini Apps bridge
+ * Refuse an app the suite can't trust: over-the-air updates on, or a Mini Apps bridge
  * that isn't the current provider build (without it, `vite build` still succeeds and ships a
  * placeholder or a stale copy).
  */
-export function checkSimulatorApp(appPath, providerBundle) {
+export function checkTestApp(appPath, providerBundle) {
   const config = JSON.parse(fs.readFileSync(path.join(appPath, 'capacitor.config.json'), 'utf8'))
   if (config.plugins?.CapacitorUpdater?.autoUpdate !== 'off') {
     throw new Error(`${appPath} still has over-the-air updates enabled.`)
@@ -35,6 +46,8 @@ function changedFiles() {
 }
 
 function main() {
+  const forDevice = process.argv.includes('--device')
+  const { app, settings } = forDevice ? DEVICE : SIMULATOR
   const commit = execSync('git rev-parse HEAD', { encoding: 'utf8' }).trim()
   const dirty = execSync('git status --porcelain', { encoding: 'utf8' }).trim() !== ''
   const changedBefore = new Set(changedFiles())
@@ -54,12 +67,10 @@ function main() {
     fs.writeFileSync(GENERATED_CONFIG, `${JSON.stringify(disableOtaUpdates(config), null, 2)}\n`)
     console.log(`🔒 Over-the-air updates disabled in ${GENERATED_CONFIG}`)
 
-    // Ad hoc signing needs no Apple account. Never CODE_SIGNING_ALLOWED=NO: the app then lacks
-    // `application-identifier`, every Keychain call fails and onboarding shows a decryption error.
-    run(`xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ${DERIVED_DATA} CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- PROVISIONING_PROFILE_SPECIFIER= build`)
+    run(`xcodebuild -quiet -workspace ios/App/App.xcworkspace -scheme App -derivedDataPath ${DERIVED_DATA} ${settings} build`)
 
     // Check the built app, not just the source files: the patch and the bridge only count if they shipped.
-    checkSimulatorApp(SIMULATOR_APP, PROVIDER_BUNDLE)
+    checkTestApp(app, PROVIDER_BUNDLE)
   }
   finally {
     // `pnpm build:web` regenerates en.po, and a newer local CocoaPods writes its version into Podfile.lock.
@@ -72,8 +83,14 @@ function main() {
     }
   }
 
-  console.log(`✅ ${SIMULATOR_APP} built from ${commit}${dirty ? ' (with uncommitted changes)' : ''}, over-the-air updates off`)
-  console.log(`   Install it on a booted simulator: xcrun simctl install booted ${SIMULATOR_APP}`)
+  console.log(`✅ ${app} built from ${commit}${dirty ? ' (with uncommitted changes)' : ''}, over-the-air updates off`)
+  if (forDevice) {
+    run(`rm -rf Payload ${UNSIGNED_IPA} && mkdir Payload && cp -R ${path.relative(DERIVED_DATA, app)} Payload/ && zip -qry ${UNSIGNED_IPA} Payload`, { cwd: DERIVED_DATA })
+    console.log(`   Upload it with: node scripts/browserstack-app-upload.js --app ${DERIVED_DATA}/${UNSIGNED_IPA}`)
+  }
+  else {
+    console.log(`   Install it on a booted simulator: xcrun simctl install booted ${app}`)
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

@@ -27,9 +27,9 @@ Read every `RUN/maestro-reports/*/result.json`. Triage each flow whose `outcome`
 - For each `RUN/maestro-evidence/<flow>/attempt-*/*/screenshots.zip`: `unzip -o -q <zip> -d <same folder>/screenshots`.
 - Commit lists: if `appCommit` in result.json is a commit (strip a `-dirty` suffix), list at most 20 lines each:
   - in the build: `git log --oneline -20 <commit> -- src/`
-  - app side, after the build (not in the tested APK): `git log --oneline <commit>..HEAD -- src/`
+  - app side, after the build (not in the tested app): `git log --oneline <commit>..HEAD -- src/`
   - test side, after the build: `git log --oneline <commit>..HEAD -- nimiq-pay-tests/`
-  If it is null or unknown, say so; the triager must then not lean on "what changed". iOS runs test the dev team's latest release `.ipa`, so `appCommit` is null there and the app can differ from the branch's `src/`; tell the triager the platform.
+  If it is null or unknown, say so; the triager must then not lean on "what changed". Tell the triager the platform.
 
 ## 4. Run the triagers in parallel
 

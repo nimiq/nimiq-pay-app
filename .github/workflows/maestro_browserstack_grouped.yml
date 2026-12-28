@@ -3,8 +3,7 @@ name: Nimiq Pay - Maestro Suite (Grouped)
 # Runs the Maestro groups of nimiq-pay-tests/flows/grouped_tests on BrowserStack, each in its own
 # job and session, on Android and iOS. A failing flow stops the rest of its group.
 # Manual start only (Actions tab or `gh workflow run maestro_browserstack_grouped.yml --ref <branch>`).
-# Android tests the APK built from the branch; iOS the dev team's latest release .ipa, because
-# BrowserStack's iPhones need a signed build.
+# Both platforms test an app built from the branch. The iOS one is unsigned: BrowserStack signs it.
 
 on:
   workflow_dispatch:
@@ -25,6 +24,7 @@ jobs:
     timeout-minutes: 20
     outputs:
       groups: ${{ steps.groups.outputs.groups }}
+      livechat: ${{ steps.livechat.outputs.livechat }}
       test_suite_url: ${{ steps.upload.outputs.test_suite_url }}
     steps:
       - uses: actions/checkout@v7
@@ -43,9 +43,8 @@ jobs:
 
       - name: List the groups
         id: groups
-        # Jobs start in this order, 4 at a time. The wallet group goes first: its iOS job is then done
-        # before its Android job gets a turn. The rest go by number of flows, so no long group is left
-        # running alone at the end.
+        # Jobs start in this order, 4 at a time: the wallet group, whose flows are the slowest, then by
+        # number of flows, so no long group is left running alone at the end.
         run: |
           cd nimiq-pay-tests/flows/grouped_tests
           has_tag() { grep -qE "^[[:space:]]*-[[:space:]]*$1[[:space:]]*$" "$2" && echo true || echo false; }
@@ -55,10 +54,23 @@ jobs:
               --argjson flows "$(grep -vE '^[[:space:]]*#' "$file" | grep -c francisco_tests/)" '$ARGS.named'
           done | jq -sc 'sort_by((.wallet | not), -.flows)')"
           if [[ "$(jq 'map(select(.wallet)) | length' <<< "$groups")" -gt 1 ]]; then
-            echo "::error::Only one group can use the shared testnet wallet: GitHub cancels a third job waiting for the same concurrency group"
+            echo "::error::Only one group can use the shared testnet wallet"
             exit 1
           fi
           echo "groups=$groups" >> "$GITHUB_OUTPUT"
+
+      - name: Check that the builds get a support server
+        id: livechat
+        env: &support_env
+          VITE_WALKIE_TALKIE_URL: ${{ vars.VITE_WALKIE_TALKIE_URL }}
+          VITE_WALKIE_TALKIE_API_KEY: ${{ secrets.VITE_WALKIE_TALKIE_API_KEY }}
+        run: |
+          if [[ -n "$VITE_WALKIE_TALKIE_URL" && -n "$VITE_WALKIE_TALKIE_API_KEY" ]]; then
+            echo "livechat=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "livechat=0" >> "$GITHUB_OUTPUT"
+            echo "::warning::live_chat is skipped: this repository has no VITE_WALKIE_TALKIE_URL variable or no VITE_WALKIE_TALKIE_API_KEY secret"
+          fi
 
       - name: Upload Maestro suite to BrowserStack
         id: upload
@@ -91,15 +103,46 @@ jobs:
 
       # The debug build is signed, unlike assembleRelease, whose APK Android won't install.
       - run: node scripts/build-test-apk.mjs
+        env: *support_env
 
       - name: Upload APK to BrowserStack
         id: upload
         env:
           BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
           BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
-        run: node scripts/browserstack-apk-upload.js --apk android/app/build/outputs/apk/debug/app-debug.apk
+        run: node scripts/browserstack-app-upload.js --app android/app/build/outputs/apk/debug/app-debug.apk
 
-  test:
+  build_ios:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    outputs:
+      app_url: ${{ steps.upload.outputs.app_url }}
+    env:
+      # The version releases are built with.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: node scripts/build-test-ios.mjs --device
+        env: *support_env
+
+      - name: Upload the app to BrowserStack
+        id: upload
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+        run: node scripts/browserstack-app-upload.js --app ios/DerivedData/NimiqPay-unsigned.ipa
+
+  test_android:
     name: ${{ matrix.platform }} ${{ matrix.group.name }}
     needs: [prepare, build_android]
     runs-on: ubuntu-latest
@@ -110,26 +153,18 @@ jobs:
       # The BrowserStack plan has 5 parallel sessions for the whole team. This leaves one free.
       max-parallel: 4
       matrix:
-        # iOS first: its groups take longer.
-        platform: [ios, android]
         group: ${{ fromJSON(needs.prepare.outputs.groups) }}
-        include:
-          - platform: android
-            device: Samsung Galaxy S26-16.0
-            app: ${{ needs.build_android.outputs.app_url }}
-            app_id: com.nimiq.pay.debug
-            app_commit: ${{ github.sha }}
-          - platform: ios
-            device: iPhone 17 Pro-26
-            app: alberto_O8FErZ/NimiqPayiOS
-            app_id: com.nimiq.pay
+        platform: [android]
+        device: [Samsung Galaxy S26-16.0]
+        app: ['${{ needs.build_android.outputs.app_url }}']
+        app_id: [com.nimiq.pay.debug]
     # The shared testnet wallet must never be logged in twice at once.
-    concurrency:
+    concurrency: &wallet_lock
       group: ${{ matrix.group.wallet && 'maestro-testnet-wallet' || format('maestro-{0}-{1}-{2}', github.run_id, matrix.platform, matrix.group.name) }}
       cancel-in-progress: false
-    env:
+    env: &test_env
       GROUP: ${{ matrix.group.name }}
-    steps:
+    steps: &test_steps
       - uses: actions/checkout@v7
 
       - name: Run the group on BrowserStack
@@ -140,7 +175,7 @@ jobs:
           MAESTRO_TESTNET_WALLET_WORDS: ${{ matrix.group.wallet && secrets.MAESTRO_TESTNET_WALLET_WORDS || '' }}
           APP: ${{ matrix.app }}
           APP_ID: ${{ matrix.app_id }}
-          APP_COMMIT: ${{ matrix.app_commit }}
+          LIVECHAT: ${{ needs.prepare.outputs.livechat }}
           DEVICE: ${{ matrix.device }}
           PLATFORM: ${{ matrix.platform }}
           TEST_SUITE: ${{ needs.prepare.outputs.test_suite_url }}
@@ -152,7 +187,7 @@ jobs:
           code=0
           node scripts/browserstack-maestro-run.js \
             --app "$APP" \
-            --app-commit "$APP_COMMIT" \
+            --app-commit "$GITHUB_SHA" \
             --suite "$TEST_SUITE" \
             --platform "$PLATFORM" \
             --device "$DEVICE" \
@@ -160,6 +195,7 @@ jobs:
             --env "APP_ID=$APP_ID" \
             --env PIN=1111 \
             --env "DEV_MODAL_HOLD_DEVICE=$DEVICE" \
+            --env "LIVECHAT=$LIVECHAT" \
             "${wallet[@]}" \
             --maestro-version 2.6.1 \
             --output "maestro-reports/$GROUP" \
@@ -204,9 +240,30 @@ jobs:
           retention-days: 30
           overwrite: true
 
+  test_ios:
+    name: ${{ matrix.platform }} ${{ matrix.group.name }}
+    # After Android, whose tests run while the slower iOS build does: together they would go over the
+    # BrowserStack limit. A failed Android test must not stop them.
+    needs: [prepare, build_ios, test_android]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' && needs.build_ios.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        group: ${{ fromJSON(needs.prepare.outputs.groups) }}
+        platform: [ios]
+        device: [iPhone 17 Pro-26]
+        app: ['${{ needs.build_ios.outputs.app_url }}']
+        app_id: [com.nimiq.pay]
+    concurrency: *wallet_lock
+    env: *test_env
+    steps: *test_steps
+
   report:
     name: Report ${{ matrix.platform }}
-    needs: [prepare, test]
+    needs: [prepare, test_android, test_ios]
     if: always() && needs.prepare.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -269,7 +326,7 @@ jobs:
 
   slack:
     name: Automation Tests Status
-    needs: [prepare, build_android, test, report]
+    needs: [prepare, build_android, build_ios, report]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -279,7 +336,7 @@ jobs:
           SLACK_COLOR: ${{ needs.report.outputs.status_android == 'success' && needs.report.outputs.status_ios == 'success' && 'success' || 'failure' }}
           SLACK_ICON: https://github.com/rtCamp.png?size=48
           SLACK_MESSAGE: |
-            Suite upload: ${{ needs.prepare.result }} · Android build: ${{ needs.build_android.result }} · Android: ${{ needs.report.outputs.status_android || 'not run' }} · iOS: ${{ needs.report.outputs.status_ios || 'not run' }}
+            Suite upload: ${{ needs.prepare.result }} · Android build: ${{ needs.build_android.result }} · iOS build: ${{ needs.build_ios.result }} · Android: ${{ needs.report.outputs.status_android || 'not run' }} · iOS: ${{ needs.report.outputs.status_ios || 'not run' }}
             Android: ${{ needs.report.outputs.summary_android }}
             iOS: ${{ needs.report.outputs.summary_ios }}
             Reports: Android: https://nimiq-pay-maestro-android-results.je-cf9.workers.dev/grouped/ · iOS: https://nimiq-pay-maestro-ios-results.je-cf9.workers.dev/grouped/
