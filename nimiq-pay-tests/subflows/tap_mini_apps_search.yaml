@@ -3,7 +3,20 @@ appId: ${APP_ID}
 # Focuses the Mini Apps search box, ready for inputText.
 - runScript: ../pageObjects/android/mainFlowsAndroid.page.js
 
-- tapOn: ${output.miniApps.searchInput}
+# Android's web view may expose neither label nor id for the box (Galaxy S26), so take the only
+# clickable element left of Cancel and above the category tabs.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn:
+          leftOf: ${output.miniApps.searchCancelBtn}
+          above: ${output.miniApps.filterAllBtn}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn: ${output.miniApps.searchInputIos}
 # iOS only, on a device that never showed the letter keyboard.
 - runFlow:
     when:

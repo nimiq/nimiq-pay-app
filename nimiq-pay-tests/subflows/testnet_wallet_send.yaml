@@ -37,6 +37,24 @@ appId: ${APP_ID}
     timeout: 180000
     label: The shared testnet wallet can send
 
+# The My Apps tip lies over the newest history row, and a tap there opens My Apps instead of the
+# entry (Galaxy S26). It goes away for good once My Apps was open.
+- runFlow:
+    when:
+      visible: ${output.home.myAppsTip}
+    commands:
+      - tapOn: ${output.home.myAppsTip}
+      - extendedWaitUntil:
+          visible: ${output.miniApps.catalogEntry}
+          timeout: 10000
+      - waitForAnimationToEnd
+      - tapOn: ${output.navigation.miniAppsBtn}
+      - extendedWaitUntil:
+          visible: ${output.navigation.withdrawBtn}
+          timeout: 10000
+      - waitForAnimationToEnd
+      - assertNotVisible: ${output.home.myAppsTip}
+
 # Every run sends the same amount to the same address, so remember when the newest history
 # entry happened. Right after the import the list fills from the network, and once its first
 # row was the wallet's oldest entry: read until two reads agree.

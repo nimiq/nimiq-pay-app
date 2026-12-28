@@ -42,10 +42,16 @@ tags:
 - assertVisible: ${output.liveChat.endChatBtn}
 
 # The badge closes the chat. With no conversation, closing also resets it, so the badge goes too.
-- tapOn: ${output.liveChat.badgeBtn}
-- extendedWaitUntil:
-    notVisible: ${output.liveChat.title}
-    timeout: 5000
+# iOS can drop the tap while the chat is still opening (see open_menu.yaml).
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.liveChat.badgeBtn}
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${output.liveChat.title}
+          timeout: 5000
 - assertNotVisible: ${output.liveChat.emptyMessage}
 - assertNotVisible: ${output.liveChat.badgeBtn}
 
@@ -56,9 +62,14 @@ tags:
     visible: ${output.liveChat.emptyMessage}
     timeout: 30000
 - assertVisible: ${output.liveChat.title}
-- tapOn: ${output.liveChat.badgeBtn}
-- extendedWaitUntil:
-    notVisible: ${output.liveChat.title}
-    timeout: 5000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.liveChat.badgeBtn}
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${output.liveChat.title}
+          timeout: 5000
 
 - stopApp

@@ -23,7 +23,7 @@ env:
     file: ../../subflows/open_mini_apps.yaml
     env:
       ENTRY: ${output.miniApps.searchBtn}
-      OPENED: ${output.miniApps.searchInput}
+      OPENED: ${output.miniApps.searchCancelBtn}
 - assertNotVisible: ${output.miniApps.recentlyOpenedTitle}
 - runFlow: ../../subflows/tap_mini_apps_search.yaml
 
@@ -55,7 +55,7 @@ env:
 - assertNotVisible: ${output.miniApps.warningTitle}
 - tapOn: ${output.miniApps.browserCloseBtn}
 - extendedWaitUntil:
-    visible: ${output.miniApps.searchInput}
+    visible: ${output.miniApps.searchCancelBtn}
     timeout: 10000
 
 - runFlow: ../../subflows/tap_mini_apps_search.yaml

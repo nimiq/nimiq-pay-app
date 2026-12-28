@@ -24,6 +24,8 @@ output.iosKeyboard = {
 };
 
 output.home = {
+    // Tip above the footer until My Apps was opened once (TheHomeFooter.vue); a tap on it opens My Apps.
+    myAppsTip: "Your apps are one swip[e].*",
     payTitle: "Pay",
     switchAssetBtn: "Switch asset",
     fiatAmount: "\\$",
@@ -375,8 +377,10 @@ output.miniApps = {
     // Every row of the list says which chain its app runs on.
     nimiqEntry: ".* Runs on Nimiq .*",
     evmEntry: ".* Runs on EVM .*",
-    // Ionic labels the search input itself: a hint on Android, a label on iOS.
-    searchInput: "search text",
+    // Ionic labels the search input itself, but the Galaxy S26 exposes no label for it: iOS only.
+    searchInputIos: "search text",
+    // Next to the search box, only while the search screen is open.
+    searchCancelBtn: "Cance[l]",
     noResultsMessage: "No apps found.",
     topResultTitle: "Top resul[t]",
     nimtrisEntry: "Nimtris Runs on Nimiq.*",
