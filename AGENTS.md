@@ -16,7 +16,7 @@ Common mistakes, gotchas, and confusion points in this project. If something sur
 ## Tooling & commands
 
 - Use `pnpm` for dependencies and scripts.
-- `dotenv` scripts (`pnpm release:browserstack:apk`, …) swallow flags passed after them: `pnpm release:browserstack:apk --apk x` silently drops `--apk`. Run `pnpm exec dotenv -- node scripts/<script> --flag` instead.
+- `dotenv <command>` in a `package.json` script swallows flags passed to the script (`pnpm release:browserstack --flag` silently drops `--flag`). Write `dotenv -- <command>`, or run `pnpm exec dotenv -- node scripts/<script> --flag`.
 - Run `pnpm lint` and `pnpm typecheck` after finishing a change, before reporting done.
 - Don't touch `*.po` files — auto-generated. Update via `pnpm i18n:extract`.
 - Never self-close `<textarea>` in Vue templates. `pnpm i18n:extract` parses templates as HTML, reads everything after `<textarea />` as its text, and silently drops every later `$t` string in that file. Write `<textarea ...></textarea>` inside an `eslint-disable vue/html-self-closing` block (see `LiveChat.vue`).

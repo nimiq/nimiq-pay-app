@@ -271,8 +271,7 @@ output.pay = {
     enterManuallyBtn: "Enter manually",
     // The manual entry text box exposes no text, label or hint: tap it below this title.
     manualTitle: "Enter payment request",
-    // Shown under the text box for text that is no URL at all (useStringParser.ts). Builds before
-    // ota-v2.22.1 append the typed text ("Invalid URL: <text>"), and the iOS job tests a release.
+    // Shown under the text box for text that is no URL at all (useStringParser.ts).
     invalidUrlError: "Invalid URL.*",
     // Live summary of a parsed request: "<merchant, message or Payment Request> - <fiat>".
     requestSummary: "Payment Request - .*",
