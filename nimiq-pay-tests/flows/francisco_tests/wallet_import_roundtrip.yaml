@@ -40,14 +40,11 @@ tags:
     timeout: 10000
 
 # An empty wallet logs out without the backup warning.
-- runFlow: ../../subflows/open_menu.yaml
-- extendedWaitUntil:
-    visible: ${output.navigation.logoutBtn}
-    timeout: 5000
-- tapOn: ${output.navigation.logoutBtn}
-- extendedWaitUntil:
-    visible: ${output.logout.title}
-    timeout: 5000
+- runFlow:
+    file: ../../subflows/open_menu_row.yaml
+    env:
+      ROW: ${output.navigation.logoutBtn}
+      OPENED: ${output.logout.title}
 - tapOn: ${output.logout.confirmBtn}
 - extendedWaitUntil:
     visible: ${output.launchScreen.loginBtn}

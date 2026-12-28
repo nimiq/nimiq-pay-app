@@ -3,7 +3,6 @@ name: "Group: security"
 
 tags:
   - franciscoGroup
-  - quarantine
 
 ---
 # One session and one wallet for the PIN and re-lock flows (subflows/start_wallet.yaml).

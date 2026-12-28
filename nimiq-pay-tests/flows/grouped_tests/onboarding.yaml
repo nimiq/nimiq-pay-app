@@ -3,7 +3,6 @@ name: "Group: onboarding"
 
 tags:
   - franciscoGroup
-  - quarantine
 
 ---
 # One BrowserStack session for the flows that start from a clean install: each still wipes the

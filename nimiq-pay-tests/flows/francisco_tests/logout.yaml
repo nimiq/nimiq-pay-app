@@ -8,14 +8,13 @@ tags:
 
 - runFlow: ../../subflows/start_wallet.yaml
 
-- runFlow: ../../subflows/open_menu.yaml
-- extendedWaitUntil:
-    visible: ${output.navigation.logoutBtn}
-    timeout: 5000
-- tapOn: ${output.navigation.logoutBtn}
+- runFlow:
+    file: ../../subflows/open_menu_row.yaml
+    env:
+      ROW: ${output.navigation.logoutBtn}
+      OPENED: ${output.logout.title}
 - waitForAnimationToEnd
 
-- assertVisible: ${output.logout.title}
 - assertVisible:
     text: ${output.logout.instructions}
 - assertVisible: ${output.logout.confirmBtn}

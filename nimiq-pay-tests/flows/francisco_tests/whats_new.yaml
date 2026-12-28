@@ -8,21 +8,13 @@ tags:
 
 - runFlow: ../../subflows/start_wallet.yaml
 
-- runFlow: ../../subflows/open_menu.yaml
-- extendedWaitUntil:
-    visible: ${output.navigation.whatsNewBtn}
-    timeout: 5000
-# The title can't prove the tap worked: the menu row has the same text. A version header is only
-# in the changelog. On the iOS simulator this tap was dropped once with the menu at rest.
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          text: ${output.navigation.whatsNewBtn}
-          optional: true
-      - extendedWaitUntil:
-          visible: ${output.whatsNew.versionHeader}
-          timeout: 5000
+# The title can't prove the row opened: the row has the same text. A version header is only in the
+# changelog.
+- runFlow:
+    file: ../../subflows/open_menu_row.yaml
+    env:
+      ROW: ${output.navigation.whatsNewBtn}
+      OPENED: ${output.whatsNew.versionHeader}
 - waitForAnimationToEnd
 - assertVisible: ${output.whatsNew.title}
 - assertNotVisible:

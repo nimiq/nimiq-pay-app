@@ -8,13 +8,12 @@ tags:
 
 - runFlow: ../../subflows/start_wallet.yaml
 
-- runFlow: ../../subflows/open_menu.yaml
-- extendedWaitUntil:
-    visible: ${output.navigation.backupAccountBtn}
-    timeout: 5000
-- tapOn: ${output.navigation.backupAccountBtn}
+- runFlow:
+    file: ../../subflows/open_menu_row.yaml
+    env:
+      ROW: ${output.navigation.backupAccountBtn}
+      OPENED: ${output.backup.introTitle}
 
-- assertVisible: ${output.backup.introTitle}
 - assertVisible: ${output.backup.introDescription}
 - assertVisible: ${output.backup.noOneCanSeeBtn}
 - tapOn: ${output.backup.noOneCanSeeBtn}

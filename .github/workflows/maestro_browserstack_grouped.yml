@@ -43,14 +43,17 @@ jobs:
 
       - name: List the groups
         id: groups
-        # The wallet group goes first: its Android job is then done before its iOS job gets a turn.
+        # Jobs start in this order, 4 at a time. The wallet group goes first: its iOS job is then done
+        # before its Android job gets a turn. The rest go by number of flows, so no long group is left
+        # running alone at the end.
         run: |
           cd nimiq-pay-tests/flows/grouped_tests
           has_tag() { grep -qE "^[[:space:]]*-[[:space:]]*$1[[:space:]]*$" "$2" && echo true || echo false; }
           groups="$(for file in *.yaml; do
             jq -nc --arg name "${file%.yaml}" --argjson wallet "$(has_tag needsTestnetWallet "$file")" \
-              --argjson quarantine "$(has_tag quarantine "$file")" '$ARGS.named'
-          done | jq -sc 'sort_by(.wallet | not)')"
+              --argjson quarantine "$(has_tag quarantine "$file")" \
+              --argjson flows "$(grep -vE '^[[:space:]]*#' "$file" | grep -c francisco_tests/)" '$ARGS.named'
+          done | jq -sc 'sort_by((.wallet | not), -.flows)')"
           if [[ "$(jq 'map(select(.wallet)) | length' <<< "$groups")" -gt 1 ]]; then
             echo "::error::Only one group can use the shared testnet wallet: GitHub cancels a third job waiting for the same concurrency group"
             exit 1
@@ -107,7 +110,8 @@ jobs:
       # The BrowserStack plan has 5 parallel sessions for the whole team. This leaves one free.
       max-parallel: 4
       matrix:
-        platform: [android, ios]
+        # iOS first: its groups take longer.
+        platform: [ios, android]
         group: ${{ fromJSON(needs.prepare.outputs.groups) }}
         include:
           - platform: android

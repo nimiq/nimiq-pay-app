@@ -4,14 +4,11 @@ appId: ${APP_ID}
 # output.recoveryWords. Leaves the app on the "Write down these words" screen.
 - runScript: ../pageObjects/android/mainFlowsAndroid.page.js
 
-- runFlow: open_menu.yaml
-- extendedWaitUntil:
-    visible: ${output.navigation.backupAccountBtn}
-    timeout: 5000
-- tapOn: ${output.navigation.backupAccountBtn}
-- extendedWaitUntil:
-    visible: ${output.backup.noOneCanSeeBtn}
-    timeout: 10000
+- runFlow:
+    file: open_menu_row.yaml
+    env:
+      ROW: ${output.navigation.backupAccountBtn}
+      OPENED: ${output.backup.noOneCanSeeBtn}
 - tapOn: ${output.backup.noOneCanSeeBtn}
 - extendedWaitUntil:
     visible: ${output.backup.showWordsTitle}
