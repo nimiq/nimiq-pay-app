@@ -3,7 +3,6 @@ name: Security change PIN errors
 
 tags:
   - franciscoTest
-  - quarantine
 
 env:
   # Two different 4-digit PINs, both other than ${PIN}.

@@ -4,7 +4,6 @@ name: "Group: testnet wallet"
 tags:
   - franciscoGroup
   - quarantine
-  # CI skips it until the MAESTRO_TESTNET_WALLET_WORDS secret is set.
   - needsTestnetWallet
 
 ---

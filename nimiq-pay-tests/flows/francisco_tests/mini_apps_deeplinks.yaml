@@ -3,7 +3,6 @@ name: Mini Apps deep links
 
 tags:
   - franciscoTest
-  - quarantine
 
 env:
   # Not in the curated list (nimiq/awesome), so the first link to it shows the warning.
@@ -23,18 +22,17 @@ env:
 
 - runFlow: ../../subflows/start_wallet.yaml
 
-# Trust needs the curated list, which a new install fetches from the network: wait for it in
-# Discover first.
-- tapOn: ${output.navigation.miniAppsBtn}
-# Below the fold since the Mini Apps competition banner (Nov 2026): scroll to it. Scrolling
-# also waits for the list.
-- scrollUntilVisible:
-    element: ${output.miniApps.nimtrisEntry}
-    timeout: 30000
-- tapOn: ${output.miniApps.closeBtn}
+# Trust needs the curated list, which a new install fetches from the network: wait for it in the
+# catalog first.
+- runFlow:
+    file: ../../subflows/open_mini_apps.yaml
+    env:
+      ENTRY: ${output.miniApps.catalogEntry}
+      OPENED: ${output.miniApps.discoverTab}
 - extendedWaitUntil:
-    notVisible: ${output.miniApps.discoverTitle}
-    timeout: 10000
+    visible: ${output.miniApps.rankedTitle}
+    timeout: 30000
+- runFlow: ../../subflows/close_mini_apps.yaml
 
 # "Don't open" opens nothing.
 - openLink: ${UNTRUSTED_LINK}

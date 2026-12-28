@@ -12,6 +12,5 @@ tags:
 - runFlow: ../francisco_tests/import_wrong_words.yaml
 - runFlow: ../francisco_tests/onboarding_pin_errors.yaml
 - runFlow: ../francisco_tests/create_account_and_return_to_account.yaml
-- runFlow: ../francisco_tests/create_new_account_with_pageObject.yaml
 - evalScript: ${output.sharedWallet = true}
 - runFlow: ../francisco_tests/testnet_new_wallet.yaml

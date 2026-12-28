@@ -2,7 +2,6 @@ appId: ${APP_ID}
 
 tags:
   - franciscoTest
-  - quarantine
 
 ---
 # Opens the support Live Chat from the menu, checks its empty state, cancels End Chat and

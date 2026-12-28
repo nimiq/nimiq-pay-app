@@ -283,7 +283,7 @@ output.pay = {
 
 output.backup = {
     introTitle: 'There is no "Forgot password"',
-    introDescription: "Create a backup. It's the only way to recover your account.",
+    introDescription: "Create a backup. It's the only way to recover your account.*",
     noOneCanSeeBtn: "No one can see me",
     showWordsTitle: "Write down these words",
     continueBtn: "Continue",
@@ -357,39 +357,44 @@ output.cryptocityPoints = {
 };
 
 output.miniApps = {
-    discoverTitle: "Discover",
-    // On Android the searchbar exposes neither text nor an accessible label to Maestro (the
-    // real <input> sits in Ionic's shadow DOM), so it is targeted by the id on its host
-    // element, which Android WebView maps to a resource-id. iOS exposes no HTML ids but
-    // labels the input "search text" (see tap_mini_apps_search.yaml).
-    searchInputId: "mini-apps-search",
-    searchInputIos: "search text",
-    closeBtn: "close modal",
-    matchingAppsTitle: "Matching Apps",
-    noResultsMessage: "No apps found.",
-    // Shown only when not searching and something was opened before. Its rows delete with a
-    // slow swipe to the left (SwipeToDeleteRow.vue); a default-speed swipe snaps back.
-    recentlyViewedTitle: "Recently Viewed",
-    // Type filter renders role="radio" buttons whose label is uppercased by CSS, so anchor
-    // the patterns to avoid also matching app rows ("Runs on EVM") or names ("EVM Mini Wallet").
-    filterAllBtn: "^ALL$",
+    // One letter in a class keeps a recovery-phrase word out (see transaction.messageLabel).
+    // My Apps, the page next to home. The footer button switches between the two (TheHomeFooter.vue).
+    catalogEntry: "Mini App Catalo[g] Add apps.*",
+    searchBtn: "Search",
+    // Catalog sheet (MiniAppsModal.vue)
+    discoverTab: "Discover",
+    otherTab: "Othe[r]",
+    otherTitle: "Othe[r] apps",
+    // First section of Discover, rendered once the list has loaded from the network.
+    rankedTitle: "Top picks|Trending now",
+    filterBtn: "Filter",
+    // role="radio" buttons whose label is uppercased by CSS.
     filterNimiqBtn: "^NIMIQ$",
     filterEvmBtn: "^EVM$",
-    // Row renders name + description, so the entry must be matched by prefix.
-    nimtrisEntry: "Nimtris.*",
-    evmMiniWalletEntry: "EVM Mini Wallet.*",
-    // Anchored past the app name on purpose: the soft keyboard's suggestion strip also
-    // exposes a clickable "Cinima" chip, so a looser pattern taps the suggestion instead
-    // of the row and the Mini App never opens.
-    cinimaEntry: "^Cinima Runs on Nimiq.*",
-    // Anchored so it matches only the native Mini App browser, not the list row
-    // ("Cinima Runs on Nimiq Cinima ..."). Cinima asks for fullscreen at load when the host
-    // offers it within 2 s (2.21.0+, #12); the browser then hides its title and shows its own
-    // "Exit fullscreen" button, so either can appear.
+    // Every row of the list says which chain its app runs on.
+    nimiqEntry: ".* Runs on Nimiq .*",
+    evmEntry: ".* Runs on EVM .*",
+    // Ionic labels the search input itself: a hint on Android, a label on iOS.
+    searchInput: "search text",
+    noResultsMessage: "No apps found.",
+    topResultTitle: "Top resul[t]",
+    nimtrisEntry: "Nimtris Runs on Nimiq.*",
+    // A tap on a row shows the app's details; this button next to it opens the app.
+    openCinimaBtn: "Open Cinima",
+    // On the search screen while the box is empty, once a Mini App was opened.
+    recentlyOpenedTitle: "Recently opened",
+    clearBtn: "Clear",
+    // Cinima asks for fullscreen at load when the host offers it within 2 s (2.21.0+, #12); the
+    // browser then hides its title and shows its own "Exit fullscreen" button, so either can appear.
+    // Only for deep links: apps opened by a tap first show a launch screen with the same title.
     cinimaAppTitle: "^(Cinima|Exit fullscreen)$",
     // Native Mini App browser (capacitor-inappbrowser). Android labels its X "Close Button";
     // iOS shows an xmark bar button, which VoiceOver names "Close".
     browserCloseBtn: "Close Button|Close",
+    browserOpen: "Close Button|Close|Exit fullscreen",
+    // The launch screen of a slow app (MiniAppLaunchSplash.vue) adds this after 4 s, with a "Close"
+    // that cancels the launch and matches browserCloseBtn.
+    slowLaunchMessage: "Taking longer than usua[l]",
     // Anti-scam sheet for deep links to URLs that are neither curated nor recently viewed
     // (MiniAppWarningModal.vue).
     warningTitle: "Open this mini app\\?",

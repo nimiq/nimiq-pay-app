@@ -37,12 +37,13 @@ tags:
       text: ${output.withdraw.amount25Value}
       below: ${output.withdraw.title}
     timeout: 5000
-# All, in NIM, is the whole balance (decimals allowed: home rounds them away).
+# All, in NIM, is the whole balance with its decimals. Home rounds it to the nearest NIM: 13 there
+# is anything from 12.5 to 13.49999.
 - tapOn: ${output.withdraw.enterInNimBtn}
 - tapOn: ${output.withdraw.allBtn}
 - extendedWaitUntil:
     visible:
-      text: ${output.balanceDigits + '(\\.[0-9]+)?'}
+      text: ${output.balanceDigits + '(\\.[0-4][0-9]*)?|' + (output.balanceDigits - 1) + '\\.[5-9][0-9]*'}
       below: ${output.withdraw.title}
     timeout: 5000
 - assertNotVisible: ${output.withdraw.insufficientFunds}

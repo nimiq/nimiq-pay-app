@@ -3,7 +3,6 @@ name: Mini App reopen after unlock
 
 tags:
   - franciscoTest
-  - quarantine
   # The iOS job skips it for the same reason as security_relock_background: on BrowserStack the
   # release .ipa reloaded its page on any background right after onboarding.
   - androidOnly

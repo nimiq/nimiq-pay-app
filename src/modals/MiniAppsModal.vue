@@ -803,7 +803,6 @@ function toggleFromMenu(listing: Listing, source: Source) {
             <div v-show="searching || savedOnly" :class="{ 'search-top': searching && !savedOnly }">
               <div class="flex gap-3 items-center">
                 <IonSearchbar
-                  id="mini-apps-search"
                   ref="searchbar"
                   v-model="searchQuery"
                   :placeholder="savedOnly ? $t('Search my apps') : $t('Search or enter App URL')"

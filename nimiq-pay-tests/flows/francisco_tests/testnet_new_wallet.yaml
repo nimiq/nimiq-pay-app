@@ -3,7 +3,6 @@ name: Testnet new wallet
 
 tags:
   - franciscoTest
-  - quarantine
 
 ---
 # Scope: a new wallet switched to testnet in the dev modal shows the TESTNET badge, the empty

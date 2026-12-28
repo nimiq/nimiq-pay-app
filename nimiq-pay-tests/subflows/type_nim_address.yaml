@@ -7,20 +7,29 @@ appId: ${APP_ID}
 # one (AddressInput.vue handleKeydown).
 - runScript: ../pageObjects/android/mainFlowsAndroid.page.js
 
-- evalScript: ${output.addressGroups = output.typeAddress.match(/.{4}/g); output.typedGroups = 0}
+- evalScript: ${output.addressGroups = output.typeAddress.match(/.{4}/g)}
 # The first input needs a tap; a full group then moves focus to the next one (AddressInput.vue),
-# which saves a tap per group.
-- runFlow:
-    when:
-      platform: Android
+# which saves a tap per group. On iOS that tap did nothing once and all nine inputs stayed empty
+# (run 49520694979), so it is retried until the first group shows.
+- retry:
+    maxRetries: 2
     commands:
-      - tapOn:
-          id: "0"
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn: ${output.withdraw.addressSegmentLabel + '0'}
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - tapOn:
+                id: "0"
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - tapOn: ${output.withdraw.addressSegmentLabel + '0'}
+      - inputText: ${output.addressGroups[0]}
+      - extendedWaitUntil:
+          visible: ${output.addressGroups[0]}
+          timeout: 5000
+- evalScript: ${output.typedGroups = 1}
 - repeat:
     while:
       true: ${output.typedGroups < output.addressGroups.length}

@@ -3,7 +3,6 @@ name: What's New card
 
 tags:
   - franciscoTest
-  - quarantine
 
 ---
 # Scope: a new wallet's home shows the What's New card. Tapping it opens the changelog, after

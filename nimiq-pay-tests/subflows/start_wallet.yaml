@@ -16,7 +16,7 @@ appId: ${APP_ID}
       - runFlow: require_pin.yaml
       - runScript: ../pageObjects/android/mainFlowsAndroid.page.js
       - launchApp
-      # A cold start to the PIN screen takes ~10 s on slow devices (returning_to_dashboard.yaml).
+      # A cold start to the PIN screen takes ~10 s on slow devices.
       - extendedWaitUntil:
           visible: ${output.onboarding.enterPinTitle + '|' + output.home.payTitle}
           timeout: 45000
@@ -27,7 +27,7 @@ appId: ${APP_ID}
             # Typed while the PIN screen still settles, the first digit was lost once (Pixel_8).
             - waitForAnimationToEnd
             - inputText: ${PIN}
-      # The first unlock after creating a wallet took up to 24.6 s (returning_to_dashboard.yaml).
+      # The first unlock after creating a wallet took up to 24.6 s.
       - extendedWaitUntil:
           visible: ${output.home.payTitle}
           timeout: 45000

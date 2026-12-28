@@ -3,7 +3,6 @@ name: Settings threshold currency
 
 tags:
   - franciscoTest
-  - quarantine
 
 env:
   # Default threshold (app.ts), the one saved, and an edit that is dismissed without saving.

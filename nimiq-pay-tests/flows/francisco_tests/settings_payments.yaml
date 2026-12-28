@@ -3,7 +3,6 @@ name: Settings payments
 
 tags:
   - franciscoTest
-  - quarantine
 
 env:
   # The testnet faucet (as in withdraw_nim_validation), only saved as an address: nothing is sent.
@@ -112,12 +111,17 @@ env:
 - extendedWaitUntil:
     visible: ${output.withdraw.deleteConfirmHint}
     timeout: 10000
-- tapOn:
-    text: ${output.withdraw.deleteConfirmBtn}
-    below: ${output.withdraw.deleteConfirmHint}
-- extendedWaitUntil:
-    visible: ${output.withdraw.noSavedAddresses}
-    timeout: 10000
+# iOS can drop this tap while the sheet is still opening (run 49520694979).
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.withdraw.deleteConfirmBtn}
+          below: ${output.withdraw.deleteConfirmHint}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.withdraw.noSavedAddresses}
+          timeout: 5000
 - assertNotVisible: ${FAUCET_ADDRESS.substring(32)}
 - tapOn: ${output.navigation.backBtn}
 - extendedWaitUntil:

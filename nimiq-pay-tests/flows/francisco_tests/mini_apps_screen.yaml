@@ -1,34 +1,48 @@
 appId: ${APP_ID}
+name: Mini Apps screen
 
 tags:
   - franciscoTest
 
 ---
+# Scope: the Mini App Catalog opens from My Apps on Discover and lists apps from the network. In a
+# category, the type filter keeps only EVM or only Nimiq apps. Back closes the catalog.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
 - runFlow: ../../subflows/start_wallet.yaml
 
-- assertVisible: ${output.navigation.miniAppsBtn}
-- tapOn: ${output.navigation.miniAppsBtn}
-- waitForAnimationToEnd
-
-- assertVisible: ${output.miniApps.discoverTitle}
 - runFlow:
-    when:
-      platform: Android
-    commands:
-      - assertVisible:
-          id: ${output.miniApps.searchInputId}
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - assertVisible: ${output.miniApps.searchInputIos}
-- assertVisible: ${output.miniApps.closeBtn}
+    file: ../../subflows/open_mini_apps.yaml
+    env:
+      ENTRY: ${output.miniApps.catalogEntry}
+      OPENED: ${output.miniApps.discoverTab}
+- extendedWaitUntil:
+    visible: ${output.miniApps.rankedTitle}
+    timeout: 30000
 
-- tapOn: ${output.miniApps.closeBtn}
+# Other is the category with apps of both types.
+- tapOn: ${output.miniApps.otherTab}
+- extendedWaitUntil:
+    visible: ${output.miniApps.otherTitle}
+    timeout: 5000
 - waitForAnimationToEnd
-- assertNotVisible: ${output.miniApps.discoverTitle}
-- assertVisible: ${output.home.payTitle}
+- scrollUntilVisible:
+    element: ${output.miniApps.filterBtn}
+    centerElement: true
+    timeout: 60000
+- tapOn: ${output.miniApps.filterBtn}
+- tapOn: ${output.miniApps.filterEvmBtn}
+- extendedWaitUntil:
+    visible: ${output.miniApps.evmEntry}
+    timeout: 5000
+- assertNotVisible: ${output.miniApps.nimiqEntry}
+- tapOn: ${output.miniApps.filterNimiqBtn}
+- extendedWaitUntil:
+    visible: ${output.miniApps.nimiqEntry}
+    timeout: 5000
+- assertNotVisible: ${output.miniApps.evmEntry}
+
+- runFlow: ../../subflows/close_mini_apps.yaml
+- assertVisible: ${output.navigation.topUpBtn}
 
 - stopApp
