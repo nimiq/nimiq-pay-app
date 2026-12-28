@@ -285,6 +285,7 @@ vi.mock('@/stores/nimiq-network', () => {
     createHistoryClient: state.createHistoryClient,
     client: computed(() => state.client),
     height: computed(() => state.height),
+    lastMacroBlockHeight: computed(() => state.height),
     headTimestamp: computed(() => state.headTimestamp),
     networkName: computed(() => state.networkName),
     consensus: computed(() => state.consensus),
@@ -963,8 +964,27 @@ describe('useRemoteSigner', () => {
       expect(store.remoteAddress?.toUserFriendlyAddress()).toBe(creation.recipient)
     }
     else {
-      await expect(activation).rejects.toThrow('stale context after metadata')
+      await expect(activation).rejects.toThrow('stale signer revision after metadata')
     }
+  })
+
+  it.each([
+    ['metadata', () => state.getRemoteSigner],
+    ['account', () => state.client.getAccount],
+  ])('reports a wallet change during the %s lookup as a stale wallet context', async (stage, getLookup) => {
+    const creation = createHtlcCreation({ state: 'included' })
+    mockAddressSpecificSignerMetadata(creation)
+    const lookup = getLookup()
+    const answer = lookup.getMockImplementation()!
+    lookup.mockImplementation((...args: any[]) => {
+      state.networkName = 'mainalbatross'
+      return (answer as any)(...args)
+    })
+    const { useRemoteSigner } = await import('./remote-signer')
+
+    await expect(useRemoteSigner().activateRemoteSignerFromTransaction(creation as any))
+      .rejects
+      .toThrow(`stale wallet context after ${stage}`)
   })
 
   it('retains the included barrier when signer state changes during account lookup', async () => {

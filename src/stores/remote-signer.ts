@@ -695,8 +695,15 @@ export const useRemoteSigner = defineStore('remote-signer', () => {
     expectedSignerRevision = getSignerWriteRevision(),
   ) {
     const context = expectedContext ?? getWalletContext()
-    if (!context || !isWalletContextCurrent(context) || getSignerWriteRevision() !== expectedSignerRevision)
-      throw new Error('Cannot activate remote signer from invalid HTLC transaction: stale context before metadata')
+    if (!context)
+      throw new Error('Cannot activate remote signer from invalid HTLC transaction: stale wallet context before metadata')
+    const assertCurrent = (stage: string) => {
+      if (!isWalletContextCurrent(context))
+        throw new Error(`Cannot activate remote signer from invalid HTLC transaction: stale wallet context ${stage}`)
+      if (getSignerWriteRevision() !== expectedSignerRevision)
+        throw new Error(`Cannot activate remote signer from invalid HTLC transaction: stale signer revision ${stage}`)
+    }
+    assertCurrent('before metadata')
 
     let address: Address
     try {
@@ -706,15 +713,13 @@ export const useRemoteSigner = defineStore('remote-signer', () => {
       throw new Error('Cannot activate remote signer from invalid HTLC transaction: invalid recipient')
     }
     const result = await resolveAddressSpecificSignerMetadata(address, context, { knownCreation: transaction })
-    if (!isWalletContextCurrent(context) || getSignerWriteRevision() !== expectedSignerRevision)
-      throw new Error('Cannot activate remote signer from invalid HTLC transaction: stale context after metadata')
+    assertCurrent('after metadata')
 
     const account = await promiseWithTimeout(
       context.client.getAccount(transaction.recipient),
       DISCOVER_TIMEOUT_MS,
     )
-    if (!isWalletContextCurrent(context) || getSignerWriteRevision() !== expectedSignerRevision)
-      throw new Error('Cannot activate remote signer from invalid HTLC transaction: stale context after account')
+    assertCurrent('after account')
     // Drained creations need no activation metadata, which may already be unavailable in the cosigner.
     // A drained HTLC that later receives NIM is a basic account nobody can spend from.
     if (transaction.state === 'confirmed' && transaction.executionResult !== false
@@ -723,8 +728,7 @@ export const useRemoteSigner = defineStore('remote-signer', () => {
       // HTLCs are spent in parts and only their creation funds them, so drained means the spends cover its value.
       // Failed spends still pay the fee; spends without an execution result count as nothing.
       const history = await getAllTransactionsForAddress(address)
-      if (!isWalletContextCurrent(context) || getSignerWriteRevision() !== expectedSignerRevision)
-        throw new Error('Cannot activate remote signer from invalid HTLC transaction: stale context after history')
+      assertCurrent('after history')
       const spent = history.transactions
         .filter(entry => entry.sender === transaction.recipient && entry.executionResult !== undefined)
         .reduce((sum, entry) => sum + entry.fee + (entry.executionResult ? entry.value : 0), 0)

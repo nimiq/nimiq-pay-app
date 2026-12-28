@@ -3,7 +3,7 @@ import './__tests__/setup'
 import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
-import { trackSwapStep } from '@/lib/analytics'
+import { trackHtlcCreationCheck, trackSwapStep } from '@/lib/analytics'
 import { HTLC_CHECK_HOLD_STARTED_KV_KEY, HTLC_HISTORY_CHECKED_KV_KEY } from '@/lib/sql-queries'
 import { Transfer } from '@/types/transactions'
 import { createAddress, remoteSignerFixture, resetSyncState, state, stubNimiqGlobal } from './__tests__/setup'
@@ -15,6 +15,7 @@ describe('useSyncHtlc', () => {
     stubNimiqGlobal()
     resetSyncState()
     vi.mocked(trackSwapStep).mockClear()
+    vi.mocked(trackHtlcCreationCheck).mockClear()
   })
 
   afterEach(() => {
@@ -1948,7 +1949,76 @@ describe('useSyncHtlc', () => {
       useSyncState().pendingHtlcCreationTransactions.push({ transactionHash: 'h1' } as any)
       await useSyncHtlc().checkHtlcState()
       expect(state.isHtlcActive).toBe(false)
-      expect(state.logger.error).toHaveBeenCalledWith('Error checking pending HTLC transactions', expect.any(Error))
+      expect(state.logger.error).toHaveBeenCalledWith('Error checking pending HTLC transactions', expect.any(Error), { hash: 'h1' })
+    })
+
+    const afterValidityWindow = 10_000
+    const found = (transaction: Record<string, unknown>) => () => {
+      state.client.getTransaction.mockResolvedValue({ transactionHash: 'h1', recipient: 'NQ22 CHILD', ...transaction } as any)
+    }
+    const notFound = (lastMacroBlockHeight: number, history?: () => void) => () => {
+      state.client.getTransaction.mockRejectedValue(new Error('Transaction not found'))
+      state.lastMacroBlockHeight = lastMacroBlockHeight
+      history?.()
+    }
+    it.each<[string, Record<string, unknown>, () => void]>([
+      ['sending_tx', {}, () => state.isSendingTx = true],
+      ['no_consensus', {}, () => state.consensus = 'syncing'],
+      ['not_found', {}, notFound(150)],
+      ['no_recipient', { recipient: undefined }, notFound(afterValidityWindow)],
+      ['not_in_history', { state: 'included' }, notFound(150)],
+      ['history_error', {}, notFound(afterValidityWindow, () => state.findTransactionInHistory.mockRejectedValue(new Error('History unavailable')))],
+      ['expired', {}, notFound(afterValidityWindow)],
+      ['unconfirmed', {}, found({ state: 'pending' })],
+      ['included', {}, found({ state: 'included' })],
+      ['confirmed', {}, found({ state: 'confirmed' })],
+      ['failed', {}, found({ state: 'invalidated' })],
+    ])('reports a pending creation check that ends as %s once', async (outcome, pending, arrange) => {
+      state.height = 200
+      arrange()
+      const creation = { transactionHash: 'h1', state: 'pending', recipient: 'NQ22 CHILD', validityStartHeight: 100, ...pending }
+      const { useSyncHtlc } = await import('./htlc')
+      const { useSyncState } = await import('./state')
+      const sync = useSyncState()
+
+      for (let run = 0; run < 2; run++) {
+        sync.pendingHtlcCreationTransactions = [{ ...creation } as any]
+        await useSyncHtlc().checkHtlcState()
+      }
+
+      expect(trackHtlcCreationCheck).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+        outcome,
+        tx_hash: 'h1',
+        local_height: 200,
+        last_macro_block_height: state.lastMacroBlockHeight,
+      }))
+    })
+
+    it('reports a failed activation with its transaction hash', async () => {
+      found({ state: 'included' })()
+      const error = new Error('stale signer revision after account')
+      state.activateRemoteSignerFromTransaction.mockRejectedValue(error)
+      const { useSyncHtlc } = await import('./htlc')
+      const { useSyncState } = await import('./state')
+      useSyncState().pendingHtlcCreationTransactions.push({ transactionHash: 'h1', state: 'pending', recipient: 'NQ22 CHILD' } as any)
+
+      await useSyncHtlc().checkHtlcState()
+
+      expect(state.logger.error).toHaveBeenCalledWith('Error activating pending HTLC transaction', error, { hash: 'h1' })
+      expect(trackHtlcCreationCheck).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ outcome: 'activation_error', tx_hash: 'h1', state: 'included' }))
+    })
+
+    it.each(['pending', 'invalidated'])('reports a rollback that cannot finish for a creation that is %s', async (status) => {
+      found({ state: status, senderType: 'htlc' })()
+      state.remoteAddress = createAddress('NQ22 CHILD')
+      state.deactivateRemoteSigner.mockResolvedValue(false)
+      const { useSyncHtlc } = await import('./htlc')
+      const { useSyncState } = await import('./state')
+      useSyncState().pendingHtlcCreationTransactions.push({ transactionHash: 'h1', state: 'included', recipient: 'NQ22 CHILD' } as any)
+
+      await useSyncHtlc().checkHtlcState()
+
+      expect(trackHtlcCreationCheck).toHaveBeenLastCalledWith(expect.objectContaining({ outcome: 'rollback_incomplete', tx_hash: 'h1' }))
     })
 
     it('marks isHtlcActive false when balance is 0 or window not active', async () => {

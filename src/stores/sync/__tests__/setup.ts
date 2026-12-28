@@ -414,6 +414,7 @@ vi.mock('@/lib', () => ({
 vi.mock('@/lib/analytics', () => ({
   trackTopUpReceived: vi.fn(),
   trackFundsBlocked: vi.fn(),
+  trackHtlcCreationCheck: vi.fn(),
   trackSyncSlow: vi.fn(),
   trackStrayHtlcRecovery: vi.fn(),
   trackSwapStep: vi.fn(),
