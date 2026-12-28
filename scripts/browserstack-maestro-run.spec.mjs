@@ -269,13 +269,13 @@ ${ASSERTION_LOG}`
     expect(verdict).toMatchObject({ diagnosis: 'APP_BUG', disposition: 'NO_RETRY' })
   })
 
-  it('retries when the app was sent to the iOS Home Screen, unless it crashed', () => {
+  it('names the iOS Home Screen but never retries it: an unreported crash ends there too', () => {
     const homeScreen = [{
       command: { runFlowCommand: {} },
       metadata: { status: 'FAILED', error: { message: 'Assertion is false: "About" is visible', hierarchyRoot: { attributes: {}, children: [{ attributes: { 'resource-id': 'Home screen icons' } }] } } },
     }]
 
-    expect(diagnoseTestcase({ session: {}, testcase: FAILED_TESTCASE, commands: homeScreen })).toMatchObject({ diagnosis: 'INFRA', disposition: 'RETRYABLE' })
+    expect(diagnoseTestcase({ session: {}, testcase: FAILED_TESTCASE, commands: homeScreen })).toEqual({ diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED', signal: 'The iOS Home Screen was showing, not the app' })
     expect(diagnoseTestcase({ session: {}, testcase: { ...FAILED_TESTCASE, crash_logs_count: '1' }, commands: homeScreen })).toMatchObject({ diagnosis: 'APP_BUG', disposition: 'NO_RETRY' })
   })
 
@@ -394,7 +394,7 @@ describe('findFailingStep', () => {
     // Maestro 2.6.1, iOS run 49520694979, with a retry that failed twice.
     const line = (step, status) => `12:22:11.267 [ INFO] maestro.cli.runner.TestSuiteInteractor.runFlow$lambda$21$lambda$6: ${step} ${status}`
     const log = [
-      line('Run ../francisco_tests/settings_payments.yaml', 'RUNNING'),
+      line('Run ../francisco_tests/settings_payments.yaml when Platform is IOS', 'RUNNING'),
       line('Run ../../subflows/open_menu.yaml', 'RUNNING'),
       line('Retry 2 times', 'RUNNING'),
       line('Tap on (Optional) "Open menu"', 'RUNNING'),
@@ -405,7 +405,7 @@ describe('findFailingStep', () => {
       line('Assert that "Settings" is visible', 'FAILED'),
       line('Retry 2 times', 'FAILED'),
       line('Run ../../subflows/open_menu.yaml', 'FAILED'),
-      line('Run ../francisco_tests/settings_payments.yaml', 'FAILED'),
+      line('Run ../francisco_tests/settings_payments.yaml when Platform is IOS', 'FAILED'),
     ].join('\n')
 
     expect(findFailingStep(log)).toBe('settings_payments: Assert that "Settings" is visible')
@@ -672,8 +672,7 @@ describe('collectEvidence', () => {
       contentType: 'application/json',
       body: JSON.stringify([{ command: { inputTextCommand: { text: 'absurd' } }, metadata: { status: 'FAILED', error: { message: 'UNAVAILABLE', cause: { message: 'Command failed (host:transport:R52W807J1TZ): device \'R52W807J1TZ\' not found' } } } }]),
     },
-    // The 0xE9 byte is not UTF-8; masking must leave it alone.
-    'https://api.browserstack.com/logcat': { key: 'device_log', contentType: 'text/plain', body: Buffer.concat([Buffer.from('10-08 13:19:12.380 I/IME( 812): commit text=ability '), Buffer.from([0xE9])]) },
+    'https://api.browserstack.com/logcat': { key: 'device_log', contentType: 'text/plain', body: `10-08 13:19:12.380 I/IME( 812): commit text=ability` },
     'https://api.browserstack.com/network': { key: 'network_log', contentType: 'application/gzip', body: zlib.gzipSync('request text=abuse') },
     // A screenshot zip can show the words on screen, but images cannot be masked; recognised by
     // content even when served as octet-stream.
@@ -681,7 +680,7 @@ describe('collectEvidence', () => {
   }
   const ALL_ARTIFACTS_TESTCASE = { ...FAILED_TESTCASE, ...Object.fromEntries(Object.entries(ARTIFACTS).map(([url, { key }]) => [key, url])) }
 
-  it('writes no secret word to the evidence or the failing step, and keeps no screenshots', async () => {
+  it('writes no secret word to the evidence or the failing step, and keeps only Maestro\'s own text', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'maestro-evidence-'))
     try {
       const downloaded = []
@@ -692,15 +691,13 @@ describe('collectEvidence', () => {
 
       const result = await collectEvidence(download, { session: { id: 's1', status: 'failed' }, testcase: ALL_ARTIFACTS_TESTCASE, appId: 'com.nimiq.pay.debug', bundleId: 'com.nimiq.pay.debug', secrets: [SECRET_PHRASE] }, directory)
 
-      for (const file of ['maestro_log.txt', 'maestro_commands.json', 'device_log.txt', 'network_log.bin', 'evidence.json']) {
+      expect(fs.readdirSync(directory).sort()).toEqual(['evidence.json', 'maestro_commands.json', 'maestro_log.txt'])
+      for (const file of fs.readdirSync(directory)) {
         expect(fs.readFileSync(path.join(directory, file), 'utf8')).not.toMatch(SECRET_WORD)
       }
-      expect(fs.readFileSync(path.join(directory, 'device_log.txt')).at(-1)).toBe(0xE9)
-      expect(fs.readFileSync(path.join(directory, 'network_log.bin'), 'utf8')).toBe('request text=[redacted]')
       expect(result.failingStep).toBe('Input text [redacted]')
       // The Login screen shows the typed words: never downloaded, and evidence.json says why.
       expect(downloaded).not.toContain('https://api.browserstack.com/screenshots')
-      expect(fs.existsSync(path.join(directory, 'screenshots.zip'))).toBe(false)
       expect(JSON.parse(fs.readFileSync(path.join(directory, 'evidence.json'), 'utf8')).files.screenshots).toMatch(/^withheld: the flow ran with a secret/)
       // Diagnosed from the unmasked evidence: "device" is a secret word here, yet the ADB signature still matches.
       expect(result.signal).toBe('Device dropped off ADB')

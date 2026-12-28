@@ -2,16 +2,16 @@
 name: triage-maestro-run
 description: Triage a Nimiq Pay Maestro run on BrowserStack. For every flow that did not pass, a maestro-failure-triager subagent decides APP_BUG / TEST_BUG / INFRA / HARNESS / EXTERNAL / UNKNOWN from the downloaded evidence, and the results go to triage.md. Use for "why did the Maestro/BrowserStack run fail", "triage run <id>", or a local maestro-reports folder.
 argument-hint: <GitHub Actions run id | folder containing maestro-reports/ and maestro-evidence/>
-allowed-tools: Bash(gh run download:*) Bash(gh run view:*) Bash(unzip:*) Bash(git log:*) Bash(mkdir:*) Read Grep Glob Write
+allowed-tools: Bash(gh run download:*) Bash(gh run view:*) Bash(unzip:*) Bash(git log:*) Bash(mkdir:*) Bash(cp:*) Read Grep Glob Write
 ---
 
 Triage the Maestro run `$ARGUMENTS`. This is shadow mode: report only. Never start BrowserStack builds, reruns or uploads from this skill, and never edit flows or app code.
 
 ## 1. Get the run
 
-- A number is a GitHub Actions run id of the "Nimiq Pay - Maestro Suite (Grouped)" workflow. Its artifacts are `maestro-results-<platform>-<group>`; put each platform's in one folder:
-  `for p in android ios; do mkdir -p maestro-triage/<id>/$p; gh run download <id> -p "maestro-results-$p*" -D maestro-triage/<id>/$p/artifacts; done`
-  Each `<platform>/artifacts/<artifact>/` is a run to triage on its own. "Flow" below means the group; `failingStep` starts with the flow of the group that failed, and that is the flow file to look at.
+- A number is a GitHub Actions run id of the "Nimiq Pay - Maestro Suite (Grouped)" workflow, which has one artifact per platform and group. Merge each platform's into one folder:
+  `for p in android ios; do mkdir -p maestro-triage/<id>/$p; gh run download <id> -p "maestro-results-$p-*" -D maestro-triage/<id>/$p/parts; cp -R maestro-triage/<id>/$p/parts/*/. maestro-triage/<id>/$p/; done`
+  `maestro-triage/<id>/android` and `maestro-triage/<id>/ios` are two runs, each to triage on its own. "Flow" below means the group.
   (`maestro-triage/` is gitignored: the evidence can show recovery words.)
 - Otherwise it is a local folder that contains `maestro-reports/` and `maestro-evidence/` (e.g. output of `scripts/browserstack-maestro-run.js`).
 
@@ -32,7 +32,7 @@ Read every `RUN/maestro-reports/*/result.json`. Triage each flow whose `outcome`
 
 ## 4. Run the triagers in parallel
 
-Send ONE message with one `Agent` call per flow, `subagent_type: maestro-failure-triager`. Each prompt contains only: the flow name, its platform, the absolute paths of its `result.json`, its evidence folder, its group file (`nimiq-pay-tests/<result.flow>`) and the flow file named in `failingStep`, and the three labelled commit lists from step 3. Do not paste log contents into the prompt.
+Send ONE message with one `Agent` call per flow, `subagent_type: maestro-failure-triager`. Each prompt contains only: the flow name, its platform, the absolute paths of its `result.json`, its evidence folder, its group file (`nimiq-pay-tests/<result.flow>`) and the flow file that the last attempt's `failingStep` starts with (`<flow>: <step>`), and the three labelled commit lists from step 3. Do not paste log contents into the prompt.
 
 ## 5. Check every verdict
 

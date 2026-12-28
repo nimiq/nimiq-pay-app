@@ -31,7 +31,7 @@ jobs:
 
       - name: Check every flow is in exactly one group
         run: |
-          listed="$(grep -ohE 'francisco_tests/[A-Za-z0-9_]+\.yaml' nimiq-pay-tests/flows/grouped_tests/*.yaml | sed 's|francisco_tests/||' | sort)"
+          listed="$(grep -hvE '^[[:space:]]*#' nimiq-pay-tests/flows/grouped_tests/*.yaml | grep -oE 'francisco_tests/[A-Za-z0-9_]+\.yaml' | sed 's|francisco_tests/||' | sort)"
           present="$(cd nimiq-pay-tests/flows/francisco_tests && printf '%s\n' *.yaml | sort)"
           duplicates="$(uniq -d <<< "$listed")"
           missing="$(comm -13 <(sort -u <<< "$listed") - <<< "$present")"
@@ -162,8 +162,9 @@ jobs:
             --evidence "maestro-evidence/$GROUP" \
             --timeout 2100 || code=$?
 
-          # A quarantined group reports but doesn't fail the run, except when the CI setup is broken (2).
-          if [[ '${{ matrix.group.quarantine }}' == true && "$code" == 1 ]]; then
+          # A quarantined group reports but doesn't fail the run, except when the CI setup is broken: 2,
+          # or no result at all.
+          if [[ '${{ matrix.group.quarantine }}' == true && "$code" == 1 && -f "maestro-reports/$GROUP/result.json" ]]; then
             echo "::warning::$GROUP failed on $PLATFORM, in quarantine"
             code=0
           fi
@@ -181,8 +182,8 @@ jobs:
           done
 
       - name: Keep the results
-        # Not private: any signed-in GitHub user can download a public repo's artifacts. Logs are
-        # masked, and flows run with the wallet secret keep no screenshots (images can't be masked).
+        # Not private: any signed-in GitHub user can download a public repo's artifacts. Of a group run
+        # with the wallet secret, only Maestro's own masked log and commands are kept.
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -236,7 +237,7 @@ jobs:
           done < <(jq -c '.[]' <<< "$GROUPS_JSON")
 
           node scripts/browserstack-maestro-aggregate-report.js maestro-reports
-          status="$(jq -rs 'if all(.ok or .quarantine) then "success" else "failure" end' maestro-reports/*/result.json)"
+          status="$(jq -rs 'if all(.ok or (.quarantine and .outcome != "NOT_RUN")) then "success" else "failure" end' maestro-reports/*/result.json)"
           summary="$(cat maestro-reports/slack-summary.txt)"
           {
             echo "status_$PLATFORM=$status"

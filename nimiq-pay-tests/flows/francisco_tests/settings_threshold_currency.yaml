@@ -59,8 +59,17 @@ env:
           below: ${output.autoDepositSheet.description}
           index: 0
       - tapOn: ${output.iosKeyboard.selectAllBtn}
-- eraseText: 3
-- inputText: ${SAVED_THRESHOLD}
+# A digit typed on a busy device can get lost (a loaded emulator saved "2").
+- retry:
+    maxRetries: 2
+    commands:
+      - eraseText: 3
+      - inputText: ${SAVED_THRESHOLD}
+      - extendedWaitUntil:
+          visible:
+            text: ${SAVED_THRESHOLD}
+            below: ${output.autoDepositSheet.description}
+          timeout: 3000
 - tapOn: ${output.autoDepositSheet.saveBtn}
 - extendedWaitUntil:
     visible: ${output.settings.autoDepositThresholdPrefix + SAVED_THRESHOLD + ' NIM'}

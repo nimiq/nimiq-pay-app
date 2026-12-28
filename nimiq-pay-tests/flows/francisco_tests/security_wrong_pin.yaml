@@ -24,6 +24,7 @@ env:
     timeout: 45000
 - assertNotVisible: ${output.home.payTitle}
 
+- waitForAnimationToEnd
 - inputText: ${WRONG_PIN}
 - extendedWaitUntil:
     visible: ${output.unlock.invalidPinError}

@@ -96,6 +96,7 @@ tags:
 - extendedWaitUntil:
     visible: ${output.onboarding.enterPinTitle}
     timeout: 45000
+- waitForAnimationToEnd
 - inputText: ${PIN}
 - extendedWaitUntil:
     visible: ${output.home.payTitle}

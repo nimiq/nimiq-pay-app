@@ -69,6 +69,7 @@ env:
     visible: ${output.onboarding.enterPinTitle}
     timeout: 45000
 
+- waitForAnimationToEnd
 - inputText: ${NEW_PIN}
 - extendedWaitUntil:
     visible: ${output.unlock.invalidPinError}

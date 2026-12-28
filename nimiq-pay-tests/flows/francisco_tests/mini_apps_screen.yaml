@@ -6,7 +6,8 @@ tags:
 
 ---
 # Scope: the Mini App Catalog opens from My Apps on Discover and lists apps from the network. In a
-# category, the type filter keeps only EVM or only Nimiq apps. Back closes the catalog.
+# category, the type filter keeps only EVM or only Nimiq apps, and All brings the others back. Back
+# closes the catalog.
 - runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
 
 - runFlow: ../../subflows/start_wallet.yaml
@@ -31,16 +32,35 @@ tags:
     centerElement: true
     timeout: 60000
 - tapOn: ${output.miniApps.filterBtn}
+# Rows below the fold are not in the iOS hierarchy, so scroll before checking that one is gone.
 - tapOn: ${output.miniApps.filterEvmBtn}
 - extendedWaitUntil:
     visible: ${output.miniApps.evmEntry}
     timeout: 5000
 - assertNotVisible: ${output.miniApps.nimiqEntry}
+- scroll
+- assertNotVisible: ${output.miniApps.nimiqEntry}
+
+- scrollUntilVisible:
+    element: ${output.miniApps.filterNimiqBtn}
+    direction: UP
+    visibilityPercentage: 100
 - tapOn: ${output.miniApps.filterNimiqBtn}
 - extendedWaitUntil:
     visible: ${output.miniApps.nimiqEntry}
     timeout: 5000
 - assertNotVisible: ${output.miniApps.evmEntry}
+- scroll
+- assertNotVisible: ${output.miniApps.evmEntry}
+
+- scrollUntilVisible:
+    element: ${output.miniApps.filterAllBtn}
+    direction: UP
+    visibilityPercentage: 100
+- tapOn: ${output.miniApps.filterAllBtn}
+- scrollUntilVisible:
+    element: ${output.miniApps.evmEntry}
+    timeout: 60000
 
 - runFlow: ../../subflows/close_mini_apps.yaml
 - assertVisible: ${output.navigation.topUpBtn}

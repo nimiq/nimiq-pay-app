@@ -150,7 +150,8 @@ Options:
                            setEnvVariables; repeat for several (e.g. APP_ID, PIN)
   --secret-env <NAME>      Like --env, with the value read from the environment variable NAME
                            (or .env), MAESTRO_* only: it stays off the command line and is masked in the
-                           evidence files and failing step (screenshots are not kept);
+                           evidence files and failing step (only Maestro's own log
+                           and commands are kept);
                            repeat for several
   --project <value>        BrowserStack project name (default: Maestro Nimiq Pay)
   --output <value>         Report directory, or an .html file path (default: nimiq-pay-tests/tests_output/maestro_report.html)
@@ -361,7 +362,8 @@ function findFailedCommand(commands) {
 // `TestSuiteInteractor.runFlow$lambda$21$lambda$10: <step> FAILED` on Maestro 2.6.1; other versions
 // log another method name.
 const STEP_LINE = /TestSuiteInteractor\.\S+: (.+) (RUNNING|FAILED)\s*$/
-const RUN_FLOW_STEP = /^Run (?:\S+\/)?([\w-]+)\.ya?ml$/
+// A conditional call reads `Run <file> when Platform is ANDROID`.
+const RUN_FLOW_STEP = /^Run (?:\S+\/)?([\w-]+)\.ya?ml(?: when .+)?$/
 
 /**
  * Index of the line of the step that failed. Maestro logs it first, then a FAILED line for every
@@ -479,18 +481,15 @@ export function diagnoseTestcase({ session, testcase, maestroLog = '', commands,
     return { diagnosis: 'TEST_BUG', disposition: 'NO_RETRY', signal: `Flow launches ${missingPackage}, but the uploaded app is ${bundleId ?? 'unknown'}` }
   }
 
-  // Seen on four different BrowserStack iPhones, mostly while the flow only waited, with no crash and
-  // no tap that explains it.
-  if (failedCommand?.onIosHomeScreen) {
-    return { diagnosis: 'INFRA', disposition: 'RETRYABLE', signal: 'The app was sent to the iOS Home Screen, with no crash recorded' }
-  }
-
   const match = FAILURE_SIGNATURES.find(({ pattern }) => pattern.test(evidence))
   if (match) {
     return { diagnosis: match.diagnosis, disposition: match.disposition, signal: match.signal }
   }
 
-  return { diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED', signal: '' }
+  // Seen on several BrowserStack iPhones while the flow only waited. Not retried: an app crash
+  // that BrowserStack doesn't report ends on the Home Screen too.
+  const signal = failedCommand?.onIosHomeScreen ? 'The iOS Home Screen was showing, not the app' : ''
+  return { diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED', signal }
 }
 
 // Most severe first: a crash or a broken setup must never hide behind a retryable sibling.
@@ -639,12 +638,12 @@ export function renderReport(build, sessions, result = undefined) {
 function createApiClient(username, accessKey, secrets = []) {
   const authorization = `Basic ${Buffer.from(`${username}:${accessKey}`).toString('base64')}`
 
-  // GETs are retried on network errors, 429 and 5xx: a single dropped poll used to fail the
-  // whole flow. Other methods are not, since a retried build POST could start a second build.
+  // GETs and stop requests are retried on network errors, 429 and 5xx: a single dropped poll used to
+  // fail the whole flow. A build POST is not, since it could start a second build.
   async function request(endpoint, init = {}) {
     const method = init.method ?? 'GET'
     const url = endpoint.startsWith('https://') ? endpoint : `${API_BASE_URL}${endpoint}`
-    const attempts = method === 'GET' ? REQUEST_ATTEMPTS : 1
+    const attempts = method === 'GET' || endpoint.endsWith('/stop') ? REQUEST_ATTEMPTS : 1
 
     for (let attempt = 1; ; attempt += 1) {
       let response
@@ -820,6 +819,8 @@ function extensionFor(contentType) {
   return 'bin'
 }
 
+const MASKABLE_ARTIFACTS = ['maestro_log', 'maestro_commands']
+
 /**
  * Download every artifact a failed test case links (video excepted: too large for evidence,
  * and the dashboard keeps it) and diagnose it from the Maestro log and command results.
@@ -836,11 +837,14 @@ export async function collectEvidence(download, { session, testcase, appId, bund
     .filter(([key, url]) => key !== 'video' && typeof url === 'string' && url.startsWith('https://'))
 
   await Promise.all(artifacts.map(async ([key, url]) => {
-    // Images can't be masked, and the Login screen shows the typed words. The evidence artifact
-    // is public (any signed-in GitHub user can download a public repo's artifacts).
-    if (key === 'screenshots' && secrets.length > 0) {
-      files[key] = 'withheld: the flow ran with a secret, which screenshots can show'
-      return
+    // The evidence artifact is public (any signed-in GitHub user can download a public repo's
+    // artifacts). With a secret, only Maestro's own text is kept: masking words covers nothing else.
+    const isWithheld = secrets.length > 0 && !MASKABLE_ARTIFACTS.includes(key)
+    if (isWithheld) {
+      files[key] = 'withheld: the flow ran with a secret, which this can show in a form that is not masked'
+      if (key !== 'device_log') {
+        return
+      }
     }
     try {
       const { status, contentType, buffer } = await download(url)
@@ -851,6 +855,10 @@ export async function collectEvidence(download, { session, testcase, appId, bund
 
       // Told apart by content, not content type. A gzipped log is unpacked, or its secrets stay.
       const data = buffer.subarray(0, 2).equals(GZIP_SIGNATURE) ? zlib.gunzipSync(buffer) : buffer
+      if (isWithheld) {
+        deviceLog = data.toString('utf8')
+        return
+      }
       const isZip = data.subarray(0, 4).equals(ZIP_SIGNATURE)
       if (isZip && key !== 'screenshots') {
         files[key] = 'withheld: only the screenshots zip is kept unmasked'
@@ -1061,7 +1069,9 @@ async function main() {
 
   const buildToStop = getArgValue(args, '--stop-build')
   if (buildToStop) {
-    await stopBuild(createApiClient(username, accessKey).request, buildToStop)
+    if (!await stopBuild(createApiClient(username, accessKey).request, buildToStop)) {
+      process.exitCode = 1
+    }
     return
   }
 

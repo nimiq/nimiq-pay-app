@@ -80,6 +80,7 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: ${output.onboarding.enterPinTitle}
     timeout: 30000
+- waitForAnimationToEnd
 - inputText: ${PIN}
 - extendedWaitUntil:
     visible: ${output.home.payTitle}

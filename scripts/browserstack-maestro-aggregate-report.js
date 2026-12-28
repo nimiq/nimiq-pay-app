@@ -86,16 +86,17 @@ function outcomeCell(flow) {
   return `<td><span class="badge ${result.ok ? 'passed' : 'failed'}">${escapeHtml(OUTCOME_LABELS[result.outcome] ?? result.outcome)}</span>${quarantine}${details ? `<br><small>${details}</small>` : ''}</td>`
 }
 
+// A pass on retry is explained by its failed attempt, a failure by its last one.
+function decisiveAttempt(result) {
+  return result.ok ? result.attempts?.find(attempt => attempt.signal) : result.attempts?.at(-1)
+}
+
 function signalOf(result) {
-  if (result.signal) {
-    return result.signal
-  }
-  // A pass on retry is explained by its failed attempt, a failure by its last one.
-  return (result.ok ? result.attempts?.find(attempt => attempt.signal) : result.attempts?.at(-1))?.signal
+  return result.signal ?? decisiveAttempt(result)?.signal
 }
 
 function failingStep(result) {
-  return result.attempts?.find(attempt => attempt.failingStep)?.failingStep
+  return decisiveAttempt(result)?.failingStep
 }
 
 function countOutcomes(flows) {

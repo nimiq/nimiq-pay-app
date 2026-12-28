@@ -75,6 +75,7 @@ env:
     visible: ${output.onboarding.enterPinTitle}
     timeout: 45000
 - assertNotVisible: ${output.launchScreen.getStartedBtn}
+- waitForAnimationToEnd
 - inputText: ${PIN}
 - extendedWaitUntil:
     visible: ${output.home.payTitle}

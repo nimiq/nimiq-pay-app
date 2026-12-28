@@ -369,6 +369,7 @@ output.miniApps = {
     rankedTitle: "Top picks|Trending now",
     filterBtn: "Filter",
     // role="radio" buttons whose label is uppercased by CSS.
+    filterAllBtn: "^ALL$",
     filterNimiqBtn: "^NIMIQ$",
     filterEvmBtn: "^EVM$",
     // Every row of the list says which chain its app runs on.

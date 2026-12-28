@@ -67,6 +67,7 @@ env:
     timeout: 45000
 - assertNotVisible: ${output.navigation.topUpBtn}
 
+- waitForAnimationToEnd
 - inputText: ${PIN}
 - extendedWaitUntil:
     visible: ${output.home.payTitle}
