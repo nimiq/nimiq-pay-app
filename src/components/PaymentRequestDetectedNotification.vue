@@ -59,19 +59,13 @@ async function handleContinue() {
   if (props.disabled)
     return
 
-  if (payment.value?.amount === 0) {
+  if (payment.value?.amount === 0)
     useApp().activeAsset = payment.value.asset || Asset.NIM
-    await initializeFlow(FlowName.Payment, {
-      initialState: { qrCodeScanner: payment.value },
-      analyticsSource: 'detected_payment_request',
-    })
-  }
-  else {
-    await initializeFlow(FlowName.Payment, {
-      initialState: { qrCodeScanner: props.invoice },
-      analyticsSource: 'detected_payment_request',
-    })
-  }
+
+  await initializeFlow(FlowName.Payment, {
+    initialState: { qrCodeScanner: props.invoice },
+    analyticsSource: 'detected_payment_request',
+  })
 
   emit('onContinue')
 }
