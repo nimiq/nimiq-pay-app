@@ -104,10 +104,10 @@ describe('outcomes', () => {
     expect(summary).not.toContain('• about')
   })
 
-  it('marks quarantined flows as non-blocking', () => {
+  it('marks quarantined flows', () => {
     const summary = renderSlackSummary([{ name: 'new_flow', result: { outcome: 'UNKNOWN', ok: false, quarantine: true, attempts: [] } }])
 
-    expect(summary).toContain('• new_flow [quarantine, non-blocking]: failed')
+    expect(summary).toContain('• new_flow [quarantine]: failed')
     expect(renderAggregateReport([{ name: 'new_flow', result: { outcome: 'UNKNOWN', ok: false, quarantine: true, attempts: [] } }])).toContain('quarantine</span>')
   })
 

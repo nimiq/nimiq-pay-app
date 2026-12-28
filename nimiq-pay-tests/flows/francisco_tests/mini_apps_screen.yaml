@@ -61,6 +61,12 @@ tags:
 - scrollUntilVisible:
     element: ${output.miniApps.evmEntry}
     timeout: 60000
+- scrollUntilVisible:
+    element: ${output.miniApps.filterAllBtn}
+    direction: UP
+- scrollUntilVisible:
+    element: ${output.miniApps.nimiqEntry}
+    timeout: 60000
 
 - runFlow: ../../subflows/close_mini_apps.yaml
 - assertVisible: ${output.navigation.topUpBtn}

@@ -85,6 +85,11 @@ env:
     below: ${output.autoDepositSheet.description}
 - eraseText: 3
 - inputText: ${DISCARDED_THRESHOLD}
+- extendedWaitUntil:
+    notVisible:
+      text: ${SAVED_THRESHOLD}
+      below: ${output.autoDepositSheet.description}
+    timeout: 3000
 # The keyboard pushes the sheet up over sheetBackdrop (Galaxy S26): a tap there lands on the sheet
 # and only closes the keyboard. Blur the field first, so the sheet settles back down. Blur saves
 # nothing: only the Save button stores the value.

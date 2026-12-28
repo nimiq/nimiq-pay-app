@@ -19,10 +19,11 @@ Call the folder `RUN` below.
 
 ## 2. Pick the flows
 
-Read every `RUN/maestro-reports/*/result.json`. Triage each flow whose `outcome` is not `PASSED`, plus `PASSED` flows whose attempts carry a `signal` (e.g. crash logs on a passing run). `NOT_RUN` flows only get a line in the report, no triager. If nothing is left, write a one-line `RUN/triage.md` and stop.
+Read every `RUN/maestro-reports/*/result.json`. Triage each flow whose `outcome` is not `PASSED`, plus `PASSED` flows whose attempts carry a `signal` (e.g. crash logs on a passing run). `NOT_RUN` flows only get a line in the report, no triager. In a CI run, so does every group of `nimiq-pay-tests/flows/grouped_tests/` without a `result.json`: its job ended before writing one. If nothing is left, write a one-line `RUN/triage.md` and stop.
 
 ## 3. Prepare the evidence of each flow
 
+- The logs, commands and screenshots of a flow that ran with the testnet wallet are withheld (`files` in `evidence.json` says so). Say so to the triager, and have the report point to the session on BrowserStack.
 - For each `RUN/maestro-evidence/<flow>/attempt-*/*/screenshots.zip`: `unzip -o -q <zip> -d <same folder>/screenshots`.
 - Commit lists: if `appCommit` in result.json is a commit (strip a `-dirty` suffix), list at most 20 lines each:
   - in the build: `git log --oneline -20 <commit> -- src/`

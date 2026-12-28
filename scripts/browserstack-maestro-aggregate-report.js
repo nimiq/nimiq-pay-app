@@ -131,7 +131,7 @@ export function renderSlackSummary(flows) {
       }
       const signal = signalOf(result)
       const step = failingStep(result)
-      return `• ${escapeSlack(flow.name)}${result.quarantine ? ' [quarantine, non-blocking]' : ''}: ${escapeSlack(OUTCOME_LABELS[result.outcome] ?? result.outcome)}${signal ? ` (${escapeSlack(signal)})` : ''}${step ? ` at ${escapeSlack(step)}` : ''}`
+      return `• ${escapeSlack(flow.name)}${result.quarantine ? ' [quarantine]' : ''}: ${escapeSlack(OUTCOME_LABELS[result.outcome] ?? result.outcome)}${signal ? ` (${escapeSlack(signal)})` : ''}${step ? ` at ${escapeSlack(step)}` : ''}`
     })
 
   return [`${flows.length} groups: ${headline || 'none'}`, ...lines].join('\n')

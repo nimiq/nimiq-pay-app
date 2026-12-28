@@ -205,12 +205,11 @@ export function redactEnvValues(value) {
 }
 
 /**
- * Mask secret env values (e.g. the funded testnet wallet's recovery words) in evidence. Flows
- * type recovery words one at a time, and logs, logcat and view hierarchies can show a word
- * anywhere, so every word is masked on its own, in any case. A word only counts when no ASCII
- * letter touches it (`able` stays in `capable`). Other characters don't protect it: evidence is
- * masked as latin1, where the bytes of "…" or "é" read as letters. Neither do digits, `_`, or a
- * JSON or URL escape or ANSI colour code right before it (`\nability`, `%2Fability`, `\x1B[32mability`).
+ * Mask secret env values (e.g. the funded testnet wallet's recovery words) in the diagnosis, the
+ * reports and the job log. Flows type recovery words one at a time, so every word is masked on its
+ * own, in any case. A word only counts when no ASCII letter touches it (`able` stays in `capable`).
+ * Other characters don't protect it, nor do digits, `_`, or a JSON or URL escape or ANSI colour
+ * code right before it (`\nability`, `%2Fability`, `\x1B[32mability`).
  */
 export function redactSecrets(text, secrets) {
   const words = secrets.flatMap(secret => secret.split(/\s+/)).filter(Boolean)
@@ -224,9 +223,9 @@ export function redactSecrets(text, secrets) {
 }
 
 /**
- * Text that evidence, steps and reports show as-is, by source: each flow and page-object file of
- * the suite, their paths (test case names) and the Maestro/log wording. Only full-line comments
- * are dropped (they never reach steps or reports); a `#` or `//` later in a line can be a value.
+ * Text that steps and reports show as-is, by source: each flow and page-object file of the suite,
+ * their paths (test case names) and the Maestro/log wording. Only full-line comments are dropped
+ * (they never reach steps or reports); a `#` or `//` later in a line can be a value.
  */
 export function readReservedWordSources(directory) {
   const files = fs.readdirSync(directory, { recursive: true })
@@ -526,8 +525,9 @@ export function diagnoseAttempt(summary, diagnoses = [], { waitError, sessionsEr
     return { diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED', signal: 'Build did not finish in time and was stopped' }
   }
 
-  // Only when nothing says the build itself failed: then the API problem is all we know.
-  if ((waitError || sessionsError) && !FAILED_BUILD_STATUSES.has(summary.buildStatus)) {
+  // Only when nothing says the build itself failed: then the API problem is all we know. A `done`
+  // build may have failed: only its unread test cases tell.
+  if ((waitError || sessionsError) && !FAILED_BUILD_STATUSES.has(summary.buildStatus) && summary.buildStatus !== 'done') {
     // A 401 here repeats on the retry's build POST, where it is classified FATAL.
     return { diagnosis: 'HARNESS', disposition: 'RETRYABLE', signal: 'BrowserStack API failed while reading the build' }
   }
@@ -713,6 +713,10 @@ async function stopBuild(request, buildId) {
     return true
   }
   catch (error) {
+    const build = await request(`/builds/${buildId}`).catch(() => null)
+    if (TERMINAL_STATUSES.has(String(build?.status).toLowerCase())) {
+      return true
+    }
     console.error(`::warning::Could not stop BrowserStack build ${buildId}; it may keep a parallel busy: ${error.message}`)
     return false
   }
@@ -819,12 +823,14 @@ function extensionFor(contentType) {
   return 'bin'
 }
 
-const MASKABLE_ARTIFACTS = ['maestro_log', 'maestro_commands']
+const DIAGNOSED_ARTIFACTS = ['maestro_log', 'maestro_commands', 'device_log']
 
 /**
  * Download every artifact a failed test case links (video excepted: too large for evidence,
  * and the dashboard keeps it) and diagnose it from the Maestro log and command results.
- * The diagnosis reads the unmasked text; secrets are masked only in what is written or returned.
+ *
+ * With a secret, the artifacts are read for the diagnosis and not kept: any signed-in GitHub user
+ * can download the evidence of a public repo. The session on BrowserStack still has them.
  */
 export async function collectEvidence(download, { session, testcase, appId, bundleId, secrets = [] }, directory) {
   fs.mkdirSync(directory, { recursive: true })
@@ -837,12 +843,10 @@ export async function collectEvidence(download, { session, testcase, appId, bund
     .filter(([key, url]) => key !== 'video' && typeof url === 'string' && url.startsWith('https://'))
 
   await Promise.all(artifacts.map(async ([key, url]) => {
-    // The evidence artifact is public (any signed-in GitHub user can download a public repo's
-    // artifacts). With a secret, only Maestro's own text is kept: masking words covers nothing else.
-    const isWithheld = secrets.length > 0 && !MASKABLE_ARTIFACTS.includes(key)
+    const isWithheld = secrets.length > 0
     if (isWithheld) {
-      files[key] = 'withheld: the flow ran with a secret, which this can show in a form that is not masked'
-      if (key !== 'device_log') {
+      files[key] = 'withheld: the flow ran with a secret; open the session on BrowserStack'
+      if (!DIAGNOSED_ARTIFACTS.includes(key)) {
         return
       }
     }
@@ -853,24 +857,13 @@ export async function collectEvidence(download, { session, testcase, appId, bund
         return
       }
 
-      // Told apart by content, not content type. A gzipped log is unpacked, or its secrets stay.
+      // Told apart by content, not content type.
       const data = buffer.subarray(0, 2).equals(GZIP_SIGNATURE) ? zlib.gunzipSync(buffer) : buffer
-      if (isWithheld) {
-        deviceLog = data.toString('utf8')
-        return
+      if (!isWithheld) {
+        const isZip = data.subarray(0, 4).equals(ZIP_SIGNATURE)
+        files[key] = `${key}.${isZip ? 'zip' : extensionFor(contentType)}`
+        fs.writeFileSync(path.join(directory, files[key]), data)
       }
-      const isZip = data.subarray(0, 4).equals(ZIP_SIGNATURE)
-      if (isZip && key !== 'screenshots') {
-        files[key] = 'withheld: only the screenshots zip is kept unmasked'
-        return
-      }
-      const fileName = `${key}.${isZip ? 'zip' : extensionFor(contentType)}`
-      // Zips (screenshots) cannot be masked and are kept as they are. Anything else is masked as
-      // latin1 text, which leaves every byte except the masked words as it was.
-      const text = data.toString('latin1')
-      const masked = isZip ? text : redactSecrets(text, secrets)
-      fs.writeFileSync(path.join(directory, fileName), masked === text ? data : Buffer.from(masked, 'latin1'))
-      files[key] = fileName
 
       if (key === 'maestro_log') {
         maestroLog = data.toString('utf8')
@@ -883,7 +876,8 @@ export async function collectEvidence(download, { session, testcase, appId, bund
           commands = JSON.parse(data.toString('utf8'))
         }
         catch (error) {
-          files[key] = `${fileName} (not valid JSON: ${error.message})`
+          // The error quotes the text it could not parse.
+          files[key] += isWithheld ? ' (not valid JSON)' : ` (not valid JSON: ${error.message})`
         }
       }
     }
@@ -985,10 +979,9 @@ export async function runAttempt(client, payload, { platform, timeoutSeconds, ev
     stopped = await stopBuild(client.request, buildId)
     build = await client.request(`/builds/${buildId}`).catch(() => null)
   }
-  // A failed stop can leave the build running. Keep its marker so the workflow's cleanup step
-  // retries the stop, unless BrowserStack already reports the build finished.
-  const mayStillRun = !stopped && !TERMINAL_STATUSES.has(String(build?.status).toLowerCase())
-  if (!mayStillRun) {
+  // A failed stop can leave the build running: its marker tells the workflow's cleanup step to
+  // retry the stop.
+  if (stopped) {
     fs.rmSync(activeBuildFile, { force: true })
   }
 
@@ -1023,9 +1016,9 @@ export async function runAttempt(client, payload, { platform, timeoutSeconds, ev
   }
 
   // FATAL, not a retry: a second build would run next to this one on the same wallet.
-  const verdict = mayStillRun
-    ? { diagnosis: 'HARNESS', disposition: 'FATAL', signal: `Could not stop build ${buildId}; it may still be running` }
-    : diagnoseAttempt(summary, diagnoses, { waitError, sessionsError })
+  const verdict = stopped
+    ? diagnoseAttempt(summary, diagnoses, { waitError, sessionsError })
+    : { diagnosis: 'HARNESS', disposition: 'FATAL', signal: `Could not stop build ${buildId}; it may still be running` }
   return { build, sessions, summary, ...verdict, failingStep: diagnoses.find(entry => entry.failingStep)?.failingStep }
 }
 

@@ -441,8 +441,8 @@ describe('diagnoseAttempt', () => {
     expect(verdict).toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED' })
   })
 
-  it('does not retry a failed build whose sessions could not be read', () => {
-    const verdict = diagnoseAttempt({ ok: false, rows: [], buildStatus: 'failed' }, [], { sessionsError: new Error('500') })
+  it.each(['failed', 'done'])('does not retry a %s build whose sessions could not be read', (buildStatus) => {
+    const verdict = diagnoseAttempt({ ok: false, rows: [], buildStatus }, [], { sessionsError: new Error('500') })
 
     expect(verdict).toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED' })
   })
@@ -568,11 +568,8 @@ describe('redactSecrets', () => {
     expect(redactSecrets('enable capable abandoned devices', [SECRET_PHRASE])).toBe('enable capable abandoned devices')
   })
 
-  it('masks words next to UTF-8 punctuation and letters read as latin1', () => {
-    // Evidence is masked as latin1, where the bytes of "…" or "é" read as letters such as "â".
-    const latin1 = Buffer.from('ability… éable', 'utf8').toString('latin1')
-
-    expect(redactSecrets(latin1, [SECRET_PHRASE])).not.toMatch(SECRET_WORD)
+  it('masks words next to non-ASCII punctuation and letters', () => {
+    expect(redactSecrets('ability… éable', [SECRET_PHRASE])).toBe('[redacted]… é[redacted]')
   })
 
   it('returns the text unchanged without secrets', () => {
@@ -680,25 +677,22 @@ describe('collectEvidence', () => {
   }
   const ALL_ARTIFACTS_TESTCASE = { ...FAILED_TESTCASE, ...Object.fromEntries(Object.entries(ARTIFACTS).map(([url, { key }]) => [key, url])) }
 
-  it('writes no secret word to the evidence or the failing step, and keeps only Maestro\'s own text', async () => {
+  it('keeps no artifact of a flow with a secret, and masks the failing step', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'maestro-evidence-'))
     try {
-      const downloaded = []
-      const download = async (url) => {
-        downloaded.push(url)
-        return { status: 200, contentType: ARTIFACTS[url].contentType, buffer: Buffer.from(ARTIFACTS[url].body) }
-      }
+      const download = async url => ({ status: 200, contentType: ARTIFACTS[url].contentType, buffer: Buffer.from(ARTIFACTS[url].body) })
 
       const result = await collectEvidence(download, { session: { id: 's1', status: 'failed' }, testcase: ALL_ARTIFACTS_TESTCASE, appId: 'com.nimiq.pay.debug', bundleId: 'com.nimiq.pay.debug', secrets: [SECRET_PHRASE] }, directory)
 
-      expect(fs.readdirSync(directory).sort()).toEqual(['evidence.json', 'maestro_commands.json', 'maestro_log.txt'])
-      for (const file of fs.readdirSync(directory)) {
-        expect(fs.readFileSync(path.join(directory, file), 'utf8')).not.toMatch(SECRET_WORD)
+      expect(fs.readdirSync(directory)).toEqual(['evidence.json'])
+      const evidence = fs.readFileSync(path.join(directory, 'evidence.json'), 'utf8')
+      expect(evidence).not.toMatch(SECRET_WORD)
+      const notes = Object.values(JSON.parse(evidence).files)
+      expect(notes).toHaveLength(Object.keys(ARTIFACTS).length)
+      for (const note of notes) {
+        expect(note).toMatch(/^withheld: the flow ran with a secret/)
       }
       expect(result.failingStep).toBe('Input text [redacted]')
-      // The Login screen shows the typed words: never downloaded, and evidence.json says why.
-      expect(downloaded).not.toContain('https://api.browserstack.com/screenshots')
-      expect(JSON.parse(fs.readFileSync(path.join(directory, 'evidence.json'), 'utf8')).files.screenshots).toMatch(/^withheld: the flow ran with a secret/)
       // Diagnosed from the unmasked evidence: "device" is a secret word here, yet the ADB signature still matches.
       expect(result.signal).toBe('Device dropped off ADB')
     }
@@ -707,7 +701,7 @@ describe('collectEvidence', () => {
     }
   })
 
-  it('keeps the screenshots as-is when the flow ran without a secret', async () => {
+  it('keeps every artifact as-is when the flow ran without a secret', async () => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'maestro-evidence-'))
     try {
       const download = async url => ({ status: 200, contentType: ARTIFACTS[url].contentType, buffer: Buffer.from(ARTIFACTS[url].body) })
@@ -715,21 +709,7 @@ describe('collectEvidence', () => {
       await collectEvidence(download, { session: { id: 's1', status: 'failed' }, testcase: ALL_ARTIFACTS_TESTCASE, appId: 'com.nimiq.pay.debug', bundleId: 'com.nimiq.pay.debug' }, directory)
 
       expect(fs.readFileSync(path.join(directory, 'screenshots.zip'))).toEqual(Buffer.from(ARTIFACTS['https://api.browserstack.com/screenshots'].body))
-    }
-    finally {
-      fs.rmSync(directory, { recursive: true, force: true })
-    }
-  })
-
-  it('withholds a zip under any key but screenshots, since it cannot be masked', async () => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'maestro-evidence-'))
-    try {
-      const download = async () => ({ status: 200, contentType: 'application/zip', buffer: Buffer.from('PK\u0003\u0004text=abandon') })
-
-      await collectEvidence(download, { session: { id: 's1', status: 'failed' }, testcase: { ...FAILED_TESTCASE, commands_log: 'https://api.browserstack.com/commands-log' }, secrets: [SECRET_PHRASE] }, directory)
-
-      expect(fs.readdirSync(directory)).toEqual(['evidence.json'])
-      expect(JSON.parse(fs.readFileSync(path.join(directory, 'evidence.json'), 'utf8')).files.commands_log).toMatch(/^withheld/)
+      expect(fs.readFileSync(path.join(directory, 'maestro_log.txt'), 'utf8')).toBe(ARTIFACTS['https://api.browserstack.com/log'].body)
     }
     finally {
       fs.rmSync(directory, { recursive: true, force: true })

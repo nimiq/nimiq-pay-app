@@ -104,5 +104,6 @@ env:
 - extendedWaitUntil:
     notVisible: ${output.miniApps.recentlyOpenedTitle}
     timeout: 10000
+- assertVisible: ${output.miniApps.searchCancelBtn}
 
 - stopApp

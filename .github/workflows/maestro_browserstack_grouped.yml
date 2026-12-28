@@ -162,15 +162,16 @@ jobs:
             --evidence "maestro-evidence/$GROUP" \
             --timeout 2100 || code=$?
 
-          # A quarantined group reports but doesn't fail the run, except when the CI setup is broken: 2,
-          # or no result at all.
-          if [[ '${{ matrix.group.quarantine }}' == true && "$code" == 1 && -f "maestro-reports/$GROUP/result.json" ]]; then
+          # A quarantined group's failure doesn't fail the run. A broken CI setup always does.
+          if [[ '${{ matrix.group.quarantine }}' == true && "$code" == 1 ]] \
+            && jq -e '.outcome | IN("HARNESS", "NOT_RUN") | not' "maestro-reports/$GROUP/result.json"; then
             echo "::warning::$GROUP failed on $PLATFORM, in quarantine"
             code=0
           fi
           exit "$code"
 
-      - name: Stop a BrowserStack build left running by a cancelled job
+      - name: Stop a BrowserStack build left running
+        # Holds the job, and with it the wallet's concurrency group, until the build is stopped.
         if: always()
         env:
           BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
@@ -178,12 +179,17 @@ jobs:
         run: |
           shopt -s nullglob
           for file in maestro-evidence/*/attempt-*/active-build.txt; do
-            node scripts/browserstack-maestro-run.js --stop-build "$(cat "$file")"
+            for try in {1..10}; do
+              node scripts/browserstack-maestro-run.js --stop-build "$(cat "$file")" && continue 2
+              echo "Try $try of 10 failed"
+              sleep 60
+            done
+            exit 1
           done
 
       - name: Keep the results
         # Not private: any signed-in GitHub user can download a public repo's artifacts. Of a group run
-        # with the wallet secret, only Maestro's own masked log and commands are kept.
+        # with the wallet secret, no log, command or screenshot is kept.
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -237,7 +243,7 @@ jobs:
           done < <(jq -c '.[]' <<< "$GROUPS_JSON")
 
           node scripts/browserstack-maestro-aggregate-report.js maestro-reports
-          status="$(jq -rs 'if all(.ok or (.quarantine and .outcome != "NOT_RUN")) then "success" else "failure" end' maestro-reports/*/result.json)"
+          status="$(jq -rs 'if all(.ok or (.quarantine and (.outcome | IN("HARNESS", "NOT_RUN") | not))) then "success" else "failure" end' maestro-reports/*/result.json)"
           summary="$(cat maestro-reports/slack-summary.txt)"
           {
             echo "status_$PLATFORM=$status"
