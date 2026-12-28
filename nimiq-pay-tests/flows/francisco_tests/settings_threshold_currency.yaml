@@ -53,11 +53,15 @@ env:
     when:
       platform: iOS
     commands:
-      - tapOn:
-          text: ${DEFAULT_THRESHOLD}
-          below: ${output.autoDepositSheet.description}
-          index: 0
-      - tapOn: ${output.iosKeyboard.selectAllBtn}
+      # If the focus tap above was dropped (see tap_to_open.yaml), this one only focuses the field.
+      - retry:
+          maxRetries: 2
+          commands:
+            - tapOn:
+                text: ${DEFAULT_THRESHOLD}
+                below: ${output.autoDepositSheet.description}
+                index: 0
+            - tapOn: ${output.iosKeyboard.selectAllBtn}
 # A digit typed on a busy device can get lost (a loaded emulator saved "2").
 - retry:
     maxRetries: 2
@@ -70,36 +74,44 @@ env:
             below: ${output.autoDepositSheet.description}
           timeout: 3000
 - runFlow:
-    file: ../../subflows/tap_to_open.yaml
+    file: ../../subflows/tap_to_close.yaml
     env:
       BUTTON: ${output.autoDepositSheet.saveBtn}
-      OPENED: ${output.settings.autoDepositThresholdPrefix + SAVED_THRESHOLD + ' NIM'}
+      CLOSED: ${output.autoDepositSheet.description}
+- assertVisible: ${output.settings.autoDepositThresholdPrefix + SAVED_THRESHOLD + ' NIM'}
 
-# An edit closed without Save is dropped. Wherever the cursor lands, the typed value isn't 20.
+# An edit closed without Save is dropped. The cursor can land anywhere in the value, so only check
+# that the new digit is in the field; the keyboard's own keys sit below Save.
 - runFlow:
     file: ../../subflows/tap_to_open.yaml
     env:
       BUTTON: ${output.settings.autoDepositThresholdPrefix + SAVED_THRESHOLD + ' NIM'}
       OPENED: ${output.autoDepositSheet.description}
-- tapOn:
-    text: ${SAVED_THRESHOLD}
-    below: ${output.autoDepositSheet.description}
-- eraseText: 3
-- inputText: ${DISCARDED_THRESHOLD}
-- extendedWaitUntil:
-    notVisible:
-      text: ${SAVED_THRESHOLD}
-      below: ${output.autoDepositSheet.description}
-    timeout: 3000
-# The keyboard pushes the sheet up over sheetBackdrop (Galaxy S26): a tap there lands on the sheet
-# and only closes the keyboard. Blur the field first, so the sheet settles back down. Blur saves
-# nothing: only the Save button stores the value.
-- tapOn: ${output.autoDepositSheet.description}
-- waitForAnimationToEnd
-# iOS can drop this tap (see tap_to_open.yaml).
 - retry:
     maxRetries: 2
     commands:
+      - tapOn:
+          text: ${SAVED_THRESHOLD}
+          below: ${output.autoDepositSheet.description}
+          optional: true
+      - eraseText: 3
+      - inputText: ${DISCARDED_THRESHOLD}
+      - extendedWaitUntil:
+          visible:
+            text: ${'.*' + DISCARDED_THRESHOLD + '.*'}
+            below: ${output.autoDepositSheet.description}
+            above: ${output.autoDepositSheet.saveBtn}
+          timeout: 3000
+# The keyboard pushes the sheet up over sheetBackdrop (Galaxy S26): a tap there lands on the sheet
+# and only closes the keyboard. Blur the field first, so the sheet settles back down. Blur saves
+# nothing: only the Save button stores the value.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.autoDepositSheet.description}
+          optional: true
+      - waitForAnimationToEnd
       - tapOn:
           point: ${output.navigation.sheetBackdrop}
       - extendedWaitUntil:
@@ -121,16 +133,12 @@ env:
       OPENED: ${output.settings.reduceAnimations}
 - tapOn: ${output.settings.reduceAnimations}
 - runFlow:
-    file: ../../subflows/tap_to_open.yaml
+    file: ../../subflows/pick_setting.yaml
     env:
-      BUTTON: ${output.settings.currency}
-      OPENED: ${output.currencyAlert.crcOption}
-- tapOn: ${output.currencyAlert.crcOption}
-- runFlow:
-    file: ../../subflows/tap_to_open.yaml
-    env:
-      BUTTON: ${output.currencyAlert.okBtn}
-      OPENED: ${output.settings.currencyCrcSelected}
+      SETTING: ${output.settings.currency}
+      PICK: ${output.currencyAlert.crcOption}
+      OK: ${output.currencyAlert.okBtn}
+      SAVED: ${output.settings.currencyCrcSelected}
 # Leaving Settings is ignored while the alert is still animating out.
 - waitForAnimationToEnd
 
@@ -179,21 +187,12 @@ env:
       OPENED: ${output.settings.currencyCrcSelected}
 
 - runFlow:
-    file: ../../subflows/tap_to_open.yaml
+    file: ../../subflows/pick_setting.yaml
     env:
-      BUTTON: ${output.settings.currencyCrcSelected}
-      OPENED: ${output.currencyAlert.gmdOption}
-- tapOn: ${output.currencyAlert.gmdOption}
-# iOS can drop this tap (see tap_to_open.yaml). The row behind an open alert is not in the
-# hierarchy, so only OK going away proves the alert closed.
-- runFlow:
-    file: ../../subflows/tap_to_close.yaml
-    env:
-      BUTTON: ${output.currencyAlert.okBtn}
-      CLOSED: ${output.currencyAlert.okBtn}
-- extendedWaitUntil:
-    notVisible: ${output.settings.currencyCrcSelected}
-    timeout: 5000
+      SETTING: ${output.settings.currencyCrcSelected}
+      PICK: ${output.currencyAlert.gmdOption}
+      OK: ${output.currencyAlert.okBtn}
+      SAVED: ${output.settings.currencyGmdSelected}
 - waitForAnimationToEnd
 - runFlow:
     file: ../../subflows/tap_to_close.yaml

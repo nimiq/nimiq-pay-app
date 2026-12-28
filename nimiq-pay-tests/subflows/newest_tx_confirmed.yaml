@@ -28,8 +28,9 @@ appId: ${APP_ID}
           index: 0
           optional: true
       - extendedWaitUntil:
-          visible: ${TX_TITLE}
+          visible: ${output.transaction.date}
           timeout: 10000
+- assertVisible: ${TX_TITLE}
 
 # Confirmation takes about a minute. In the testnet spike an open detail kept showing Pending
 # after the app had logged the confirmation (suspected app bug), so reopen it until Confirmed.

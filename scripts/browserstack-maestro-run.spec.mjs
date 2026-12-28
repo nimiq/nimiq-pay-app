@@ -443,10 +443,10 @@ describe('diagnoseAttempt', () => {
     expect(verdict.diagnosis).toBe('APP_BUG')
   })
 
-  it('treats API failures as a retryable harness problem when nothing says the build failed', () => {
+  it('treats API failures as a harness problem, but never retries a build that ran', () => {
     const verdict = diagnoseAttempt({ ok: false, rows: [], buildStatus: 'unknown' }, [], { waitError: Object.assign(new Error('x'), { transient: true }) })
 
-    expect(verdict).toMatchObject({ diagnosis: 'HARNESS', disposition: 'RETRYABLE' })
+    expect(verdict).toMatchObject({ diagnosis: 'HARNESS', disposition: 'NO_RETRY' })
   })
 
   it('never lets an API error after a recorded failure make it retryable', () => {
@@ -470,6 +470,12 @@ describe('diagnoseAttempt', () => {
 
   it('does not retry a build that hit our timeout', () => {
     const verdict = diagnoseAttempt({ ok: false, rows: [], buildStatus: 'running' }, [], { waitError: Object.assign(new Error('Timed out'), { timedOut: true }) })
+
+    expect(verdict).toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED' })
+  })
+
+  it('does not retry a timed out build whose stopped test case reads like infra', () => {
+    const verdict = diagnoseAttempt(failedSummary, [{ diagnosis: 'INFRA', disposition: 'RETRYABLE' }], { waitError: Object.assign(new Error('Timed out'), { timedOut: true }) })
 
     expect(verdict).toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED' })
   })
@@ -499,7 +505,7 @@ describe('diagnoseAttempt', () => {
     // Empty rows here mean "unknown", not "the flow path did not match".
     const verdict = diagnoseAttempt({ ok: false, rows: [], buildStatus: 'passed' }, [], { sessionsError: new Error('404') })
 
-    expect(verdict).toMatchObject({ diagnosis: 'HARNESS', disposition: 'RETRYABLE' })
+    expect(verdict).toMatchObject({ diagnosis: 'HARNESS', disposition: 'NO_RETRY' })
   })
 
   it('retries a build whose session BrowserStack never started, even after a poll error', () => {
@@ -515,8 +521,8 @@ describe('diagnoseAttempt', () => {
       .toMatchObject({ diagnosis: 'UNKNOWN', disposition: 'UNEXPLAINED' })
   })
 
-  it('does not retry a finished build without test cases, nor stop the suite for it', () => {
-    const verdict = diagnoseAttempt({ ok: false, rows: [], buildStatus: 'passed' })
+  it.each(['passed', 'failed', 'skipped'])('does not retry a %s build without test cases, nor stop the suite for it', (buildStatus) => {
+    const verdict = diagnoseAttempt({ ok: false, rows: [], buildStatus })
 
     expect(verdict).toMatchObject({ diagnosis: 'HARNESS', disposition: 'NO_RETRY' })
   })
@@ -880,11 +886,11 @@ describe('runAttempt after a failed build request', () => {
   }
 
   it('is fatal when the build list cannot be read', async () => {
-    expect(await attemptWith({})).toMatchObject({ disposition: 'FATAL', marker: null })
+    expect(await attemptWith({})).toMatchObject({ disposition: 'FATAL', marker: 'unknown' })
   })
 
   it('is fatal when a listed build cannot be read', async () => {
-    expect(await attemptWith({ '/builds?limit=10': [{ id: 'orphan' }] })).toMatchObject({ disposition: 'FATAL', marker: null })
+    expect(await attemptWith({ '/builds?limit=10': [{ id: 'orphan' }] })).toMatchObject({ disposition: 'FATAL', marker: 'unknown' })
   })
 
   it('is fatal and keeps the build id when the orphan cannot be stopped', async () => {
@@ -904,7 +910,7 @@ describe('runAttempt after a failed build request', () => {
 
   it('checks for an orphan when the response has no build id', async () => {
     const started = { message: 'Success' }
-    expect(await attemptWith({}, { started })).toMatchObject({ disposition: 'FATAL', marker: null })
+    expect(await attemptWith({}, { started })).toMatchObject({ disposition: 'FATAL', marker: 'unknown' })
     expect(await attemptWith({ '/builds?limit=10': [{ id: 'orphan' }], '/builds/orphan': orphan }, { started })).toMatchObject({ disposition: 'FATAL', marker: 'orphan' })
     expect(await attemptWith({ '/builds?limit=10': [] }, { started })).toMatchObject({ disposition: 'RETRYABLE', marker: null })
   })

@@ -33,16 +33,12 @@ tags:
       CATEGORY: ${output.settings.generalCategory}
       OPENED: ${output.settings.minimumNimDecimals}
 - runFlow:
-    file: ../../subflows/tap_to_open.yaml
+    file: ../../subflows/pick_setting.yaml
     env:
-      BUTTON: ${output.settings.minimumNimDecimals}
-      OPENED: ${output.nimDecimalsAlert.fiveOption}
-- tapOn: ${output.nimDecimalsAlert.fiveOption}
-- runFlow:
-    file: ../../subflows/tap_to_open.yaml
-    env:
-      BUTTON: ${output.nimDecimalsAlert.okBtn}
-      OPENED: ${output.settings.nimDecimalsFiveSelected}
+      SETTING: ${output.settings.minimumNimDecimals}
+      PICK: ${output.nimDecimalsAlert.fiveOption}
+      OK: ${output.nimDecimalsAlert.okBtn}
+      SAVED: ${output.settings.nimDecimalsFiveSelected}
 # Leaving Settings is ignored while the alert is still animating out.
 - waitForAnimationToEnd
 
@@ -65,19 +61,23 @@ tags:
     env:
       CATEGORY: ${output.settings.generalCategory}
       OPENED: ${output.settings.nimDecimalsFiveSelected}
-- runFlow:
-    file: ../../subflows/tap_to_open.yaml
-    env:
-      BUTTON: ${output.settings.nimDecimalsFiveSelected}
-      OPENED: ${output.nimDecimalsAlert.twoOption}
-- tapOn:
-    text: ${output.nimDecimalsAlert.twoOption}
-    below: ${output.nimDecimalsAlert.noneOption}
-- runFlow:
-    file: ../../subflows/tap_to_open.yaml
-    env:
-      BUTTON: ${output.nimDecimalsAlert.okBtn}
-      OPENED: ${output.settings.nimDecimalsTwoSelected}
+# As in pick_setting.yaml, but this option also needs a position.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.settings.nimDecimalsFiveSelected}
+          optional: true
+      - tapOn:
+          text: ${output.nimDecimalsAlert.twoOption}
+          below: ${output.nimDecimalsAlert.noneOption}
+          optional: true
+      - tapOn:
+          text: ${output.nimDecimalsAlert.okBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.settings.nimDecimalsTwoSelected}
+          timeout: 5000
 - waitForAnimationToEnd
 - runFlow:
     file: ../../subflows/tap_to_close.yaml

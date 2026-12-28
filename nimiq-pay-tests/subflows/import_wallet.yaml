@@ -24,13 +24,21 @@ appId: ${APP_ID}
       text: ${output.login.confirmBtn}
       enabled: true
     timeout: 10000
-- tapOn: ${output.login.confirmBtn}
-
-# The checksum error ("Invalid recovery words") clears after 10 s, so a rejection shows up here.
-- extendedWaitUntil:
-    visible: ${output.onboarding.choosePinTitle}
-    timeout: 10000
-    label: Login accepted the recovery words
+# The tap on the title repeats the one that closed the keyboard, which covers Confirm on iOS: that
+# tap can be dropped too (see tap_to_open.yaml).
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.login.title}
+          optional: true
+      - tapOn:
+          text: ${output.login.confirmBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.onboarding.choosePinTitle}
+          timeout: 10000
+          label: Login accepted the recovery words
 - inputText: ${PIN}
 - extendedWaitUntil:
     visible: ${output.onboarding.confirmPinTitle}

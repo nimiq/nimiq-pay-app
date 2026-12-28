@@ -57,7 +57,7 @@ tags:
                 file: ../../subflows/tap_to_close.yaml
                 env:
                   BUTTON: ${output.backup.seeWordsBtn}
-                  CLOSED: ${output.backup.tryAgainBtn}
+                  CLOSED: ${output.backup.question}
             - runFlow:
                 file: ../../subflows/tap_to_open.yaml
                 env:

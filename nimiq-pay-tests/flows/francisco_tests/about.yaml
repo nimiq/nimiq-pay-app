@@ -15,9 +15,16 @@ tags:
 # The About page opens in Chrome, which keeps the screen changing while it
 # loads; without a cap tapOn waited ~70 s for it to settle. The
 # extendedWaitUntil below still proves the page loaded.
-- tapOn:
-    text: ${output.navigation.aboutBtn}
-    waitToSettleTimeoutMs: 3000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.navigation.aboutBtn}
+          waitToSettleTimeoutMs: 3000
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.about.staySignedOutBtn + '|' + output.about.pageUrl}
+          timeout: 10000
 
 - runFlow:
     when:

@@ -14,13 +14,18 @@ tags:
     text: ${output.home.usdtAmount}
     below: ${output.home.fiatAmount}
 # The switch toggles between the two assets.
-- tapOn: ${output.home.switchAssetBtn}
-- extendedWaitUntil:
-    visible:
-      text: ${output.home.usdtAmount}
-      below: ${output.home.fiatAmount}
-      enabled: true
-    timeout: 10000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.home.switchAssetBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            text: ${output.home.usdtAmount}
+            below: ${output.home.fiatAmount}
+            enabled: true
+          timeout: 10000
 - waitForAnimationToEnd
 
 - assertVisible: ${output.home.payTitle}

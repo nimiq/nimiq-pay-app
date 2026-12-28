@@ -37,11 +37,12 @@ env:
       enabled: true
     timeout: 10000
 - assertNotVisible: ${output.login.invalidWordsError}
-- tapOn: ${output.login.confirmBtn}
-# The error clears itself after 10 s, so check it right away.
-- extendedWaitUntil:
-    visible: ${output.login.invalidWordsError}
-    timeout: 5000
+# The error clears itself after 10 s, so it is checked right away.
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.login.confirmBtn}
+      OPENED: ${output.login.invalidWordsError}
 - assertVisible: ${output.login.title}
 - assertNotVisible: ${output.onboarding.choosePinTitle}
 
@@ -50,13 +51,18 @@ env:
 # it now is caused by that word. The inputs expose their words as text (iOS has no HTML ids),
 # and all 12 read "abandon": index 11 is the last one (index sorts by top, then left). On Android
 # the first 11 keep the trailing space that moved focus, so the space is optional here.
-- tapOn:
-    text: "abandon ?"
-    index: 11
-- inputText: ${NOT_A_WORD}
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: "abandon ?"
+          index: 11
+          optional: true
+      - inputText: ${NOT_A_WORD}
+      - extendedWaitUntil:
+          visible: .*${NOT_A_WORD}.*
+          timeout: 5000
 - tapOn: ${output.login.title}
-- assertVisible:
-    text: .*${NOT_A_WORD}.*
 - assertVisible:
     text: ${output.login.confirmBtn}
     enabled: false

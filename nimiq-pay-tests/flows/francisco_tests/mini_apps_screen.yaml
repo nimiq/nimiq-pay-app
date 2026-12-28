@@ -37,12 +37,18 @@ tags:
     env:
       BUTTON: ${output.miniApps.filterBtn}
       OPENED: ${output.miniApps.filterEvmBtn}
-# Rows below the fold are not in the iOS hierarchy, so scroll before checking that one is gone.
+# An EVM app can already be in view, so only the list's count going down proves the filter.
+- copyTextFrom: ${output.miniApps.listCount}
+- evalScript: ${output.unfilteredCount = maestro.copiedText.trim()}
 - runFlow:
-    file: ../../subflows/tap_to_open.yaml
+    file: ../../subflows/tap_to_close.yaml
     env:
       BUTTON: ${output.miniApps.filterEvmBtn}
-      OPENED: ${output.miniApps.evmEntry}
+      CLOSED: ${output.unfilteredCount}
+- extendedWaitUntil:
+    visible: ${output.miniApps.evmEntry}
+    timeout: 5000
+# Rows below the fold are not in the iOS hierarchy, so scroll before checking that one is gone.
 - assertNotVisible: ${output.miniApps.nimiqEntry}
 - scroll
 - assertNotVisible: ${output.miniApps.nimiqEntry}
@@ -64,7 +70,11 @@ tags:
     element: ${output.miniApps.filterAllBtn}
     direction: UP
     visibilityPercentage: 100
-- tapOn: ${output.miniApps.filterAllBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.miniApps.filterAllBtn}
+      OPENED: ${output.unfilteredCount}
 - scrollUntilVisible:
     element: ${output.miniApps.evmEntry}
     timeout: 60000

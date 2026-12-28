@@ -149,10 +149,9 @@ Options:
   --env <KEY=VALUE>        Environment variable exposed to the flows via BrowserStack's
                            setEnvVariables; repeat for several (e.g. APP_ID, PIN)
   --secret-env <NAME>      Like --env, with the value read from the environment variable NAME
-                           (or .env), MAESTRO_* only: it stays off the command line and is masked in the
-                           evidence files and failing step (only Maestro's own log
-                           and commands are kept);
-                           repeat for several
+                           (or .env), MAESTRO_* only: it stays off the command line and is
+                           masked in the reports and in evidence.json, the only evidence file
+                           kept; repeat for several
   --project <value>        BrowserStack project name (default: Maestro Nimiq Pay)
   --output <value>         Report directory, or an .html file path (default: nimiq-pay-tests/tests_output/maestro_report.html)
   --evidence <dir>         Where logs/screenshots of failed attempts are saved; keep it out of
@@ -521,7 +520,8 @@ export function diagnoseAttempt(summary, diagnoses = [], { waitError, sessionsEr
     return { diagnosis: 'HARNESS', disposition: 'FATAL', signal: 'BrowserStack API unreachable while polling the build' }
   }
 
-  if (fromTestcases) {
+  // Stopping a build that ran out of time can make its test case read like an infra failure.
+  if (fromTestcases && !(waitError?.timedOut && fromTestcases.disposition === 'RETRYABLE')) {
     return fromTestcases
   }
 
@@ -536,13 +536,13 @@ export function diagnoseAttempt(summary, diagnoses = [], { waitError, sessionsEr
   // Only when nothing says the build itself failed: then the API problem is all we know. A `done`
   // build may have failed: only its unread test cases tell.
   if ((waitError || sessionsError) && !FAILED_BUILD_STATUSES.has(summary.buildStatus) && summary.buildStatus !== 'done') {
-    // A 401 here repeats on the retry's build POST, where it is classified FATAL.
-    return { diagnosis: 'HARNESS', disposition: 'RETRYABLE', signal: 'BrowserStack API failed while reading the build' }
+    // Not retried: the build ran, and a failure nobody could read must not turn green.
+    return { diagnosis: 'HARNESS', disposition: 'NO_RETRY', signal: 'BrowserStack API failed while reading the build' }
   }
 
-  // A finished, passed build without test cases ran nothing: the flow path does not match the
-  // suite. Retrying cannot fix that, but the other flows are unaffected.
-  if (summary.rows.length === 0 && summary.buildStatus === 'passed' && !sessionsError) {
+  // A finished build without test cases ran nothing: the flow path does not match the suite.
+  // Retrying cannot fix that, but the other flows are unaffected.
+  if (summary.rows.length === 0 && !waitError && !sessionsError) {
     return { diagnosis: 'HARNESS', disposition: 'NO_RETRY', signal: 'No test cases reported; the flow path probably does not exist in the uploaded suite' }
   }
 
@@ -920,9 +920,12 @@ export async function runAttempt(client, payload, { platform, timeoutSeconds, ev
   // A FATAL attempt when a build may still be running, so no retry starts next to it; else null.
   const checkForOrphan = async () => {
     const { unstoppedId, lookupFailed } = await stopOrphanedBuild(client.request, payload, postedAt)
-    if (unstoppedId) {
+    if (unstoppedId || lookupFailed) {
       fs.mkdirSync(evidenceDirectory, { recursive: true })
-      fs.writeFileSync(activeBuildFile, unstoppedId)
+      // Stopping "unknown" always fails, so the cleanup step holds the job until such a build is over.
+      fs.writeFileSync(activeBuildFile, unstoppedId ?? 'unknown')
+    }
+    if (unstoppedId) {
       return { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'FATAL', signal: `Could not stop build ${unstoppedId}; it may still be running` }
     }
     if (lookupFailed) {

@@ -3,7 +3,6 @@ name: "Group: backup and wallet"
 
 tags:
   - franciscoGroup
-  - quarantine
 
 ---
 # One session and one wallet for the backup, home and wallet flows (subflows/start_wallet.yaml).

@@ -25,13 +25,16 @@ env:
       ENTRY: ${output.miniApps.searchBtn}
       OPENED: ${output.miniApps.searchCancelBtn}
 - assertNotVisible: ${output.miniApps.recentlyOpenedTitle}
-- runFlow: ../../subflows/tap_mini_apps_search.yaml
 
 # The list comes from the network on a new install.
-- inputText: Nimtris
-- extendedWaitUntil:
-    visible: ${output.miniApps.topResultTitle}
-    timeout: 30000
+- retry:
+    maxRetries: 1
+    commands:
+      - runFlow: ../../subflows/tap_mini_apps_search.yaml
+      - inputText: Nimtris
+      - extendedWaitUntil:
+          visible: ${output.miniApps.topResultTitle}
+          timeout: 30000
 - assertVisible: ${output.miniApps.nimtrisEntry}
 
 # A bare eraseText deletes up to 50 characters, one by one (~9 s).
@@ -48,7 +51,16 @@ env:
 - extendedWaitUntil:
     visible: ${APP_HOST + ' ' + APP_HOST + '.*'}
     timeout: 15000
-- tapOn: ${APP_HOST + ' ' + APP_HOST + '.*'}
+# The launch screen offers to cancel after 4 s; that also proves the tap worked.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${APP_HOST + ' ' + APP_HOST + '.*'}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${APP_TEXT + '|' + output.miniApps.slowLaunchMessage}
+          timeout: 10000
 - extendedWaitUntil:
     visible: ${APP_TEXT}
     timeout: 60000
@@ -60,13 +72,24 @@ env:
       CLOSED: ${output.miniApps.browserCloseBtn}
 - assertVisible: ${output.miniApps.searchCancelBtn}
 
-- runFlow: ../../subflows/tap_mini_apps_search.yaml
-- eraseText: 11
-- inputText: Cinima
-- extendedWaitUntil:
-    visible: ${output.miniApps.openCinimaBtn}
-    timeout: 10000
-- tapOn: ${output.miniApps.openCinimaBtn}
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow: ../../subflows/tap_mini_apps_search.yaml
+      - eraseText: 11
+      - inputText: Cinima
+      - extendedWaitUntil:
+          visible: ${output.miniApps.openCinimaBtn}
+          timeout: 10000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.miniApps.openCinimaBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.miniApps.browserOpen + '|' + output.miniApps.slowLaunchMessage}
+          timeout: 10000
 # The native browser is presented only after the page loads; the launch screen shown until then can
 # offer its own Close.
 - extendedWaitUntil:
@@ -88,9 +111,16 @@ env:
 - assertVisible:
     text: Cinima
     below: ${output.miniApps.recentlyOpenedTitle}
-- tapOn:
-    text: ${APP_HOST}
-    below: ${output.miniApps.recentlyOpenedTitle}
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${APP_HOST}
+          below: ${output.miniApps.recentlyOpenedTitle}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${APP_TEXT + '|' + output.miniApps.slowLaunchMessage}
+          timeout: 10000
 - extendedWaitUntil:
     visible: ${APP_TEXT}
     timeout: 60000
@@ -102,12 +132,16 @@ env:
 - assertVisible: ${output.miniApps.recentlyOpenedTitle}
 
 # Recent searches, further down, has its own Clear.
-- tapOn:
-    text: ${output.miniApps.clearBtn}
-    index: 0
-- extendedWaitUntil:
-    notVisible: ${output.miniApps.recentlyOpenedTitle}
-    timeout: 10000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.miniApps.clearBtn}
+          index: 0
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${output.miniApps.recentlyOpenedTitle}
+          timeout: 5000
 - assertVisible: ${output.miniApps.searchCancelBtn}
 
 - stopApp

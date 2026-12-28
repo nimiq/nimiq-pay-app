@@ -41,7 +41,11 @@ tags:
     env:
       ROW: ${output.navigation.logoutBtn}
       OPENED: ${output.logout.title}
-- tapOn: ${output.logout.confirmBtn}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.logout.confirmBtn}
+      CLOSED: ${output.logout.title}
 - extendedWaitUntil:
     visible: ${output.launchScreen.loginBtn}
     timeout: 30000

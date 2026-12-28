@@ -27,16 +27,12 @@ tags:
       - evalScript: ${output.language = output.languages[output.languageOrder[output.languageIndex]]}
       # The visible label sits inside the select, so tapping it opens the alert.
       - runFlow:
-          file: ../../subflows/tap_to_open.yaml
+          file: ../../subflows/pick_setting.yaml
           env:
-            BUTTON: ${output.previousLanguageLabel}
-            OPENED: ${output.language.option}
-      - tapOn: ${output.language.option}
-      - runFlow:
-          file: ../../subflows/tap_to_open.yaml
-          env:
-            BUTTON: ${output.languageAlert.okBtn}
-            OPENED: ${output.language.languageLabel}
+            SETTING: ${output.previousLanguageLabel}
+            PICK: ${output.language.option}
+            OK: ${output.languageAlert.okBtn}
+            SAVED: ${output.language.languageLabel}
       - assertVisible: ${output.language.currencyLabel}
       - assertNotVisible: ${output.previousLanguageLabel}
       - assertNotVisible: ${output.previousCurrencyLabel}

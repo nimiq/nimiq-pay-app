@@ -23,16 +23,12 @@ env:
       CATEGORY: ${output.settings.paymentsCategory}
       OPENED: ${output.settings.withdrawalUnitFiatSelected}
 - runFlow:
-    file: ../../subflows/tap_to_open.yaml
+    file: ../../subflows/pick_setting.yaml
     env:
-      BUTTON: ${output.settings.withdrawalUnitFiatSelected}
-      OPENED: ${output.withdrawalUnitAlert.cryptoOption}
-- tapOn: ${output.withdrawalUnitAlert.cryptoOption}
-- runFlow:
-    file: ../../subflows/tap_to_open.yaml
-    env:
-      BUTTON: ${output.withdrawalUnitAlert.okBtn}
-      OPENED: ${output.settings.withdrawalUnitCryptoSelected}
+      SETTING: ${output.settings.withdrawalUnitFiatSelected}
+      PICK: ${output.withdrawalUnitAlert.cryptoOption}
+      OK: ${output.withdrawalUnitAlert.okBtn}
+      SAVED: ${output.settings.withdrawalUnitCryptoSelected}
 # Leaving Settings is ignored while the alert is still animating out.
 - waitForAnimationToEnd
 - runFlow:
@@ -140,11 +136,15 @@ env:
 # The rescan's result is a toast that lives 3 s, and the default settle wait after the tap can
 # outlast it (as the "Backup successful" toast in backup_validation), so the tap doesn't wait.
 # Any result passes: a new wallet may still be syncing ("Scan incomplete").
-- tapOn:
-    text: ${output.settings.rescanPendingNim}
-    waitToSettleTimeoutMs: 500
-- extendedWaitUntil:
-    visible: ${output.settings.rescanResult}
-    timeout: 60000
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          text: ${output.settings.rescanPendingNim}
+          waitToSettleTimeoutMs: 500
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.settings.rescanResult}
+          timeout: 60000
 
 - stopApp

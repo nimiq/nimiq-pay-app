@@ -23,16 +23,12 @@ tags:
       CATEGORY: ${output.settings.generalCategory}
       OPENED: ${output.settings.currency}
 - runFlow:
-    file: ../../subflows/tap_to_open.yaml
+    file: ../../subflows/pick_setting.yaml
     env:
-      BUTTON: ${output.settings.currency}
-      OPENED: ${output.currencyAlert.eurOption}
-- tapOn: ${output.currencyAlert.eurOption}
-- runFlow:
-    file: ../../subflows/tap_to_open.yaml
-    env:
-      BUTTON: ${output.currencyAlert.okBtn}
-      OPENED: ${output.settings.currencyEurSelected}
+      SETTING: ${output.settings.currency}
+      PICK: ${output.currencyAlert.eurOption}
+      OK: ${output.currencyAlert.okBtn}
+      SAVED: ${output.settings.currencyEurSelected}
 # Leaving Settings is ignored while the alert is still animating out.
 - waitForAnimationToEnd
 

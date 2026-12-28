@@ -27,16 +27,22 @@ tags:
 # the iPhone 17 Pro's once it shows a suggestion bar), so a tap on $25 lands on the keyboard.
 # Tapping the title blurs the input and closes the keyboard. `above` skips the home Withdraw button
 # and the WITHDRAW button.
-- tapOn:
-    text: ${output.withdraw.title}
-    above: ${output.withdraw.enterInNimBtn}
-- waitForAnimationToEnd
-- tapOn: ${output.withdraw.amount25}
-- extendedWaitUntil:
-    visible:
-      text: ${output.withdraw.amount25Value}
-      below: ${output.withdraw.title}
-    timeout: 5000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.withdraw.title}
+          above: ${output.withdraw.enterInNimBtn}
+          optional: true
+      - waitForAnimationToEnd
+      - tapOn:
+          text: ${output.withdraw.amount25}
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            text: ${output.withdraw.amount25Value}
+            below: ${output.withdraw.title}
+          timeout: 5000
 # All, in NIM, is the whole balance with its decimals. Home rounds it to the nearest NIM: 13 there
 # is anything from 12.5 to 13.49999.
 - runFlow:
@@ -44,12 +50,17 @@ tags:
     env:
       BUTTON: ${output.withdraw.enterInNimBtn}
       OPENED: ${output.withdraw.enterInUsdBtn}
-- tapOn: ${output.withdraw.allBtn}
-- extendedWaitUntil:
-    visible:
-      text: ${output.balanceDigits + '(\\.[0-4][0-9]*)?|' + (output.balanceDigits - 1) + '\\.[5-9][0-9]*'}
-      below: ${output.withdraw.title}
-    timeout: 5000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.withdraw.allBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible:
+            text: ${output.balanceDigits + '(\\.[0-4][0-9]*)?|' + (output.balanceDigits - 1) + '\\.[5-9][0-9]*'}
+            below: ${output.withdraw.title}
+          timeout: 5000
 - assertNotVisible: ${output.withdraw.insufficientFunds}
 
 # The unit is kept: reopened, Withdraw starts empty and in NIM.
@@ -65,8 +76,16 @@ tags:
       BUTTON: ${output.navigation.withdrawBtn}
       OPENED: ${output.withdraw.enterInUsdBtn}
 - assertNotVisible: ${output.withdraw.enterInNimBtn}
-- tapOn: ${output.withdraw.emptyAmount}
-- inputText: "1"
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.withdraw.emptyAmount}
+          optional: true
+      - inputText: "1"
+      - extendedWaitUntil:
+          notVisible: ${output.withdraw.emptyAmount}
+          timeout: 5000
 - runFlow:
     file: ../../subflows/tap_to_open.yaml
     env:

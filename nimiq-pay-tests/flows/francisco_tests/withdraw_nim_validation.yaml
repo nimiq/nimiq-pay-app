@@ -49,11 +49,16 @@ env:
     env:
       BUTTON: ${output.withdraw.enterInNimBtn}
       OPENED: ${output.withdraw.enterInUsdBtn}
-- tapOn: ${output.withdraw.emptyAmount}
-- inputText: "1"
-- extendedWaitUntil:
-    visible: ${output.withdraw.insufficientFunds}
-    timeout: 10000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.withdraw.emptyAmount}
+          optional: true
+      - inputText: "1"
+      - extendedWaitUntil:
+          visible: ${output.withdraw.insufficientFunds}
+          timeout: 10000
 
 - runFlow:
     file: ../../subflows/tap_to_open.yaml
@@ -102,24 +107,27 @@ env:
     enabled: false
 
 # Fixing the check digits in the first group makes it valid.
-- runFlow:
-    when:
-      platform: Android
+- retry:
+    maxRetries: 1
     commands:
-      - tapOn:
-          id: "0"
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn: ${output.withdraw.addressSegmentLabel + '0'}
-- eraseText: 4
-- inputText: ${FAUCET_ADDRESS.substring(0, 4)}
-- extendedWaitUntil:
-    visible:
-      text: ${output.withdraw.saveAddressBtn}
-      enabled: true
-    timeout: 20000
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - tapOn:
+                id: "0"
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - tapOn: ${output.withdraw.addressSegmentLabel + '0'}
+      - eraseText: 4
+      - inputText: ${FAUCET_ADDRESS.substring(0, 4)}
+      - extendedWaitUntil:
+          visible:
+            text: ${output.withdraw.saveAddressBtn}
+            enabled: true
+          timeout: 20000
 - runFlow:
     file: ../../subflows/tap_to_close.yaml
     env:
@@ -142,22 +150,28 @@ env:
     env:
       BUTTON: ${output.withdraw.editAliasBtn}
       OPENED: ${output.withdraw.saveAliasBtn}
-- runFlow:
-    when:
-      platform: Android
+- retry:
+    maxRetries: 2
     commands:
-      - tapOn:
-          childOf:
-            containsChild: ${output.withdraw.chooseAddressTitle}
-          leftOf: ${output.withdraw.saveAliasBtn}
-          below: ${output.withdraw.chooseAddressTitle}
-          index: 0
-- runFlow:
-    when:
-      platform: iOS
-    commands:
-      - tapOn: ${output.withdraw.aliasInput}
-- inputText: ${ALIAS}
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - tapOn:
+                childOf:
+                  containsChild: ${output.withdraw.chooseAddressTitle}
+                leftOf: ${output.withdraw.saveAliasBtn}
+                below: ${output.withdraw.chooseAddressTitle}
+                index: 0
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - tapOn: ${output.withdraw.aliasInput}
+      - inputText: ${ALIAS}
+      - extendedWaitUntil:
+          visible: ${ALIAS}
+          timeout: 5000
 # While editing, the input's own text matches the alias check below.
 - runFlow:
     file: ../../subflows/tap_to_close.yaml

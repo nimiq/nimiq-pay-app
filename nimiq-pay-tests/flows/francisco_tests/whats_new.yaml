@@ -28,17 +28,22 @@ tags:
     timeout: 60000
     speed: 90
 
-- tapOn: ${output.whatsNew.previousVersions}
-- waitForAnimationToEnd
 # Only the expansion renders a header below "Previous versions"; unlike assertVisible, this rejects
 # one below the fold. Not index 1: iOS drops WebView nodes scrolled off screen, so once the latest
 # header is gone index 1 never exists (run 45381667703). Default speed: a fast swipe can carry the
 # button off screen before the header below it shows.
-- scrollUntilVisible:
-    element:
-      text: ${output.whatsNew.versionHeader}
-      below: ${output.whatsNew.previousVersions}
-    timeout: 60000
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          text: ${output.whatsNew.previousVersions}
+          optional: true
+      - waitForAnimationToEnd
+      - scrollUntilVisible:
+          element:
+            text: ${output.whatsNew.versionHeader}
+            below: ${output.whatsNew.previousVersions}
+          timeout: 60000
 
 # The menu stays in the hierarchy under What's New, so check the changelog itself is gone by
 # its headers. "Previous versions" can't prove it: once scrolled to the second header, Maestro

@@ -121,6 +121,7 @@ output.settings = {
     // Ionic select exposes "<label>, <selected value>" as its accessible name.
     currencyEurSelected: "Currency, EUR",
     currencyCrcSelected: "Currency, CRC",
+    currencyGmdSelected: "Currency, GMD",
     nimDecimalsFiveSelected: "Minimum NIM Decimals, 5",
     nimDecimalsTwoSelected: "Minimum NIM Decimals, 2",
     // The row reads "Auto-deposit threshold <n> NIM": autoDepositThresholdPrefix + n + " NIM".
@@ -374,6 +375,8 @@ output.miniApps = {
     filterAllBtn: "^ALL$",
     filterNimiqBtn: "^NIMIQ$",
     filterEvmBtn: "^EVM$",
+    // Above a category's list: how many apps pass the filter.
+    listCount: "[0-9]+ apps",
     // Every row of the list says which chain its app runs on.
     nimiqEntry: ".* Runs on Nimiq .*",
     evmEntry: ".* Runs on EVM .*",

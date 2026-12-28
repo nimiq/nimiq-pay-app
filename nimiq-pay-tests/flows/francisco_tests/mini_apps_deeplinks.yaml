@@ -52,7 +52,11 @@ env:
 - extendedWaitUntil:
     visible: ${output.miniApps.warningTitle}
     timeout: 15000
-- tapOn: ${output.miniApps.warningOpenAnywayBtn}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.miniApps.warningOpenAnywayBtn}
+      CLOSED: ${output.miniApps.warningTitle}
 - extendedWaitUntil:
     visible: ${output.miniApps.browserCloseBtn}
     timeout: 30000

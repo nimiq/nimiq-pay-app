@@ -73,7 +73,11 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: ${output.devModal.reconnectBtn}
     timeout: 3000
-- tapOn: ${output.devModal.testnetBtn}
+- runFlow:
+    file: tap_to_open.yaml
+    env:
+      BUTTON: ${output.devModal.testnetBtn}
+      OPENED: ${output.devModal.switchBtn}
 - runFlow:
     file: tap_to_close.yaml
     env:
