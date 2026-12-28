@@ -15,55 +15,53 @@ tags:
     file: ../../subflows/open_settings_category.yaml
     env:
       CATEGORY: ${output.settings.generalCategory}
-- extendedWaitUntil:
-    visible: ${output.settings.language}
-    timeout: 5000
+      OPENED: ${output.settings.language}
 - assertVisible: ${output.settings.currency}
 - assertVisible: ${output.settings.minimumNimDecimals}
 - assertVisible: ${output.settings.pushNotifications}
 - assertVisible: ${output.settings.reduceAnimations}
 - assertVisible: ${output.settings.showHiddenTransactions}
 
-- tapOn: ${output.navigation.backBtn}
-- extendedWaitUntil:
-    notVisible: ${output.settings.language}
-    timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.backBtn}
+      CLOSED: ${output.settings.language}
 - assertVisible: ${output.settings.securityCategory}
 - assertNotVisible: ${output.settings.accountCategory}
-- tapOn:
-    text: ${output.settings.paymentsCategory}
-    index: 0
-- extendedWaitUntil:
-    visible: ${output.settings.autoDepositThreshold}
-    timeout: 5000
+- runFlow:
+    file: ../../subflows/open_listed_category.yaml
+    env:
+      CATEGORY: ${output.settings.paymentsCategory}
+      OPENED: ${output.settings.autoDepositThreshold}
 - assertVisible: ${output.settings.withdrawalUnit}
 - assertVisible: ${output.settings.savedAddresses}
 - assertVisible: ${output.settings.rescanPendingNim}
 
 # Home's footer "Mini Apps" sits under the sheet, so only leaving Payments and the category's own
 # options prove the step.
-- tapOn: ${output.navigation.backBtn}
-- extendedWaitUntil:
-    notVisible: ${output.settings.rescanPendingNim}
-    timeout: 5000
-- tapOn:
-    text: ${output.settings.miniAppsCategory}
-    index: 0
-- extendedWaitUntil:
-    visible: ${output.settings.reopenMiniAppOnUnlock}
-    timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.backBtn}
+      CLOSED: ${output.settings.rescanPendingNim}
+- runFlow:
+    file: ../../subflows/open_listed_category.yaml
+    env:
+      CATEGORY: ${output.settings.miniAppsCategory}
+      OPENED: ${output.settings.reopenMiniAppOnUnlock}
 - assertVisible: ${output.settings.deviceIdAccess}
 - assertVisible: ${output.settings.noDeviceIdAccess}
 
-- tapOn: ${output.navigation.backBtn}
-- extendedWaitUntil:
-    notVisible: ${output.settings.reopenMiniAppOnUnlock}
-    timeout: 5000
-- tapOn:
-    text: ${output.settings.securityCategory}
-    index: 0
-- extendedWaitUntil:
-    visible: ${output.settings.changePin}
-    timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.backBtn}
+      CLOSED: ${output.settings.reopenMiniAppOnUnlock}
+- runFlow:
+    file: ../../subflows/open_listed_category.yaml
+    env:
+      CATEGORY: ${output.settings.securityCategory}
+      OPENED: ${output.settings.changePin}
 
 - stopApp

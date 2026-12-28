@@ -39,10 +39,11 @@ env:
 - extendedWaitUntil:
     visible: ${output.miniApps.warningTitle}
     timeout: 15000
-- tapOn: ${output.miniApps.warningDontOpenBtn}
-- extendedWaitUntil:
-    notVisible: ${output.miniApps.warningTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.miniApps.warningDontOpenBtn}
+      CLOSED: ${output.miniApps.warningTitle}
 - assertNotVisible: ${output.miniApps.browserCloseBtn}
 - assertVisible: ${output.home.payTitle}
 
@@ -56,10 +57,12 @@ env:
     visible: ${output.miniApps.browserCloseBtn}
     timeout: 30000
 - assertNotVisible: ${output.miniApps.warningTitle}
-- tapOn: ${output.miniApps.browserCloseBtn}
-- extendedWaitUntil:
-    visible: ${output.home.payTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.miniApps.browserCloseBtn}
+      CLOSED: ${output.miniApps.browserCloseBtn}
+- assertVisible: ${output.home.payTitle}
 
 # Visited once, it is now trusted: the link opens the browser without asking.
 - openLink: ${UNTRUSTED_LINK}
@@ -67,10 +70,12 @@ env:
     visible: ${output.miniApps.browserCloseBtn}
     timeout: 30000
 - assertNotVisible: ${output.miniApps.warningTitle}
-- tapOn: ${output.miniApps.browserCloseBtn}
-- extendedWaitUntil:
-    visible: ${output.home.payTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.miniApps.browserCloseBtn}
+      CLOSED: ${output.miniApps.browserCloseBtn}
+- assertVisible: ${output.home.payTitle}
 
 # A private-network target is refused silently (deep-link.ts isExternalDeepLinkUrlSafe).
 - openLink: ${LAN_LINK}

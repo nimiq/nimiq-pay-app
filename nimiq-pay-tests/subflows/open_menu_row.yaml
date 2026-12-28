@@ -1,16 +1,10 @@
 appId: ${APP_ID}
 ---
 # From home, opens the menu and taps its row ${ROW}. ${OPENED} is an element only the opened screen
-# has. The tap is retried like the one in open_menu.yaml: on iOS the taps on Settings, What's New and
-# Backup Account were recognized but did nothing (runs 46881750596 and 52307884131). It is optional
-# because the opened screen can hide the row; the wait is the real check.
+# has.
 - runFlow: open_menu.yaml
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          text: ${ROW}
-          optional: true
-      - extendedWaitUntil:
-          visible: ${OPENED}
-          timeout: 5000
+- runFlow:
+    file: tap_to_open.yaml
+    env:
+      BUTTON: ${ROW}
+      OPENED: ${OPENED}

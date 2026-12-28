@@ -20,12 +20,16 @@ appId: ${APP_ID}
 - extendedWaitUntil:
     visible: ${output.transaction.row}
     timeout: 60000
-- tapOn:
-    text: ${output.transaction.row}
-    index: 0
-- extendedWaitUntil:
-    visible: ${TX_TITLE}
-    timeout: 30000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.transaction.row}
+          index: 0
+          optional: true
+      - extendedWaitUntil:
+          visible: ${TX_TITLE}
+          timeout: 10000
 
 # Confirmation takes about a minute. In the testnet spike an open detail kept showing Pending
 # after the app had logged the confirmation (suspected app bug), so reopen it until Confirmed.

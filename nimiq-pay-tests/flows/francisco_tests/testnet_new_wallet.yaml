@@ -23,17 +23,19 @@ tags:
     timeout: 90000
 - assertVisible: ${output.home.faucetBtn}
 
-- tapOn: ${output.navigation.topUpBtn}
-- extendedWaitUntil:
-    visible: ${output.topUp.copyAddress}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.topUpBtn}
+      OPENED: ${output.topUp.copyAddress}
 - assertVisible:
     text: ${output.home.faucetBtn}
     below: ${output.topUp.title}
-- tapOn: ${output.navigation.closeFlowModalBtn}
-- extendedWaitUntil:
-    notVisible: ${output.topUp.copyAddress}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.topUp.copyAddress}
 
 # The network choice is kept (localStorage) across a relaunch.
 - stopApp

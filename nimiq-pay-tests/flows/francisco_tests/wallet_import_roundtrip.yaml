@@ -12,32 +12,28 @@ tags:
 
 - runFlow: ../../subflows/start_wallet.yaml
 
-# Retried like subflows/open_menu.yaml: on iOS a Top Up tap 1 s after home showed never
-# reached the page (run 46906458446). Optional, as Top Up covers the button once it opens late.
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          text: ${output.navigation.topUpBtn}
-          optional: true
-      - extendedWaitUntil:
-          visible: ${output.topUp.copyAddress}
-          timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.topUpBtn}
+      OPENED: ${output.topUp.copyAddress}
 - runFlow: ../../subflows/capture_top_up_address.yaml
 - evalScript: ${output.originalAddress = output.topUpAddress}
-- tapOn: ${output.navigation.closeFlowModalBtn}
-- extendedWaitUntil:
-    visible: ${output.home.payTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.topUp.copyAddress}
 
 - runFlow: ../../subflows/capture_usdt_top_up_address.yaml
 - evalScript: ${output.originalUsdtAddress = output.topUpAddress}
 
 - runFlow: ../../subflows/capture_recovery_words.yaml
-- tapOn: ${output.navigation.closeFlowModalBtn}
-- extendedWaitUntil:
-    visible: ${output.home.payTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.backup.showWordsTitle}
 
 # An empty wallet logs out without the backup warning.
 - runFlow:
@@ -56,25 +52,20 @@ tags:
     env:
       RECOVERY_PHRASE: ${output.recoveryWords.join(' ')}
 
-# Retried like subflows/open_menu.yaml: on iOS a Top Up tap 1 s after home showed never
-# reached the page (run 46906458446). Optional, as Top Up covers the button once it opens late.
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          text: ${output.navigation.topUpBtn}
-          optional: true
-      - extendedWaitUntil:
-          visible: ${output.topUp.copyAddress}
-          timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.topUpBtn}
+      OPENED: ${output.topUp.copyAddress}
 - runFlow: ../../subflows/capture_top_up_address.yaml
 - assertTrue:
     condition: ${output.topUpAddress == output.originalAddress}
     label: Imported wallet has the original address
-- tapOn: ${output.navigation.closeFlowModalBtn}
-- extendedWaitUntil:
-    visible: ${output.home.payTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.topUp.copyAddress}
 # An import counts as backed up (app.ts), so home shows no reminder.
 - assertNotVisible: ${output.navigation.recoveryWordsBtn}
 

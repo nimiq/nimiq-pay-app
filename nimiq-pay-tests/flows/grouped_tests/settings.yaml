@@ -3,7 +3,6 @@ name: "Group: settings"
 
 tags:
   - franciscoGroup
-  - quarantine
 
 ---
 # One session and one wallet for the Settings, What's New, About and Live Chat flows

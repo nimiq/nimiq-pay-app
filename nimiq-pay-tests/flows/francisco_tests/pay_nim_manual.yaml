@@ -26,16 +26,16 @@ env:
       text: ${output.home.payTitle}
       enabled: true
     timeout: 120000
-- tapOn:
-    text: ${output.home.payTitle}
-    enabled: true
-- extendedWaitUntil:
-    visible: ${output.pay.enterManuallyBtn}
-    timeout: 15000
-- tapOn: ${output.pay.enterManuallyBtn}
-- extendedWaitUntil:
-    visible: ${output.pay.manualTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.home.payTitle}
+      OPENED: ${output.pay.enterManuallyBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.pay.enterManuallyBtn}
+      OPENED: ${output.pay.manualTitle}
 - waitForAnimationToEnd
 
 # The text box has no selector: tap below the title. On Android, Samsung's Edge panels handle at
@@ -67,17 +67,33 @@ env:
 # 6 characters; a bare eraseText deletes up to 50, one by one (~9 s).
 - eraseText: 6
 - inputText: ${'nimiq:' + FAUCET_ADDRESS}
+# A character typed on a busy device can get lost.
+- runFlow:
+    when:
+      notVisible: ${'nimiq:' + FAUCET_ADDRESS}
+    commands:
+      - eraseText: 50
+      - inputText: ${'nimiq:' + FAUCET_ADDRESS}
+- assertVisible: ${'nimiq:' + FAUCET_ADDRESS}
+# The summary also needs the fiat price, from the network.
 - extendedWaitUntil:
     visible: ${output.pay.requestSummary}
     timeout: 15000
 - assertNotVisible: ${output.pay.invalidUrlError}
-# Continue only shows once the text box loses focus.
-- tapOn: ${output.pay.manualTitle}
-- tapOn: ${output.pay.continueBtn}
-
-- extendedWaitUntil:
-    visible: ${output.pay.amountTitle}
-    timeout: 10000
+# Continue only shows once the text box loses focus. Retried, as iOS can drop a tap (see
+# tap_to_open.yaml).
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.pay.manualTitle}
+          optional: true
+      - tapOn:
+          text: ${output.pay.continueBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.pay.amountTitle}
+          timeout: 5000
 - tapOn: ${output.withdraw.emptyAmount}
 - inputText: "99999999"
 - extendedWaitUntil:
@@ -89,15 +105,20 @@ env:
 - extendedWaitUntil:
     notVisible: ${output.withdraw.insufficientFunds}
     timeout: 10000
-- tapOn: ${output.pay.amountTitle}
-- tapOn:
-    text: ${output.pay.continueBtn}
-    enabled: true
-    rightOf: ${output.navigation.backBtn}
-
-- extendedWaitUntil:
-    visible: ${output.pay.previewTitle}
-    timeout: 20000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.pay.amountTitle}
+          optional: true
+      - tapOn:
+          text: ${output.pay.continueBtn}
+          enabled: true
+          rightOf: ${output.navigation.backBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.pay.previewTitle}
+          timeout: 10000
 - assertVisible: ${output.withdraw.oneNimAmount}
 - tapOn:
     text: ${output.pay.payBtn}

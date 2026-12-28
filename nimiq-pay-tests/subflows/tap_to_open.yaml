@@ -1,0 +1,17 @@
+appId: ${APP_ID}
+---
+# Taps ${BUTTON} and waits for ${OPENED}, an element only the opened screen has.
+# On iOS a tap made while the screen is changing can do nothing: WebKit logs "Single tap
+# recognized", but no click follows (a different button each run; runs 42024230972, 46906458446 and
+# 52316010521). So the tap is retried until the screen shows. It is optional because a screen that
+# opened late hides the button; the wait is the real check. A skipped tap costs about 14 s.
+# Never use it for a tap that sends or pays.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${BUTTON}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${OPENED}
+          timeout: 5000

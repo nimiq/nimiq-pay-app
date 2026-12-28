@@ -18,10 +18,11 @@ tags:
 - runFlow: ../../subflows/testnet_wallet_send.yaml
 
 # A new import starts in fiat. Presets are fiat amounts.
-- tapOn: ${output.navigation.withdrawBtn}
-- extendedWaitUntil:
-    visible: ${output.withdraw.enterInNimBtn}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.withdrawBtn}
+      OPENED: ${output.withdraw.enterInNimBtn}
 # Withdraw focuses the amount input, and the keyboard can then cover the presets (the Galaxy S26's;
 # the iPhone 17 Pro's once it shows a suggestion bar), so a tap on $25 lands on the keyboard.
 # Tapping the title blurs the input and closes the keyboard. `above` skips the home Withdraw button
@@ -38,7 +39,11 @@ tags:
     timeout: 5000
 # All, in NIM, is the whole balance with its decimals. Home rounds it to the nearest NIM: 13 there
 # is anything from 12.5 to 13.49999.
-- tapOn: ${output.withdraw.enterInNimBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.enterInNimBtn}
+      OPENED: ${output.withdraw.enterInUsdBtn}
 - tapOn: ${output.withdraw.allBtn}
 - extendedWaitUntil:
     visible:
@@ -48,20 +53,30 @@ tags:
 - assertNotVisible: ${output.withdraw.insufficientFunds}
 
 # The unit is kept: reopened, Withdraw starts empty and in NIM.
-- tapOn: ${output.navigation.closeFlowModalBtn}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.withdraw.enterInUsdBtn}
 - waitForAnimationToEnd
-- tapOn: ${output.navigation.withdrawBtn}
-- extendedWaitUntil:
-    visible: ${output.withdraw.enterInUsdBtn}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.withdrawBtn}
+      OPENED: ${output.withdraw.enterInUsdBtn}
 - assertNotVisible: ${output.withdraw.enterInNimBtn}
 - tapOn: ${output.withdraw.emptyAmount}
 - inputText: "1"
-- tapOn: ${output.withdraw.selectAddress}
-- tapOn: ${output.withdraw.addAnotherAddressBtn}
-- extendedWaitUntil:
-    visible: ${output.withdraw.addressTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.selectAddress}
+      OPENED: ${output.withdraw.addAnotherAddressBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.addAnotherAddressBtn}
+      OPENED: ${output.withdraw.addressTitle}
 - evalScript: ${output.typeAddress = FAUCET_ADDRESS}
 - runFlow: ../../subflows/type_nim_address.yaml
 # Save only enables for a valid address, so a dropped character fails here.
@@ -70,16 +85,27 @@ tags:
       text: ${output.withdraw.saveAddressBtn}
       enabled: true
     timeout: 20000
-- tapOn: ${output.withdraw.saveAddressBtn}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.withdraw.saveAddressBtn}
+      CLOSED: ${output.withdraw.saveAddressBtn}
 # The list now holds only the saved address, shown as its first and last group.
-- tapOn: ${FAUCET_ADDRESS.substring(32)}
-- tapOn:
-    text: ${output.withdraw.title}
-    below: ${output.withdraw.allBtn}
-
-- extendedWaitUntil:
-    visible: ${output.withdraw.confirmTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${FAUCET_ADDRESS.substring(32)}
+      CLOSED: ${output.withdraw.chooseAddressTitle}
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.withdraw.title}
+          below: ${output.withdraw.allBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.withdraw.confirmTitle}
+          timeout: 5000
 - assertVisible: ${output.withdraw.oneNimAmount}
 # The full address: on Android one text, its groups separated by no-break spaces; on iOS one
 # text per group.

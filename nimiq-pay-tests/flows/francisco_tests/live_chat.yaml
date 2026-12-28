@@ -29,28 +29,25 @@ tags:
 
 # End Chat asks for confirmation; Cancel closes the dialog. Ending a chat for real needs a session,
 # which only a sent message or logs create, so a confirm can't be told apart from a cancel here.
-- tapOn: ${output.liveChat.endChatBtn}
-- extendedWaitUntil:
-    visible: ${output.liveChat.endChatConfirmTitle}
-    timeout: 5000
-- tapOn: ${output.liveChat.cancelBtn}
-- extendedWaitUntil:
-    notVisible: ${output.liveChat.endChatConfirmTitle}
-    timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.liveChat.endChatBtn}
+      OPENED: ${output.liveChat.endChatConfirmTitle}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.liveChat.cancelBtn}
+      CLOSED: ${output.liveChat.endChatConfirmTitle}
 - assertVisible: ${output.liveChat.emptyMessage}
 - assertVisible: ${output.liveChat.endChatBtn}
 
 # The badge closes the chat. With no conversation, closing also resets it, so the badge goes too.
-# iOS can drop the tap while the chat is still opening (see open_menu.yaml).
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          text: ${output.liveChat.badgeBtn}
-          optional: true
-      - extendedWaitUntil:
-          notVisible: ${output.liveChat.title}
-          timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.liveChat.badgeBtn}
+      CLOSED: ${output.liveChat.title}
 - assertNotVisible: ${output.liveChat.emptyMessage}
 - assertNotVisible: ${output.liveChat.badgeBtn}
 
@@ -64,14 +61,10 @@ tags:
     visible: ${output.liveChat.emptyMessage}
     timeout: 30000
 - assertVisible: ${output.liveChat.title}
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          text: ${output.liveChat.badgeBtn}
-          optional: true
-      - extendedWaitUntil:
-          notVisible: ${output.liveChat.title}
-          timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.liveChat.badgeBtn}
+      CLOSED: ${output.liveChat.title}
 
 - stopApp

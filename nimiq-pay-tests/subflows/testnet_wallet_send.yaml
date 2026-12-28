@@ -43,15 +43,17 @@ appId: ${APP_ID}
     when:
       visible: ${output.home.myAppsTip}
     commands:
-      - tapOn: ${output.home.myAppsTip}
-      - extendedWaitUntil:
-          visible: ${output.miniApps.catalogEntry}
-          timeout: 10000
+      - runFlow:
+          file: tap_to_open.yaml
+          env:
+            BUTTON: ${output.home.myAppsTip}
+            OPENED: ${output.miniApps.catalogEntry}
       - waitForAnimationToEnd
-      - tapOn: ${output.navigation.miniAppsBtn}
-      - extendedWaitUntil:
-          visible: ${output.navigation.withdrawBtn}
-          timeout: 10000
+      - runFlow:
+          file: tap_to_open.yaml
+          env:
+            BUTTON: ${output.navigation.miniAppsBtn}
+            OPENED: ${output.navigation.withdrawBtn}
       - waitForAnimationToEnd
       - assertNotVisible: ${output.home.myAppsTip}
 

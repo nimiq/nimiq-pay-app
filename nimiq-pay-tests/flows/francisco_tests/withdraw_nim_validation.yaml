@@ -21,42 +21,50 @@ env:
 - runFlow: ../../subflows/start_wallet.yaml
 
 # The wallet's own address, from Top Up.
-- tapOn: ${output.navigation.topUpBtn}
-- extendedWaitUntil:
-    visible: ${output.topUp.copyAddress}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.topUpBtn}
+      OPENED: ${output.topUp.copyAddress}
 - runFlow: ../../subflows/capture_top_up_address.yaml
 - evalScript: ${output.ownAddress = output.topUpAddress}
-- tapOn: ${output.navigation.closeFlowModalBtn}
-- extendedWaitUntil:
-    visible: ${output.home.payTitle}
-    timeout: 10000
-# On iOS a tap while the flow is still closing is lost.
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.topUp.copyAddress}
 - waitForAnimationToEnd
 
-- tapOn: ${output.navigation.withdrawBtn}
-- extendedWaitUntil:
-    visible: ${output.withdraw.enterInNimBtn}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.withdrawBtn}
+      OPENED: ${output.withdraw.enterInNimBtn}
 - assertVisible: ${output.withdraw.amount25}
 - assertVisible: ${output.withdraw.amount50}
 - assertVisible: ${output.withdraw.amount100}
 - assertNotVisible: ${output.withdraw.insufficientFunds}
-- tapOn: ${output.withdraw.enterInNimBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.enterInNimBtn}
+      OPENED: ${output.withdraw.enterInUsdBtn}
 - tapOn: ${output.withdraw.emptyAmount}
 - inputText: "1"
 - extendedWaitUntil:
     visible: ${output.withdraw.insufficientFunds}
     timeout: 10000
 
-- tapOn: ${output.withdraw.selectAddress}
-- extendedWaitUntil:
-    visible: ${output.withdraw.noSavedAddresses}
-    timeout: 10000
-- tapOn: ${output.withdraw.addAnotherAddressBtn}
-- extendedWaitUntil:
-    visible: ${output.withdraw.addressTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.selectAddress}
+      OPENED: ${output.withdraw.noSavedAddresses}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.addAnotherAddressBtn}
+      OPENED: ${output.withdraw.addressTitle}
 
 - evalScript: ${output.typeAddress = output.ownAddress}
 - runFlow: ../../subflows/type_nim_address.yaml
@@ -69,16 +77,21 @@ env:
 
 # Back and Add another address again starts from empty inputs. `above` skips the Android
 # keyboard's own "Back" key, which matches too (Maestro ignores case) and only hides the keyboard.
-- tapOn:
-    text: ${output.navigation.backBtn}
-    above: ${output.withdraw.addressTitle}
-- extendedWaitUntil:
-    visible: ${output.withdraw.noSavedAddresses}
-    timeout: 10000
-- tapOn: ${output.withdraw.addAnotherAddressBtn}
-- extendedWaitUntil:
-    visible: ${output.withdraw.addressTitle}
-    timeout: 10000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.navigation.backBtn}
+          above: ${output.withdraw.addressTitle}
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${output.withdraw.addressTitle}
+          timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.addAnotherAddressBtn}
+      OPENED: ${output.withdraw.addressTitle}
 
 # A wrong checksum is not a valid address: no error text, but Save stays disabled.
 - evalScript: ${output.typeAddress = BAD_CHECKSUM_ADDRESS}
@@ -107,12 +120,13 @@ env:
       text: ${output.withdraw.saveAddressBtn}
       enabled: true
     timeout: 20000
-- tapOn: ${output.withdraw.saveAddressBtn}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.withdraw.saveAddressBtn}
+      CLOSED: ${output.withdraw.saveAddressBtn}
 
 # The list shows the saved address as its first and last group.
-- extendedWaitUntil:
-    visible: ${output.withdraw.chooseAddressTitle}
-    timeout: 10000
 - assertNotVisible: ${output.withdraw.noSavedAddresses}
 - assertVisible:
     text: ${FAUCET_ADDRESS.substring(32)}
@@ -123,10 +137,11 @@ env:
 # presets under the sheet (Pixel_8) and the S26's Recents button, so search only the slide that
 # holds the title. Maestro 2.6.1 searches that slide as it was when first found, so wait for the
 # edit row first. iOS shows the input's label, and keeps stale copies of the slide.
-- tapOn: ${output.withdraw.editAliasBtn}
-- extendedWaitUntil:
-    visible: ${output.withdraw.saveAliasBtn}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.editAliasBtn}
+      OPENED: ${output.withdraw.saveAliasBtn}
 - runFlow:
     when:
       platform: Android
@@ -143,11 +158,12 @@ env:
     commands:
       - tapOn: ${output.withdraw.aliasInput}
 - inputText: ${ALIAS}
-- tapOn: ${output.withdraw.saveAliasBtn}
 # While editing, the input's own text matches the alias check below.
-- extendedWaitUntil:
-    notVisible: ${output.withdraw.saveAliasBtn}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.withdraw.saveAliasBtn}
+      CLOSED: ${output.withdraw.saveAliasBtn}
 - extendedWaitUntil:
     visible:
       text: ${ALIAS}
@@ -155,12 +171,16 @@ env:
     timeout: 10000
 
 # Selecting it closes the list and shows it on the Withdraw screen, which still refuses to send.
-- tapOn:
-    text: ${ALIAS}
-    below: ${output.withdraw.chooseAddressTitle}
-- extendedWaitUntil:
-    notVisible: ${output.withdraw.chooseAddressTitle}
-    timeout: 10000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${ALIAS}
+          below: ${output.withdraw.chooseAddressTitle}
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${output.withdraw.chooseAddressTitle}
+          timeout: 5000
 - assertVisible:
     text: ${ALIAS}
     below: ${output.withdraw.title}
@@ -171,16 +191,21 @@ env:
     enabled: false
 
 # Delete it: the list is empty again and the Withdraw screen drops the selection.
-- tapOn:
-    text: ${ALIAS}
-    below: ${output.withdraw.title}
-- extendedWaitUntil:
-    visible: ${output.withdraw.chooseAddressTitle}
-    timeout: 10000
-- tapOn: ${output.withdraw.deleteAddressBtn}
-- extendedWaitUntil:
-    visible: ${output.withdraw.deleteConfirmHint}
-    timeout: 10000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${ALIAS}
+          below: ${output.withdraw.title}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.withdraw.chooseAddressTitle}
+          timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.deleteAddressBtn}
+      OPENED: ${output.withdraw.deleteConfirmHint}
 # iOS can drop this tap while the sheet is still opening (run 49520694979).
 - retry:
     maxRetries: 2

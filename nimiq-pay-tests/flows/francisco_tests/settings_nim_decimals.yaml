@@ -31,32 +31,28 @@ tags:
     file: ../../subflows/open_settings_category.yaml
     env:
       CATEGORY: ${output.settings.generalCategory}
-- extendedWaitUntil:
-    visible: ${output.settings.minimumNimDecimals}
-    timeout: 5000
-- tapOn: ${output.settings.minimumNimDecimals}
-- extendedWaitUntil:
-    visible: ${output.nimDecimalsAlert.fiveOption}
-    timeout: 5000
+      OPENED: ${output.settings.minimumNimDecimals}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.settings.minimumNimDecimals}
+      OPENED: ${output.nimDecimalsAlert.fiveOption}
 - tapOn: ${output.nimDecimalsAlert.fiveOption}
-# iOS can drop this tap (see open_menu.yaml). A late close hides OK, so the tap is optional
-# and the wait is the real check.
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          text: ${output.nimDecimalsAlert.okBtn}
-          optional: true
-      - extendedWaitUntil:
-          visible: ${output.settings.nimDecimalsFiveSelected}
-          timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.nimDecimalsAlert.okBtn}
+      OPENED: ${output.settings.nimDecimalsFiveSelected}
 # Leaving Settings is ignored while the alert is still animating out.
 - waitForAnimationToEnd
 
 # Closing Settings lands on home (the menu closed when Settings opened).
-- tapOn: ${output.navigation.closeFlowModalBtn}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.settings.minimumNimDecimals}
 - waitForAnimationToEnd
-- assertNotVisible: ${output.settings.minimumNimDecimals}
 
 # The setting applies at once, but a login-time HTLC extension can show the balance skeleton.
 - extendedWaitUntil:
@@ -68,31 +64,27 @@ tags:
     file: ../../subflows/open_settings_category.yaml
     env:
       CATEGORY: ${output.settings.generalCategory}
-- extendedWaitUntil:
-    visible: ${output.settings.nimDecimalsFiveSelected}
-    timeout: 5000
-- tapOn: ${output.settings.nimDecimalsFiveSelected}
-- extendedWaitUntil:
-    visible: ${output.nimDecimalsAlert.twoOption}
-    timeout: 5000
+      OPENED: ${output.settings.nimDecimalsFiveSelected}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.settings.nimDecimalsFiveSelected}
+      OPENED: ${output.nimDecimalsAlert.twoOption}
 - tapOn:
     text: ${output.nimDecimalsAlert.twoOption}
     below: ${output.nimDecimalsAlert.noneOption}
-# iOS can drop this tap (see open_menu.yaml). A late close hides OK, so the tap is optional
-# and the wait is the real check.
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          text: ${output.nimDecimalsAlert.okBtn}
-          optional: true
-      - extendedWaitUntil:
-          visible: ${output.settings.nimDecimalsTwoSelected}
-          timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.nimDecimalsAlert.okBtn}
+      OPENED: ${output.settings.nimDecimalsTwoSelected}
 - waitForAnimationToEnd
-- tapOn: ${output.navigation.closeFlowModalBtn}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.settings.minimumNimDecimals}
 - waitForAnimationToEnd
-- assertNotVisible: ${output.settings.minimumNimDecimals}
 
 - extendedWaitUntil:
     visible: ${output.home.nimBalanceTwoDecimals}

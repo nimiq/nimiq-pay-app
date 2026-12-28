@@ -22,21 +22,27 @@ tags:
     timeout: 30000
 
 # Other is the category with apps of both types.
-- tapOn: ${output.miniApps.otherTab}
-- extendedWaitUntil:
-    visible: ${output.miniApps.otherTitle}
-    timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.miniApps.otherTab}
+      OPENED: ${output.miniApps.otherTitle}
 - waitForAnimationToEnd
 - scrollUntilVisible:
     element: ${output.miniApps.filterBtn}
     centerElement: true
     timeout: 60000
-- tapOn: ${output.miniApps.filterBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.miniApps.filterBtn}
+      OPENED: ${output.miniApps.filterEvmBtn}
 # Rows below the fold are not in the iOS hierarchy, so scroll before checking that one is gone.
-- tapOn: ${output.miniApps.filterEvmBtn}
-- extendedWaitUntil:
-    visible: ${output.miniApps.evmEntry}
-    timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.miniApps.filterEvmBtn}
+      OPENED: ${output.miniApps.evmEntry}
 - assertNotVisible: ${output.miniApps.nimiqEntry}
 - scroll
 - assertNotVisible: ${output.miniApps.nimiqEntry}
@@ -45,10 +51,11 @@ tags:
     element: ${output.miniApps.filterNimiqBtn}
     direction: UP
     visibilityPercentage: 100
-- tapOn: ${output.miniApps.filterNimiqBtn}
-- extendedWaitUntil:
-    visible: ${output.miniApps.nimiqEntry}
-    timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.miniApps.filterNimiqBtn}
+      OPENED: ${output.miniApps.nimiqEntry}
 - assertNotVisible: ${output.miniApps.evmEntry}
 - scroll
 - assertNotVisible: ${output.miniApps.evmEntry}

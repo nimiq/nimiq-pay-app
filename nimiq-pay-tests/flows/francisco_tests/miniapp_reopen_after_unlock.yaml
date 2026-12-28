@@ -27,25 +27,28 @@ env:
     visible: ${output.miniApps.browserCloseBtn}
     timeout: 60000
 - assertNotVisible: ${output.onboarding.enterPinTitle}
-- tapOn: ${output.miniApps.browserCloseBtn}
-- extendedWaitUntil:
-    visible: ${output.home.payTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.miniApps.browserCloseBtn}
+      CLOSED: ${output.miniApps.browserCloseBtn}
+- assertVisible: ${output.home.payTitle}
 
 # Setting off: the PIN leads to home and the Mini App stays closed.
 - runFlow:
     file: ../../subflows/open_settings_category.yaml
     env:
       CATEGORY: ${output.settings.miniAppsCategory}
-- extendedWaitUntil:
-    visible: ${output.settings.reopenMiniAppOnUnlock}
-    timeout: 5000
+      OPENED: ${output.settings.reopenMiniAppOnUnlock}
 - tapOn: ${output.settings.reopenMiniAppOnUnlock}
 - waitForAnimationToEnd
 # Closing Settings lands on home (the menu closed when Settings opened).
-- tapOn: ${output.navigation.closeFlowModalBtn}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.settings.reopenMiniAppOnUnlock}
 - waitForAnimationToEnd
-- assertNotVisible: ${output.settings.reopenMiniAppOnUnlock}
 - assertVisible: ${output.home.payTitle}
 
 - runFlow: ../../subflows/open_mini_app_link_background.yaml

@@ -17,14 +17,16 @@ tags:
 - extendedWaitUntil:
     visible: ${output.whatsNewCard.subtitle}
     timeout: 15000
-- tapOn: ${output.whatsNewCard.subtitle}
-- extendedWaitUntil:
-    visible: ${output.whatsNew.versionHeader}
-    timeout: 10000
-- tapOn: ${output.whatsNew.closeBtn}
-- extendedWaitUntil:
-    notVisible: ${output.whatsNew.versionHeader}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.whatsNewCard.subtitle}
+      OPENED: ${output.whatsNew.versionHeader}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.whatsNew.closeBtn}
+      CLOSED: ${output.whatsNew.versionHeader}
 # The card itself stays until the next start: cards are only re-checked when home mounts
 # (useNotifications.ts maybeAddChangelogNotification).
 
@@ -54,10 +56,11 @@ tags:
 - extendedWaitUntil:
     visible: ${output.whatsNewCard.subtitle}
     timeout: 15000
-- tapOn: ${output.navigation.closeNotificationCardBtn}
-- extendedWaitUntil:
-    notVisible: ${output.whatsNewCard.subtitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeNotificationCardBtn}
+      CLOSED: ${output.whatsNewCard.subtitle}
 - assertNotVisible: ${output.whatsNew.versionHeader}
 
 - stopApp

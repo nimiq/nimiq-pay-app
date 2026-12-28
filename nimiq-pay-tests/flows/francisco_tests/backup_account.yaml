@@ -16,13 +16,19 @@ tags:
 
 - assertVisible: ${output.backup.introDescription}
 - assertVisible: ${output.backup.noOneCanSeeBtn}
-- tapOn: ${output.backup.noOneCanSeeBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.backup.noOneCanSeeBtn}
+      OPENED: ${output.backup.showWordsTitle}
 
-- assertVisible: ${output.backup.showWordsTitle}
 - assertVisible: ${output.backup.continueBtn}
-- tapOn: ${output.backup.continueBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.backup.continueBtn}
+      OPENED: ${output.backup.validateTitle}
 
-- assertVisible: ${output.backup.validateTitle}
 - assertVisible: ${output.backup.question}
 
 - stopApp

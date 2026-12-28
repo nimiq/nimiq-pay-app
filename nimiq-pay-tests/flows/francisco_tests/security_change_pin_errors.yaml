@@ -21,15 +21,14 @@ env:
     file: ../../subflows/open_settings_category.yaml
     env:
       CATEGORY: ${output.settings.securityCategory}
-- extendedWaitUntil:
-    visible: ${output.settings.changePin}
-    timeout: 5000
-- tapOn: ${output.settings.changePin}
+      OPENED: ${output.settings.changePin}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.settings.changePin}
+      OPENED: ${output.changePin.currentPinTitle}
 
 # A wrong current PIN keeps the first step up with the error.
-- extendedWaitUntil:
-    visible: ${output.changePin.currentPinTitle}
-    timeout: 10000
 - inputText: ${WRONG_PIN}
 - extendedWaitUntil:
     visible: ${output.changePin.invalidPinError}
@@ -56,10 +55,11 @@ env:
 - assertVisible: ${output.onboarding.confirmPinTitle}
 
 # Give up: the PIN only changes when the flow completes (flows/index.ts changePinFlow onDone).
-- tapOn: ${output.navigation.closeFlowModalBtn}
-- extendedWaitUntil:
-    notVisible: ${output.onboarding.confirmPinTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.onboarding.confirmPinTitle}
 
 - stopApp
 - launchApp:

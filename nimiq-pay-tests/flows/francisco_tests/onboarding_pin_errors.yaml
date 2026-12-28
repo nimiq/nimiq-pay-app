@@ -21,10 +21,11 @@ env:
 - extendedWaitUntil:
     visible: ${output.launchScreen.getStartedBtn}
     timeout: 45000
-- tapOn: ${output.launchScreen.getStartedBtn}
-- extendedWaitUntil:
-    visible: ${output.onboarding.choosePinTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.launchScreen.getStartedBtn}
+      OPENED: ${output.onboarding.choosePinTitle}
 - inputText: ${PIN}
 - extendedWaitUntil:
     visible: ${output.onboarding.confirmPinTitle}
@@ -40,13 +41,17 @@ env:
 
 # Back returns to Choose a PIN. `above` skips the Android keyboard's own "Back" key, which
 # matches too (Maestro ignores case) and only hides the keyboard.
-- tapOn:
-    text: ${output.navigation.backBtn}
-    above: ${output.onboarding.confirmPinTitle}
-- extendedWaitUntil:
-    visible: ${output.onboarding.choosePinTitle}
-    timeout: 10000
-- assertNotVisible: ${output.onboarding.confirmPinTitle}
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.navigation.backBtn}
+          above: ${output.onboarding.confirmPinTitle}
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${output.onboarding.confirmPinTitle}
+          timeout: 5000
+- assertVisible: ${output.onboarding.choosePinTitle}
 # Let the slide settle so no digit of the PIN is dropped.
 - waitForAnimationToEnd
 - inputText: ${PIN}

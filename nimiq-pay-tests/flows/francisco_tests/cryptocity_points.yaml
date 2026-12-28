@@ -18,12 +18,18 @@ tags:
     when:
       visible: ${output.navigation.earnPointsBtn}
     commands:
-      - tapOn: ${output.navigation.earnPointsBtn}
+      - runFlow:
+          file: ../../subflows/tap_to_open.yaml
+          env:
+            BUTTON: ${output.navigation.earnPointsBtn}
+            OPENED: ${output.cryptocityPoints.comingSoonMessage}
       - waitForAnimationToEnd
-      - assertVisible: ${output.cryptocityPoints.comingSoonMessage}
-      - tapOn: ${output.navigation.closeFlowModalBtn}
+      - runFlow:
+          file: ../../subflows/tap_to_close.yaml
+          env:
+            BUTTON: ${output.navigation.closeFlowModalBtn}
+            CLOSED: ${output.cryptocityPoints.comingSoonMessage}
       - waitForAnimationToEnd
-      - assertNotVisible: ${output.cryptocityPoints.comingSoonMessage}
       - assertVisible: ${output.home.payTitle}
 
 - stopApp

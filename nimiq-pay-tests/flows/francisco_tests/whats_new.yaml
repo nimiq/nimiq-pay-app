@@ -40,18 +40,27 @@ tags:
       below: ${output.whatsNew.previousVersions}
     timeout: 60000
 
-- tapOn: ${output.whatsNew.closeBtn}
-- waitForAnimationToEnd
 # The menu stays in the hierarchy under What's New, so check the changelog itself is gone by
 # its headers. "Previous versions" can't prove it: once scrolled to the second header, Maestro
 # already reports it not visible with the changelog still open.
-- assertNotVisible: ${output.whatsNew.versionHeader}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.whatsNew.closeBtn}
+      CLOSED: ${output.whatsNew.versionHeader}
+- waitForAnimationToEnd
 # Log Out, not What's New: home also shows a "What's New" card.
 - assertVisible: ${output.navigation.logoutBtn}
-- tapOn:
-    point: ${output.navigation.sheetBackdrop}
+# iOS can drop this tap (see tap_to_open.yaml).
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          point: ${output.navigation.sheetBackdrop}
+      - extendedWaitUntil:
+          notVisible: ${output.navigation.logoutBtn}
+          timeout: 5000
 - waitForAnimationToEnd
-- assertNotVisible: ${output.navigation.logoutBtn}
 - assertVisible: ${output.home.payTitle}
 
 - stopApp

@@ -9,21 +9,30 @@ tags:
 - runFlow: ../../subflows/start_wallet.yaml
 
 - assertVisible: ${output.navigation.recoveryWordsBtn}
-- tapOn: ${output.navigation.recoveryWordsBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.recoveryWordsBtn}
+      OPENED: ${output.backup.introTitle}
 - waitForAnimationToEnd
 
-- assertVisible: ${output.backup.introTitle}
 - assertVisible: ${output.backup.introDescription}
 - assertVisible: ${output.backup.noOneCanSeeBtn}
-- tapOn: ${output.backup.noOneCanSeeBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.backup.noOneCanSeeBtn}
+      OPENED: ${output.backup.showWordsTitle}
 - waitForAnimationToEnd
 
-- assertVisible: ${output.backup.showWordsTitle}
 - assertVisible: ${output.backup.continueBtn}
-- tapOn: ${output.backup.continueBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.backup.continueBtn}
+      OPENED: ${output.backup.validateTitle}
 - waitForAnimationToEnd
 
-- assertVisible: ${output.backup.validateTitle}
 - assertVisible: ${output.backup.question}
 
 - stopApp

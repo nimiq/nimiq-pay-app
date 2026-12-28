@@ -411,6 +411,21 @@ describe('findFailingStep', () => {
     expect(findFailingStep(log)).toBe('settings_payments: Assert that "Settings" is visible')
   })
 
+  it('names the element a shared subflow waited for, not the subflow parameter', () => {
+    // Maestro 2.6.1 logs steps unevaluated; only its error has the value.
+    const line = (step, status) => `12:22:11.267 [ INFO] maestro.cli.runner.TestSuiteInteractor.runFlow$lambda$21$lambda$6: ${step} ${status}`
+    const log = [
+      line(`Assert that "\${OPENED}" is visible`, 'RUNNING'),
+      line(`Assert that "\${OPENED}" is visible`, 'FAILED'),
+      line('Retry 2 times', 'FAILED'),
+      line('Run ../../subflows/tap_to_open.yaml', 'FAILED'),
+      '14:41:47.101 [ERROR] maestro.orchestra.Orchestra.executeCommands: [Command execution] CommandFailed: Assertion is false: "Copy address" is visible',
+      line('Run ../francisco_tests/testnet_new_wallet.yaml', 'FAILED'),
+    ].join('\n')
+
+    expect(findFailingStep(log)).toBe('testnet_new_wallet: Assert that "Copy address" is visible')
+  })
+
   it('returns undefined when nothing failed', () => {
     expect(findFailingStep('')).toBeUndefined()
   })

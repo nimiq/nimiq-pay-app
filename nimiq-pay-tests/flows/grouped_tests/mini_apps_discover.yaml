@@ -3,7 +3,6 @@ name: "Group: Mini Apps Discover"
 
 tags:
   - franciscoGroup
-  - quarantine
 
 ---
 # One session and one wallet for the Mini App Catalog flows (subflows/start_wallet.yaml).

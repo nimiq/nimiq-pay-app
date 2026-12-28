@@ -17,9 +17,7 @@ tags:
     file: ../../subflows/open_settings_category.yaml
     env:
       CATEGORY: ${output.settings.generalCategory}
-- extendedWaitUntil:
-    visible: ${output.settings.language}
-    timeout: 5000
+      OPENED: ${output.settings.language}
 
 - evalScript: ${output.languageOrder = ['de', 'es', 'fr', 'pt']; output.languageIndex = 0; output.previousLanguageLabel = output.settings.language; output.previousCurrencyLabel = output.settings.currency}
 - repeat:
@@ -28,22 +26,17 @@ tags:
     commands:
       - evalScript: ${output.language = output.languages[output.languageOrder[output.languageIndex]]}
       # The visible label sits inside the select, so tapping it opens the alert.
-      - tapOn: ${output.previousLanguageLabel}
-      - extendedWaitUntil:
-          visible: ${output.language.option}
-          timeout: 5000
+      - runFlow:
+          file: ../../subflows/tap_to_open.yaml
+          env:
+            BUTTON: ${output.previousLanguageLabel}
+            OPENED: ${output.language.option}
       - tapOn: ${output.language.option}
-      # iOS can drop this tap (see open_menu.yaml). A late close hides OK, so the tap is optional
-      # and the wait is the real check.
-      - retry:
-          maxRetries: 2
-          commands:
-            - tapOn:
-                text: ${output.languageAlert.okBtn}
-                optional: true
-            - extendedWaitUntil:
-                visible: ${output.language.languageLabel}
-                timeout: 10000
+      - runFlow:
+          file: ../../subflows/tap_to_open.yaml
+          env:
+            BUTTON: ${output.languageAlert.okBtn}
+            OPENED: ${output.language.languageLabel}
       - assertVisible: ${output.language.currencyLabel}
       - assertNotVisible: ${output.previousLanguageLabel}
       - assertNotVisible: ${output.previousCurrencyLabel}
@@ -65,9 +58,7 @@ tags:
     file: ../../subflows/open_settings_category.yaml
     env:
       CATEGORY: ${output.settings.generalCategory}
-- extendedWaitUntil:
-    visible: ${output.languages.pt.languageLabel}
-    timeout: 10000
+      OPENED: ${output.languages.pt.languageLabel}
 - assertVisible: ${output.languages.pt.currencyLabel}
 - assertVisible: ${output.languages.pt.selected}
 - assertNotVisible: ${output.settings.language}

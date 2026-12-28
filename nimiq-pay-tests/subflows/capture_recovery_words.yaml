@@ -9,10 +9,11 @@ appId: ${APP_ID}
     env:
       ROW: ${output.navigation.backupAccountBtn}
       OPENED: ${output.backup.noOneCanSeeBtn}
-- tapOn: ${output.backup.noOneCanSeeBtn}
-- extendedWaitUntil:
-    visible: ${output.backup.showWordsTitle}
-    timeout: 10000
+- runFlow:
+    file: tap_to_open.yaml
+    env:
+      BUTTON: ${output.backup.noOneCanSeeBtn}
+      OPENED: ${output.backup.showWordsTitle}
 # The modal height can still change for ~2 s after a step change (Flow.vue).
 - waitForAnimationToEnd
 

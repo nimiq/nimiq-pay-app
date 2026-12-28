@@ -9,10 +9,11 @@ appId: ${APP_ID}
     condition: ${RECOVERY_PHRASE.trim().split(/\s+/).length == 12}
     label: RECOVERY_PHRASE (e.g. MAESTRO_TESTNET_WALLET_WORDS) has 12 words
 
-- tapOn: ${output.launchScreen.loginBtn}
-- extendedWaitUntil:
-    visible: ${output.login.title}
-    timeout: 10000
+- runFlow:
+    file: tap_to_open.yaml
+    env:
+      BUTTON: ${output.launchScreen.loginBtn}
+      OPENED: ${output.login.title}
 - runFlow:
     file: enter_recovery_words.yaml
     env:
@@ -48,7 +49,11 @@ appId: ${APP_ID}
     when:
       visible: ${output.onboarding.enableNotificationsTitle}
     commands:
-      - tapOn: ${output.onboarding.skipForNowBtn}
+      - runFlow:
+          file: tap_to_close.yaml
+          env:
+            BUTTON: ${output.onboarding.skipForNowBtn}
+            CLOSED: ${output.onboarding.enableNotificationsTitle}
       - waitForAnimationToEnd
 
 - extendedWaitUntil:

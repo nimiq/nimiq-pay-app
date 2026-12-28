@@ -19,10 +19,16 @@ tags:
     text: ${output.logout.instructions}
 - assertVisible: ${output.logout.confirmBtn}
 
-- tapOn:
-    point: ${output.navigation.sheetBackdrop}
+# iOS can drop this tap (see tap_to_open.yaml).
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          point: ${output.navigation.sheetBackdrop}
+      - extendedWaitUntil:
+          notVisible: ${output.logout.confirmBtn}
+          timeout: 5000
 - waitForAnimationToEnd
-- assertNotVisible: ${output.logout.confirmBtn}
 - assertVisible: ${output.home.payTitle}
 
 - stopApp

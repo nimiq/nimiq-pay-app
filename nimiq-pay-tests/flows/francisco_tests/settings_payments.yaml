@@ -21,52 +21,50 @@ env:
     file: ../../subflows/open_settings_category.yaml
     env:
       CATEGORY: ${output.settings.paymentsCategory}
-- extendedWaitUntil:
-    visible: ${output.settings.withdrawalUnitFiatSelected}
-    timeout: 5000
-- tapOn: ${output.settings.withdrawalUnitFiatSelected}
-- extendedWaitUntil:
-    visible: ${output.withdrawalUnitAlert.cryptoOption}
-    timeout: 5000
+      OPENED: ${output.settings.withdrawalUnitFiatSelected}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.settings.withdrawalUnitFiatSelected}
+      OPENED: ${output.withdrawalUnitAlert.cryptoOption}
 - tapOn: ${output.withdrawalUnitAlert.cryptoOption}
-# iOS can drop this tap (see open_menu.yaml). A late close hides OK, so the tap is optional
-# and the wait is the real check.
-- retry:
-    maxRetries: 2
-    commands:
-      - tapOn:
-          text: ${output.withdrawalUnitAlert.okBtn}
-          optional: true
-      - extendedWaitUntil:
-          visible: ${output.settings.withdrawalUnitCryptoSelected}
-          timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdrawalUnitAlert.okBtn}
+      OPENED: ${output.settings.withdrawalUnitCryptoSelected}
 # Leaving Settings is ignored while the alert is still animating out.
 - waitForAnimationToEnd
-- tapOn: ${output.navigation.closeFlowModalBtn}
-- extendedWaitUntil:
-    notVisible: ${output.settings.withdrawalUnit}
-    timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.settings.withdrawalUnit}
 
 # Withdraw now opens in NIM. Its own toggle switches back to fiat.
-- tapOn: ${output.navigation.withdrawBtn}
-- extendedWaitUntil:
-    visible: ${output.withdraw.enterInUsdBtn}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.withdrawBtn}
+      OPENED: ${output.withdraw.enterInUsdBtn}
 - assertNotVisible: ${output.withdraw.enterInNimBtn}
-- tapOn: ${output.withdraw.enterInUsdBtn}
-- extendedWaitUntil:
-    visible: ${output.withdraw.enterInNimBtn}
-    timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.enterInUsdBtn}
+      OPENED: ${output.withdraw.enterInNimBtn}
 
 # Save an address and select it, which closes the list.
-- tapOn: ${output.withdraw.selectAddress}
-- extendedWaitUntil:
-    visible: ${output.withdraw.noSavedAddresses}
-    timeout: 10000
-- tapOn: ${output.withdraw.addAnotherAddressBtn}
-- extendedWaitUntil:
-    visible: ${output.withdraw.addressTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.selectAddress}
+      OPENED: ${output.withdraw.noSavedAddresses}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.addAnotherAddressBtn}
+      OPENED: ${output.withdraw.addressTitle}
 - evalScript: ${output.typeAddress = FAUCET_ADDRESS}
 - runFlow: ../../subflows/type_nim_address.yaml
 - extendedWaitUntil:
@@ -74,43 +72,52 @@ env:
       text: ${output.withdraw.saveAddressBtn}
       enabled: true
     timeout: 20000
-- tapOn: ${output.withdraw.saveAddressBtn}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.withdraw.saveAddressBtn}
+      CLOSED: ${output.withdraw.saveAddressBtn}
 - extendedWaitUntil:
     visible:
       text: ${FAUCET_ADDRESS.substring(32)}
       below: ${output.withdraw.chooseAddressTitle}
     timeout: 10000
-- tapOn:
-    text: ${FAUCET_ADDRESS.substring(32)}
-    below: ${output.withdraw.chooseAddressTitle}
-- extendedWaitUntil:
-    notVisible: ${output.withdraw.chooseAddressTitle}
-    timeout: 10000
-- tapOn: ${output.navigation.closeFlowModalBtn}
-- extendedWaitUntil:
-    notVisible: ${output.withdraw.enterInNimBtn}
-    timeout: 5000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${FAUCET_ADDRESS.substring(32)}
+          below: ${output.withdraw.chooseAddressTitle}
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${output.withdraw.chooseAddressTitle}
+          timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.withdraw.enterInNimBtn}
 
 # Settings shows the unit the Withdraw toggle set and the saved address.
 - runFlow:
     file: ../../subflows/open_settings_category.yaml
     env:
       CATEGORY: ${output.settings.paymentsCategory}
-- extendedWaitUntil:
-    visible: ${output.settings.withdrawalUnitFiatSelected}
-    timeout: 5000
-- tapOn: ${output.settings.savedAddressesPrefix + '1'}
-- extendedWaitUntil:
-    visible: ${FAUCET_ADDRESS.substring(32)}
-    timeout: 5000
+      OPENED: ${output.settings.withdrawalUnitFiatSelected}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.settings.savedAddressesPrefix + '1'}
+      OPENED: ${FAUCET_ADDRESS.substring(32)}
 # The manage list only edits and deletes.
 - assertNotVisible: ${output.withdraw.addAnotherAddressBtn}
 
 # Delete it there.
-- tapOn: ${output.withdraw.deleteAddressBtn}
-- extendedWaitUntil:
-    visible: ${output.withdraw.deleteConfirmHint}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.deleteAddressBtn}
+      OPENED: ${output.withdraw.deleteConfirmHint}
 # iOS can drop this tap while the sheet is still opening (run 49520694979).
 - retry:
     maxRetries: 2
@@ -123,10 +130,12 @@ env:
           visible: ${output.withdraw.noSavedAddresses}
           timeout: 5000
 - assertNotVisible: ${FAUCET_ADDRESS.substring(32)}
-- tapOn: ${output.navigation.backBtn}
-- extendedWaitUntil:
-    visible: ${output.settings.savedAddressesPrefix + '0'}
-    timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.backBtn}
+      CLOSED: ${output.withdraw.noSavedAddresses}
+- assertVisible: ${output.settings.savedAddressesPrefix + '0'}
 
 # The rescan's result is a toast that lives 3 s, and the default settle wait after the tap can
 # outlast it (as the "Backup successful" toast in backup_validation), so the tap doesn't wait.

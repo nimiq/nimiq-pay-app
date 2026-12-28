@@ -15,10 +15,11 @@ tags:
 - assertVisible: ${output.navigation.recoveryWordsBtn}
 
 - runFlow: ../../subflows/capture_recovery_words.yaml
-- tapOn: ${output.backup.continueBtn}
-- extendedWaitUntil:
-    visible: ${output.backup.validateTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.backup.continueBtn}
+      OPENED: ${output.backup.validateTitle}
 # The title matches mid-slide, while the previous step is still in the hierarchy and a tap can
 # be aimed at a point that moves before it lands. Once settled, only the quiz remains on Android;
 # iOS keeps the earlier slides at the left edge (x=0), so the taps below also need rightOf the
@@ -52,14 +53,16 @@ tags:
           when:
             true: ${output.wrongAnswers == 1}
           commands:
-            - tapOn: ${output.backup.seeWordsBtn}
-            - extendedWaitUntil:
-                notVisible: ${output.backup.tryAgainBtn}
-                timeout: 5000
-            - tapOn: ${output.backup.continueBtn}
-            - extendedWaitUntil:
-                visible: ${output.backup.question}
-                timeout: 10000
+            - runFlow:
+                file: ../../subflows/tap_to_close.yaml
+                env:
+                  BUTTON: ${output.backup.seeWordsBtn}
+                  CLOSED: ${output.backup.tryAgainBtn}
+            - runFlow:
+                file: ../../subflows/tap_to_open.yaml
+                env:
+                  BUTTON: ${output.backup.continueBtn}
+                  OPENED: ${output.backup.question}
       - extendedWaitUntil:
           notVisible: ${output.backup.tryAgainBtn}
           timeout: 5000

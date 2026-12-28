@@ -364,6 +364,11 @@ const STEP_LINE = /TestSuiteInteractor\.\S+: (.+) (RUNNING|FAILED)\s*$/
 // A conditional call reads `Run <file> when Platform is ANDROID`.
 const RUN_FLOW_STEP = /^Run (?:\S+\/)?([\w-]+)\.ya?ml(?: when .+)?$/
 
+// Steps are logged unevaluated, so one in a shared subflow only names its parameter
+// (`Assert that "${OPENED}" is visible`). Maestro's own error has the value.
+const SUBFLOW_PARAMETER = /\$\{[A-Z_]+\}/
+const FAILED_ASSERTION = /CommandFailed: Assertion is false: (.+)$/
+
 /**
  * Index of the line of the step that failed. Maestro logs it first, then a FAILED line for every
  * retry and subflow around it, so it is the first FAILED after the last RUNNING.
@@ -384,7 +389,10 @@ export function findFailingStep(maestroLog) {
     return undefined
   }
 
-  const [step, ...around] = lines.slice(failedIndex).map(line => line.match(STEP_LINE)?.[1]).filter(Boolean)
+  const rest = lines.slice(failedIndex)
+  const [loggedStep, ...around] = rest.map(line => line.match(STEP_LINE)?.[1]).filter(Boolean)
+  const assertion = rest.map(line => line.match(FAILED_ASSERTION)?.[1]).find(Boolean)
+  const step = assertion && SUBFLOW_PARAMETER.test(loggedStep) ? `Assert that ${assertion}` : loggedStep
   const flow = around.map(wrapper => wrapper.match(RUN_FLOW_STEP)?.[1]).findLast(Boolean)
   return flow ? `${flow}: ${step}` : step
 }

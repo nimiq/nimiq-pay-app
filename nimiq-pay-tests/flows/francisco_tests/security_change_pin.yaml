@@ -19,14 +19,12 @@ env:
     file: ../../subflows/open_settings_category.yaml
     env:
       CATEGORY: ${output.settings.securityCategory}
-- extendedWaitUntil:
-    visible: ${output.settings.changePin}
-    timeout: 5000
-- tapOn: ${output.settings.changePin}
-
-- extendedWaitUntil:
-    visible: ${output.changePin.currentPinTitle}
-    timeout: 10000
+      OPENED: ${output.settings.changePin}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.settings.changePin}
+      OPENED: ${output.changePin.currentPinTitle}
 - inputText: ${PIN}
 - extendedWaitUntil:
     visible: ${output.onboarding.choosePinTitle}

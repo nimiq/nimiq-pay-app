@@ -53,10 +53,12 @@ env:
     visible: ${APP_TEXT}
     timeout: 60000
 - assertNotVisible: ${output.miniApps.warningTitle}
-- tapOn: ${output.miniApps.browserCloseBtn}
-- extendedWaitUntil:
-    visible: ${output.miniApps.searchCancelBtn}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.miniApps.browserCloseBtn}
+      CLOSED: ${output.miniApps.browserCloseBtn}
+- assertVisible: ${output.miniApps.searchCancelBtn}
 
 - runFlow: ../../subflows/tap_mini_apps_search.yaml
 - eraseText: 11
@@ -92,10 +94,12 @@ env:
 - extendedWaitUntil:
     visible: ${APP_TEXT}
     timeout: 60000
-- tapOn: ${output.miniApps.browserCloseBtn}
-- extendedWaitUntil:
-    visible: ${output.miniApps.recentlyOpenedTitle}
-    timeout: 10000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.miniApps.browserCloseBtn}
+      CLOSED: ${output.miniApps.browserCloseBtn}
+- assertVisible: ${output.miniApps.recentlyOpenedTitle}
 
 # Recent searches, further down, has its own Clear.
 - tapOn:
