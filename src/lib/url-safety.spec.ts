@@ -120,6 +120,30 @@ describe('analyzeUrlSafety', () => {
     expect(analyzeUrlSafety(url).host).toBe(host)
   })
 
+  it.each([
+    ['https://%65vil.com/', 'evil.com'],
+    ['%65vil.com', 'evil.com'],
+    ['app.uniswap.org%2e%65%76%69%6c%2e%63%6f%6d', 'app.uniswap.org.evil.com'],
+  ])('decodes a percent-encoded host like WHATWG URL does: %s', (url, host) => {
+    expect(analyzeUrlSafety(url).host).toBe(host)
+  })
+
+  it.each([
+    ['https://%D0%B5xample.com/', '\u0435', /non-ascii/i],
+    ['https://exam%E2%80%8Bple.com/', '\u200B', /zero-width/i],
+    ['https://exam%E2%80%AEple.com/', '\u202E', /bidi/i],
+  ])('flags a percent-encoded disguise character: %s', (url, ch, reason) => {
+    expect(analyzeUrlSafety(url).hostChars.find(c => c.suspicious)).toMatchObject({ ch, reason: expect.stringMatching(reason) })
+  })
+
+  it.each([
+    ['https://%2565vil.com/', '%65vil.com'],
+    ['https://app.uniswap.org%2F.evil.com/', 'app.uniswap.org/.evil.com'],
+    ['https://%zzevil.com/', '%zzevil.com'],
+  ])('warns about an encoded host that cannot load: %s', (url, host) => {
+    expect(analyzeUrlSafety(url)).toMatchObject({ host, isParseable: false, isSuspicious: true })
+  })
+
   it.each(['https:///', 'https://\\', 'https:////'])('never reports an empty host: %s', (url) => {
     expect(analyzeUrlSafety(url).host).not.toBe('')
   })
