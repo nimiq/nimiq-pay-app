@@ -104,110 +104,113 @@ function confirm() {
 </script>
 
 <template>
-  <IonHeader class="ion-no-border">
-    <IonToolbar>
-      <IonButtons slot="end">
-        <IonButton :aria-label="$t('Close')" @click.stop="cancel">
-          <IonIcon :icon="close" class="text-white bg-[#DADADA] rounded-full p-1 w-5 h-5" />
-        </IonButton>
-      </IonButtons>
-    </IonToolbar>
-  </IonHeader>
   <div
     role="alertdialog"
     :aria-labelledby="titleId"
     :aria-describedby="descId"
-    class="flex flex-col gap-5 px-6 pt-2 pb-8"
+    class="flex flex-col max-h-[calc(100vh-var(--ion-modal-offset-top,var(--ion-safe-area-top))-10px)]"
   >
-    <h1
-      :id="titleId"
-      class="flex items-center justify-center gap-2 text-2xl font-semibold text-center text-space"
-    >
-      <IonIcon :icon="warningOutline" aria-hidden="true" class="text-pumpkin shrink-0 text-2xl" />
-      {{ $t('Open this mini app?') }}
-    </h1>
-
-    <p :id="descId" class="text-center text-base text-space/70">
-      {{ $t('You have not opened this address before. Read it carefully. Scammers can disguise fake sites with characters that look like normal letters.') }}
-    </p>
-
-    <section
-      class="flex flex-col gap-2 rounded-lg bg-snow border border-space/10 p-4"
-      aria-labelledby="miniapp-warning-host-label"
-    >
-      <p
-        id="miniapp-warning-host-label"
-        class="text-xs font-bold uppercase tracking-wide text-space/50"
+    <IonHeader class="ion-no-border">
+      <IonToolbar>
+        <IonButtons slot="end">
+          <IonButton :aria-label="$t('Close')" @click.stop="cancel">
+            <IonIcon :icon="close" class="text-white bg-[#DADADA] rounded-full p-1 w-5 h-5" />
+          </IonButton>
+        </IonButtons>
+      </IonToolbar>
+    </IonHeader>
+    <div class="ion-content-scroll-host flex flex-col gap-5 overflow-y-auto px-6 pt-2">
+      <h1
+        :id="titleId"
+        class="flex items-center justify-center gap-2 text-2xl font-semibold text-center text-space"
       >
-        {{ $t('Web address') }}
-      </p>
-      <p
-        data-test="hostname"
-        class="font-mono text-base break-all leading-relaxed text-space"
-      >
-        <span
-          v-for="(c, i) in analysis.hostChars"
-          :key="`${i}-${c.codePoint}`"
-          :class="charClass(c)"
-        >{{ renderChar(c) }}</span>
-      </p>
-      <p class="text-xs text-space/60 font-mono break-all">
-        {{ $t('Full link:') }} {{ url }}
-      </p>
-    </section>
+        <IonIcon :icon="warningOutline" aria-hidden="true" class="text-pumpkin shrink-0 text-2xl" />
+        {{ $t('Open this mini app?') }}
+      </h1>
 
-    <section
-      v-if="hasFlags"
-      class="flex flex-col gap-3"
-      :aria-label="$t('Why this address is flagged')"
-    >
-      <ul
-        v-if="suspiciousChars.length"
-        data-test="suspicious-chars"
-        class="flex flex-col gap-1.5 text-sm text-space/80"
+      <p :id="descId" class="text-center text-base text-space/70">
+        {{ $t('You have not opened this address before. Read it carefully. Scammers can disguise fake sites with characters that look like normal letters.') }}
+      </p>
+
+      <section
+        class="flex flex-col gap-2 rounded-lg bg-snow border border-space/10 p-4"
+        aria-labelledby="miniapp-warning-host-label"
       >
-        <li
-          v-for="row in suspiciousChars"
-          :key="`s-${row.position}-${row.codePoint}`"
-          class="flex items-start gap-2"
+        <p
+          id="miniapp-warning-host-label"
+          class="text-xs font-bold uppercase tracking-wide text-space/50"
         >
-          <IonIcon :icon="warningOutline" aria-hidden="true" class="text-pumpkin shrink-0 mt-0.5" />
-          <i18n-t keypath="Position {position}: {glyph} ({code}). {reason}." tag="span">
-            <template #position>
-              <strong>{{ row.position }}</strong>
-            </template>
-            <template #glyph>
-              <span class="font-mono">«{{ row.glyph }}»</span>
-            </template>
-            <template #code>
-              <span class="font-mono">{{ row.codePoint }}</span>
-            </template>
-            <template #reason>
-              {{ row.reason }}
-            </template>
-          </i18n-t>
-        </li>
-      </ul>
-      <ul
-        v-if="generalWarnings.length"
-        data-test="general-warnings"
-        class="flex flex-col gap-1.5 text-sm text-space/80"
-      >
-        <li
-          v-for="w in generalWarnings"
-          :key="`g-${w}`"
-          class="flex items-start gap-2"
+          {{ $t('Web address') }}
+        </p>
+        <p
+          data-test="hostname"
+          class="font-mono text-base break-all leading-relaxed text-space"
         >
-          <IonIcon :icon="warningOutline" aria-hidden="true" class="text-pumpkin shrink-0 mt-0.5" />
-          <span>{{ w }}</span>
-        </li>
-      </ul>
-    </section>
+          <span
+            v-for="(c, i) in analysis.hostChars"
+            :key="`${i}-${c.codePoint}`"
+            :class="charClass(c)"
+          >{{ renderChar(c) }}</span>
+        </p>
+        <p class="text-xs text-space/60 font-mono break-all">
+          {{ $t('Full link:') }} {{ url }}
+        </p>
+      </section>
 
-    <div class="flex flex-col gap-2 mt-2">
-      <IonButton expand="block" fill="clear" color="danger" @click="confirm">
+      <section
+        v-if="hasFlags"
+        class="flex flex-col gap-3"
+        :aria-label="$t('Why this address is flagged')"
+      >
+        <ul
+          v-if="suspiciousChars.length"
+          data-test="suspicious-chars"
+          class="flex flex-col gap-1.5 text-sm text-space/80"
+        >
+          <li
+            v-for="row in suspiciousChars"
+            :key="`s-${row.position}-${row.codePoint}`"
+            class="flex items-start gap-2"
+          >
+            <IonIcon :icon="warningOutline" aria-hidden="true" class="text-pumpkin shrink-0 mt-0.5" />
+            <i18n-t keypath="Position {position}: {glyph} ({code}). {reason}." tag="span">
+              <template #position>
+                <strong>{{ row.position }}</strong>
+              </template>
+              <template #glyph>
+                <span class="font-mono">«{{ row.glyph }}»</span>
+              </template>
+              <template #code>
+                <span class="font-mono">{{ row.codePoint }}</span>
+              </template>
+              <template #reason>
+                {{ row.reason }}
+              </template>
+            </i18n-t>
+          </li>
+        </ul>
+        <ul
+          v-if="generalWarnings.length"
+          data-test="general-warnings"
+          class="flex flex-col gap-1.5 text-sm text-space/80"
+        >
+          <li
+            v-for="w in generalWarnings"
+            :key="`g-${w}`"
+            class="flex items-start gap-2"
+          >
+            <IonIcon :icon="warningOutline" aria-hidden="true" class="text-pumpkin shrink-0 mt-0.5" />
+            <span>{{ w }}</span>
+          </li>
+        </ul>
+      </section>
+
+      <IonButton expand="block" fill="clear" color="danger" class="mt-3 shrink-0" @click="confirm">
         {{ $t('Open anyway') }}
       </IonButton>
+    </div>
+
+    <div class="px-6 pt-2 pb-8">
       <IonButton expand="block" color="primary" @click="cancel">
         {{ $t("Don't open") }}
       </IonButton>
