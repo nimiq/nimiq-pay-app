@@ -284,6 +284,10 @@ export function trackSwapFailed(props: { error_reason: string, asset: Asset }): 
   capture('swap_failed', { ...props, error_reason: redact(props.error_reason), swap_pair: assetToSwapPair(props.asset), swap_provider: SWAP_PROVIDER })
 }
 
+export function trackPaymentRequestDetected(props: { asset: Asset, active_asset: Asset, disabled: boolean }): void {
+  capture('payment_request_detected', props)
+}
+
 export type FundsBlockReason
   = | 'pending_tx'
     | 'remote_balance_error'

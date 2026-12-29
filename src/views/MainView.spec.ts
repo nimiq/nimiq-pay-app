@@ -1,7 +1,8 @@
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { computed, defineComponent, ref } from 'vue'
+import { computed, defineComponent, effectScope, onScopeDispose, ref, watch } from 'vue'
 import { Asset, Chain } from '@/lib/assets'
+import { Rail } from '@/types/transactions'
 
 const activeAsset = ref<Asset>(Asset.NIM)
 const isNimiqAsset = computed(() => activeAsset.value === Asset.NIM)
@@ -39,6 +40,7 @@ const isUsdtMaintenanceActive = ref(false)
 const usdtMaintenanceNotice = ref('USDT maintenance notice')
 
 const updatePointsBalance = vi.fn()
+const updateUsdtBalance = vi.fn()
 const updateTasks = vi.fn()
 const updatePointsStatus = vi.fn()
 const initNotifications = vi.fn()
@@ -63,8 +65,21 @@ const stringParser = vi.hoisted(() => ({
 const device = vi.hoisted(() => ({ isIOS: false }))
 const consensusWait = vi.hoisted(() => ({ promise: undefined as Promise<void> | undefined }))
 
+let getterWaits = effectScope()
+function waitForGetter(source: () => unknown, value: unknown, timeout: number) {
+  return new Promise(resolve => getterWaits.run(() => {
+    const timer = setTimeout(() => resolve(source()), timeout)
+    onScopeDispose(() => clearTimeout(timer))
+    watch(source, current => current === value && resolve(current), { immediate: true, flush: 'sync' })
+  }))
+}
+
 enableAutoUnmount(afterEach)
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  getterWaits.stop()
+  getterWaits = effectScope()
+  vi.useRealTimers()
+})
 
 vi.mock('@capawesome/capacitor-posthog', () => ({
   Posthog: { capture },
@@ -109,8 +124,10 @@ vi.mock('@vueuse/core', async () => {
   return {
     refDebounced: <T>(value: T) => value,
     refThrottled: <T>(value: T) => value,
-    until: () => ({
-      toBe: (value: unknown) => (value === 'established' && consensusWait.promise) || Promise.resolve(),
+    until: (source: unknown) => ({
+      toBe: (value: unknown, options?: { timeout: number }) => typeof source === 'function'
+        ? waitForGetter(source as () => unknown, value, options!.timeout)
+        : (value === 'established' && consensusWait.promise) || Promise.resolve(),
     }),
     useEventListener: (target: unknown, event: string, handler: () => void) => {
       if (target === window)
@@ -163,7 +180,8 @@ vi.mock('@/components/MyApps.vue', () => ({
 vi.mock('@/components/PaymentRequestDetectedNotification.vue', () => ({
   default: defineComponent({
     name: 'PaymentRequestDetectedNotification',
-    template: '<div data-testid="payment-request-notification" />',
+    props: { disabled: Boolean },
+    template: '<div data-testid="payment-request-notification" :data-disabled="String(disabled)" />',
   }),
 }))
 
@@ -241,6 +259,7 @@ vi.mock('@/stores/app', () => ({
   useApp: () => ({
     phoneNumberVerified,
     displayedPaymentRequests,
+    activeAsset,
     isNimiqAsset,
     htlcThreshold,
   }),
@@ -261,6 +280,7 @@ vi.mock('@/stores/local-wallet', () => ({
   useLocalWallet: () => ({
     localBalance,
     getEthAddress: () => ({ data: undefined }),
+    localAddress: { toUserFriendlyAddress: () => 'NQ00' },
   }),
 }))
 
@@ -292,6 +312,7 @@ vi.mock('@/stores/points', () => ({
 vi.mock('@/stores/polygon-usdt', () => ({
   usePolygonUsdt: () => ({
     balance: usdtBalance,
+    updateBalance: updateUsdtBalance,
     consensus: polygonConsensus,
   }),
 }))
@@ -302,6 +323,7 @@ vi.mock('@/stores/remote-signer', () => ({
     isHtlcActive,
     remoteBalance,
     hasHtlcExpired,
+    getOurRemoteSignerAddresses: async () => new Set(),
   }),
 }))
 
@@ -365,6 +387,8 @@ describe('mainView', () => {
     htlcThreshold.value = 0
     isUsdtMaintenanceActive.value = false
     updatePointsBalance.mockReset()
+    updateUsdtBalance.mockReset()
+    updateUsdtBalance.mockResolvedValue(true)
     updateTasks.mockReset()
     updatePointsStatus.mockReset()
     updatePointsStatus.mockResolvedValue(undefined)
@@ -744,6 +768,175 @@ describe('mainView', () => {
 
     expect(stringParser.getPaymentRequestData).toHaveBeenCalledTimes(2)
     expect(displayedPaymentRequests.value).toEqual([pr])
+  })
+
+  describe('detected payment request', () => {
+    const nimLink = { data: { recipient: 'NQ11', chain: Chain.Nimiq, rail: Rail.NimiqWallet, asset: Asset.NIM } }
+    const usdtLink = { data: { recipient: '0x11', chain: Chain.Polygon, rail: Rail.Unknown, asset: Asset.USDT } }
+
+    async function mountWithRequest(...results: unknown[]) {
+      capacitor.readClipboard.mockResolvedValue({ type: 'text/plain', value: 'payment-link' })
+      stringParser.isPaymentRequest.mockReturnValue(true)
+      for (const result of results)
+        stringParser.getPaymentRequestData.mockResolvedValueOnce(result)
+      const wrapper = await mountComponent()
+      await flushPromises()
+      return {
+        wrapper,
+        bannerDisabled: () => wrapper.get('[data-testid="payment-request-notification"]').attributes('data-disabled'),
+        footerDisabled: () => wrapper.get('[data-testid="home-footer"]').attributes('data-disabled'),
+      }
+    }
+
+    it('enables a NIM link while the active USDT wallet is empty', async () => {
+      activeAsset.value = Asset.USDT
+      remoteBalance.value = 10 * 1e5
+      const { bannerDisabled, footerDisabled } = await mountWithRequest(nimLink)
+
+      expect(bannerDisabled()).toBe('false')
+      expect(footerDisabled()).toBe('true')
+      expect(updateUsdtBalance).not.toHaveBeenCalled()
+      expect(activeAsset.value).toBe(Asset.USDT)
+      expect(capture).toHaveBeenCalledExactlyOnceWith({
+        event: 'payment_request_detected',
+        properties: { asset: Asset.NIM, active_asset: Asset.USDT, disabled: false },
+      })
+    })
+
+    it('enables a USDT link once its balance is fetched while the active NIM wallet is empty', async () => {
+      let finishUpdate!: () => void
+      updateUsdtBalance.mockReturnValue(new Promise<void>(resolve => finishUpdate = resolve))
+      const { bannerDisabled, footerDisabled } = await mountWithRequest(usdtLink)
+      expect(bannerDisabled()).toBe('true')
+      expect(displayedPaymentRequests.value).toEqual(['payment-link'])
+      expect(capture).not.toHaveBeenCalled()
+
+      usdtBalance.value = 1_000_000
+      finishUpdate()
+      await flushPromises()
+
+      expect(bannerDisabled()).toBe('false')
+      expect(footerDisabled()).toBe('true')
+      expect(capture).toHaveBeenCalledExactlyOnceWith({
+        event: 'payment_request_detected',
+        properties: { asset: Asset.USDT, active_asset: Asset.NIM, disabled: false },
+      })
+    })
+
+    it('disables a USDT link without USDT even when NIM is funded', async () => {
+      remoteBalance.value = 10 * 1e5
+      const { bannerDisabled, footerDisabled } = await mountWithRequest(usdtLink)
+
+      expect(updateUsdtBalance).toHaveBeenCalledOnce()
+      expect(bannerDisabled()).toBe('true')
+      expect(footerDisabled()).toBe('false')
+    })
+
+    it('disables a USDT link during USDT maintenance', async () => {
+      remoteBalance.value = 10 * 1e5
+      usdtBalance.value = 1_000_000
+      isUsdtMaintenanceActive.value = true
+      const { bannerDisabled } = await mountWithRequest(usdtLink)
+
+      expect(bannerDisabled()).toBe('true')
+    })
+
+    it('does not fetch the USDT balance on testnet', async () => {
+      libState.isTestnet = true
+      await mountWithRequest(usdtLink)
+
+      expect(updateUsdtBalance).not.toHaveBeenCalled()
+    })
+
+    it('treats a GoCrypto link without an asset as NIM', async () => {
+      activeAsset.value = Asset.USDT
+      remoteBalance.value = 10 * 1e5
+      const { bannerDisabled } = await mountWithRequest({ data: { recipient: 'NQ11', rail: Rail.GoCrypto } })
+
+      expect(bannerDisabled()).toBe('false')
+      expect(capture).toHaveBeenCalledExactlyOnceWith({
+        event: 'payment_request_detected',
+        properties: { asset: Asset.NIM, active_asset: Asset.USDT, disabled: false },
+      })
+    })
+
+    it('reports a NIM link as enabled when the remote signer gets ready after detection', async () => {
+      isRemoteOk.value = false
+      isHtlcActive.value = false
+      const { bannerDisabled } = await mountWithRequest(nimLink)
+      expect(bannerDisabled()).toBe('true')
+      expect(capture).not.toHaveBeenCalled()
+
+      remoteBalance.value = 10 * 1e5
+      isHtlcActive.value = true
+      isRemoteOk.value = true
+      await flushPromises()
+
+      expect(bannerDisabled()).toBe('false')
+      expect(capture).toHaveBeenCalledExactlyOnceWith({
+        event: 'payment_request_detected',
+        properties: { asset: Asset.NIM, active_asset: Asset.NIM, disabled: false },
+      })
+    })
+
+    it('reports the first request with its own asset when another one is detected meanwhile', async () => {
+      const { wrapper } = await mountWithRequest(usdtLink, nimLink)
+      capacitor.readClipboard.mockResolvedValue({ type: 'text/plain', value: 'other-link' })
+      const onResume = capacitor.addListener.mock.calls[0]![1] as () => Promise<void>
+      await onResume()
+      expect(wrapper.find('[data-testid="payment-request-notification"]').exists()).toBe(true)
+      expect(capture).not.toHaveBeenCalled()
+
+      usdtBalance.value = 1_000_000
+      await flushPromises()
+
+      expect(capture).toHaveBeenCalledExactlyOnceWith({
+        event: 'payment_request_detected',
+        properties: { asset: Asset.USDT, active_asset: Asset.NIM, disabled: false },
+      })
+    })
+
+    it('logs a failed USDT balance update and reports the request as disabled after 10 seconds', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      const error = new Error('update failed')
+      updateUsdtBalance.mockRejectedValue(error)
+      await mountWithRequest(usdtLink)
+
+      expect(loggerError).toHaveBeenCalledWith('Error updating USDT balance for detected payment request:', error)
+      expect(capture).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(capture).toHaveBeenCalledExactlyOnceWith({
+        event: 'payment_request_detected',
+        properties: { asset: Asset.USDT, active_asset: Asset.NIM, disabled: true },
+      })
+    })
+
+    it('follows the active asset for a Lightning invoice', async () => {
+      remoteBalance.value = 10 * 1e5
+      const { bannerDisabled } = await mountWithRequest({ data: { recipient: 'lnbc1', rail: Rail.BitcoinLightning, asset: Asset.NIM } })
+      expect(bannerDisabled()).toBe('false')
+
+      activeAsset.value = Asset.USDT
+      await flushPromises()
+      expect(bannerDisabled()).toBe('true')
+    })
+
+    it('updates the asset when a dismissed request is revalidated on resume', async () => {
+      consensusWait.promise = new Promise(() => {})
+      remoteBalance.value = 10 * 1e5
+      const { wrapper, bannerDisabled } = await mountWithRequest(nimLink, usdtLink)
+      expect(bannerDisabled()).toBe('false')
+      wrapper.findComponent({ name: 'PaymentRequestDetectedNotification' }).vm.$emit('onContinue')
+      await vi.waitFor(() => expect(wrapper.find('[data-testid="payment-request-notification"]').exists()).toBe(false))
+
+      const onResume = capacitor.addListener.mock.calls[0]![1] as () => Promise<void>
+      await onResume()
+      await flushPromises()
+
+      expect(bannerDisabled()).toBe('true')
+      expect(updateUsdtBalance).toHaveBeenCalledOnce()
+      expect(capture).toHaveBeenCalledOnce()
+    })
   })
 
   it('does not read the clipboard on iOS', async () => {
