@@ -56,9 +56,16 @@ env:
           text: ${output.withdraw.emptyAmount}
           optional: true
       - inputText: "1"
+      # Above the address row, so the keyboard's own 1 key doesn't count.
       - extendedWaitUntil:
-          visible: ${output.withdraw.insufficientFunds}
-          timeout: 10000
+          visible:
+            text: "1"
+            below: ${output.withdraw.title}
+            above: ${output.withdraw.selectAddress}
+          timeout: 5000
+- extendedWaitUntil:
+    visible: ${output.withdraw.insufficientFunds}
+    timeout: 10000
 
 - runFlow:
     file: ../../subflows/tap_to_open.yaml

@@ -3,8 +3,8 @@ name: Mini App reopen after unlock
 
 tags:
   - franciscoTest
-  # The iOS job skips it for the same reason as security_relock_background: on BrowserStack the
-  # release .ipa reloaded its page on any background right after onboarding.
+  # On a BrowserStack iPhone launchApp with stopApp: false starts a new process (Maestro 2.6.1), so
+  # the session that reopens the Mini App is gone.
   - androidOnly
 
 env:

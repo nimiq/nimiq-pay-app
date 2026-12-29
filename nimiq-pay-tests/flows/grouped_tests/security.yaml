@@ -13,9 +13,5 @@ tags:
 
 - runFlow: ../francisco_tests/security_wrong_pin.yaml
 - runFlow: ../francisco_tests/security_change_pin_errors.yaml
-# androidOnly: see the tag's comment in the flow.
-- runFlow:
-    when:
-      platform: Android
-    file: ../francisco_tests/security_relock_background.yaml
+- runFlow: ../francisco_tests/security_relock_background.yaml
 - runFlow: ../francisco_tests/security_change_pin.yaml

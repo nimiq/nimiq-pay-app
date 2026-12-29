@@ -3,10 +3,6 @@ name: Security re-lock after background
 
 tags:
   - franciscoTest
-  # The iOS job skips it: on BrowserStack the release .ipa reloaded its page when sent to the
-  # background right after onboarding (2 runs, 2026-10-20), so even a short background asked for
-  # the PIN. Cause unknown; over-the-air updates (on in that build) are suspected, not shown.
-  - androidOnly
 
 env:
   # Never on screen: waiting for it is the only way to sleep in Maestro.
