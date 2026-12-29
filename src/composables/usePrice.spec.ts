@@ -84,16 +84,6 @@ const getPriceAt = vi.fn((request: { currency: string, timestamp: number }) => f
 
 vi.mock('@/composables/useApi', () => ({
   useCurrencyPriceApi: () => ({ getPriceNow, getPriceAt }),
-  useFetch: (request: () => Promise<{ data?: { price: number }, error?: string }>) => {
-    const data = ref<any>()
-    const error = ref()
-    const fetch = async () => {
-      const result = await request()
-      data.value = result.data
-      error.value = result.error
-    }
-    return { data, error, fetch }
-  },
 }))
 
 beforeEach(() => {
@@ -320,6 +310,83 @@ describe('usePrice checkpoints', () => {
     expect(fiat.total).toBe(2)
     expect(state.value).toBe('loaded')
     expect(rows).toEqual([{ fiat: 'USD', crypto: 'NIM', checkpoint: checkpointAt('10:00'), price: 2 }])
+  })
+
+  it('ignores late prices of an older refresh of the same pair', async () => {
+    const { Fiat } = await import('@/stores/app')
+    usdPrices.EUR = 1
+    const { fiat } = await open({ fiatCurrency: ref(Fiat.EUR) })
+    type PriceResponse = Awaited<ReturnType<typeof fetchPrice>>
+    const responses = Array.from({ length: 4 }, () => Promise.withResolvers<PriceResponse>())
+    responses.forEach(({ promise }) => getPriceNow.mockReturnValueOnce(promise))
+    const respond = async (index: number, price: number) => {
+      responses[index].resolve({ data: { price }, error: undefined })
+      await flushPromises()
+    }
+    await tickAt('10:19')
+    await tickAt('10:20')
+
+    await respond(2, 8)
+    await respond(0, 4)
+    await respond(3, 0.5)
+    await respond(1, 0.25)
+
+    expect(fiat.total).toBe(4)
+    expect(rows.slice(1)).toEqual([{ fiat: 'EUR', crypto: 'NIM', checkpoint: checkpointAt('10:20'), price: 4 }])
+  })
+
+  it('does not mix a late price of the previous asset into the current one', async () => {
+    const { Crypto, Fiat } = await import('@/stores/app')
+    type PriceResponse = Awaited<ReturnType<typeof fetchPrice>>
+    const nimPrice = Promise.withResolvers<PriceResponse>()
+    const eurPrice = Promise.withResolvers<PriceResponse>()
+    getPriceNow
+      .mockReturnValueOnce(nimPrice.promise)
+      .mockResolvedValueOnce({ data: { price: 0.5 }, error: undefined })
+      .mockResolvedValueOnce({ data: { price: 1 }, error: undefined })
+      .mockReturnValueOnce(eurPrice.promise)
+    const cryptoCurrency = ref(Crypto.NIM)
+    const { fiat } = await open({ cryptoCurrency, fiatCurrency: ref(Fiat.EUR) })
+    cryptoCurrency.value = Crypto.USDT
+    await flushPromises()
+
+    nimPrice.resolve({ data: { price: 2 }, error: undefined })
+    await flushPromises()
+    eurPrice.resolve({ data: { price: 0.5 }, error: undefined })
+    await flushPromises()
+
+    expect(fiat.total).toBe(0.05)
+    expect(rows).toEqual([{ fiat: 'EUR', crypto: 'USDT', checkpoint: checkpointAt('10:00'), price: 0.5 }])
+  })
+
+  it('ignores a late cached price of the previous asset', async () => {
+    const { Crypto } = await import('@/stores/app')
+    const cachedNim = Promise.withResolvers<(typeof rows)[number]>()
+    getPriceDb.mockReturnValueOnce(cachedNim.promise)
+    const cryptoCurrency = ref(Crypto.NIM)
+    const { state, price } = await open({ cryptoCurrency })
+    cryptoCurrency.value = Crypto.USDT
+    await flushPromises()
+
+    cachedNim.resolve({ fiat: 'USD', crypto: 'NIM', checkpoint: checkpointAt('10:00'), price: 9 })
+    await flushPromises()
+
+    expect(price.nim.value).toBe(1)
+    expect(state.value).toBe('loaded')
+  })
+
+  it('does not value the new asset at the previous price when its lookup fails', async () => {
+    const { Crypto } = await import('@/stores/app')
+    const cryptoCurrency = ref(Crypto.NIM)
+    const { fiat, state } = await open({ cryptoCurrency })
+    expect(fiat.total).toBe(2)
+
+    usdPrices.USDT = undefined
+    cryptoCurrency.value = Crypto.USDT
+    await flushPromises()
+
+    expect(state.value).toBe('error')
+    expect(fiat.total).toBe(0)
   })
 
   it.each(['cached', 'fetched'])('keeps the last %s price when a refresh fails', async (source) => {
