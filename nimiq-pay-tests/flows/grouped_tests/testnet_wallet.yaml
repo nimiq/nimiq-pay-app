@@ -3,7 +3,6 @@ name: "Group: testnet wallet"
 
 tags:
   - franciscoGroup
-  - quarantine
   - needsTestnetWallet
 
 ---
