@@ -1,4 +1,5 @@
 import type { Client, PlainAccount, PlainTransactionDetails } from '@nimiq/core'
+import type { HtlcCreationOutcome } from '@/lib/analytics'
 import type { SwapRefundTracker } from '@/lib/swap-telemetry'
 import type { WalletContext } from '@/stores/remote-signer'
 import type { SwapHtlc } from '@/types/swapHtlcs'
@@ -9,6 +10,7 @@ import { useFastspotApiV2 } from '@/composables/useFastspotV2'
 import { useLogger } from '@/composables/useLogger'
 import { useToast } from '@/composables/useToast'
 import { i18n } from '@/i18n/i18n-setup'
+import { trackHtlcCreationCheck } from '@/lib/analytics'
 import { Asset } from '@/lib/assets'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { HTLC_CHECK_HOLD_STARTED_KV_KEY, SQLQuery } from '@/lib/sql-queries'
@@ -282,6 +284,24 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
 
   const htlcCreationResendHeights = new Map<string, number>()
 
+  const reportedCreationOutcomes = new Set<string>()
+  function reportCreationOutcome({ transactionHash, state, validityStartHeight }: RecoverablePlainTransactionDetails, outcome: HtlcCreationOutcome) {
+    const key = `${outcome}:${transactionHash}`
+    if (reportedCreationOutcomes.has(key))
+      return
+    reportedCreationOutcomes.add(key)
+    const check = {
+      outcome,
+      tx_hash: transactionHash,
+      state,
+      validity_start_height: validityStartHeight,
+      local_height: localHeight.value,
+      last_macro_block_height: lastMacroBlockHeight.value,
+    }
+    logger.log('Pending HTLC creation check', check)
+    trackHtlcCreationCheck(check)
+  }
+
   function removePendingHtlcCreation(hash: string, context: HtlcReconciliationContext) {
     if (!isHtlcContextCurrent(context))
       return false
@@ -315,7 +335,8 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
       return true
     }
     catch (error) {
-      logger.error('Failed to persist recovered HTLC validity height', error)
+      logger.error('Failed to persist recovered HTLC validity height', error, { hash: pending.transactionHash })
+      reportCreationOutcome(pending, 'height_not_saved')
       return false
     }
   }
@@ -398,10 +419,13 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
 
     if (isSendingTx.value) {
       logger.log('There is a pending transaction. Delaying checkHtlcState')
+      pendingHtlcCreationTransactions.value.forEach(pending => reportCreationOutcome(pending, 'sending_tx'))
       return
     }
-    if (!context.client || consensus.value !== 'established')
+    if (!context.client || consensus.value !== 'established') {
+      pendingHtlcCreationTransactions.value.forEach(pending => reportCreationOutcome(pending, 'no_consensus'))
       return
+    }
     const walletContext = getCurrentWalletContext(context)
     if (!walletContext)
       return
@@ -423,7 +447,7 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
         transaction = await promiseWithTimeout(context.client.getTransaction(pending.transactionHash), HTLC_CALL_TIMEOUT_MS)
       }
       catch (error) {
-        logger.error('Error checking pending HTLC transactions', error)
+        logger.error('Error checking pending HTLC transactions', error, { hash: pending.transactionHash })
         if (!isHtlcContextCurrent(context))
           return
         const validityStartHeight = pending.validityStartHeight
@@ -452,10 +476,13 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
               .then(details => logger.log('Resent pending HTLC creation', { hash, state: details.state }))
               .catch(error => logger.warn('Failed to resend pending HTLC creation', { hash, error: errorReason(error) }))
           }
+          reportCreationOutcome(pending, 'not_found')
           continue
         }
-        if (!pending.recipient)
+        if (!pending.recipient) {
+          reportCreationOutcome(pending, 'no_recipient')
           continue
+        }
         try {
           transaction = await findTransactionInHistory(Nimiq.Address.fromString(pending.recipient), pending.transactionHash)
           if (!isHtlcContextCurrent(context))
@@ -467,24 +494,30 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
                 validityStartHeight,
               })
             }
-            if (!validityExpired)
+            if (!validityExpired) {
+              reportCreationOutcome(pending, 'not_in_history')
               continue
+            }
             const currentWalletContext = getCurrentWalletContext(context)
             if (!currentWalletContext)
               return
             const rollbackCompleted = await rollbackActiveHtlcCreation(pending, pending, currentWalletContext, 'terminal')
-            if (!rollbackCompleted)
+            if (!rollbackCompleted) {
+              reportCreationOutcome(pending, 'rollback_incomplete')
               continue
+            }
             if (!isHtlcContextCurrent(context))
               return
             await updateTransactionStatus({ hash: pending.transactionHash, status: 'expired', timestamp: pending.timestamp })
             if (!removePendingHtlcCreation(pending.transactionHash, context))
               return
+            reportCreationOutcome(pending, 'expired')
             continue
           }
         }
         catch (historyError) {
-          logger.error('Error checking expired HTLC transaction history', historyError)
+          logger.error('Error checking expired HTLC transaction history', historyError, { hash: pending.transactionHash })
+          reportCreationOutcome(pending, 'history_error')
           continue
         }
       }
@@ -512,16 +545,20 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
           if (!currentWalletContext)
             return
           const rollbackCompleted = await rollbackActiveHtlcCreation(transaction, pending, currentWalletContext, 'terminal')
-          if (!rollbackCompleted)
+          if (!rollbackCompleted) {
+            reportCreationOutcome(transaction, 'rollback_incomplete')
             continue
+          }
           if (!isHtlcContextCurrent(context))
             return
           await updateTransactionStatus({ hash: pending.transactionHash, status: rejectedState, timestamp: transaction.timestamp })
           if (!removePendingHtlcCreation(pending.transactionHash, context))
             return
+          reportCreationOutcome(transaction, rejectedState)
         }
         catch (error) {
-          logger.error('Error rolling back rejected HTLC transaction', error)
+          logger.error('Error rolling back rejected HTLC transaction', error, { hash: pending.transactionHash })
+          reportCreationOutcome(transaction, 'rollback_error')
         }
         continue
       }
@@ -542,9 +579,11 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
             : upsertPendingHtlcCreation(transaction, context)
           if (!updated)
             return
+          reportCreationOutcome(transaction, transaction.state)
         }
         catch (error) {
-          logger.error('Error activating pending HTLC transaction', error)
+          logger.error('Error activating pending HTLC transaction', error, { hash: pending.transactionHash })
+          reportCreationOutcome(transaction, 'activation_error')
           if (!upsertPendingHtlcCreation({ ...pending, state: 'pending' }, context))
             return
         }
@@ -553,6 +592,7 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
       if (transaction.state === 'new' || transaction.state === 'pending') {
         if (!upsertPendingHtlcCreation({ ...pending, ...transaction }, context))
           return
+        reportCreationOutcome(transaction, 'unconfirmed')
         try {
           if (pending.state !== transaction.state)
             await updateTransactionStatus({ hash: pending.transactionHash, status: transaction.state, timestamp: transaction.timestamp })
@@ -560,13 +600,16 @@ export const useSyncHtlc = defineStore('sync-htlc', () => {
           if (!currentWalletContext)
             return
           const rollbackCompleted = await rollbackActiveHtlcCreation(transaction, pending, currentWalletContext, 'nonterminal')
-          if (!rollbackCompleted)
+          if (!rollbackCompleted) {
+            reportCreationOutcome(transaction, 'rollback_incomplete')
             continue
+          }
           if (!isHtlcContextCurrent(context))
             return
         }
         catch (error) {
-          logger.error('Error rolling back pending HTLC transaction', error)
+          logger.error('Error rolling back pending HTLC transaction', error, { hash: pending.transactionHash })
+          reportCreationOutcome(transaction, 'rollback_error')
           continue
         }
       }

@@ -166,7 +166,7 @@ describe('useSyncState', () => {
     expect(store.pendingHtlcCreationTransactions).toEqual([])
   })
 
-  it('reports each funds block reason once per wallet and remembers the last one', async () => {
+  it('reports each funds block reason once per transaction and wallet and remembers the last one', async () => {
     const { trackFundsBlocked } = await import('@/lib/analytics')
     vi.mocked(trackFundsBlocked).mockClear()
     const { useSyncState } = await import('./state')
@@ -174,14 +174,39 @@ describe('useSyncState', () => {
     store.setWalletContext('NQ00 A', 'test')
 
     store.reportFundsBlocked('pending_tx', { pending_tx_hashes: ['a'] })
+    store.reportFundsBlocked('pending_tx', { pending_tx_hashes: ['a'] })
+    store.reportFundsBlocked('pending_tx', { pending_tx_hashes: ['a', 'b'] })
     store.reportFundsBlocked('pending_tx', { pending_tx_hashes: ['b'] })
-    store.reportFundsBlocked('htlc_not_ready')
-    expect(trackFundsBlocked).toHaveBeenCalledTimes(2)
-    expect(store.lastFundsBlockReason).toBe('htlc_not_ready')
+    store.reportFundsBlocked('activation_failed', { tx_hash: 'a' })
+    store.reportFundsBlocked('activation_failed', { tx_hash: 'b' })
+    store.reportFundsBlocked('activation_failed', { tx_hash: 'b' })
+    expect(vi.mocked(trackFundsBlocked).mock.calls).toEqual([
+      ['pending_tx', { pending_tx_hashes: ['a'] }],
+      ['pending_tx', { pending_tx_hashes: ['a', 'b'] }],
+      ['activation_failed', { tx_hash: 'a' }],
+      ['activation_failed', { tx_hash: 'b' }],
+    ])
+    expect(store.lastFundsBlockReason).toBe('activation_failed')
 
     store.setWalletContext('NQ00 B', 'test')
     expect(store.lastFundsBlockReason).toBeUndefined()
-    store.reportFundsBlocked('pending_tx')
-    expect(trackFundsBlocked).toHaveBeenCalledTimes(3)
+    store.reportFundsBlocked('pending_tx', { pending_tx_hashes: ['a'] })
+    expect(trackFundsBlocked).toHaveBeenCalledTimes(5)
+  })
+
+  it.each([
+    ['pending_tx' as const, { is_sending_tx: true, pending_tx_hashes: [] }],
+    ['nodes_not_synced' as const, { local_height: 1, remote_height: 2 }],
+    ['htlc_expired' as const, undefined],
+  ])('reports a %s block without a transaction once per wallet', async (reason, props) => {
+    const { trackFundsBlocked } = await import('@/lib/analytics')
+    vi.mocked(trackFundsBlocked).mockClear()
+    const { useSyncState } = await import('./state')
+    const store = useSyncState()
+
+    store.reportFundsBlocked(reason, props)
+    store.reportFundsBlocked(reason, props)
+
+    expect(trackFundsBlocked).toHaveBeenCalledOnce()
   })
 })

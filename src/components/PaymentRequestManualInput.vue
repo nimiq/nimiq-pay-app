@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { IonButton } from '@ionic/vue'
 import { computedAsync, useTextareaAutosize } from '@vueuse/core'
-import { ref } from 'vue'
+import { ref, shallowRef, watch } from 'vue'
 import { useLogger } from '@/composables/useLogger'
 import { usePrice } from '@/composables/usePrice'
 import { useStringParser } from '@/composables/useStringParser'
@@ -28,14 +28,11 @@ const payment = computedAsync(async () => {
   return data
 })
 
-const amounts = computedAsync(async () => {
-  if (!payment.value)
-    return null
-  const cryptoCurrency = assetToCrypto(payment.value.asset ?? Asset.NIM)
-  const fiatAmount = usePrice(payment.value.amount, { cryptoCurrency })
-  const fiatFeeAmount = usePrice(payment.value.fee, { cryptoCurrency })
-  await Promise.all([fiatAmount.getFiatPrice(), fiatFeeAmount.getFiatPrice()])
-  return { formattedFiat: fiatAmount.fiat.formatted, formattedFee: fiatFeeAmount.fiat.formatted }
+const fiat = shallowRef<ReturnType<typeof usePrice>['fiat']>()
+watch(payment, (request) => {
+  fiat.value = request
+    ? usePrice(request.amount, { cryptoCurrency: assetToCrypto(request.asset ?? Asset.NIM), reactiveToNetwork: false }).fiat
+    : undefined
 })
 
 function handleContinue() {
@@ -58,8 +55,8 @@ function handleContinue() {
     ></textarea>
     <!-- eslint-enable vue/html-self-closing -->
     <Transition name="slide-fade">
-      <p v-if="payment && amounts" class="text-lg font-semibold text-space/60">
-        {{ payment.merchantName || payment.message || $t('Payment Request') }} - {{ amounts.formattedFiat }}
+      <p v-if="payment" class="text-lg font-semibold text-space/60">
+        {{ payment.merchantName || payment.message || $t('Payment Request') }}{{ fiat && (fiat.total || !payment.amount) ? ` - ${fiat.formatted}` : '' }}
       </p>
     </Transition>
     <Transition name="slide-fade">

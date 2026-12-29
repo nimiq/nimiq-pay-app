@@ -68,7 +68,12 @@ function extractRawHost(raw: string): string | null {
   const afterUser = authority.slice(authority.lastIndexOf('@') + 1)
   const portIdx = afterUser.indexOf(':')
   const host = portIdx === -1 ? afterUser : afterUser.slice(0, portIdx)
-  return host || null
+  try {
+    return decodeURIComponent(host) || null
+  }
+  catch {
+    return host
+  }
 }
 
 export function analyzeUrlSafety(raw: string): UrlSafetyAnalysis {
