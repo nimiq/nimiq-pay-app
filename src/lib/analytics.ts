@@ -302,6 +302,34 @@ export function trackFundsBlocked(reason: FundsBlockReason, props: Record<string
   capture('funds_blocked', { reason, ...props })
 }
 
+export type HtlcCreationOutcome
+  = | 'sending_tx'
+    | 'no_consensus'
+    | 'height_not_saved'
+    | 'not_found'
+    | 'no_recipient'
+    | 'not_in_history'
+    | 'history_error'
+    | 'rollback_incomplete'
+    | 'rollback_error'
+    | 'activation_error'
+    | 'unconfirmed'
+    | 'included'
+    | 'confirmed'
+    | 'failed'
+    | 'expired'
+
+export function trackHtlcCreationCheck(props: {
+  outcome: HtlcCreationOutcome
+  tx_hash: string
+  state: string
+  validity_start_height?: number | null
+  local_height: number
+  last_macro_block_height: number
+}): void {
+  capture('htlc_creation_check', props)
+}
+
 export function trackFundsProcessing(state: 'stuck' | 'resolved', props: {
   duration_ms: number
   last_block_reason?: FundsBlockReason

@@ -18,6 +18,12 @@ const MAX_BLOCK_HEIGHT_MISMATCH = Nimiq.Policy.BLOCKS_PER_BATCH
 export const MAX_MS_HALF_BEFORE_AUTO_EXTEND_PLEASE_DO_IT_WHENEVER_YOU_FEEL_LIKE_NO_STRESS_PURA_VIDA = 120 * Nimiq.Policy.BLOCKS_PER_BATCH * 1000
 export const HTLC_HISTORY_CHECK_HOLD_MS = 10 * 60 * 1000
 
+interface FundsBlockProps {
+  tx_hash?: string
+  pending_tx_hashes?: string[]
+  [key: string]: unknown
+}
+
 export function upsertPlainPendingByHash(collection: RecoverablePlainTransactionDetails[], transaction: RecoverablePlainTransactionDetails) {
   const index = collection.findIndex(tx => tx.transactionHash === transaction.transactionHash)
   if (index >= 0)
@@ -66,7 +72,7 @@ export const useSyncState = defineStore('sync-state', () => {
   const htlcExtensionsWalked = shallowRef<boolean>()
   const htlcCheckHoldStartedAt = shallowRef<number>()
   const lastFundsBlockReason = shallowRef<FundsBlockReason>()
-  const reportedFundsBlocks = new Set<FundsBlockReason>()
+  const reportedFundsBlocks = new Set<string>()
   let walletContext: { address: string, network: string } | undefined
 
   function setWalletContext(address: string, network: string) {
@@ -101,11 +107,13 @@ export const useSyncState = defineStore('sync-state', () => {
     return { checked: htlcHistoryChecked.value, walked: htlcExtensionsWalked.value }
   }
 
-  function reportFundsBlocked(reason: FundsBlockReason, props?: Record<string, unknown>) {
+  function reportFundsBlocked(reason: FundsBlockReason, props?: FundsBlockProps) {
     lastFundsBlockReason.value = reason
-    if (reportedFundsBlocks.has(reason))
+    const transactionHashes = props?.pending_tx_hashes?.length ? props.pending_tx_hashes : [props?.tx_hash]
+    const blocks = transactionHashes.map(hash => `${reason}:${hash}`)
+    if (blocks.every(block => reportedFundsBlocks.has(block)))
       return
-    reportedFundsBlocks.add(reason)
+    blocks.forEach(block => reportedFundsBlocks.add(block))
     trackFundsBlocked(reason, props)
   }
 
