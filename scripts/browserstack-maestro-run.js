@@ -738,13 +738,14 @@ export function parseBrowserStackTime(value) {
 /**
  * When a build POST fails on the network or with a 5xx, BrowserStack may still have created the
  * build. Stop a still-running build of the same flow on the same device that started meanwhile, so
- * the retry does not run next to an orphan holding a parallel. Builds of the same flow from earlier
- * attempts are already finished or stopped, so they are skipped. The device check spares the other
+ * the retry does not run next to an orphan holding a parallel. The device check spares the other
  * platform's CI job, which runs the same flows at the same time. `unstoppedId` is an orphan whose
- * stop failed; `lookupFailed` means an orphan may exist that this could not see.
+ * stop failed, `finishedId` one that already ran to its end; `lookupFailed` means an orphan may
+ * exist that this could not see.
  */
 export async function stopOrphanedBuild(request, { execute, devices }, postedAt) {
   let unstoppedId = null
+  let finishedId = null
   let lookupFailed = false
   try {
     const recent = await request('/builds?limit=10')
@@ -758,7 +759,10 @@ export async function stopOrphanedBuild(request, { execute, devices }, postedAt)
       const build = await request(`/builds/${id}`)
       const sameFlow = JSON.stringify(build.input_capabilities?.execute) === JSON.stringify(execute)
         && JSON.stringify(build.input_capabilities?.devices) === JSON.stringify(devices)
-      if (sameFlow && !TERMINAL_STATUSES.has(String(build.status).toLowerCase())) {
+      if (sameFlow && TERMINAL_STATUSES.has(String(build.status).toLowerCase())) {
+        finishedId = id
+      }
+      else if (sameFlow) {
         console.error(`⚠️ Found build ${id} started by the failed request; stopping it`)
         if (!await stopBuild(request, id)) {
           unstoppedId = id
@@ -770,7 +774,7 @@ export async function stopOrphanedBuild(request, { execute, devices }, postedAt)
     console.error(`::warning::Could not check for a build orphaned by the failed request: ${error.message}`)
     lookupFailed = true
   }
-  return { unstoppedId, lookupFailed }
+  return { unstoppedId, finishedId, lookupFailed }
 }
 
 async function waitForBuild(request, buildId, timeoutSeconds) {
@@ -917,9 +921,10 @@ export async function runAttempt(client, payload, { platform, timeoutSeconds, ev
   // Lets the workflow's cleanup step stop builds a cancelled job or a failed stop leaves running.
   const activeBuildFile = path.join(evidenceDirectory, 'active-build.txt')
   const postedAt = Date.now()
-  // A FATAL attempt when a build may still be running, so no retry starts next to it; else null.
+  // A FATAL attempt when a build may still be running, so no retry starts next to it. No retry either
+  // when the build already ran, since it may have failed an assertion; else null.
   const checkForOrphan = async () => {
-    const { unstoppedId, lookupFailed } = await stopOrphanedBuild(client.request, payload, postedAt)
+    const { unstoppedId, finishedId, lookupFailed } = await stopOrphanedBuild(client.request, payload, postedAt)
     if (unstoppedId || lookupFailed) {
       fs.mkdirSync(evidenceDirectory, { recursive: true })
       // Stopping "unknown" always fails, so the cleanup step holds the job until such a build is over.
@@ -930,6 +935,9 @@ export async function runAttempt(client, payload, { platform, timeoutSeconds, ev
     }
     if (lookupFailed) {
       return { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'FATAL', signal: 'Could not check whether the failed request started a build; one may still be running' }
+    }
+    if (finishedId) {
+      return { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'NO_RETRY', signal: `The failed request started build ${finishedId}, which already ran; open it on BrowserStack` }
     }
     return null
   }
@@ -1126,12 +1134,12 @@ async function main() {
   }))
   Object.assign(envVariables, secretVariables)
   if (reservedSources.length > 0) {
-    // A result keeps quarantine and the reports working. Its signal is published, so the
-    // sources are only named in the job log (the repo's members only).
-    const signal = 'Not run: a --secret-env value shares words with the suite or log wording (sources in the job log)'
+    // A result keeps quarantine and the reports working. The sources are not named: a file name
+    // can give the word away, and any signed-in GitHub user can read a public repo's job logs.
+    const signal = 'Not run: a --secret-env value shares words with the suite or log wording'
     const { directory } = resolveReportPaths(output)
     fs.writeFileSync(path.join(directory, 'result.json'), JSON.stringify({ flow, outcome: 'NOT_RUN', ok: false, signal, attempts: [] }, null, 2))
-    console.error(`::error::${signal}. Masking a shared word would corrupt the evidence and reveal it in public reports. Sources: ${reservedSources.join(', ')}. Reword the source, or use a wallet without such words.`)
+    console.error(`::error::${signal}. Masking a shared word would corrupt the evidence and reveal it in public reports. Reword the text this branch added to the suite, or use a wallet without such words.`)
     process.exitCode = 1
     return
   }

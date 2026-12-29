@@ -845,7 +845,7 @@ describe('stopOrphanedBuild', () => {
       }
       return build
     }
-    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toEqual({ unstoppedId: 'orphan', lookupFailed: false })
+    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toEqual({ unstoppedId: 'orphan', finishedId: null, lookupFailed: false })
   })
 
   it('reports nothing left running when the orphan stops', async () => {
@@ -856,7 +856,7 @@ describe('stopOrphanedBuild', () => {
       }
       return options?.method === 'POST' ? {} : builds[0]
     }
-    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toEqual({ unstoppedId: null, lookupFailed: false })
+    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toEqual({ unstoppedId: null, finishedId: null, lookupFailed: false })
   })
 })
 
@@ -895,6 +895,11 @@ describe('runAttempt after a failed build request', () => {
 
   it('is fatal and keeps the build id when the orphan cannot be stopped', async () => {
     expect(await attemptWith({ '/builds?limit=10': [{ id: 'orphan' }], '/builds/orphan': orphan })).toMatchObject({ disposition: 'FATAL', marker: 'orphan' })
+  })
+
+  it('is not retried when the build it started already ran', async () => {
+    const finished = { ...orphan, status: 'failed' }
+    expect(await attemptWith({ '/builds?limit=10': [{ id: 'orphan' }], '/builds/orphan': finished })).toMatchObject({ diagnosis: 'HARNESS', disposition: 'NO_RETRY', marker: null })
   })
 
   it('is retryable when no build was started', async () => {
