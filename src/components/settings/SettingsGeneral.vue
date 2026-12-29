@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { IonToggleCustomEvent, ToggleChangeEventDetail } from '@ionic/core'
+import type { IonSelectCustomEvent, IonToggleCustomEvent, SelectChangeEventDetail, ToggleChangeEventDetail } from '@ionic/core'
 import { IonItem, IonList, IonSelect, IonSelectOption, IonToggle } from '@ionic/vue'
 import { storeToRefs } from 'pinia'
 import { useNotifications } from '@/composables/useNotifications'
 import { LANGUAGE_LABELS, setLanguage, SUPPORTED_LANGUAGES } from '@/i18n/i18n-setup'
+import { trackCurrencyChanged } from '@/lib/analytics'
 import { stepEmits } from '@/lib/flows/steps.types'
 import { DECIMALS, Fiat, PushNotificationsStatus, useApp } from '@/stores/app'
 
@@ -13,6 +14,11 @@ defineEmits(stepEmits)
 const { language, selectedFiat, pushNotificationsStatus, showAnimations, decimalsAmount, showHiddenTransactions } = storeToRefs(useApp())
 const { unregisterNotifications, registerNotifications, requestLocalNotificationsPermission } = useNotifications()
 const nimDecimalsOptions = [0, 2, DECIMALS.NIM]
+
+function handleCurrencyChange(event: IonSelectCustomEvent<SelectChangeEventDetail<Fiat>>) {
+  selectedFiat.value = event.detail.value
+  trackCurrencyChanged()
+}
 
 async function handlePushNotificationsToggle(event: IonToggleCustomEvent<ToggleChangeEventDetail>) {
   if (event.detail.checked && pushNotificationsStatus.value !== PushNotificationsStatus.GRANTED) {
@@ -42,7 +48,7 @@ async function handlePushNotificationsToggle(event: IonToggleCustomEvent<ToggleC
       <IonItem>
         <IonSelect
           :label="$t('Currency')" :value="selectedFiat"
-          @ion-change="selectedFiat = $event.detail.value"
+          @ion-change="handleCurrencyChange"
         >
           <IonSelectOption v-for="currency in Fiat" :key="currency" :value="currency">
             {{ currency }}

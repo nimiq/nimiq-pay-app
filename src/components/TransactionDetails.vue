@@ -44,7 +44,7 @@ const jumpTransition = { duration: 0.45, ease: 'easeInOut', repeat: Infinity, re
 const chain = computed(() => props.tx.chain || Chain.Nimiq)
 const paymentMethod = computed(() => props.tx.paymentMethod || assetToPaymentMethod(asset.value))
 const { crypto, fiat } = usePrice(props.tx.amount, {
-  timestamp: props.tx.timestamp,
+  timestamp: props.tx.timestamp ?? Date.now(),
   cryptoCurrency: computed(() => assetToCrypto(asset.value)),
 })
 const { setToast } = useToast()

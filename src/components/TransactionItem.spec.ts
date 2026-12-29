@@ -18,19 +18,19 @@ vi.mock('@/composables/useRelativeTime', () => ({
   }),
 }))
 
-vi.mock('@/composables/usePrice', () => ({
-  usePrice: () => ({
-    fiat: {
-      total: 25,
-      currency: 'USD',
-    },
-    crypto: {
-      total: 25,
-      totalUnits: 2500000,
-      currency: Asset.USDT,
-    },
-  }),
+const usePrice = vi.fn((_amount: number, _options: { timestamp?: number }) => ({
+  fiat: {
+    total: 25,
+    currency: 'USD',
+  },
+  crypto: {
+    total: 25,
+    totalUnits: 2500000,
+    currency: Asset.USDT,
+  },
 }))
+
+vi.mock('@/composables/usePrice', () => ({ usePrice }))
 
 vi.mock('./icons/categories/CategoryIcon.vue', () => ({
   default: defineComponent({
@@ -74,6 +74,33 @@ describe('transactionItem', () => {
         Basic: 'basic',
       },
     })
+  })
+
+  it('prices a payment without a timestamp at the time it is shown', async () => {
+    const { default: TransactionItem } = await import('./TransactionItem.vue')
+    vi.spyOn(Date, 'now').mockReturnValueOnce(1791367380000)
+    mount(TransactionItem, {
+      props: {
+        tx: {
+          transfer: Transfer.UserPayment,
+          title: 'Payment',
+          timestamp: undefined,
+          amount: 2500000,
+          fee: 0,
+          hash: 'payment',
+          sender: 'sender',
+          recipient: 'recipient',
+          status: 'pending',
+          proofSize: 0,
+          message: '',
+          asset: Asset.NIM,
+          chain: Chain.Nimiq,
+        },
+      },
+      global: { stubs: { IonRippleEffect: true } },
+    })
+
+    expect(usePrice).toHaveBeenLastCalledWith(2500000, expect.objectContaining({ timestamp: 1791367380000 }))
   })
 
   it('shows asset metadata for merged histories', async () => {

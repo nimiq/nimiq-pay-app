@@ -47,9 +47,11 @@ type UsePriceOption = UsePriceTime & {
 
 export const toCoins = (amount: number, asset: Crypto) => amount / 10 ** DECIMALS[asset]
 
+const toCheckpoint = (timestamp: number) => Math.floor(toMs(timestamp) / 1000 / 60 / 10) * 1000 * 60 * 10
+
 export function usePrice(_amountInUnits: MaybeRef<number>, options: UsePriceOption = {}) {
   const { selectedFiat } = storeToRefs(useApp())
-  const { fiatCurrency = selectedFiat, timestamp = Date.now(), cryptoCurrency = Crypto.NIM, immediate = true } = options
+  const { fiatCurrency = selectedFiat, cryptoCurrency = Crypto.NIM, immediate = true } = options
   const reactiveToNetwork = options.timestamp ? false : (options.reactiveToNetwork ?? true)
 
   const { getPriceDb, insertPrice, getClosestPreviousPrice } = usePriceDb()
@@ -62,9 +64,7 @@ export function usePrice(_amountInUnits: MaybeRef<number>, options: UsePriceOpti
   const amountInUnits = toRef(_amountInUnits)
   const amountInCoins = computed(() => toCoins(amountInUnits.value, toValue(cryptoCurrency)))
 
-  const checkpoint = Math.floor(toMs(timestamp) / 1000 / 60 / 10) * 1000 * 60 * 10
-
-  const priceFn = (currency: MaybeRef<Fiat | Crypto>) => options.timestamp ? getPriceAt({ currency, timestamp: checkpoint }) : getPriceNow({ currency })
+  const priceFn = (currency: MaybeRef<Fiat | Crypto>) => options.timestamp ? getPriceAt({ currency, timestamp: toCheckpoint(options.timestamp) }) : getPriceNow({ currency })
 
   const priceDb = ref<number>()
   const { data: priceCryptoUsd, fetch: fetchCryptoUsdPrice, error: errorCryptoUsdApi } = useFetch(() => priceFn(cryptoCurrency), { immediate: false })
@@ -101,7 +101,7 @@ export function usePrice(_amountInUnits: MaybeRef<number>, options: UsePriceOpti
     formatted: computed(() => formatCrypto(amountInUnits.value, { currency: cryptoCurrency, ...options.formatter })),
   })
 
-  async function getPricesFromDb() {
+  async function getPricesFromDb(checkpoint: number) {
     const price = getPriceDb({ checkpoint, fiat: fiatCurrency, crypto: cryptoCurrency })
       .catch((error) => {
         logger.error('Reading cached price failed:', error)
@@ -118,6 +118,7 @@ export function usePrice(_amountInUnits: MaybeRef<number>, options: UsePriceOpti
     if (priceData) {
       priceDb.value = toValue(priceData.price)
       state.value = PriceStatus.Loaded
+      closestPreviousPrice.value = undefined
       return true
     }
 
@@ -136,13 +137,19 @@ export function usePrice(_amountInUnits: MaybeRef<number>, options: UsePriceOpti
       return
     }
 
+    const requestedFiat = toValue(fiatCurrency)
+    const requestedCrypto = toValue(cryptoCurrency)
+    const checkpoint = toCheckpoint(options.timestamp ?? Date.now())
     state.value = closestPreviousPrice.value ? PriceStatus.ClosestPrice : PriceStatus.Loading
 
-    const hasPrice = await getPricesFromDb()
+    const hasPrice = await getPricesFromDb(checkpoint)
     if (hasPrice)
       return
 
     const promises = await Promise.allSettled([fetchCryptoUsdPrice(), fetchFiatUsdPrice()])
+    if (requestedFiat !== toValue(fiatCurrency) || requestedCrypto !== toValue(cryptoCurrency))
+      return
+
     const rejected = promises.filter(p => p.status === 'rejected')
     if (rejected.length) {
       const reasons = rejected.map(p => (p as PromiseRejectedResult).reason)
@@ -157,7 +164,9 @@ export function usePrice(_amountInUnits: MaybeRef<number>, options: UsePriceOpti
       return
     }
 
+    priceDb.value = undefined
     state.value = PriceStatus.Loaded
+    closestPreviousPrice.value = undefined
 
     if (price.value !== 0)
       await insertPrice({ fiat: fiatCurrency, checkpoint, price, crypto: cryptoCurrency }).catch(error => logger.error('Caching price failed:', error))

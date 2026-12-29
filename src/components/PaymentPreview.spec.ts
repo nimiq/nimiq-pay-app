@@ -1,5 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, nextTick, ref } from 'vue'
 import { Asset, Chain } from '@/lib/assets'
 import { CPL_PRICE_TIMEOUT_MS } from '@/lib/cpl'
@@ -353,6 +353,10 @@ describe('paymentPreview', () => {
       error: undefined,
       status: 200,
     })
+  })
+
+  afterEach(() => {
+    expect(usePrice.mock.calls.every(([, options]) => options.reactiveToNetwork === false)).toBe(true)
   })
 
   it('renders the USDT preview via TransactionAmounts and pay action', async () => {

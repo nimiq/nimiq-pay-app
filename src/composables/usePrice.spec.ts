@@ -1,5 +1,5 @@
 import { flushPromises } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ref, toValue, watch } from 'vue'
 
 vi.mock('pinia', async () => {
@@ -23,6 +23,7 @@ vi.mock('@/stores/app', () => {
     },
     Fiat: {
       USD: 'USD',
+      EUR: 'EUR',
     },
     useApp: () => ({
       selectedFiat,
@@ -30,9 +31,11 @@ vi.mock('@/stores/app', () => {
   }
 })
 
+let height = ref(0)
+
 vi.mock('@/stores/nimiq-network', () => ({
   useNimiqNetwork: () => ({
-    height: ref(0),
+    height,
   }),
 }))
 
@@ -67,48 +70,35 @@ vi.mock('@/composables/useTime', () => ({
   toMs: (value: number) => value,
 }))
 
+const usdPrices: Record<string, number | undefined> = {}
+
+async function fetchPrice({ currency }: { currency: string }) {
+  const price = usdPrices[toValue(currency)]
+  return price === undefined
+    ? { data: undefined, error: 'unavailable' }
+    : { data: { price }, error: undefined }
+}
+
+const getPriceNow = vi.fn(fetchPrice)
+const getPriceAt = vi.fn((request: { currency: string, timestamp: number }) => fetchPrice(request))
+
 vi.mock('@/composables/useApi', () => ({
-  useCurrencyPriceApi: () => ({
-    getPriceNow: async ({ currency }: { currency: string }) => {
-      const resolvedCurrency = toValue(currency)
-      return {
-        data: {
-          price: resolvedCurrency === 'NIM' ? 2 : 1,
-          currency: resolvedCurrency,
-          time: 0,
-          error: undefined,
-        },
-        hasError: false,
-        error: undefined,
-        status: 200,
-      }
-    },
-    getPriceAt: async ({ currency }: { currency: string }) => {
-      const resolvedCurrency = toValue(currency)
-      return {
-        data: {
-          price: resolvedCurrency === 'NIM' ? 2 : 1,
-          currency: resolvedCurrency,
-          time: 0,
-          error: undefined,
-        },
-        hasError: false,
-        error: undefined,
-        status: 200,
-      }
-    },
-  }),
-  useFetch: (request: () => Promise<{ data: { price: number } }>) => {
+  useCurrencyPriceApi: () => ({ getPriceNow, getPriceAt }),
+  useFetch: (request: () => Promise<{ data?: { price: number }, error?: string }>) => {
     const data = ref<any>()
     const error = ref()
     const fetch = async () => {
       const result = await request()
       data.value = result.data
-      return result
+      error.value = result.error
     }
     return { data, error, fetch }
   },
 }))
+
+beforeEach(() => {
+  Object.assign(usdPrices, { NIM: 2, USDT: 1, EUR: 0.5 })
+})
 
 describe('usePrice', () => {
   it('refreshes the fiat total when the crypto asset changes', async () => {
@@ -171,5 +161,176 @@ describe('usePrice', () => {
     expect(closestTotals).toEqual([3])
     expect(state.value).toBe('loaded')
     expect(fiat.total).toBe(2)
+  })
+})
+
+describe('usePrice checkpoints', () => {
+  const at = (time: string) => new Date(`2026-10-07T${time}:00Z`)
+  const checkpointAt = (time: string) => at(time).getTime()
+
+  let rows: { fiat: string, crypto: string, checkpoint: number, price: number }[]
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: at('10:03') })
+    height = ref(1)
+    rows = []
+    getPriceNow.mockClear()
+    getPriceAt.mockClear()
+    insertPrice.mockImplementation(async ({ fiat, crypto, checkpoint, price }) => {
+      rows.push({ fiat: toValue(fiat), crypto: toValue(crypto), checkpoint, price: toValue(price) })
+    })
+    getPriceDb.mockImplementation(async ({ fiat, crypto, checkpoint }) =>
+      rows.find(row => row.fiat === toValue(fiat) && row.crypto === toValue(crypto) && row.checkpoint === checkpoint))
+    getClosestPreviousPrice.mockImplementation(async ({ fiat, crypto, checkpoint }) =>
+      rows
+        .filter(row => row.fiat === toValue(fiat) && row.crypto === toValue(crypto) && row.checkpoint <= checkpoint)
+        .sort((a, b) => b.checkpoint - a.checkpoint)[0])
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    insertPrice.mockReset().mockResolvedValue(undefined)
+    getPriceDb.mockReset().mockResolvedValue(undefined)
+    getClosestPreviousPrice.mockReset().mockResolvedValue(undefined)
+  })
+
+  async function open(options: Parameters<typeof import('./usePrice').usePrice>[1] = {}) {
+    const { usePrice } = await import('./usePrice')
+    const price = usePrice(ref(100000), options)
+    await flushPromises()
+    return price
+  }
+
+  async function tickAt(time: string) {
+    vi.setSystemTime(at(time))
+    height.value = (Math.floor(height.value / 60) + 1) * 60
+    await flushPromises()
+  }
+
+  it('saves the price under the current window when the currency changes long after opening', async () => {
+    const { Fiat } = await import('@/stores/app')
+    const fiatCurrency = ref(Fiat.USD)
+    const { fiat } = await open({ fiatCurrency })
+
+    vi.setSystemTime(at('12:03'))
+    usdPrices.NIM = 6
+    fiatCurrency.value = Fiat.EUR
+    await flushPromises()
+
+    expect(fiat.total).toBe(3)
+    expect(rows).toEqual([
+      { fiat: 'USD', crypto: 'NIM', checkpoint: checkpointAt('10:00'), price: 2 },
+      { fiat: 'EUR', crypto: 'NIM', checkpoint: checkpointAt('12:00'), price: 3 },
+    ])
+  })
+
+  it('saves the price under the current window when the asset changes long after opening', async () => {
+    const { Crypto } = await import('@/stores/app')
+    const cryptoCurrency = ref(Crypto.NIM)
+    await open({ cryptoCurrency })
+
+    vi.setSystemTime(at('12:03'))
+    cryptoCurrency.value = Crypto.USDT
+    await flushPromises()
+
+    expect(rows.at(-1)).toEqual({ fiat: 'USD', crypto: 'USDT', checkpoint: checkpointAt('12:00'), price: 1 })
+  })
+
+  it('saves under the later window when the first lookup fails and a later one succeeds', async () => {
+    usdPrices.NIM = undefined
+    const { state } = await open()
+    expect(state.value).toBe('error')
+    expect(rows).toEqual([])
+
+    usdPrices.NIM = 4
+    await tickAt('10:25')
+
+    expect(state.value).toBe('loaded')
+    expect(rows).toEqual([{ fiat: 'USD', crypto: 'NIM', checkpoint: checkpointAt('10:20'), price: 4 }])
+  })
+
+  it('replaces a cached price with the current one in a later window without showing an older price', async () => {
+    rows.push(
+      { fiat: 'USD', crypto: 'NIM', checkpoint: checkpointAt('09:00'), price: 1 },
+      { fiat: 'USD', crypto: 'NIM', checkpoint: checkpointAt('10:00'), price: 3 },
+    )
+    const { fiat } = await open()
+    expect(fiat.total).toBe(3)
+    expect(getPriceNow).not.toHaveBeenCalled()
+
+    const totals: number[] = []
+    watch(() => fiat.total, total => totals.push(total), { flush: 'sync' })
+    usdPrices.NIM = 5
+    await tickAt('10:13')
+    usdPrices.NIM = 7
+    await tickAt('10:23')
+
+    expect(totals).toEqual([5, 7])
+    expect(rows.slice(2)).toEqual([
+      { fiat: 'USD', crypto: 'NIM', checkpoint: checkpointAt('10:10'), price: 5 },
+      { fiat: 'USD', crypto: 'NIM', checkpoint: checkpointAt('10:20'), price: 7 },
+    ])
+  })
+
+  it('requests the price once per window', async () => {
+    await open()
+    await tickAt('10:04')
+    await tickAt('10:09')
+    expect(getPriceNow).toHaveBeenCalledTimes(1)
+
+    await tickAt('10:10')
+    await tickAt('10:11')
+    expect(getPriceNow).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the checkpoint of an explicit timestamp', async () => {
+    const { Fiat } = await import('@/stores/app')
+    const fiatCurrency = ref(Fiat.USD)
+    await open({ timestamp: checkpointAt('08:27'), fiatCurrency })
+
+    vi.setSystemTime(at('12:03'))
+    fiatCurrency.value = Fiat.EUR
+    await flushPromises()
+    await tickAt('12:13')
+
+    expect(rows.map(({ fiat, checkpoint }) => ({ fiat, checkpoint }))).toEqual([
+      { fiat: 'USD', checkpoint: checkpointAt('08:20') },
+      { fiat: 'EUR', checkpoint: checkpointAt('08:20') },
+    ])
+    expect(new Set(getPriceAt.mock.calls.map(([{ timestamp }]) => timestamp))).toEqual(new Set([checkpointAt('08:20')]))
+    expect(getPriceNow).not.toHaveBeenCalled()
+  })
+
+  it('ignores a late price of the previous asset after switching back to a cached one', async () => {
+    const { Crypto } = await import('@/stores/app')
+    const cryptoCurrency = ref(Crypto.NIM)
+    const { fiat, state } = await open({ cryptoCurrency })
+
+    const usdtPrice = Promise.withResolvers<Awaited<ReturnType<typeof fetchPrice>>>()
+    getPriceNow.mockReturnValueOnce(usdtPrice.promise)
+    cryptoCurrency.value = Crypto.USDT
+    await flushPromises()
+    cryptoCurrency.value = Crypto.NIM
+    await flushPromises()
+    expect(fiat.total).toBe(2)
+
+    usdtPrice.resolve({ data: { price: 1 }, error: undefined })
+    await flushPromises()
+
+    expect(fiat.total).toBe(2)
+    expect(state.value).toBe('loaded')
+    expect(rows).toEqual([{ fiat: 'USD', crypto: 'NIM', checkpoint: checkpointAt('10:00'), price: 2 }])
+  })
+
+  it.each(['cached', 'fetched'])('keeps the last %s price when a refresh fails', async (source) => {
+    if (source === 'cached')
+      rows.push({ fiat: 'USD', crypto: 'NIM', checkpoint: checkpointAt('10:00'), price: 2 })
+    const { fiat } = await open()
+
+    usdPrices.NIM = undefined
+    await tickAt('10:13')
+
+    expect(fiat.total).toBe(2)
+    expect(rows).toHaveLength(1)
   })
 })

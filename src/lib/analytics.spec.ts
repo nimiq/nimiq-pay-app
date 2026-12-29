@@ -8,6 +8,7 @@ import {
   reportCriticalError,
   startPaymentAnalytics,
   trackAppOpened,
+  trackCurrencyChanged,
   trackDAppLaunchFailed,
   trackDeepLinkReplayedAfterUnlock,
   trackFeatureOpened,
@@ -402,6 +403,17 @@ describe('core analytics events', () => {
       properties: expect.objectContaining({ request_type: requestType }),
     })
     expect(state.capture.mock.calls[0][0].properties.transaction_kind).toBe(transactionKind)
+  })
+
+  it('captures a currency change with only the whole minutes since the app was opened', () => {
+    vi.spyOn(Date, 'now').mockReturnValueOnce(performance.timeOrigin + 120.9 * 60_000)
+
+    trackCurrencyChanged()
+
+    expect(state.capture).toHaveBeenCalledExactlyOnceWith({
+      event: 'currency_changed',
+      properties: { minutes_since_app_opened: 120 },
+    })
   })
 
   it('captures a held deeplink replayed after unlock without its URL', () => {
