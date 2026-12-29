@@ -461,7 +461,7 @@ describe('useStringParser', () => {
     const { useStringParser } = await import('./useStringParser')
     const result = await useStringParser().getPaymentRequestData('lightning:lnbc1usdtswap')
 
-    expect(result).toEqual({ data: undefined, error: 'Lightning payments with USDT are temporarily unavailable.' })
+    expect(result).toEqual({ data: undefined, error: 'Lightning payments with USDT are temporarily unavailable.', reason: 'usdt_lightning_unavailable' })
     expect(state.createSwap).not.toHaveBeenCalled()
     expect(state.run).not.toHaveBeenCalled()
   })
@@ -665,5 +665,28 @@ describe('useStringParser', () => {
     expect(data?.swap?.fees).toEqual([
       { asset: 'USDC', amount: 10, included: true, source: 'NETWORK' },
     ])
+  })
+
+  it.each([
+    ['invalid_url', 'not a link'],
+    ['invalid_address', 'nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP7?amount=1'],
+    ['message_too_long', `nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1&message=${'a'.repeat(65)}`],
+    ['cpl_already_paid', 'nimiq:NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6?amount=1.83&cpl_id=PZEdCP62'],
+    ['unsupported_format', 'polygon:0x1111111111111111111111111111111111111111?value=2500000'],
+  ])('returns the reason %s for a rejected request', async (expectedReason, link) => {
+    state.getOrderById.mockResolvedValue({ data: { acceptedCurrencies: ['nim'], fiatCurrency: 'EUR', fiatAmount: 1.5, itemDescription: 'Shoes', status: 'confirmed' }, error: undefined })
+    const { useStringParser } = await import('./useStringParser')
+    const { reason } = await useStringParser().getPaymentRequestData(link)
+
+    expect(reason).toBe(expectedReason)
+  })
+
+  it('keeps the decoder error out of the reason of an invalid Lightning invoice', async () => {
+    state.parseBitcoinLightningInvoice.mockRejectedValue(new Error('https://service.example/pay?secret=1 failed'))
+    const { useStringParser } = await import('./useStringParser')
+    const { error, reason } = await useStringParser().getPaymentRequestData('lightning:lnbc1broken')
+
+    expect(error).toContain('https://service.example')
+    expect(reason).toBe('invalid_invoice')
   })
 })
