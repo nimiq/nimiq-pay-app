@@ -834,7 +834,7 @@ describe('stopOrphanedBuild', () => {
     expect(await stoppedBuilds(builds, { execute: flow, devices: ['iPhone 17 Pro-26'] })).toEqual(['ios'])
   })
 
-  it('returns the orphan whose stop failed, so the attempt does not retry next to it', async () => {
+  it('returns the orphan whose stop failed', async () => {
     const build = { id: 'orphan', status: 'running', input_capabilities: { execute: flow, devices: ['iPhone 17 Pro-26'] } }
     const request = async (endpoint, options) => {
       if (endpoint === '/builds?limit=10') {
@@ -845,7 +845,7 @@ describe('stopOrphanedBuild', () => {
       }
       return build
     }
-    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toEqual({ unstoppedId: 'orphan', finishedId: null, lookupFailed: false })
+    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toBe('orphan')
   })
 
   it('reports nothing left running when the orphan stops', async () => {
@@ -856,7 +856,7 @@ describe('stopOrphanedBuild', () => {
       }
       return options?.method === 'POST' ? {} : builds[0]
     }
-    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toEqual({ unstoppedId: null, finishedId: null, lookupFailed: false })
+    expect(await stopOrphanedBuild(request, { execute: flow, devices: ['iPhone 17 Pro-26'] }, postedAt)).toBeNull()
   })
 })
 
@@ -885,38 +885,23 @@ describe('runAttempt after a failed build request', () => {
     }
   }
 
-  it('is fatal when the build list cannot be read', async () => {
-    expect(await attemptWith({})).toMatchObject({ disposition: 'FATAL', marker: 'unknown' })
-  })
-
-  it('is fatal when a listed build cannot be read', async () => {
-    expect(await attemptWith({ '/builds?limit=10': [{ id: 'orphan' }] })).toMatchObject({ disposition: 'FATAL', marker: 'unknown' })
-  })
-
-  it('is fatal and keeps the build id when the orphan cannot be stopped', async () => {
-    expect(await attemptWith({ '/builds?limit=10': [{ id: 'orphan' }], '/builds/orphan': orphan })).toMatchObject({ disposition: 'FATAL', marker: 'orphan' })
-  })
-
-  it('is not retried when the build it started already ran', async () => {
-    const finished = { ...orphan, status: 'failed' }
-    expect(await attemptWith({ '/builds?limit=10': [{ id: 'orphan' }], '/builds/orphan': finished })).toMatchObject({ diagnosis: 'HARNESS', disposition: 'NO_RETRY', marker: null })
-  })
-
-  it('is retryable when no build was started', async () => {
-    expect(await attemptWith({ '/builds?limit=10': [] })).toMatchObject({ disposition: 'RETRYABLE', marker: null })
+  it.each([
+    ['the build list cannot be read', {}, 'unknown'],
+    ['the answer has no build list', { '/builds?limit=10': {} }, 'unknown'],
+    ['a listed build cannot be read', { '/builds?limit=10': [{ id: 'orphan' }] }, 'unknown'],
+    ['the orphan cannot be stopped', { '/builds?limit=10': [{ id: 'orphan' }], '/builds/orphan': orphan }, 'orphan'],
+    ['the orphan already failed', { '/builds?limit=10': [{ id: 'orphan' }], '/builds/orphan': { ...orphan, status: 'failed' } }, null],
+    ['no build is listed', { '/builds?limit=10': [] }, null],
+  ])('is not retried when %s', async (_, lookups, marker) => {
+    const verdict = { diagnosis: 'HARNESS', disposition: 'NO_RETRY', marker }
+    expect(await attemptWith(lookups)).toMatchObject(verdict)
+    expect(await attemptWith(lookups, { started: { message: 'Success' } })).toMatchObject(verdict)
   })
 
   it('retries a 422 without a reason, but not one that names a bad payload', async () => {
     const rejected = message => ({ postError: Object.assign(new Error(`POST /ios/build failed with 422: {"message":"${message}"}`), { status: 422 }) })
 
-    expect(await attemptWith({ '/builds?limit=10': [] }, rejected('An unexpected error occurred.'))).toMatchObject({ disposition: 'RETRYABLE' })
-    expect(await attemptWith({ '/builds?limit=10': [] }, rejected('[BROWSERSTACK_INVALID_APP_PARAMS]'))).toMatchObject({ disposition: 'FATAL' })
-  })
-
-  it('checks for an orphan when the response has no build id', async () => {
-    const started = { message: 'Success' }
-    expect(await attemptWith({}, { started })).toMatchObject({ disposition: 'FATAL', marker: 'unknown' })
-    expect(await attemptWith({ '/builds?limit=10': [{ id: 'orphan' }], '/builds/orphan': orphan }, { started })).toMatchObject({ disposition: 'FATAL', marker: 'orphan' })
-    expect(await attemptWith({ '/builds?limit=10': [] }, { started })).toMatchObject({ disposition: 'RETRYABLE', marker: null })
+    expect(await attemptWith({}, rejected('An unexpected error occurred.'))).toMatchObject({ disposition: 'RETRYABLE' })
+    expect(await attemptWith({}, rejected('[BROWSERSTACK_INVALID_APP_PARAMS]'))).toMatchObject({ disposition: 'FATAL' })
   })
 })

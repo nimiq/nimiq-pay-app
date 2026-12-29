@@ -31,9 +31,10 @@ const SESSION_NOT_STARTED = /Could not start a session/i
 const SESSION_NOT_STARTED_VERDICT = Object.freeze({ diagnosis: 'INFRA', disposition: 'RETRYABLE', signal: 'BrowserStack could not start the session' })
 const ARTIFACT_HOST = /^https:\/\/[\w.-]+\.browserstack\.com\//
 const ZIP_SIGNATURE = Buffer.from([0x50, 0x4B, 0x03, 0x04])
-// Maestro's step and error wording, logcat and iOS web view crash markers, JSON literals, and
-// BrowserStack's statuses and session error, which diagnosis, triage and the reports show as-is.
-const LOG_WORDING = 'true false null tap on assert that is visible not long press input text run launch app clear state stop repeat while times wait for animation to end take screenshot scroll until swipe back hide keyboard open link element found matching regex assertion timed out failed completed running pending skipped fatal exception process anr in webcontent webkit error device session test flow command unavailable stream transport host passed timedout timeout queued done stopped cancelled canceled aborted could not start a session something went wrong during execution please try to again'
+// Maestro's step and error wording, logcat and iOS web view crash markers, JSON literals,
+// BrowserStack's statuses and session error, and the words in every failed result, which diagnosis,
+// triage and the reports show as-is.
+const LOG_WORDING = 'true false null tap on assert that is visible not long press input text run launch app clear state stop repeat while times wait for animation to end take screenshot scroll until swipe back hide keyboard open link element found matching regex assertion timed out failed completed running pending skipped fatal exception process anr in webcontent webkit error device session test flow command unavailable stream transport host passed timedout timeout queued done stopped cancelled canceled aborted could not start a session something went wrong during execution please try to again unknown reason secret'
 const GZIP_SIGNATURE = Buffer.from([0x1F, 0x8B])
 
 // Taken from real failures of this suite. BrowserStack reports some device/driver losses as a
@@ -736,20 +737,17 @@ export function parseBrowserStackTime(value) {
 }
 
 /**
- * When a build POST fails on the network or with a 5xx, BrowserStack may still have created the
- * build. Stop a still-running build of the same flow on the same device that started meanwhile, so
- * the retry does not run next to an orphan holding a parallel. The device check spares the other
- * platform's CI job, which runs the same flows at the same time. `unstoppedId` is an orphan whose
- * stop failed, `finishedId` one that already ran to its end; `lookupFailed` means an orphan may
- * exist that this could not see.
+ * When a build POST gets no answer, BrowserStack may still have created the build. Stop a
+ * still-running build of the same flow on the same device that started meanwhile. The device check
+ * spares the other platform's CI job, which runs the same flows at the same time. Returns the id of
+ * a build that would not stop, 'unknown' when one may exist that this could not see, or null.
  */
 export async function stopOrphanedBuild(request, { execute, devices }, postedAt) {
-  let unstoppedId = null
-  let finishedId = null
-  let lookupFailed = false
+  let leftRunning = null
   try {
     const recent = await request('/builds?limit=10')
-    for (const { id, start_time: startTime } of Array.isArray(recent) ? recent : (recent?.builds ?? [])) {
+    // An answer without a build list throws here, so it counts as a failed lookup.
+    for (const { id, start_time: startTime } of Array.isArray(recent) ? recent : recent.builds) {
       // One minute of slack for clock skew between this machine and BrowserStack. A build still
       // queued may have no start time yet, so only a known, older start time rules it out.
       const started = parseBrowserStackTime(startTime)
@@ -759,22 +757,19 @@ export async function stopOrphanedBuild(request, { execute, devices }, postedAt)
       const build = await request(`/builds/${id}`)
       const sameFlow = JSON.stringify(build.input_capabilities?.execute) === JSON.stringify(execute)
         && JSON.stringify(build.input_capabilities?.devices) === JSON.stringify(devices)
-      if (sameFlow && TERMINAL_STATUSES.has(String(build.status).toLowerCase())) {
-        finishedId = id
-      }
-      else if (sameFlow) {
+      if (sameFlow && !TERMINAL_STATUSES.has(String(build.status).toLowerCase())) {
         console.error(`⚠️ Found build ${id} started by the failed request; stopping it`)
         if (!await stopBuild(request, id)) {
-          unstoppedId = id
+          leftRunning = id
         }
       }
     }
   }
   catch (error) {
     console.error(`::warning::Could not check for a build orphaned by the failed request: ${error.message}`)
-    lookupFailed = true
+    leftRunning ??= 'unknown'
   }
-  return { unstoppedId, finishedId, lookupFailed }
+  return leftRunning
 }
 
 async function waitForBuild(request, buildId, timeoutSeconds) {
@@ -921,25 +916,15 @@ export async function runAttempt(client, payload, { platform, timeoutSeconds, ev
   // Lets the workflow's cleanup step stop builds a cancelled job or a failed stop leaves running.
   const activeBuildFile = path.join(evidenceDirectory, 'active-build.txt')
   const postedAt = Date.now()
-  // A FATAL attempt when a build may still be running, so no retry starts next to it. No retry either
-  // when the build already ran, since it may have failed an assertion; else null.
-  const checkForOrphan = async () => {
-    const { unstoppedId, finishedId, lookupFailed } = await stopOrphanedBuild(client.request, payload, postedAt)
-    if (unstoppedId || lookupFailed) {
+  // Never retried: a build may exist that failed an assertion or still uses the wallet.
+  const endWithoutAnswer = async (signal) => {
+    const leftRunning = await stopOrphanedBuild(client.request, payload, postedAt)
+    if (leftRunning) {
       fs.mkdirSync(evidenceDirectory, { recursive: true })
       // Stopping "unknown" always fails, so the cleanup step holds the job until such a build is over.
-      fs.writeFileSync(activeBuildFile, unstoppedId ?? 'unknown')
+      fs.writeFileSync(activeBuildFile, leftRunning)
     }
-    if (unstoppedId) {
-      return { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'FATAL', signal: `Could not stop build ${unstoppedId}; it may still be running` }
-    }
-    if (lookupFailed) {
-      return { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'FATAL', signal: 'Could not check whether the failed request started a build; one may still be running' }
-    }
-    if (finishedId) {
-      return { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'NO_RETRY', signal: `The failed request started build ${finishedId}, which already ran; open it on BrowserStack` }
-    }
-    return null
+    return { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'NO_RETRY', signal }
   }
   try {
     started = await client.request(`/${platform}/build`, {
@@ -950,33 +935,28 @@ export async function runAttempt(client, payload, { platform, timeoutSeconds, ev
   }
   catch (error) {
     console.error(`❌ ${error.message}`)
+    if (!(error.status >= 400 && error.status < 500)) {
+      return endWithoutAnswer('BrowserStack did not answer the start request; a build may have run anyway, see its dashboard')
+    }
     // 429 is BrowserStack's parallel/rate limit: worth another attempt after a pause, unlike other
     // 4xx. So is a 422 without a reason (seen once, for a payload that worked before and after).
-    const fatal = error.status >= 400 && error.status < 500 && error.status !== 429
-      && !(error.status === 422 && error.message.includes('An unexpected error occurred'))
+    const isRetryable = error.status === 429 || (error.status === 422 && error.message.includes('An unexpected error occurred'))
     if (error.status === 429) {
       await sleep(RATE_LIMIT_PAUSE_MS)
-    }
-    else if (!fatal) {
-      const orphanVerdict = await checkForOrphan()
-      if (orphanVerdict) {
-        return orphanVerdict
-      }
     }
     return {
       build: null,
       sessions: [],
       diagnosis: 'HARNESS',
-      disposition: fatal ? 'FATAL' : 'RETRYABLE',
-      signal: fatal ? `BrowserStack rejected the build (${error.status}); check app/suite ids, device and payload` : 'Could not start the build on BrowserStack',
+      disposition: isRetryable ? 'RETRYABLE' : 'FATAL',
+      signal: isRetryable ? 'Could not start the build on BrowserStack' : `BrowserStack rejected the build (${error.status}); check app/suite ids, device and payload`,
     }
   }
 
   const buildId = started?.build_id
   if (!buildId) {
     console.error(`❌ BrowserStack did not return a build id: ${redactSecrets(JSON.stringify(started), secrets).slice(0, 200)}`)
-    return await checkForOrphan()
-      ?? { build: null, sessions: [], diagnosis: 'HARNESS', disposition: 'RETRYABLE', signal: 'BrowserStack did not return a build id' }
+    return endWithoutAnswer('BrowserStack did not return a build id; a build may have run anyway, see its dashboard')
   }
 
   console.log(`✅ Build started: ${buildId}`)
