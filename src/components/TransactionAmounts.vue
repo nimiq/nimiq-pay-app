@@ -92,6 +92,8 @@ const isCryptoAfterVisible = computed(() => slotHasContent(slots['crypto-after']
       <span v-if="isCryptoAfterVisible">
         <slot name="crypto-after" />
       </span>
+
+      <slot v-if="!fiatAmount || !fiatCurrency" name="amount-after" />
     </div>
   </div>
 </template>
