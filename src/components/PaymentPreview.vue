@@ -3,6 +3,7 @@ import type { PropType } from 'vue'
 import type { PaymentRequestData, State } from '@/lib/flows/steps.types'
 import { Browser } from '@capacitor/browser'
 import { IonButton, IonToggle } from '@ionic/vue'
+import { ValidationUtils } from '@nimiq/utils'
 import { FiatAmount } from '@nimiq/vue3-components'
 import { computedAsync, useTimeoutFn, whenever } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -525,7 +526,7 @@ const footerMessageClass = computed(() => canPayWithPuntos.value ? 'min-h-[4rem]
         {{ formatInvoiced(payment.invoiced) }}
       </template>
 
-      <template v-if="isAtomicSwap || !isNimiqAsset" #amount-after>
+      <template #amount-after>
         <PopoverRoot v-if="isAtomicSwap">
           <PopoverTrigger as-child>
             <button
@@ -576,10 +577,10 @@ const footerMessageClass = computed(() => canPayWithPuntos.value ? 'min-h-[4rem]
             </PopoverContent>
           </PopoverPortal>
         </PopoverRoot>
-        <PopoverRoot v-else-if="!isNimiqAsset">
+        <PopoverRoot v-else>
           <PopoverTrigger as-child>
             <button
-              data-testid="usdt-preview-info"
+              data-testid="payment-preview-info"
               type="button"
               class="inline-flex items-center justify-center -mr-[1.625rem] text-space/40 transition-colors hover:text-space/60"
               :aria-label="$t('Payment details')"
@@ -589,18 +590,20 @@ const footerMessageClass = computed(() => canPayWithPuntos.value ? 'min-h-[4rem]
           </PopoverTrigger>
           <PopoverPortal>
             <PopoverContent
-              data-testid="usdt-preview-details"
+              data-testid="payment-preview-details"
               class="z-50 bg-gradient-to-br from-space to-[#260133] font-semibold max-w-60 px-4 py-3 rounded"
               align="end"
               :align-offset="-32"
             >
-              <div class="flex items-start justify-between gap-x-4 text-sm">
+              <div v-if="!isNimiqAsset" class="flex items-start justify-between gap-x-4 text-sm">
                 <span class="text-white/60">{{ $t('Network') }}</span>
                 <span class="text-right text-white">USDT · Polygon</span>
               </div>
-              <div class="mt-3 flex items-start justify-between gap-x-4 text-sm">
+              <div class="flex items-start justify-between gap-x-4 text-sm" :class="{ 'mt-3': !isNimiqAsset }">
                 <span class="text-white/60">{{ $t('Recipient') }}</span>
-                <span class="max-w-[13rem] break-all text-right text-white">{{ payment.recipient }}</span>
+                <span class="max-w-[13rem] text-right text-white" :class="{ 'break-all': !isNimiqAsset }">
+                  {{ isNimiqAsset ? ValidationUtils.normalizeAddress(payment.recipient) : payment.recipient }}
+                </span>
               </div>
               <div v-if="usdtQuoteLoading && !usdtQuote" class="mt-3 text-sm text-white/70">
                 {{ $t('Calculating Polygon fee...') }}
