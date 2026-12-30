@@ -1,0 +1,42 @@
+name: Maestro suite from a label
+
+on:
+  pull_request:
+    types: [labeled]
+
+jobs:
+  start:
+    if: github.event.label.name == 'browserstack' && github.event.pull_request.state == 'open'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh api -X DELETE "repos/$GH_REPO/issues/$PR/labels/browserstack"
+        env:
+          PR: ${{ github.event.pull_request.number }}
+
+      # GitHub lets anyone with triage access add a label.
+      - run: |
+          permission="$(gh api "repos/$GH_REPO/collaborators/$SENDER/permission" --jq .permission)"
+          if [[ "$permission" != admin ]]; then
+            echo "::error::Only admins can start the suite with this label. $SENDER has: $permission"
+            exit 1
+          fi
+        env:
+          SENDER: ${{ github.event.sender.login }}
+
+      - run: |
+          if [[ "$HEAD_REPO" != "$GH_REPO" ]]; then
+            echo "::error::The suite can't run for a fork: its code would get this repository's secrets."
+            exit 1
+          fi
+          gh workflow run maestro_browserstack_grouped.yml --ref "$BRANCH"
+          echo "Suite started on \`$BRANCH\`: $GITHUB_SERVER_URL/$GH_REPO/actions/workflows/maestro_browserstack_grouped.yml" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}

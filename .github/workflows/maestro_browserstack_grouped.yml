@@ -2,11 +2,14 @@ name: Nimiq Pay - Maestro Suite (Grouped)
 
 # Runs the Maestro groups of nimiq-pay-tests/flows/grouped_tests on BrowserStack, each in its own
 # job and session, on Android and iOS. A failing flow stops the rest of its group.
-# Manual start only (Actions tab or `gh workflow run maestro_browserstack_grouped.yml --ref <branch>`).
+# Runs weekly on main, for a PR when an admin adds the `browserstack` label, or by hand (Actions tab or
+# `gh workflow run maestro_browserstack_grouped.yml --ref <branch>`).
 # Both platforms test an app built from the branch. The iOS one is unsigned: BrowserStack signs it.
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
 
 run-name: Maestro suite (grouped)
 
@@ -14,9 +17,11 @@ permissions:
   contents: read
 
 # Not cancel-in-progress: cancelling mid-flow would leave BrowserStack builds running.
+# By default a new waiting run cancels the one already waiting.
 concurrency:
   group: maestro-browserstack-suite
   cancel-in-progress: false
+  queue: max
 
 jobs:
   prepare:
