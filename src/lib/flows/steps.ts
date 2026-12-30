@@ -7,7 +7,7 @@ import { computed, defineAsyncComponent, h, markRaw, ref } from 'vue'
 import { useDevice } from '@/composables/useDevice'
 import { QRDataFormat } from '@/composables/useStringParser'
 import { i18n } from '@/i18n/i18n-setup'
-import { reportCriticalError } from '@/lib/analytics'
+import { reportCriticalError, trackPaymentLinkRejected } from '@/lib/analytics'
 import { Asset, assetToCrypto } from '@/lib/assets'
 import { sha256Hex } from '@/lib/crypto'
 import { defaultStepInitOptions, FlowName, StepName } from '@/lib/flows/steps.types'
@@ -334,11 +334,14 @@ export const qrCodeScannerStep: StepInit<{ expect: QRDataFormat, overrideHeight?
       const { qrCodeScanner } = state
       if (defaultProps?.expect === QRDataFormat.PaymentRequest && qrCodeScanner && typeof qrCodeScanner === 'string') {
         const { getPaymentRequestData } = (await import('@/composables/useStringParser')).useStringParser()
-        const { data, error } = await getPaymentRequestData(qrCodeScanner)
+        const { data, error, reason } = await getPaymentRequestData(qrCodeScanner)
         if (state[StepName.QRCodeScanner] !== qrCodeScanner)
           return
-        if (!data)
+        if (!data) {
+          if (state.startedFromDeepLink)
+            trackPaymentLinkRejected(reason)
           return err(error)
+        }
         state[StepName.QRCodeScanner] = data
         // iOS needs to have the modal half open before scrolling works
         if (useDevice().isIOS)

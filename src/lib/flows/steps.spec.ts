@@ -32,6 +32,13 @@ vi.mock('@/composables/useDevice', () => ({
   useDevice: () => ({ isWeb: true, isIOS: false, isAndroid: true }),
 }))
 
+const trackPaymentLinkRejected = vi.hoisted(() => vi.fn())
+
+vi.mock('@/lib/analytics', async importOriginal => ({
+  ...await importOriginal<typeof import('@/lib/analytics')>(),
+  trackPaymentLinkRejected,
+}))
+
 vi.mock('@/composables/useStringParser', () => ({
   QRDataFormat: {
     NimiqAddress: 'nimiqAddress',
@@ -40,7 +47,7 @@ vi.mock('@/composables/useStringParser', () => ({
     NimCashlink: 'nimCashlink',
   },
   useStringParser: () => ({
-    getPaymentRequestData: async () => ({ data: undefined, error: 'The payment message is too long.' }),
+    getPaymentRequestData: async () => ({ data: undefined, error: 'The payment message is too long.', reason: 'message_too_long' }),
   }),
 }))
 
@@ -83,6 +90,29 @@ describe('qrCodeScannerStep', () => {
 
     expect(callbacks.err).toHaveBeenCalledWith('The payment message is too long.')
     expect(callbacks.navigateTo).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['reports the reason of a rejected deep link', true, [['message_too_long']]],
+    ['does not report a rejected request that is not a deep link', undefined, []],
+  ])('%s', async (_, startedFromDeepLink, expectedCalls) => {
+    trackPaymentLinkRejected.mockClear()
+    const callbacks = {
+      navigateTo: vi.fn(),
+      next: vi.fn(),
+      prev: vi.fn(),
+      err: vi.fn(),
+      finalizeFlow: vi.fn(async () => {}),
+    } satisfies StepCallbacks
+    const step = await qrCodeScannerStep({
+      flowName: FlowName.Payment,
+      props: { expect: QRDataFormat.PaymentRequest },
+    })
+
+    await step.beforeRender?.({ qrCodeScanner: 'nimiq:NQ377C3VVMN8FRPNFXS9PLAGJMRE8SC6KUSQ?message=too-long', startedFromDeepLink } as State, callbacks)
+
+    expect(callbacks.err).toHaveBeenCalledOnce()
+    expect(trackPaymentLinkRejected.mock.calls).toEqual(expectedCalls)
   })
 
   it('leaves an address scanned earlier in the address flow alone', async () => {

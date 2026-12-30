@@ -16,6 +16,7 @@ import {
   trackMiniAppCatalogLoadFailed,
   trackMyAppsMetric,
   trackPaymentFailed,
+  trackPaymentLinkRejected,
   trackPaymentUnknown,
   trackSwapFailed,
   trackSwapStep,
@@ -360,6 +361,12 @@ describe('core analytics events', () => {
       { event: 'miniapp_launch_failed', properties: { source: 'search', reason: 'load_error', duration_ms: 900 } },
       { event: 'miniapp_catalog_load_failed', properties: { status: 503, has_saved_catalog: true } },
     ])
+  })
+
+  it('reports only the reason of a rejected payment link', () => {
+    trackPaymentLinkRejected('invoice_expired')
+
+    expect(state.capture).toHaveBeenCalledExactlyOnceWith({ event: 'payment_link_rejected', properties: { reason: 'invoice_expired' } })
   })
 
   it('captures wallet lifecycle events with the expected payloads', () => {

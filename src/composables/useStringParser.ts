@@ -30,6 +30,28 @@ const NIM_MESSAGE_MAX_BYTES = 64
 const CPL_CURRENCY_BY_PROTOCOL: Record<string, string> = { 'nimiq:': 'nim', 'bitcoin:': 'btc', 'polygon:': 'usdc' }
 const SUPPORTED_CPL_CURRENCIES = ['nim']
 
+export type PaymentRequestErrorReason
+  = | 'invalid_url'
+    | 'unsupported_format'
+    | 'invalid_address'
+    | 'invalid_amount'
+    | 'message_too_long'
+    | 'cpl_missing_id'
+    | 'cpl_fetch_failed'
+    | 'cpl_already_paid'
+    | 'cpl_order_mismatch'
+    | 'gocrypto_rejected'
+    | 'invalid_invoice'
+    | 'invoice_expired'
+    | 'invoice_wrong_network'
+    | 'invoice_missing_amount'
+    | 'usdt_lightning_unavailable'
+    | 'swap_failed'
+
+type PaymentRequestResult
+  = | { data: PaymentRequestData, error: undefined, reason?: undefined }
+    | { data: undefined, error: string, reason: PaymentRequestErrorReason }
+
 export enum QRDataFormat {
   NimiqAddress = 'nimiqAddress',
   AssetAddress = 'assetAddress',
@@ -89,7 +111,7 @@ export function useStringParser() {
     return content.toLowerCase().startsWith(isTestnet ? 'lntb' : 'lnbc') || content.toLowerCase().startsWith('lnurl')
   }
 
-  async function getPaymentRequestData(content: string, lightningSellAsset?: Asset): Promise<Result<PaymentRequestData, string>> {
+  async function getPaymentRequestData(content: string, lightningSellAsset?: Asset): Promise<PaymentRequestResult> {
     if (isValidEthAddress(content))
       return parsePolygonAddress(content)
 
@@ -106,14 +128,14 @@ export function useStringParser() {
       // Scanned or pasted content can be anything (even a seed phrase), and some engines echo it in the URL
       // error's message. Logs reach PostHog and support reports, so record neither.
       logger.error('Error invalid URL', { length: content.length, errorName: e instanceof Error ? e.name : typeof e })
-      return { error: i18n.t('Invalid URL'), data: undefined }
+      return { error: i18n.t('Invalid URL'), reason: 'invalid_url', data: undefined }
     }
 
     if ((url.protocol === 'ethereum:' || url.protocol === 'polygon:') && !url.searchParams.has(CPL_URL_ID_PARAM))
       return parsePolygonRequestLink(content)
 
     const rail = getRailFromUrl(url)
-    let result: Result<PaymentRequestData, string>
+    let result: PaymentRequestResult
     if (rail === Rail.CryptoPaymentLink) {
       result = await parseCPLUrl(url)
     }
@@ -131,6 +153,7 @@ export function useStringParser() {
         error: __ENABLE_BTC_LN__
           ? i18n.t('Invalid link format. Only CPLinks for NIM and Bitcoin Lightning requests are supported.')
           : i18n.t('Invalid link format. Only CPLinks for NIM are supported.'),
+        reason: 'unsupported_format',
         data: undefined,
       }
     }
@@ -155,26 +178,27 @@ export function useStringParser() {
   }
 
   // CPL uses the following format: https://github.com/nimiq/nimiq-utils/blob/0b1cf9123c8f2218255eefdf48407fe14f5e8873/src/request-link-encoding/RequestLinkEncoding.ts#L217
-  async function parseCPLUrl({ searchParams, pathname: recipient, protocol }: URL): Promise<Result<PaymentRequestData, string>> {
+  async function parseCPLUrl({ searchParams, pathname: recipient, protocol }: URL): Promise<PaymentRequestResult> {
     const currency = CPL_CURRENCY_BY_PROTOCOL[protocol]
     if (!SUPPORTED_CPL_CURRENCIES.includes(currency)) {
       return {
         error: i18n.t('Invalid link format. CPLinks are only supported for NIM.'),
+        reason: 'unsupported_format',
         data: undefined,
       }
     }
 
     if (!searchParams.has(CPL_URL_ID_PARAM))
-      return { error: i18n.t('Invalid CPLink. Missing id.'), data: undefined }
+      return { error: i18n.t('Invalid CPLink. Missing id.'), reason: 'cpl_missing_id', data: undefined }
 
     if (!ValidationUtils.isValidAddress(recipient))
-      return { error: i18n.t('Invalid Nimiq address'), data: undefined }
+      return { error: i18n.t('Invalid Nimiq address'), reason: 'invalid_address', data: undefined }
 
     const rawAmount = searchParams.get('amount') || '0'
     const lunaAmount = Math.round(Number.parseFloat(rawAmount) * 1e5)
 
     if (!Number.isSafeInteger(lunaAmount) || lunaAmount <= 0)
-      return { error: i18n.t('Invalid CPLink. Missing amount or recipient.'), data: undefined }
+      return { error: i18n.t('Invalid CPLink. Missing amount or recipient.'), reason: 'invalid_amount', data: undefined }
 
     const fee = 0
     const transfer = Transfer.UserPaymentToMerchant
@@ -183,7 +207,7 @@ export function useStringParser() {
     const merchantCategory = MerchantCategory.Shop
 
     if (!paymentRef)
-      return { error: i18n.t('Invalid CPLink. Missing id.'), data: undefined }
+      return { error: i18n.t('Invalid CPLink. Missing id.'), reason: 'cpl_missing_id', data: undefined }
 
     const cplApi = useCplApi()
     const [{ data: cplRes, error }, checkoutRecipient] = await Promise.all([
@@ -191,15 +215,15 @@ export function useStringParser() {
       cplApi.getCheckoutRecipient({ id: paymentRef, currency }),
     ])
     if (error || !cplRes)
-      return { error: i18n.t('Invalid CPLink. Could not fetch payment details.'), data: undefined }
+      return { error: i18n.t('Invalid CPLink. Could not fetch payment details.'), reason: 'cpl_fetch_failed', data: undefined }
 
     const { acceptedCurrencies, brandName, fiatCurrency, fiatAmount, itemDescription, status } = cplRes
     if (!isCplOrderPayable(status))
-      return { error: i18n.t('This order is already paid.'), data: undefined }
+      return { error: i18n.t('This order is already paid.'), reason: 'cpl_already_paid', data: undefined }
     if (!acceptedCurrencies.includes(currency))
-      return { error: i18n.t('This CPLink doesn\'t match its order.'), data: undefined }
+      return { error: i18n.t('This CPLink doesn\'t match its order.'), reason: 'cpl_order_mismatch', data: undefined }
     if (checkoutRecipient && ValidationUtils.normalizeAddress(checkoutRecipient) !== ValidationUtils.normalizeAddress(recipient))
-      return { error: i18n.t('This CPLink doesn\'t match its order.'), data: undefined }
+      return { error: i18n.t('This CPLink doesn\'t match its order.'), reason: 'cpl_order_mismatch', data: undefined }
     const cplRecipientCheck = checkoutRecipient ? 'match' : 'unverified'
     const merchantName = brandName || searchParams.get('label') || undefined
     const fiatFeeAmount = 0
@@ -210,16 +234,17 @@ export function useStringParser() {
     return { data, error: undefined }
   }
 
-  async function parseGoCryptoUrl({ href, searchParams }: URL): Promise<Result<PaymentRequestData, string>> {
+  async function parseGoCryptoUrl({ href, searchParams }: URL): Promise<PaymentRequestResult> {
     const goCryptoRequestIdentifier = parseGoCryptoRequestLink(href)
       || (searchParams.has(GOCRYPTO_ID_PARAM) ? { paymentId: searchParams.get(GOCRYPTO_ID_PARAM)! } : null)
     if (!goCryptoRequestIdentifier)
-      return { error: i18n.t('Invalid GoCrypto link.'), data: undefined }
+      return { error: i18n.t('Invalid GoCrypto link.'), reason: 'gocrypto_rejected', data: undefined }
     const { fetchGoCryptoPaymentRequestData } = await import('@/composables/useGoCryptoMonitoring')
-    return fetchGoCryptoPaymentRequestData(goCryptoRequestIdentifier)
+    const { data, error } = await fetchGoCryptoPaymentRequestData(goCryptoRequestIdentifier)
+    return error === undefined ? { data, error } : { error, reason: 'gocrypto_rejected', data: undefined }
   }
 
-  async function parseBitcoinLightningUrl(url: URL, sellAsset?: Asset): Promise<Result<PaymentRequestData, string>> {
+  async function parseBitcoinLightningUrl(url: URL, sellAsset?: Asset): Promise<PaymentRequestResult> {
     let decoded: Awaited<ReturnType<typeof parseBitcoinLightningInvoice>>
     try {
       decoded = await parseBitcoinLightningInvoice(url.searchParams.get('lightning') || url.pathname)
@@ -227,32 +252,32 @@ export function useStringParser() {
     catch (e) {
       logger.error(e)
       const errorMessage = e instanceof Error ? e.message : String(e)
-      return { error: `${i18n.t('Invalid Bitcoin Lightning invoice.')} Error: ${errorMessage}`, data: undefined }
+      return { error: `${i18n.t('Invalid Bitcoin Lightning invoice.')} Error: ${errorMessage}`, reason: 'invalid_invoice', data: undefined }
     }
 
     const timestampSection = decoded.sections.find(section => section.name === 'timestamp') as TimestampSection
     if (!timestampSection || !timestampSection.value)
-      return { error: i18n.t('Invalid Bitcoin Lightning invoice: missing timestamp.'), data: undefined }
+      return { error: i18n.t('Invalid Bitcoin Lightning invoice: missing timestamp.'), reason: 'invalid_invoice', data: undefined }
     const invoiceExpiresAt = timestampSection.value + (decoded.sections.find(section => section.name === 'expiry')?.value ?? 3600)
 
     if (invoiceExpiresAt <= Date.now() / 1e3 + 20)
-      return { error: i18n.t('Bitcoin Lightning invoice expired.'), data: undefined }
+      return { error: i18n.t('Bitcoin Lightning invoice expired.'), reason: 'invoice_expired', data: undefined }
 
     const coinNetworkSection = decoded.sections.find(section => section.name === 'coin_network') as CoinNetworkSection | undefined
     const expectedNetwork = isTestnet ? 'tb' : 'bc'
     if (!coinNetworkSection || coinNetworkSection.letters !== expectedNetwork)
-      return { error: `${i18n.t('Wrong network in Bitcoin Lightning invoice.')} Expected "${expectedNetwork}", got "${coinNetworkSection?.letters}".`, data: undefined }
+      return { error: `${i18n.t('Wrong network in Bitcoin Lightning invoice.')} Expected "${expectedNetwork}", got "${coinNetworkSection?.letters}".`, reason: 'invoice_wrong_network', data: undefined }
 
     const amountSection = decoded.sections.find(section => section.name === 'amount') as AmountSection
     if (!amountSection || !amountSection.value)
-      return { error: i18n.t('Invalid Bitcoin Lightning invoice: missing amount.'), data: undefined }
+      return { error: i18n.t('Invalid Bitcoin Lightning invoice: missing amount.'), reason: 'invoice_missing_amount', data: undefined }
 
     // BTC LN amounts are in millisatoshis, 3 decimals more than BTC's 8.
     const amountBtc = Number.parseInt(amountSection.value) / 1e11
 
     const isUsdt = (sellAsset ?? useApp().activeAsset) === Asset.USDT
     if (isUsdt && !isPolygonHtlcRelayAvailable)
-      return { error: i18n.t('Lightning payments with USDT are temporarily unavailable.'), data: undefined }
+      return { error: i18n.t('Lightning payments with USDT are temporarily unavailable.'), reason: 'usdt_lightning_unavailable', data: undefined }
 
     const sellAssetId = isUsdt ? AssetId.USDT_MATIC : AssetId.NIM
     const swapQuoteCacheKey = `${sellAssetId}:${decoded.paymentRequest}`
@@ -271,7 +296,7 @@ export function useStringParser() {
       catch (e) {
         logger.error('Error fetching existing swap:', { error: e, decoded })
         quoteStep.fail(e)
-        return { error: i18n.t('Cannot fetch existing swap'), data: undefined }
+        return { error: i18n.t('Cannot fetch existing swap'), reason: 'swap_failed', data: undefined }
       }
     }
     else {
@@ -285,13 +310,13 @@ export function useStringParser() {
       catch (e) {
         logger.error('Error creating swap:', { error: e, amountBtc, decoded, sellAssetId })
         quoteStep.fail(e)
-        return { error: i18n.t('Cannot create swap'), data: undefined }
+        return { error: i18n.t('Cannot create swap'), reason: 'swap_failed', data: undefined }
       }
     }
     quoteStep.end(true, { swap_id: quote.id, quote_expires_in_s: Math.round(quote.expiry - Date.now() / 1e3) })
 
     if (quote.sell.asset !== sellAssetId)
-      return { error: i18n.t('Could not fetch amount for Bitcoin Lightning swap.'), data: undefined }
+      return { error: i18n.t('Could not fetch amount for Bitcoin Lightning swap.'), reason: 'swap_failed', data: undefined }
 
     // Non-included fees with same key: take max (e.g. redemption/refund are alternatives)
     const feeMap = new Map<string, { asset: string, amount: number, included: boolean, source: 'NETWORK' | 'SERVICE', percentage?: number }>()
@@ -341,23 +366,23 @@ export function useStringParser() {
     return { data, error: undefined }
   }
 
-  function parseNimiqWalletRequest({ searchParams, pathname: recipient, protocol }: URL) {
+  function parseNimiqWalletRequest({ searchParams, pathname: recipient, protocol }: URL): PaymentRequestResult {
     if (protocol !== 'nimiq:')
-      return { error: i18n.t('Invalid Nimiq Wallet request. Only Nimiq Wallet requests are supported.'), data: undefined }
+      return { error: i18n.t('Invalid Nimiq Wallet request. Only Nimiq Wallet requests are supported.'), reason: 'unsupported_format', data: undefined }
 
     if (!ValidationUtils.isValidAddress(recipient))
-      return { error: i18n.t('Invalid Nimiq address'), data: undefined }
+      return { error: i18n.t('Invalid Nimiq address'), reason: 'invalid_address', data: undefined }
 
     const rawAmount = searchParams.get('amount') || '0'
     const nimAmount = Number.parseFloat(rawAmount)
     const lunaAmount = Math.round(nimAmount * 1e5)
 
     if (!Number.isSafeInteger(lunaAmount) || nimAmount < 0)
-      return { error: i18n.t('Invalid amount'), data: undefined }
+      return { error: i18n.t('Invalid amount'), reason: 'invalid_amount', data: undefined }
 
     const message = searchParams.get('message') || undefined
     if (message && new TextEncoder().encode(message).length > NIM_MESSAGE_MAX_BYTES)
-      return { error: i18n.t('The payment message is too long.'), data: undefined }
+      return { error: i18n.t('The payment message is too long.'), reason: 'message_too_long', data: undefined }
 
     const data: PaymentRequestData = {
       recipient,
@@ -392,14 +417,14 @@ function buildPolygonUsdtPaymentData(recipient: string, amount = 0): PaymentRequ
   return { recipient, amount, fee: 0, merchantCategory: MerchantCategory.Shop, rail: Rail.Unknown, paymentRef: '', transfer: Transfer.UserPayment, asset: Asset.USDT, chain: Chain.Polygon }
 }
 
-function parsePolygonAddress(address: string): Result<PaymentRequestData, string> {
+function parsePolygonAddress(address: string): PaymentRequestResult {
   return {
     data: buildPolygonUsdtPaymentData(getAddress(address)),
     error: undefined,
   }
 }
 
-function parsePolygonRequestLink(content: string): Result<PaymentRequestData, string> {
+function parsePolygonRequestLink(content: string): PaymentRequestResult {
   const parsed = parseRequestLink(content, {
     currencies: [Currency.USDT, Currency.MATIC],
     isValidAddress: {
@@ -413,10 +438,10 @@ function parsePolygonRequestLink(content: string): Result<PaymentRequestData, st
   } as any) as any
 
   if (!parsed)
-    return { error: i18n.t('Invalid USDT Wallet request. Only USDT Wallet requests are supported.'), data: undefined }
+    return { error: i18n.t('Invalid USDT Wallet request. Only USDT Wallet requests are supported.'), reason: 'unsupported_format', data: undefined }
 
   if (parsed.chainId !== EthereumChain.POLYGON_MAINNET)
-    return { error: i18n.t('Invalid USDT Wallet request. Only Polygon network requests are supported.'), data: undefined }
+    return { error: i18n.t('Invalid USDT Wallet request. Only Polygon network requests are supported.'), reason: 'unsupported_format', data: undefined }
 
   // Short-form EIP-681 receive QR (e.g. ethereum:0x…@137) carries the recipient
   // directly with no token contract or amount — treat it as a plain USDT recipient.
@@ -424,11 +449,11 @@ function parsePolygonRequestLink(content: string): Result<PaymentRequestData, st
     return parsePolygonAddress(parsed.recipient)
 
   if (parsed.currency !== Currency.USDT) {
-    return { error: i18n.t('Invalid USDT Wallet request. Only USDT Wallet requests are supported.'), data: undefined }
+    return { error: i18n.t('Invalid USDT Wallet request. Only USDT Wallet requests are supported.'), reason: 'unsupported_format', data: undefined }
   }
 
   if (!parsed.contractAddress || !addressesEqual(parsed.contractAddress, polygonUsdtConfig.tokenContract)) {
-    return { error: i18n.t('Invalid USDT Wallet request. Only USDT Wallet requests are supported.'), data: undefined }
+    return { error: i18n.t('Invalid USDT Wallet request. Only USDT Wallet requests are supported.'), reason: 'unsupported_format', data: undefined }
   }
 
   const amount = parsed.amount === undefined
@@ -436,7 +461,7 @@ function parsePolygonRequestLink(content: string): Result<PaymentRequestData, st
     : Number(parsed.amount)
 
   if (!Number.isFinite(amount) || amount < 0)
-    return { error: i18n.t('Invalid USDT Wallet request. Missing amount or recipient.'), data: undefined }
+    return { error: i18n.t('Invalid USDT Wallet request. Missing amount or recipient.'), reason: 'invalid_amount', data: undefined }
 
   return {
     data: buildPolygonUsdtPaymentData(getAddress(parsed.recipient), Math.trunc(amount)),

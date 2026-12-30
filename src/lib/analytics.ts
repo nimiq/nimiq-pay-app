@@ -1,4 +1,5 @@
 import type { TypedDataFundsAccessKind } from '@/composables/useMiniAppHost'
+import type { PaymentRequestErrorReason } from '@/composables/useStringParser'
 import type { CplRecipientCheck, StepName } from '@/lib/flows/steps.types'
 import type { MyAppsEntryPoint, MyAppsMetric, TileSize } from '@/stores/my-apps'
 import type { TargetedRemoteSignerRecoveryResult } from '@/stores/sync/remote-signers'
@@ -195,6 +196,10 @@ export function trackTopUpReceived(receipt: UserReceiptTransaction, currentBalan
     amount_range: getAmountRange(receipt.amount / 10 ** decimals),
     balance_range: getAmountRange(currentBalance / 10 ** decimals),
   })
+}
+
+export function trackPaymentLinkRejected(reason: PaymentRequestErrorReason): void {
+  capture('payment_link_rejected', { reason })
 }
 
 export function trackPaymentStarted(props: PaymentEventProperties): void {
