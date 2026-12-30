@@ -1,0 +1,9 @@
+appId: ${APP_ID}
+---
+# Opens the menu from home and leaves its sheet at rest, so the caller can tap a row.
+- runFlow:
+    file: tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.openMenuBtn}
+      OPENED: ${output.navigation.settingsBtn}
+- waitForAnimationToEnd

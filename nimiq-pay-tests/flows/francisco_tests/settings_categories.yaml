@@ -1,0 +1,67 @@
+appId: ${APP_ID}
+name: Settings categories
+
+tags:
+  - franciscoTest
+
+---
+# Scope: Settings lists its categories, without Account for a wallet that never verified a phone
+# number, and each one opens its own options. Back returns to the list.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow: ../../subflows/start_wallet.yaml
+
+- runFlow:
+    file: ../../subflows/open_settings_category.yaml
+    env:
+      CATEGORY: ${output.settings.generalCategory}
+      OPENED: ${output.settings.language}
+- assertVisible: ${output.settings.currency}
+- assertVisible: ${output.settings.minimumNimDecimals}
+- assertVisible: ${output.settings.pushNotifications}
+- assertVisible: ${output.settings.reduceAnimations}
+- assertVisible: ${output.settings.showHiddenTransactions}
+
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.backBtn}
+      CLOSED: ${output.settings.language}
+- assertVisible: ${output.settings.securityCategory}
+- assertNotVisible: ${output.settings.accountCategory}
+- runFlow:
+    file: ../../subflows/open_listed_category.yaml
+    env:
+      CATEGORY: ${output.settings.paymentsCategory}
+      OPENED: ${output.settings.autoDepositThreshold}
+- assertVisible: ${output.settings.withdrawalUnit}
+- assertVisible: ${output.settings.savedAddresses}
+- assertVisible: ${output.settings.rescanPendingNim}
+
+# Home's footer "Mini Apps" sits under the sheet, so only leaving Payments and the category's own
+# options prove the step.
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.backBtn}
+      CLOSED: ${output.settings.rescanPendingNim}
+- runFlow:
+    file: ../../subflows/open_listed_category.yaml
+    env:
+      CATEGORY: ${output.settings.miniAppsCategory}
+      OPENED: ${output.settings.reopenMiniAppOnUnlock}
+- assertVisible: ${output.settings.deviceIdAccess}
+- assertVisible: ${output.settings.noDeviceIdAccess}
+
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.backBtn}
+      CLOSED: ${output.settings.reopenMiniAppOnUnlock}
+- runFlow:
+    file: ../../subflows/open_listed_category.yaml
+    env:
+      CATEGORY: ${output.settings.securityCategory}
+      OPENED: ${output.settings.changePin}
+
+- stopApp

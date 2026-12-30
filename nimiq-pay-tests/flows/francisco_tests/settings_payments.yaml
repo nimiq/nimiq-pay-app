@@ -1,0 +1,150 @@
+appId: ${APP_ID}
+name: Settings payments
+
+tags:
+  - franciscoTest
+
+env:
+  # The testnet faucet (as in withdraw_nim_validation), only saved as an address: nothing is sent.
+  FAUCET_ADDRESS: NQ377C3VVMN8FRPNFXS9PLAGJMRE8SC6KUSQ
+
+---
+# Scope: Settings > Payments. Withdrawal unit sets the unit Withdraw opens in, and the Withdraw
+# toggle changes the setting back; an address saved in Withdraw shows in Saved addresses, and
+# deleting it there empties the list; Rescan pending NIM reports a result.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow: ../../subflows/start_wallet.yaml
+
+# A new wallet withdraws in fiat. Switch to crypto.
+- runFlow:
+    file: ../../subflows/open_settings_category.yaml
+    env:
+      CATEGORY: ${output.settings.paymentsCategory}
+      OPENED: ${output.settings.withdrawalUnitFiatSelected}
+- runFlow:
+    file: ../../subflows/pick_setting.yaml
+    env:
+      SETTING: ${output.settings.withdrawalUnitFiatSelected}
+      PICK: ${output.withdrawalUnitAlert.cryptoOption}
+      OK: ${output.withdrawalUnitAlert.okBtn}
+      SAVED: ${output.settings.withdrawalUnitCryptoSelected}
+# Leaving Settings is ignored while the alert is still animating out.
+- waitForAnimationToEnd
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.settings.withdrawalUnit}
+
+# Withdraw now opens in NIM. Its own toggle switches back to fiat.
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.withdrawBtn}
+      OPENED: ${output.withdraw.enterInUsdBtn}
+- assertNotVisible: ${output.withdraw.enterInNimBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.enterInUsdBtn}
+      OPENED: ${output.withdraw.enterInNimBtn}
+
+# Save an address and select it, which closes the list.
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.selectAddress}
+      OPENED: ${output.withdraw.noSavedAddresses}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.addAnotherAddressBtn}
+      OPENED: ${output.withdraw.addressTitle}
+- evalScript: ${output.typeAddress = FAUCET_ADDRESS}
+- runFlow: ../../subflows/type_nim_address.yaml
+- extendedWaitUntil:
+    visible:
+      text: ${output.withdraw.saveAddressBtn}
+      enabled: true
+    timeout: 20000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.withdraw.saveAddressBtn}
+      CLOSED: ${output.withdraw.saveAddressBtn}
+- extendedWaitUntil:
+    visible:
+      text: ${FAUCET_ADDRESS.substring(32)}
+      below: ${output.withdraw.chooseAddressTitle}
+    timeout: 10000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${FAUCET_ADDRESS.substring(32)}
+          below: ${output.withdraw.chooseAddressTitle}
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${output.withdraw.chooseAddressTitle}
+          timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.withdraw.enterInNimBtn}
+
+# Settings shows the unit the Withdraw toggle set and the saved address.
+- runFlow:
+    file: ../../subflows/open_settings_category.yaml
+    env:
+      CATEGORY: ${output.settings.paymentsCategory}
+      OPENED: ${output.settings.withdrawalUnitFiatSelected}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.settings.savedAddressesPrefix + '1'}
+      OPENED: ${FAUCET_ADDRESS.substring(32)}
+# The manage list only edits and deletes.
+- assertNotVisible: ${output.withdraw.addAnotherAddressBtn}
+
+# Delete it there.
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.deleteAddressBtn}
+      OPENED: ${output.withdraw.deleteConfirmHint}
+# iOS can drop this tap while the sheet is still opening (run 49520694979).
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.withdraw.deleteConfirmBtn}
+          below: ${output.withdraw.deleteConfirmHint}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.withdraw.noSavedAddresses}
+          timeout: 5000
+- assertNotVisible: ${FAUCET_ADDRESS.substring(32)}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.backBtn}
+      CLOSED: ${output.withdraw.noSavedAddresses}
+- assertVisible: ${output.settings.savedAddressesPrefix + '0'}
+
+# The rescan's result is a toast that lives 3 s, and the default settle wait after the tap can
+# outlast it (as the "Backup successful" toast in backup_validation), so the tap doesn't wait.
+# Any result passes: a new wallet may still be syncing ("Scan incomplete").
+- retry:
+    maxRetries: 1
+    commands:
+      - tapOn:
+          text: ${output.settings.rescanPendingNim}
+          waitToSettleTimeoutMs: 500
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.settings.rescanResult}
+          timeout: 60000
+
+- stopApp

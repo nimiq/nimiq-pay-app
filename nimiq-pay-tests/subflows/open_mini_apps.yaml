@@ -1,0 +1,25 @@
+appId: ${APP_ID}
+---
+# From home, opens the My Apps page and taps ${ENTRY} there: the catalog card or the search button.
+# ${OPENED} is an element only the opened screen has.
+# On iOS a tap can do nothing (see tap_to_open.yaml), so both taps are retried. The footer button toggles between home and My Apps: never tap it once My Apps shows.
+- runScript: ../pageObjects/android/mainFlowsAndroid.page.js
+
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            notVisible: ${output.miniApps.catalogEntry}
+          commands:
+            - tapOn: ${output.navigation.miniAppsBtn}
+      - extendedWaitUntil:
+          visible: ${output.miniApps.catalogEntry}
+          timeout: 5000
+- waitForAnimationToEnd
+- runFlow:
+    file: tap_to_open.yaml
+    env:
+      BUTTON: ${ENTRY}
+      OPENED: ${OPENED}
+- waitForAnimationToEnd
