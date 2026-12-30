@@ -1,7 +1,8 @@
 name: Maestro suite from a label
 
 on:
-  pull_request:
+  # pull_request_target so a PR can't change this check. Safe because no step checks out PR code.
+  pull_request_target:
     types: [labeled]
 
 jobs:
