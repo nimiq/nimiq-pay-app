@@ -1,0 +1,15 @@
+appId: ${APP_ID}
+name: "Group: Mini Apps Discover"
+
+tags:
+  - franciscoGroup
+
+---
+# One session and one wallet for the Mini App Catalog flows (subflows/start_wallet.yaml).
+# mini_apps_search expects no recently opened Mini App, so no flow before it may open one.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+- runFlow: ../../subflows/create_account.yaml
+- evalScript: ${output.sharedWallet = true}
+
+- runFlow: ../francisco_tests/mini_apps_screen.yaml
+- runFlow: ../francisco_tests/mini_apps_search.yaml

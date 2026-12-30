@@ -1,0 +1,246 @@
+appId: ${APP_ID}
+name: Withdraw NIM validation
+
+tags:
+  - franciscoTest
+
+env:
+  # The testnet faucet (as in withdraw_nim_testnet). Nothing is sent: the new wallet is empty.
+  FAUCET_ADDRESS: NQ377C3VVMN8FRPNFXS9PLAGJMRE8SC6KUSQ
+  # The same address with wrong check digits ("38" instead of "37").
+  BAD_CHECKSUM_ADDRESS: NQ387C3VVMN8FRPNFXS9PLAGJMRE8SC6KUSQ
+  ALIAS: Faucet
+
+---
+# Scope: on an empty wallet, Withdraw rejects an amount above the balance ("Insufficient funds",
+# Withdraw stays disabled even with an address), refuses the wallet's own address and an address
+# with a bad checksum, and the address book saves, renames, selects and deletes an address
+# (deleting the selected one clears the selection).
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow: ../../subflows/start_wallet.yaml
+
+# The wallet's own address, from Top Up.
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.topUpBtn}
+      OPENED: ${output.topUp.copyAddress}
+- runFlow: ../../subflows/capture_top_up_address.yaml
+- evalScript: ${output.ownAddress = output.topUpAddress}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.topUp.copyAddress}
+- waitForAnimationToEnd
+
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.withdrawBtn}
+      OPENED: ${output.withdraw.enterInNimBtn}
+- assertVisible: ${output.withdraw.amount25}
+- assertVisible: ${output.withdraw.amount50}
+- assertVisible: ${output.withdraw.amount100}
+- assertNotVisible: ${output.withdraw.insufficientFunds}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.enterInNimBtn}
+      OPENED: ${output.withdraw.enterInUsdBtn}
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.withdraw.emptyAmount}
+          optional: true
+      - inputText: "1"
+      # Above the address row, so the keyboard's own 1 key doesn't count.
+      - extendedWaitUntil:
+          visible:
+            text: "1"
+            below: ${output.withdraw.title}
+            above: ${output.withdraw.selectAddress}
+          timeout: 5000
+- extendedWaitUntil:
+    visible: ${output.withdraw.insufficientFunds}
+    timeout: 10000
+
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.selectAddress}
+      OPENED: ${output.withdraw.noSavedAddresses}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.addAnotherAddressBtn}
+      OPENED: ${output.withdraw.addressTitle}
+
+- evalScript: ${output.typeAddress = output.ownAddress}
+- runFlow: ../../subflows/type_nim_address.yaml
+- extendedWaitUntil:
+    visible: ${output.withdraw.ownAddressError}
+    timeout: 10000
+- assertVisible:
+    text: ${output.withdraw.saveAddressBtn}
+    enabled: false
+
+# Back and Add another address again starts from empty inputs. `above` skips the Android
+# keyboard's own "Back" key, which matches too (Maestro ignores case) and only hides the keyboard.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.navigation.backBtn}
+          above: ${output.withdraw.addressTitle}
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${output.withdraw.addressTitle}
+          timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.addAnotherAddressBtn}
+      OPENED: ${output.withdraw.addressTitle}
+
+# A wrong checksum is not a valid address: no error text, but Save stays disabled.
+- evalScript: ${output.typeAddress = BAD_CHECKSUM_ADDRESS}
+- runFlow: ../../subflows/type_nim_address.yaml
+- assertNotVisible: ${output.withdraw.ownAddressError}
+- assertVisible:
+    text: ${output.withdraw.saveAddressBtn}
+    enabled: false
+
+# Fixing the check digits in the first group makes it valid.
+- retry:
+    maxRetries: 1
+    commands:
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - tapOn:
+                id: "0"
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - tapOn: ${output.withdraw.addressSegmentLabel + '0'}
+      - eraseText: 4
+      - inputText: ${FAUCET_ADDRESS.substring(0, 4)}
+      - extendedWaitUntil:
+          visible:
+            text: ${output.withdraw.saveAddressBtn}
+            enabled: true
+          timeout: 20000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.withdraw.saveAddressBtn}
+      CLOSED: ${output.withdraw.saveAddressBtn}
+
+# The list shows the saved address as its first and last group.
+- assertNotVisible: ${output.withdraw.noSavedAddresses}
+- assertVisible:
+    text: ${FAUCET_ADDRESS.substring(32)}
+    below: ${output.withdraw.chooseAddressTitle}
+
+# Rename it. Editing focuses the alias input, but typing without a tap is lost. It has no
+# selector on Android, so tap it by position. Position alone also matched the Withdraw screen's
+# presets under the sheet (Pixel_8) and the S26's Recents button, so search only the slide that
+# holds the title. Maestro 2.6.1 searches that slide as it was when first found, so wait for the
+# edit row first. iOS shows the input's label, and keeps stale copies of the slide.
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.editAliasBtn}
+      OPENED: ${output.withdraw.saveAliasBtn}
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            platform: Android
+          commands:
+            - tapOn:
+                childOf:
+                  containsChild: ${output.withdraw.chooseAddressTitle}
+                leftOf: ${output.withdraw.saveAliasBtn}
+                below: ${output.withdraw.chooseAddressTitle}
+                index: 0
+      - runFlow:
+          when:
+            platform: iOS
+          commands:
+            - tapOn: ${output.withdraw.aliasInput}
+      - inputText: ${ALIAS}
+      - extendedWaitUntil:
+          visible: ${ALIAS}
+          timeout: 5000
+# While editing, the input's own text matches the alias check below.
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.withdraw.saveAliasBtn}
+      CLOSED: ${output.withdraw.saveAliasBtn}
+- extendedWaitUntil:
+    visible:
+      text: ${ALIAS}
+      below: ${output.withdraw.chooseAddressTitle}
+    timeout: 10000
+
+# Selecting it closes the list and shows it on the Withdraw screen, which still refuses to send.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${ALIAS}
+          below: ${output.withdraw.chooseAddressTitle}
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${output.withdraw.chooseAddressTitle}
+          timeout: 5000
+- assertVisible:
+    text: ${ALIAS}
+    below: ${output.withdraw.title}
+- assertNotVisible: ${output.withdraw.selectAddress}
+- assertVisible: ${output.withdraw.insufficientFunds}
+- assertVisible:
+    text: ${output.withdraw.title}
+    enabled: false
+
+# Delete it: the list is empty again and the Withdraw screen drops the selection.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${ALIAS}
+          below: ${output.withdraw.title}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.withdraw.chooseAddressTitle}
+          timeout: 5000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.withdraw.deleteAddressBtn}
+      OPENED: ${output.withdraw.deleteConfirmHint}
+# iOS can drop this tap while the sheet is still opening (run 49520694979).
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.withdraw.deleteConfirmBtn}
+          below: ${output.withdraw.deleteConfirmHint}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.withdraw.noSavedAddresses}
+          timeout: 5000
+- assertNotVisible:
+    text: ${ALIAS}
+    below: ${output.withdraw.chooseAddressTitle}
+- assertVisible: ${output.withdraw.selectAddress}
+
+- stopApp

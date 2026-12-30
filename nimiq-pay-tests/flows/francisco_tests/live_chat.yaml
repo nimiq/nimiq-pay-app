@@ -1,0 +1,70 @@
+appId: ${APP_ID}
+
+tags:
+  - franciscoTest
+
+---
+# Opens the support Live Chat from the menu, checks its empty state, cancels End Chat and
+# closes it. Never types or sends a message: messages reach the real support team.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow: ../../subflows/start_wallet.yaml
+
+# A new wallet has no chat session, so home shows no Chat badge yet.
+- assertNotVisible: ${output.liveChat.badgeBtn}
+
+- runFlow:
+    file: ../../subflows/open_menu_row.yaml
+    env:
+      ROW: ${output.liveChat.supportBtn}
+      OPENED: ${output.liveChat.title}
+# The chat asks the support server for a session before it leaves "Loading...".
+- extendedWaitUntil:
+    visible: ${output.liveChat.emptyMessage}
+    timeout: 30000
+- assertNotVisible: ${output.liveChat.connectError}
+- assertVisible: ${output.liveChat.badgeBtn}
+# Opening the chat closed the menu.
+- assertNotVisible: ${output.navigation.settingsBtn}
+
+# End Chat asks for confirmation; Cancel closes the dialog. Ending a chat for real needs a session,
+# which only a sent message or logs create, so a confirm can't be told apart from a cancel here.
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.liveChat.endChatBtn}
+      OPENED: ${output.liveChat.endChatConfirmTitle}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.liveChat.cancelBtn}
+      CLOSED: ${output.liveChat.endChatConfirmTitle}
+- assertVisible: ${output.liveChat.emptyMessage}
+- assertVisible: ${output.liveChat.endChatBtn}
+
+# The badge closes the chat. With no conversation, closing also resets it, so the badge goes too.
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.liveChat.badgeBtn}
+      CLOSED: ${output.liveChat.title}
+- assertNotVisible: ${output.liveChat.emptyMessage}
+- assertNotVisible: ${output.liveChat.badgeBtn}
+
+# Support opens it again after a close.
+- runFlow:
+    file: ../../subflows/open_menu_row.yaml
+    env:
+      ROW: ${output.liveChat.supportBtn}
+      OPENED: ${output.liveChat.title}
+- extendedWaitUntil:
+    visible: ${output.liveChat.emptyMessage}
+    timeout: 30000
+- assertVisible: ${output.liveChat.title}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.liveChat.badgeBtn}
+      CLOSED: ${output.liveChat.title}
+
+- stopApp

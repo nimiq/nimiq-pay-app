@@ -57,4 +57,26 @@ describe('transactionAmounts', () => {
     expect(wrapper.find('[data-testid="fee-text"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="separator-dot"]').exists()).toBe(false)
   })
+
+  it.each([
+    ['next to the fiat amount', 12.34],
+    ['next to the crypto amount while there is no fiat price', undefined],
+  ])('renders the amount-after slot once, %s', async (_, fiatAmount) => {
+    const { default: TransactionAmounts } = await import('./TransactionAmounts.vue')
+
+    const wrapper = mount(TransactionAmounts, {
+      props: {
+        cryptoTotal: 123_000,
+        cryptoCurrency: Crypto.NIM,
+        fiatAmount,
+        fiatCurrency: 'EUR',
+      },
+      slots: {
+        'amount-after': '<button data-testid="info" />',
+      },
+    })
+
+    expect(wrapper.findAll('[data-testid="info"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="fiat-amount"]').exists()).toBe(fiatAmount !== undefined)
+  })
 })

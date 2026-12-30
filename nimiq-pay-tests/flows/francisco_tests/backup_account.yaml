@@ -1,0 +1,34 @@
+appId: ${APP_ID}
+
+tags:
+  - franciscoTest
+
+---
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow: ../../subflows/start_wallet.yaml
+
+- runFlow:
+    file: ../../subflows/open_menu_row.yaml
+    env:
+      ROW: ${output.navigation.backupAccountBtn}
+      OPENED: ${output.backup.introTitle}
+
+- assertVisible: ${output.backup.introDescription}
+- assertVisible: ${output.backup.noOneCanSeeBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.backup.noOneCanSeeBtn}
+      OPENED: ${output.backup.showWordsTitle}
+
+- assertVisible: ${output.backup.continueBtn}
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.backup.continueBtn}
+      OPENED: ${output.backup.validateTitle}
+
+- assertVisible: ${output.backup.question}
+
+- stopApp
