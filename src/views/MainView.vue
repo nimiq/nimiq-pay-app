@@ -20,8 +20,8 @@ import { useLogger } from '@/composables/useLogger'
 import { useNotifications } from '@/composables/useNotifications'
 import { i18n } from '@/i18n/i18n-setup'
 import { debounceDelay, debounceMaxWait, isMiniAppsEnabled, isTestnet } from '@/lib'
-import { trackFundsProcessing } from '@/lib/analytics'
-import { Chain } from '@/lib/assets'
+import { trackFundsProcessing, trackPaymentRequestDetected } from '@/lib/analytics'
+import { Asset, Chain } from '@/lib/assets'
 import { addressesEqual } from '@/lib/ethereum'
 import { isMockEnabled } from '@/lib/mock-mode'
 import { sleep } from '@/lib/utils'
@@ -36,6 +36,7 @@ import { usePoints } from '@/stores/points'
 import { usePolygonUsdt } from '@/stores/polygon-usdt'
 import { useRemoteSigner } from '@/stores/remote-signer'
 import { useSync } from '@/stores/sync'
+import { Rail } from '@/types/transactions'
 
 const logger = useLogger('HomeView')
 
@@ -48,7 +49,7 @@ watch(() => library?.pages.length, (count) => {
     library.page = count
 })
 const { isRemoteOk, isHtlcActive, remoteBalance, hasHtlcExpired } = storeToRefs(useRemoteSigner())
-const { phoneNumberVerified, displayedPaymentRequests, isNimiqAsset, htlcThreshold, showAnimations } = storeToRefs(useApp())
+const { phoneNumberVerified, displayedPaymentRequests, activeAsset, isNimiqAsset, htlcThreshold, showAnimations } = storeToRefs(useApp())
 const { isCryptocityPointsEnabled, isUsdtMaintenanceActive, usdtMaintenanceNotice } = storeToRefs(useFeatureFlags())
 const { locked, dbExists } = storeToRefs(useConn())
 const { pointsBalance } = storeToRefs(usePoints())
@@ -163,11 +164,13 @@ function finishPageSwipe(event: TouchEvent) {
 
 const isFirstRender = ref(true)
 
-const isPaymentDisabled = computed(() =>
-  isNimiqAsset.value
-    ? (pointsBalance.value === 0 && (!(isRemoteOk.value && isHtlcActive.value) || remoteBalance.value === 0)) || isProcessingRemote.value || isTransactionPending.value || hasHtlcExpired.value || htlcCanBeExtended.value
-    : isUsdtMaintenanceActive.value || polygonBalance.value === 0 || isProcessingRemote.value || isTransactionPending.value,
+const isNimPaymentDisabled = computed(() =>
+  (pointsBalance.value === 0 && (!(isRemoteOk.value && isHtlcActive.value) || remoteBalance.value === 0)) || isProcessingRemote.value || isTransactionPending.value || hasHtlcExpired.value || htlcCanBeExtended.value,
 )
+const isUsdtPaymentDisabled = computed(() =>
+  isUsdtMaintenanceActive.value || polygonBalance.value === 0 || isProcessingRemote.value || isTransactionPending.value,
+)
+const isPaymentDisabled = computed(() => isNimiqAsset.value ? isNimPaymentDisabled.value : isUsdtPaymentDisabled.value)
 
 const isConsensusMessageShown = computed(() =>
   isNimiqAsset.value && consensus.value !== 'established' && (isConsensusDelayed.value || isConsensusNeeded.value || htlcCanBeExtended.value || hasHtlcExpired.value),
@@ -296,6 +299,10 @@ const isStatusMessageShownDebounced = refThrottled(isStatusMessageShown, debounc
 
 const prNotificationRef = ref<HTMLDivElement | null>(null)
 const detectedPaymentRequest = ref<string | null>('')
+const detectedPaymentAsset = ref<Asset>()
+function isDetectedPaymentDisabled(asset: Asset) {
+  return asset === Asset.USDT ? isUsdtPaymentDisabled.value : isNimPaymentDisabled.value
+}
 const isMessageAboveFooter = computed(() => !!detectedPaymentRequest.value || (!showingApps.value && (isStatusMessageShownDebounced.value || isConsensusMessageShownDebounced.value)))
 const { lengthX, isSwiping } = useSwipe(prNotificationRef, {
   threshold: 10,
@@ -363,13 +370,26 @@ async function isOwnRecipient({ recipient, chain }: PaymentRequestData) {
 
 const pendingPaymentRequests = new Map<string, boolean>()
 
-async function isValidPaymentRequest(pr: string) {
+async function getValidPaymentRequest(pr: string) {
   const { useStringParser } = await import('@/composables/useStringParser')
   const { isPaymentRequest, getPaymentRequestData } = useStringParser()
   if (!isPaymentRequest(pr))
-    return false
+    return
   const { data, error } = await getPaymentRequestData(pr)
-  return !error && !!data && !(await isOwnRecipient(data))
+  if (!error && data && !(await isOwnRecipient(data)))
+    return data
+}
+
+function showDetectedPaymentRequest(pr: string, { asset = Asset.NIM, rail }: PaymentRequestData) {
+  detectedPaymentAsset.value = rail === Rail.BitcoinLightning ? undefined : asset
+  detectedPaymentRequest.value = pr
+  if (detectedPaymentAsset.value === Asset.USDT && !isTestnet && !isMockEnabled)
+    usePolygonUsdt().updateBalance().catch(error => logger.error('Error updating USDT balance for detected payment request:', error))
+}
+
+async function reportDetectedPaymentRequest(asset: Asset, active_asset: Asset) {
+  const disabled = await until(() => isDetectedPaymentDisabled(asset)).toBe(false, { timeout: 10_000 })
+  trackPaymentRequestDetected({ asset, active_asset, disabled })
 }
 
 async function detectPaymentRequest() {
@@ -386,8 +406,9 @@ async function detectPaymentRequest() {
         return
       pendingPaymentRequests.set(pr, false)
       try {
-        if (await isValidPaymentRequest(pr))
-          detectedPaymentRequest.value = pr
+        const data = await getValidPaymentRequest(pr)
+        if (data)
+          showDetectedPaymentRequest(pr, data)
       }
       finally {
         if (pendingPaymentRequests.has(pr))
@@ -397,9 +418,11 @@ async function detectPaymentRequest() {
     }
     pendingPaymentRequests.set(pr, false)
     try {
-      if (await isValidPaymentRequest(pr)) {
+      const data = await getValidPaymentRequest(pr)
+      if (data) {
         pendingPaymentRequests.set(pr, true)
-        detectedPaymentRequest.value = pr
+        showDetectedPaymentRequest(pr, data)
+        void reportDetectedPaymentRequest(detectedPaymentAsset.value ?? activeAsset.value, activeAsset.value)
         await sleep(100)
         Haptics.impact({ style: ImpactStyle.Light })
         await until(consensus).toBe('established')
@@ -488,7 +511,7 @@ onUnmounted(() => resumeListener.then(listener => listener.remove()))
             class="w-full px-2 py-3"
             :class="{ 'transition-all': !isSwiping }"
           >
-            <PaymentRequestDetectedNotification :invoice="detectedPaymentRequest" :disabled="isPaymentDisabled" @on-continue="detectedPaymentRequest = null" />
+            <PaymentRequestDetectedNotification :invoice="detectedPaymentRequest" :disabled="isDetectedPaymentDisabled(detectedPaymentAsset ?? activeAsset)" @on-continue="detectedPaymentRequest = null" />
           </div>
         </Transition>
 
