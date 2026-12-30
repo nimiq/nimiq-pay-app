@@ -1,0 +1,24 @@
+appId: ${APP_ID}
+---
+# Closes the Mini App catalog, which lands on My Apps, and goes back to home. Retried for the same
+# iOS taps as open_mini_apps.yaml.
+- runScript: ../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow:
+    file: tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.backBtn}
+      CLOSED: ${output.miniApps.discoverTab}
+- waitForAnimationToEnd
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow:
+          when:
+            notVisible: ${output.navigation.openMenuBtn}
+          commands:
+            - tapOn: ${output.navigation.miniAppsBtn}
+      - extendedWaitUntil:
+          visible: ${output.navigation.openMenuBtn}
+          timeout: 5000
+- waitForAnimationToEnd

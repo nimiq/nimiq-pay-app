@@ -1,0 +1,69 @@
+appId: ${APP_ID}
+---
+# From the setup screen (Login visible), logs in with the space-separated words of
+# ${RECOVERY_PHRASE} and sets ${PIN}. Leaves the app on home.
+- runFlow: require_pin.yaml
+- runScript: ../pageObjects/android/mainFlowsAndroid.page.js
+# An unset variable arrives as "undefined"; fail here with a clear message instead of at Login.
+- assertTrue:
+    condition: ${RECOVERY_PHRASE.trim().split(/\s+/).length == 12}
+    label: RECOVERY_PHRASE (e.g. MAESTRO_TESTNET_WALLET_WORDS) has 12 words
+
+- runFlow:
+    file: tap_to_open.yaml
+    env:
+      BUTTON: ${output.launchScreen.loginBtn}
+      OPENED: ${output.login.title}
+- runFlow:
+    file: enter_recovery_words.yaml
+    env:
+      RECOVERY_PHRASE: ${RECOVERY_PHRASE}
+# Confirm only enables once all 12 inputs hold wordlist words.
+- extendedWaitUntil:
+    visible:
+      text: ${output.login.confirmBtn}
+      enabled: true
+    timeout: 10000
+# The tap on the title repeats the one that closed the keyboard, which covers Confirm on iOS: that
+# tap can be dropped too (see tap_to_open.yaml).
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.login.title}
+          optional: true
+      - tapOn:
+          text: ${output.login.confirmBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.onboarding.choosePinTitle}
+          timeout: 10000
+          label: Login accepted the recovery words
+- inputText: ${PIN}
+- extendedWaitUntil:
+    visible: ${output.onboarding.confirmPinTitle}
+    timeout: 10000
+- inputText: ${PIN}
+- waitForAnimationToEnd
+
+- runFlow:
+    when:
+      visible: ${output.onboarding.biometricTitle}
+    commands:
+      - tapOn: ${output.onboarding.skipForNowBtn}
+      - waitForAnimationToEnd
+
+- runFlow:
+    when:
+      visible: ${output.onboarding.enableNotificationsTitle}
+    commands:
+      - runFlow:
+          file: tap_to_close.yaml
+          env:
+            BUTTON: ${output.onboarding.skipForNowBtn}
+            CLOSED: ${output.onboarding.enableNotificationsTitle}
+      - waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible: ${output.home.payTitle}
+    timeout: 45000

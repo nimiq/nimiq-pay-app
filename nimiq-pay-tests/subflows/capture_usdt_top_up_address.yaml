@@ -1,0 +1,36 @@
+appId: ${APP_ID}
+---
+# From home with NIM active: switches to USDT, opens Top Up, checks it is the Polygon screen and
+# stores its address in output.topUpAddress, then closes it and switches back to NIM.
+- runScript: ../pageObjects/android/mainFlowsAndroid.page.js
+
+# The switch toggles between the two assets; the home balance then reads "<amount> USDT".
+- runFlow:
+    file: tap_to_open.yaml
+    env:
+      BUTTON: ${output.home.switchAssetBtn}
+      OPENED: ${output.home.usdtAmount}
+- waitForAnimationToEnd
+- runFlow:
+    file: tap_to_open.yaml
+    env:
+      BUTTON: ${output.navigation.topUpBtn}
+      OPENED: ${output.topUp.usdtSubtitle}
+- assertVisible: ${output.topUp.polygonWarning}
+- runFlow: capture_top_up_address.yaml
+- assertTrue:
+    condition: ${output.topUpAddress.indexOf('0x') == 0}
+    label: USDT Top Up shows a Polygon address
+- runFlow:
+    file: tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.topUp.usdtSubtitle}
+- waitForAnimationToEnd
+
+- runFlow:
+    file: tap_to_close.yaml
+    env:
+      BUTTON: ${output.home.switchAssetBtn}
+      CLOSED: ${output.home.usdtAmount}
+- waitForAnimationToEnd

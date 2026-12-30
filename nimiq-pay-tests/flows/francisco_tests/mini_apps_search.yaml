@@ -1,0 +1,147 @@
+appId: ${APP_ID}
+name: Mini Apps search
+
+tags:
+  - franciscoTest
+
+env:
+  # Not in the catalog, so it can only appear through the typed-URL row. Search opens it without
+  # the anti-scam warning that deep links show.
+  APP_HOST: example.org
+  APP_TEXT: ".*documentation examples.*"
+  NO_MATCH: zzqqxx
+
+---
+# Scope: search finds a catalog app as the top result, reports "No apps found." for text that
+# matches nothing, and offers a typed URL as its own row that opens it. The Mini Apps opened from
+# search show under Recently opened after a relaunch, open from there, and Clear empties the list.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow: ../../subflows/start_wallet.yaml
+
+- runFlow:
+    file: ../../subflows/open_mini_apps.yaml
+    env:
+      ENTRY: ${output.miniApps.searchBtn}
+      OPENED: ${output.miniApps.searchCancelBtn}
+- assertNotVisible: ${output.miniApps.recentlyOpenedTitle}
+
+# The list comes from the network on a new install.
+- retry:
+    maxRetries: 1
+    commands:
+      - runFlow: ../../subflows/tap_mini_apps_search.yaml
+      - inputText: Nimtris
+      - extendedWaitUntil:
+          visible: ${output.miniApps.topResultTitle}
+          timeout: 30000
+- assertVisible: ${output.miniApps.nimtrisEntry}
+
+# A bare eraseText deletes up to 50 characters, one by one (~9 s).
+- eraseText: 7
+- inputText: ${NO_MATCH}
+- extendedWaitUntil:
+    visible: ${output.miniApps.noResultsMessage}
+    timeout: 10000
+- assertNotVisible: ${output.miniApps.nimtrisEntry}
+
+# The row reads "<host> <host> <page title>".
+- eraseText: 6
+- inputText: ${APP_HOST}
+- extendedWaitUntil:
+    visible: ${APP_HOST + ' ' + APP_HOST + '.*'}
+    timeout: 15000
+# The launch screen offers to cancel after 4 s; that also proves the tap worked.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${APP_HOST + ' ' + APP_HOST + '.*'}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${APP_TEXT + '|' + output.miniApps.slowLaunchMessage}
+          timeout: 10000
+- extendedWaitUntil:
+    visible: ${APP_TEXT}
+    timeout: 60000
+- assertNotVisible: ${output.miniApps.warningTitle}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.miniApps.browserCloseBtn}
+      CLOSED: ${output.miniApps.browserCloseBtn}
+- assertVisible: ${output.miniApps.searchCancelBtn}
+
+- retry:
+    maxRetries: 2
+    commands:
+      - runFlow: ../../subflows/tap_mini_apps_search.yaml
+      - eraseText: 11
+      - inputText: Cinima
+      - extendedWaitUntil:
+          visible: ${output.miniApps.openCinimaBtn}
+          timeout: 10000
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.miniApps.openCinimaBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.miniApps.browserOpen + '|' + output.miniApps.slowLaunchMessage}
+          timeout: 10000
+# The native browser is presented only after the page loads; the launch screen shown until then can
+# offer its own Close.
+- extendedWaitUntil:
+    visible: ${output.miniApps.browserOpen}
+    timeout: 60000
+- extendedWaitUntil:
+    notVisible: ${output.miniApps.slowLaunchMessage}
+    timeout: 60000
+- assertVisible: ${output.miniApps.browserOpen}
+
+# Relaunch and unlock this flow's own wallet.
+- evalScript: ${output.sharedWallet = true}
+- runFlow: ../../subflows/start_wallet.yaml
+- runFlow:
+    file: ../../subflows/open_mini_apps.yaml
+    env:
+      ENTRY: ${output.miniApps.searchBtn}
+      OPENED: ${output.miniApps.recentlyOpenedTitle}
+- assertVisible:
+    text: Cinima
+    below: ${output.miniApps.recentlyOpenedTitle}
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${APP_HOST}
+          below: ${output.miniApps.recentlyOpenedTitle}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${APP_TEXT + '|' + output.miniApps.slowLaunchMessage}
+          timeout: 10000
+- extendedWaitUntil:
+    visible: ${APP_TEXT}
+    timeout: 60000
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.miniApps.browserCloseBtn}
+      CLOSED: ${output.miniApps.browserCloseBtn}
+- assertVisible: ${output.miniApps.recentlyOpenedTitle}
+
+# Recent searches, further down, has its own Clear.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.miniApps.clearBtn}
+          index: 0
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${output.miniApps.recentlyOpenedTitle}
+          timeout: 5000
+- assertVisible: ${output.miniApps.searchCancelBtn}
+
+- stopApp
