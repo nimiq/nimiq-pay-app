@@ -1,0 +1,94 @@
+appId: ${APP_ID}
+name: Settings NIM decimals
+
+tags:
+  - franciscoTest
+  - needsTestnetWallet
+
+---
+# Scope: setting Minimum NIM Decimals to 5 shows the home NIM balance with 5 decimals, and 2 with
+# 2; the default (None) shows none. A zero balance always reads "0 NIM", so this imports the
+# shared funded testnet wallet (MAESTRO_TESTNET_WALLET_WORDS; locally via scripts/maestro-local.sh).
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow: ../../subflows/start_testnet_wallet.yaml
+
+# The balance needs testnet consensus. Below 10 NIM the app always shows decimals, so the
+# shared wallet must keep at least 10 NIM.
+- extendedWaitUntil:
+    visible: ${output.home.nimBalanceNoDecimals}
+    timeout: 120000
+    label: The shared testnet wallet shows a balance of at least 10 NIM
+# Pending funds replace the balance with a skeleton and show an amount in the same format.
+- extendedWaitUntil:
+    notVisible: ${output.home.pendingNim}
+    timeout: 120000
+    label: The shared testnet wallet has no pending NIM
+- assertVisible: ${output.home.nimBalanceNoDecimals}
+- assertNotVisible: ${output.home.nimBalanceFiveDecimals}
+
+- runFlow:
+    file: ../../subflows/open_settings_category.yaml
+    env:
+      CATEGORY: ${output.settings.generalCategory}
+      OPENED: ${output.settings.minimumNimDecimals}
+- runFlow:
+    file: ../../subflows/pick_setting.yaml
+    env:
+      SETTING: ${output.settings.minimumNimDecimals}
+      PICK: ${output.nimDecimalsAlert.fiveOption}
+      OK: ${output.nimDecimalsAlert.okBtn}
+      SAVED: ${output.settings.nimDecimalsFiveSelected}
+# Leaving Settings is ignored while the alert is still animating out.
+- waitForAnimationToEnd
+
+# Closing Settings lands on home (the menu closed when Settings opened).
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.settings.minimumNimDecimals}
+- waitForAnimationToEnd
+
+# The setting applies at once, but a login-time HTLC extension can show the balance skeleton.
+- extendedWaitUntil:
+    visible: ${output.home.nimBalanceFiveDecimals}
+    timeout: 60000
+- assertNotVisible: ${output.home.nimBalanceNoDecimals}
+
+- runFlow:
+    file: ../../subflows/open_settings_category.yaml
+    env:
+      CATEGORY: ${output.settings.generalCategory}
+      OPENED: ${output.settings.nimDecimalsFiveSelected}
+# As in pick_setting.yaml, but this option also needs a position.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.settings.nimDecimalsFiveSelected}
+          optional: true
+      - tapOn:
+          text: ${output.nimDecimalsAlert.twoOption}
+          below: ${output.nimDecimalsAlert.noneOption}
+          optional: true
+      - tapOn:
+          text: ${output.nimDecimalsAlert.okBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.settings.nimDecimalsTwoSelected}
+          timeout: 5000
+- waitForAnimationToEnd
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.settings.minimumNimDecimals}
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible: ${output.home.nimBalanceTwoDecimals}
+    timeout: 60000
+- assertNotVisible: ${output.home.nimBalanceFiveDecimals}
+
+- stopApp

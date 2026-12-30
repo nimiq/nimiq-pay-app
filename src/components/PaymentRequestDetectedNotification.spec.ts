@@ -8,19 +8,18 @@ import PaymentRequestDetectedNotification from './PaymentRequestDetectedNotifica
 
 enableAutoUnmount(afterEach)
 
-const { app, getPaymentRequestData, initializeFlow } = vi.hoisted(() => ({
+const { app, getPaymentRequestData, initializeFlow, usePrice } = vi.hoisted(() => ({
   app: { activeAsset: 'NIM' },
   getPaymentRequestData: vi.fn(),
   initializeFlow: vi.fn(async (_name: string, _options: { initialState: State }) => {}),
+  usePrice: vi.fn((_amount: number, _options: { reactiveToNetwork?: boolean }) => ({ getFiatPrice: vi.fn(), fiat: { formatted: '$0.00' } })),
 }))
 
 vi.mock('@/composables/useStringParser', () => ({
   QRDataFormat: { PaymentRequest: 'paymentRequest' },
   useStringParser: () => ({ getPaymentRequestData }),
 }))
-vi.mock('@/composables/usePrice', () => ({
-  usePrice: () => ({ getFiatPrice: vi.fn(), fiat: { formatted: '$0.00' } }),
-}))
+vi.mock('@/composables/usePrice', () => ({ usePrice }))
 vi.mock('@/composables/useDevice', () => ({ useDevice: () => ({ isIOS: false }) }))
 vi.mock('@/lib/flows', () => ({ initializeFlow }))
 vi.mock('@/stores/app', async importOriginal => ({
@@ -67,5 +66,12 @@ describe('paymentRequestDetectedNotification', () => {
     const { navigateTo } = await tapBanner({ amount: 5, asset: Asset.NIM })
 
     expect(navigateTo).toHaveBeenCalledExactlyOnceWith({ step: StepName.PaymentPreview })
+  })
+
+  it('does not keep refreshing the price of a detected request', async () => {
+    usePrice.mockClear()
+    await tapBanner({ amount: 5, asset: Asset.NIM })
+
+    expect(usePrice.mock.calls.map(([, options]) => options.reactiveToNetwork)).toEqual([false, false])
   })
 })

@@ -91,6 +91,10 @@ export function trackDeepLinkReplayedAfterUnlock(pageReloaded: boolean): void {
   capture('deeplink_replayed_after_unlock', { page_reloaded: pageReloaded })
 }
 
+export function trackCurrencyChanged(): void {
+  capture('currency_changed', { minutes_since_app_opened: Math.floor((Date.now() - performance.timeOrigin) / 60_000) })
+}
+
 export function trackFeatureOpened(props: FeatureOpenedProperties): void {
   capture('feature_opened', {
     feature_name: props.featureName,
@@ -287,6 +291,10 @@ export function trackUpdatingConnection(modal: HTMLIonModalElement): void {
 
 export function trackSwapFailed(props: { error_reason: string, asset: Asset }): void {
   capture('swap_failed', { ...props, error_reason: redact(props.error_reason), swap_pair: assetToSwapPair(props.asset), swap_provider: SWAP_PROVIDER })
+}
+
+export function trackPaymentRequestDetected(props: { asset: Asset, active_asset: Asset, disabled: boolean }): void {
+  capture('payment_request_detected', props)
 }
 
 export type FundsBlockReason

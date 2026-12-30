@@ -1,6 +1,9 @@
 {
   "permissions": {
     "allow": [
+      "Bash(maestro test:*)",
+      "Bash(scripts/maestro-local.sh:*)",
+      "Bash(gh run download:*)",
       "Bash(adb exec-out screencap -p)",
       "Bash(pnpm vitest run)",
       "Bash(pnpm vitest run *)",
@@ -28,6 +31,7 @@
     ],
     "deny": [
       "Read(**/.env)",
+      "Read(./.env.*)",
       "Read(**/.capgo_key_v2)",
       "Read(**/google-service-account.json)"
     ],

@@ -1,0 +1,79 @@
+appId: ${APP_ID}
+---
+- runFlow: require_pin.yaml
+- runScript: ../pageObjects/android/mainFlowsAndroid.page.js
+
+- launchApp:
+    clearState: true
+
+- extendedWaitUntil:
+    visible: ${output.launchScreen.getStartedBtn}
+    timeout: 45000
+    optional: true
+- runFlow: return_from_ios_home.yaml
+- extendedWaitUntil:
+    visible: ${output.launchScreen.getStartedBtn}
+    timeout: 10000
+# Not capped: with a 1 s settle cap the tap was lost on the Galaxy S26 (run 42054675994) and on
+# the iOS simulator, and the app stayed on this screen.
+# iOS can drop the tap (see tap_to_open.yaml).
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${output.launchScreen.getStartedBtn}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${output.onboarding.choosePinTitle}
+          timeout: 5000
+          optional: true
+      - runFlow: return_from_ios_home.yaml
+      - extendedWaitUntil:
+          visible: ${output.onboarding.choosePinTitle}
+          timeout: 5000
+- inputText: ${PIN}
+- extendedWaitUntil:
+    visible: ${output.onboarding.confirmPinTitle}
+    timeout: 10000
+    optional: true
+- runFlow: return_from_ios_home.yaml
+- extendedWaitUntil:
+    visible: ${output.onboarding.confirmPinTitle}
+    timeout: 10000
+- inputText: ${PIN}
+- waitForAnimationToEnd
+
+- runFlow:
+    when:
+      visible: ${output.onboarding.biometricTitle}
+    commands:
+      - tapOn: ${output.onboarding.skipForNowBtn}
+      - waitForAnimationToEnd
+
+- runFlow:
+    when:
+      visible: ${output.onboarding.enableNotificationsTitle}
+    commands:
+      - runFlow:
+          file: tap_to_close.yaml
+          env:
+            BUTTON: ${output.onboarding.skipForNowBtn}
+            CLOSED: ${output.onboarding.enableNotificationsTitle}
+      - waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible: ${output.home.payTitle}
+    timeout: 45000
+    optional: true
+- runFlow: return_from_ios_home.yaml
+- extendedWaitUntil:
+    visible: ${output.home.payTitle}
+    timeout: 10000
+# Pay shows before home takes taps: on the iOS 26 simulator a menu tap ~0.5 s
+# later was ignored (about.yaml, 2 of 4 runs). Wait for the onboarding sheet to
+# leave (a covered screen stays in the iOS hierarchy) and home to settle.
+- extendedWaitUntil:
+    notVisible: ${output.onboarding.enableNotificationsTitle}
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 5000

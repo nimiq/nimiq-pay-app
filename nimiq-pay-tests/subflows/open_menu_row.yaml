@@ -1,0 +1,10 @@
+appId: ${APP_ID}
+---
+# From home, opens the menu and taps its row ${ROW}. ${OPENED} is an element only the opened screen
+# has.
+- runFlow: open_menu.yaml
+- runFlow:
+    file: tap_to_open.yaml
+    env:
+      BUTTON: ${ROW}
+      OPENED: ${OPENED}

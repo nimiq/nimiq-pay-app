@@ -1,0 +1,31 @@
+appId: ${APP_ID}
+name: Create account and return to account
+
+tags:
+  - franciscoTest
+
+---
+- runFlow: ../../subflows/create_account.yaml
+
+- stopApp
+- launchApp:
+    clearState: false
+
+# Same cold-start budget as create_account.yaml; shorter waits flaked on a loaded emulator.
+- extendedWaitUntil:
+    visible: ${output.onboarding.enterPinTitle}
+    timeout: 45000
+- assertNotVisible: ${output.home.payTitle}
+# Typed while the PIN screen still settles, the first digit was lost once (Pixel_8).
+- waitForAnimationToEnd
+- inputText: ${PIN}
+# 2.22.0 needs 12-15 s, once 24.6 s, on the first unlock after creating the account
+# (Pixel_8); later unlocks ~1 s.
+- extendedWaitUntil:
+    visible: ${output.home.payTitle}
+    timeout: 45000
+
+- assertVisible: ${output.navigation.topUpBtn}
+- assertVisible: ${output.navigation.withdrawBtn}
+- assertVisible: ${output.home.switchAssetBtn}
+- assertVisible: ${output.navigation.openMenuBtn}

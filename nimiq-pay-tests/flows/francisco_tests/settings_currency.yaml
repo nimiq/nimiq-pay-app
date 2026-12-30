@@ -1,0 +1,49 @@
+appId: ${APP_ID}
+name: Settings currency
+
+tags:
+  - franciscoTest
+
+---
+# Scope: switching the fiat currency from USD to EUR in Settings changes the home amount
+# from "$" to "€".
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow: ../../subflows/start_wallet.yaml
+
+# The home amount replaces its skeleton only once the balance is resolved (needs consensus).
+- extendedWaitUntil:
+    visible: ${output.home.usdSymbol}
+    timeout: 90000
+- assertNotVisible: ${output.home.eurSymbol}
+
+- runFlow:
+    file: ../../subflows/open_settings_category.yaml
+    env:
+      CATEGORY: ${output.settings.generalCategory}
+      OPENED: ${output.settings.currency}
+- runFlow:
+    file: ../../subflows/pick_setting.yaml
+    env:
+      SETTING: ${output.settings.currency}
+      PICK: ${output.currencyAlert.eurOption}
+      OK: ${output.currencyAlert.okBtn}
+      SAVED: ${output.settings.currencyEurSelected}
+# Leaving Settings is ignored while the alert is still animating out.
+- waitForAnimationToEnd
+
+# Closing Settings lands on home (the menu closed when Settings opened).
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.navigation.closeFlowModalBtn}
+      CLOSED: ${output.settings.currency}
+- waitForAnimationToEnd
+
+- extendedWaitUntil:
+    visible: ${output.home.eurSymbol}
+    timeout: 15000
+- assertNotVisible: ${output.home.usdSymbol}
+- assertVisible: ${output.home.payTitle}
+
+- stopApp

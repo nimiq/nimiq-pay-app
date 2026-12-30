@@ -1,0 +1,90 @@
+appId: ${APP_ID}
+name: Mini Apps screen
+
+tags:
+  - franciscoTest
+
+---
+# Scope: the Mini App Catalog opens from My Apps on Discover and lists apps from the network. In a
+# category, the type filter keeps only EVM or only Nimiq apps, and All brings the others back. Back
+# closes the catalog.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow: ../../subflows/start_wallet.yaml
+
+- runFlow:
+    file: ../../subflows/open_mini_apps.yaml
+    env:
+      ENTRY: ${output.miniApps.catalogEntry}
+      OPENED: ${output.miniApps.discoverTab}
+- extendedWaitUntil:
+    visible: ${output.miniApps.rankedTitle}
+    timeout: 30000
+
+# Other is the category with apps of both types.
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.miniApps.otherTab}
+      OPENED: ${output.miniApps.otherTitle}
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element: ${output.miniApps.filterBtn}
+    centerElement: true
+    timeout: 60000
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.miniApps.filterBtn}
+      OPENED: ${output.miniApps.filterEvmBtn}
+# An EVM app can already be in view, so it can't prove the filter.
+- assertVisible: ${output.miniApps.unfilteredTitle}
+- runFlow:
+    file: ../../subflows/tap_to_close.yaml
+    env:
+      BUTTON: ${output.miniApps.filterEvmBtn}
+      CLOSED: ${output.miniApps.unfilteredTitle}
+- extendedWaitUntil:
+    visible: ${output.miniApps.evmEntry}
+    timeout: 5000
+# Rows below the fold are not in the iOS hierarchy, so scroll before checking that one is gone.
+- assertNotVisible: ${output.miniApps.nimiqEntry}
+- scroll
+- assertNotVisible: ${output.miniApps.nimiqEntry}
+
+- scrollUntilVisible:
+    element: ${output.miniApps.filterNimiqBtn}
+    direction: UP
+    visibilityPercentage: 100
+- runFlow:
+    file: ../../subflows/tap_to_open.yaml
+    env:
+      BUTTON: ${output.miniApps.filterNimiqBtn}
+      OPENED: ${output.miniApps.nimiqEntry}
+- assertNotVisible: ${output.miniApps.evmEntry}
+- scroll
+- assertNotVisible: ${output.miniApps.evmEntry}
+
+- retry:
+    maxRetries: 1
+    commands:
+      - scrollUntilVisible:
+          element: ${output.miniApps.filterAllBtn}
+          direction: UP
+          visibilityPercentage: 100
+          timeout: 60000
+      - tapOn: ${output.miniApps.filterAllBtn}
+      - scrollUntilVisible:
+          element: ${output.miniApps.evmEntry}
+          timeout: 60000
+- scrollUntilVisible:
+    element: ${output.miniApps.filterAllBtn}
+    direction: UP
+- scrollUntilVisible:
+    element: ${output.miniApps.nimiqEntry}
+    timeout: 60000
+
+- runFlow: ../../subflows/close_mini_apps.yaml
+- assertVisible: ${output.navigation.topUpBtn}
+
+- stopApp

@@ -70,6 +70,7 @@ Common mistakes, gotchas, and confusion points in this project. If something sur
 - New feature or big UI change: check for existing tests; if none, add tests covering it. Maestro for e2e — in `nimiq-pay-tests`.
 - Run the full suite once, when the change is done. It takes seconds. Run it again only if code changed since the last green run.
 - Migrations, sync, signing, HTLC recovery and payments can lose or lock funds. Check those changes as much as the risk needs, beyond the one run.
+- Maestro flows, test builds and BrowserStack runs: read `nimiq-pay-tests/AGENTS.md` first.
 
 ## Nimiq client & sync
 

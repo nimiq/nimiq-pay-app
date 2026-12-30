@@ -24,7 +24,7 @@ const timestamp = computed(() => props.tx.timestamp)
 const { formatted: relativeTime } = useRelativeTime({ timestamp })
 const asset = computed(() => props.tx.asset || Asset.NIM)
 const { fiat, crypto } = usePrice(props.tx.amount, {
-  timestamp: timestamp.value,
+  timestamp: timestamp.value ?? Date.now(),
   cryptoCurrency: computed(() => assetToCrypto(asset.value)),
   formatter: { isPayment: isPaymentTx(props.tx) },
 })
