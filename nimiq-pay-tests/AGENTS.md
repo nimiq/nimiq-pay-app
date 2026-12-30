@@ -5,7 +5,7 @@ Maestro e2e flows for Nimiq Pay. Notes = what code doesn't show; most from faile
 ## Layout
 
 - `flows/francisco_tests/`: one flow per feature. Alone, flow starts from fresh wallet.
-- `flows/grouped_tests/`: what CI runs (`maestro_browserstack_grouped.yml`): weekly on main, on a PR when an admin adds label `browserstack`, or started by hand. Group = one BrowserStack session, one wallet, so order matters: run flow that changes lasting state (PIN, language, currency, backup done) after flows expecting default. Failure stops rest of its group. Put every flow in exactly one group.
+- `flows/grouped_tests/`: what CI runs (`maestro_browserstack_grouped.yml`): weekly on main, on a PR when an admin adds label `browserstack` (result goes in a PR comment), or started by hand. Group = one BrowserStack session, one wallet, so order matters: run flow that changes lasting state (PIN, language, currency, backup done) after flows expecting default. Failure stops rest of its group. Put every flow in exactly one group.
 - `flows/*.yaml`: older local flows needing wallet with history. Not in CI.
 - `pageObjects/android/mainFlowsAndroid.page.js`: selectors of flows CI runs, both platforms.
 - Whole folder uploaded to BrowserStack: keep secrets out.

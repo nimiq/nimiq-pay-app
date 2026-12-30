@@ -8,6 +8,11 @@ name: Nimiq Pay - Maestro Suite (Grouped)
 
 on:
   workflow_dispatch:
+    inputs:
+      comment_id:
+        description: ID of the PR comment that gets the result. The `browserstack` label sets it.
+        required: false
+        type: string
   schedule:
     - cron: '17 5 * * 1'
 
@@ -351,3 +356,47 @@ jobs:
           SLACK_TITLE: Automation Tests Status (grouped suite)
           SLACK_USERNAME: Maestro CI
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+  pr_comment:
+    name: PR comment
+    needs: [prepare, build_android, build_ios, report]
+    if: always() && inputs.comment_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Put the result in the PR comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMENT_ID: ${{ inputs.comment_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          UPLOAD: ${{ needs.prepare.result }}
+          ANDROID_BUILD: ${{ needs.build_android.result }}
+          IOS_BUILD: ${{ needs.build_ios.result }}
+          ANDROID_TESTS: ${{ needs.report.outputs.status_android || 'not run' }}
+          IOS_TESTS: ${{ needs.report.outputs.status_ios || 'not run' }}
+          # Already escaped for HTML: Slack needs the same three characters escaped.
+          ANDROID_SUMMARY: ${{ needs.report.outputs.summary_android || 'No results' }}
+          IOS_SUMMARY: ${{ needs.report.outputs.summary_ios || 'No results' }}
+        run: |
+          title='❌ Maestro suite: did not pass'
+          if [[ "$ANDROID_TESTS" == success && "$IOS_TESTS" == success ]]; then
+            title='✅ Maestro suite: passed'
+          fi
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$COMMENT_ID" --silent -F body=@- <<EOF
+          $title on $GITHUB_SHA. [Run and failure evidence]($RUN_URL)
+
+          | | Build | Tests |
+          |---|---|---|
+          | Android | $ANDROID_BUILD | $ANDROID_TESTS |
+          | iOS | $IOS_BUILD | $IOS_TESTS |
+
+          Suite upload: $UPLOAD
+
+          Android
+          <pre>$ANDROID_SUMMARY</pre>
+
+          iOS
+          <pre>$IOS_SUMMARY</pre>
+          EOF

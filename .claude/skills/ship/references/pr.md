@@ -54,7 +54,7 @@ Fixes #2643
 
 ## Nimiq Pay PR
 
-Other Nimiq repos: same template, drop Pay-only rows (NIM / USDT, Mini App devs).
+Other Nimiq repos: same template, drop Pay-only parts (NIM / USDT, Mini App devs, `Maestro:` line).
 
 ```markdown
 <problem paragraph>
@@ -86,6 +86,8 @@ How often this happens in production: <PostHog number + query window, or "unconf
 
 Unit tests: <what the new tests cover>
 
+Maestro: <flows added or changed and what they check, or "no flow needed: <why>">
+
 ### Decisions
 - <alternative not taken and why> (omit section if none)
 
@@ -102,7 +104,7 @@ Body describes PR at its current head. Reviewer reads it instead of commits, so 
 2. Read it top to bottom against `git diff origin/main...HEAD`. For each sentence, table row, image, count: still true? Wrong → rewrite in place. Behavior gone → delete.
 3. Add new behavior: fix paragraph, impact rows, one Before/After row per changed screen.
 4. Screen looks different now → new image in that row; drop row if newer row shows same screen. Unchanged screens keep their asset URL.
-5. "Tested on" line names device, OS, short SHA tested. Update unit test line.
+5. "Tested on" line names device, OS, short SHA tested. Update unit test and Maestro lines.
 6. Upload and check as below. Then read body once more on GitHub: `gh pr view <n> --repo <owner/repo> --json body --jq .body`.
 
 ## Screenshots

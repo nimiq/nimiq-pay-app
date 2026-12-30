@@ -261,6 +261,8 @@ Merge with a merge commit, not squash or rebase, so the `X.Y.Z` tag and the `�
 
 In T3 Code, link PR (`link_pull_request`). Don't merge it.
 
+Step 9 checks pass and PR open → add `browserstack` label as in ship skill phase 8 ("`browserstack` label"): suite then tests release branch, What's New screens included. Put its comment URL in report, don't wait for result.
+
 ## 11. Store notes
 
 From reviewed changelog entry plus OTA entries newer than `$PREV` (store users may never have received those OTAs) write:
@@ -285,7 +287,7 @@ End with three headings:
 
 - **Blocked on me**: anything that stopped run, plus manual steps, in order:
   1. On `release-X.Y.Z`, before merging: `pnpm i18n:sync`. If `src/i18n/*.po` changed, commit them as in step 4 and push, so PR carries them to `main`.
-  2. Review and merge PR `#N` with **merge commit**.
+  2. Review and merge PR `#N` with **merge commit**, once its Maestro suite comment shows `✅` or failure is explained.
   3. Still on `release-X.Y.Z`: `pnpm release` (syncs languages again, no-op unless Weblate changed since step 1, then `ionic cap build --prod`). `*.po` changed anyway → build has translations `main` lacks until next sync; commit them through PR if an OTA goes out before then.
   4. Build, sign, upload store binaries. Beta `.aab` from release-it is Debug build (fastlane `beta` lane), not Play artifact.
   5. After upload, store notes below.

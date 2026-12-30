@@ -16,10 +16,16 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
     steps:
       - run: gh api -X DELETE "repos/$GH_REPO/issues/$PR/labels/browserstack"
-        env:
-          PR: ${{ github.event.pull_request.number }}
+
+      - name: Comment on the PR
+        id: comment
+        run: |
+          id="$(gh api "repos/$GH_REPO/issues/$PR/comments" -f body="⏳ Maestro suite: starting on $HEAD." --jq .id)"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
 
       # GitHub lets anyone with triage access add a label.
       - run: |
@@ -31,13 +37,29 @@ jobs:
         env:
           SENDER: ${{ github.event.sender.login }}
 
-      - run: |
+      - name: Start the suite
+        # The suite's last job puts the result in the comment.
+        run: |
           if [[ "$HEAD_REPO" != "$GH_REPO" ]]; then
             echo "::error::The suite can't run for a fork: its code would get this repository's secrets."
             exit 1
           fi
-          gh workflow run maestro_browserstack_grouped.yml --ref "$BRANCH"
-          echo "Suite started on \`$BRANCH\`: $GITHUB_SERVER_URL/$GH_REPO/actions/workflows/maestro_browserstack_grouped.yml" >> "$GITHUB_STEP_SUMMARY"
+          if ! run_url="$(gh api "repos/$GH_REPO/actions/workflows/maestro_browserstack_grouped.yml/dispatches" \
+            -H 'X-GitHub-Api-Version: 2026-03-10' -f ref="$BRANCH" -f "inputs[comment_id]=$COMMENT_ID" --jq .html_url)"; then
+            echo "::error::GitHub refused to start the suite on $BRANCH. If the branch is older than the comment_id input of maestro_browserstack_grouped.yml, update it from main."
+            exit 1
+          fi
+          gh api -X PATCH "repos/$GH_REPO/issues/comments/$COMMENT_ID" --silent \
+            -f body="⏳ Maestro suite: [running or waiting its turn]($run_url) on $HEAD. This comment will show the result."
         env:
           BRANCH: ${{ github.event.pull_request.head.ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          COMMENT_ID: ${{ steps.comment.outputs.id }}
+
+      - name: Say that the suite did not start
+        if: failure() && steps.comment.outputs.id != ''
+        run: |
+          gh api -X PATCH "repos/$GH_REPO/issues/comments/$COMMENT_ID" --silent \
+            -f body="❌ Maestro suite: did not start on $HEAD. [See why]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID)."
+        env:
+          COMMENT_ID: ${{ steps.comment.outputs.id }}

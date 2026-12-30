@@ -1,6 +1,6 @@
 # `land`: from open PR to merged and cleaned up
 
-`/ship land <PR>` takes one PR. `/ship land` no number → every open PR of user's in nimiq/nimiq-pay-app, most important first, one after another. Invoking authorizes commits + normal pushes to PR branch. Does **not** authorize force-pushes, merging, closing PRs: ask.
+`/ship land <PR>` takes one PR. `/ship land` no number → every open PR of user's in nimiq/nimiq-pay-app, most important first, one after another. Invoking authorizes commits + normal pushes to PR branch, and `browserstack` label. Does **not** authorize force-pushes, merging, closing PRs: ask.
 
 **Done means:** `READY TO MERGE` or `NOT READY` verdict, owner per open item, nothing fixable left unfixed. After merge: issue Done; worktree, branch, `<repo>/.claude/worktrees/.ship/<ISSUE>/` gone. Turns end per SKILL.md ("How turns end"): in `land` sweeps, report PR in one short block, continue next one same message.
 
@@ -17,7 +17,7 @@ Track progress in `<repo>/.claude/worktrees/.ship/<ISSUE>/state.md`, same as `sh
 5. Step 7 in full: checks, push, `gh pr checks <n> --watch` until done. Never report while CI runs.
 6. Change device-testable, and resolution edited app source or PR has no Before/After table → step 8's device run.
 7. PR body: "Updating an existing body" in `references/pr.md`.
-8. Step 9, then one verdict line: conflicts resolved in which files, CI result, whether delta review and device run happened (and why not).
+8. Steps 9-10, then one verdict line: conflicts resolved in which files, CI result, BrowserStack state, whether delta review and device run happened (and why not).
 
 ## Open PR → merge-ready
 
@@ -44,7 +44,13 @@ Track progress in `<repo>/.claude/worktrees/.ship/<ISSUE>/state.md`, same as `sh
    - Behavior changed since screenshots → retake (SKILL.md phase 7, incl. screenshot check), re-upload (`references/pr.md`).
    - `READY TO MERGE` needs device evidence for current head whenever behavior changed. Phone taken → "Phone not free" in `references/device.md`. Never list missing device test under Found instead.
 9. **Signatures:** every commit on branch shows Verified on GitHub.
-10. **Verdict:** give `READY TO MERGE`, or `NOT READY` with what's left + owner per item. Don't merge.
+10. **BrowserStack:** find newest `Maestro suite:` comment (command in SKILL.md phase 8, "`browserstack` label"). It names commit it ran on.
+   - None, or PR's own diff changed since in built app or `nimiq-pay-tests/` → add label once that section's conditions hold. Rebase that leaves PR's diff same doesn't count.
+   - `✅` for current code → nothing to do.
+   - `⏳` for current code → check linked run: `gh run view <run id> --repo nimiq/nimiq-pay-app --json status,conclusion`. Queued or in progress → nothing to do. Completed (cancelled while waiting, so nothing edited comment) → label again.
+   - `❌ did not pass` for current code → each failed group's `result.json` in run's artifacts, read per "When a run fails" in `nimiq-pay-tests/AGENTS.md`. App bug from PR → fix app. Flow expects old behavior PR changed on purpose → fix flow. `UNKNOWN` → failing step decides between those two. Build, upload or `NOT_RUN` failed → that job's log. Fixed something → "Every push to an open PR" list, then label again. Only `INFRA` or `HARNESS` → label again once, verdict unaffected; same result → **Blocked on me**. Newest weekly run on `main` fails same step → link it, don't fix here.
+   Never weaken assertion to get green.
+11. **Verdict:** give `READY TO MERGE`, or `NOT READY` with what's left + owner per item. Don't merge.
 
 ## After merge (PR state `MERGED`)
 

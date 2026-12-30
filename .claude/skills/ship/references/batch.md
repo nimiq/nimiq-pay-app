@@ -28,6 +28,7 @@ For "do all triage issues", first list Appsolut team (key `APP`) Triage/Todo iss
    - `screenshots` = attached count. Attach only when 0 and PNGs exist; never re-upload.
    - `device.blockedOnUser`: PR opened as draft. Put under **Blocked on me**; once unblocked, finish with single `/ship <ID>` run (state.md has context) and mark PR ready. Check left to user: serve that item's After worktree on :8100 and run `verify-build.sh` right before handing over, one item at a time. Workflow leaves `main` on :8100.
    - `draft: true` without `device.blockedOnUser`: device agent died or came back without testing. Run phase 7 yourself on that worktree, add table to PR body, then mark PR ready.
+   - `browserstack` label: workflow never adds it. Per PR, once these follow-ups and outside reviews are done, add it per SKILL.md phase 8. Suites run one after another.
    - Update `<repo>/.claude/worktrees/.ship/batch.md` after every follow-up step.
 
 ### Codex
@@ -49,5 +50,5 @@ Handle each open PR in nimiq/nimiq-pay-app, most important first (security > fun
 2. Rebase/resolve conflicts if needed, in worktree. Ask before force-pushing.
 3. Run review brief from `references/review.md` on full PR diff. Also check: change in scope, can be simpler, description matches diff, easy for human to review?
 4. Phone-tested with Before/After table at current head? If not and testable, do phase 7.
-5. Fix `Important` findings, then "Every push to an open PR" list (SKILL.md phase 8).
+5. Fix `Important` findings, then "Every push to an open PR" list (SKILL.md phase 8). Nothing to push → still do `references/land.md` step 10.
 6. Report PR (one short block), go straight to next. Stop when list done.
