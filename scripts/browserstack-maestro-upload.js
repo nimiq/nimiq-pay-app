@@ -35,8 +35,8 @@ const args = process.argv.slice(2)
 const envFile = path.resolve(process.cwd(), '.env')
 loadDotEnv(envFile)
 
-const BS_USERNAME = getArgValue('--username', env.BROWSERSTACK_USERNAME)
-const BS_ACCESS_KEY = getArgValue('--access-key', env.BROWSERSTACK_ACCESS_KEY)
+const BS_USERNAME = env.BROWSERSTACK_USERNAME
+const BS_ACCESS_KEY = env.BROWSERSTACK_ACCESS_KEY
 
 function getArgValue(flag, fallback = undefined) {
   const index = args.indexOf(flag)
@@ -56,11 +56,7 @@ function printHelp() {
   console.log(`Usage: node scripts/browserstack-maestro-upload.js [options]
 
 Options:
-  --folder <path>        Folder to zip and upload (default: nimiq-pay-tests)
   --custom-id <id>       BrowserStack custom_id for the uploaded suite (default: francisco_tests)
-  --zip <path>           Output zip path (default: /tmp/browserstack-maestro-<timestamp>.zip)
-  --username <value>     BrowserStack username (or BROWSERSTACK_USERNAME env var)
-  --access-key <value>   BrowserStack access key (or BROWSERSTACK_ACCESS_KEY env var)
   --help                 Show this help message
 `)
 }
@@ -75,18 +71,13 @@ if (!BS_USERNAME || !BS_ACCESS_KEY) {
   exit(1)
 }
 
-const defaultFolder = path.resolve(process.cwd(), 'nimiq-pay-tests')
-const folderPath = path.resolve(process.cwd(), getArgValue('--folder', defaultFolder))
+const folderPath = path.resolve('nimiq-pay-tests')
 const customId = getArgValue('--custom-id', 'francisco_tests')
-const zipPath = path.resolve(process.cwd(), getArgValue('--zip', path.join(os.tmpdir(), `browserstack-maestro-${Date.now()}.zip`)))
+const zipPath = path.join(os.tmpdir(), `browserstack-maestro-${Date.now()}.zip`)
 
 if (!fs.existsSync(folderPath)) {
   console.error(`⛔ Folder not found: ${folderPath}`)
   exit(1)
-}
-
-if (!fs.existsSync(path.dirname(zipPath))) {
-  fs.mkdirSync(path.dirname(zipPath), { recursive: true })
 }
 
 const zipParent = path.dirname(folderPath)
@@ -98,7 +89,7 @@ try {
   // BrowserStack rejects the whole suite if the zip holds any other file type (e.g. CLAUDE.md).
   // Arguments go to zip without a shell, so paths and patterns can't inject commands; zip expands the patterns itself.
   const allowedFiles = ['yaml', 'yml', 'js', 'png', 'jpeg', 'jpg', 'gif', 'mp4'].map(extension => `*.${extension}`)
-  execFileSync('zip', ['-r', zipPath, zipFolderName, '-i', ...allowedFiles, '-x', `${zipFolderName}/tests_output/*`, '*/.mutants/*', '*/.maestro/*'], { cwd: zipParent, stdio: 'inherit' })
+  execFileSync('zip', ['-r', zipPath, zipFolderName, '-i', ...allowedFiles, '-x', `${zipFolderName}/tests_output/*`, '*/.maestro/*'], { cwd: zipParent, stdio: 'inherit' })
 }
 catch (error) {
   console.error('❌ Failed to create zip archive.')

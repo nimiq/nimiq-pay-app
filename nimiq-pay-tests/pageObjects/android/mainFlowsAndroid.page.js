@@ -84,7 +84,6 @@ output.navigation = {
 // Settings opens on a list of categories (SettingsRoot.vue); each option sits in one of them.
 // Open one with subflows/open_settings_category.yaml (env CATEGORY: one of the *Category values).
 output.settings = {
-    title: "Settings",
     generalCategory: "General",
     securityCategory: "Security",
     paymentsCategory: "Payments",
@@ -192,7 +191,6 @@ output.changePin = {
 
 output.topUp = {
     title: "Top up address",
-    addressPrefix: "NQ.*",
     // One text node per address on Android; on iOS nine 4-character nodes (NIM) or three
     // 14-character nodes (USDT, AddressDisplay.vue). Matches any 4-letter text too (Maestro
     // ignores case), so capture_top_up_address.yaml bounds it to the address.
@@ -205,8 +203,6 @@ output.topUp = {
 
 output.withdraw = {
     title: "Withdraw",
-    usd: "USD",
-    nim: ".*NIM",
     selectAddress: "Select an address.*",
     amount25: "$25",
     amount50: "$50",
@@ -329,7 +325,6 @@ output.whatsNewCard = {
 };
 
 output.about = {
-    pageTitle: "Nimiq",
     staySignedOutBtn: "Stay signed out",
     // iOS Safari's address bar reads "nimiq.com" after a leading left-to-right mark (U+200E).
     pageUrl: "\u200E?nimiq\\.com"

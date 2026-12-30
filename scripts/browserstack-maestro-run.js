@@ -10,7 +10,7 @@ const API_BASE_URL = `${API_ROOT}/maestro/v2`
 const POLL_INTERVAL_MS = 10_000
 // Covers BrowserStack's 15-minute queue limit plus the longest flow (~4 min) with margin.
 const DEFAULT_TIMEOUT_SECONDS = 1500
-const DEFAULT_MAX_ATTEMPTS = 2
+const MAX_ATTEMPTS = 2
 const REQUEST_ATTEMPTS = 3
 const RETRY_BASE_DELAY_MS = 2_000
 const REQUEST_TIMEOUT_MS = 60_000
@@ -18,9 +18,6 @@ const DOWNLOAD_TIMEOUT_MS = 120_000
 const RATE_LIMIT_PAUSE_MS = 90_000
 // No successful poll for this long means BrowserStack's API is down, not that the build is slow.
 const API_OUTAGE_MS = 5 * 60_000
-// FATAL means every later flow would fail the same way (e.g. the app is not installed), so the
-// suite loop stops instead of burning BrowserStack minutes.
-const EXIT_FATAL = 2
 
 // Statuses after which a Maestro build no longer changes. Anything else, including statuses
 // BrowserStack may add later, keeps the poll going until the attempt times out.
@@ -32,8 +29,8 @@ const SESSION_NOT_STARTED_VERDICT = Object.freeze({ diagnosis: 'INFRA', disposit
 const ARTIFACT_HOST = /^https:\/\/[\w.-]+\.browserstack\.com\//
 const ZIP_SIGNATURE = Buffer.from([0x50, 0x4B, 0x03, 0x04])
 // Maestro's step and error wording, logcat and iOS web view crash markers, JSON literals,
-// BrowserStack's statuses and session error, and the words in every failed result, which diagnosis,
-// triage and the reports show as-is.
+// BrowserStack's statuses and session error, and the words in every failed result, which the
+// diagnosis and the reports show as-is.
 const LOG_WORDING = 'true false null tap on assert that is visible not long press input text run launch app clear state stop repeat while times wait for animation to end take screenshot scroll until swipe back hide keyboard open link element found matching regex assertion timed out failed completed running pending skipped fatal exception process anr in webcontent webkit error device session test flow command unavailable stream transport host passed timedout timeout queued done stopped cancelled canceled aborted could not start a session something went wrong during execution please try to again unknown reason secret'
 const GZIP_SIGNATURE = Buffer.from([0x1F, 0x8B])
 
@@ -146,28 +143,24 @@ Options:
   --suite <value>          BrowserStack test suite identifier or custom_id (required)
   --device <value>         BrowserStack device string, required, e.g. "Google Pixel 7 Pro-13.0"
   --platform <value>       Platform of the app and device: android or ios (default: android)
-  --flow <value>           Flow file or folder inside the uploaded suite to execute (default: flows/francisco_tests/create_account_and_return_to_account.yaml)
+  --flow <value>           Flow file or folder inside the uploaded suite to execute (required)
   --env <KEY=VALUE>        Environment variable exposed to the flows via BrowserStack's
                            setEnvVariables; repeat for several (e.g. APP_ID, PIN)
   --secret-env <NAME>      Like --env, with the value read from the environment variable NAME
                            (or .env), MAESTRO_* only: it stays off the command line and is
                            masked in the reports and in evidence.json, the only evidence file
                            kept; repeat for several
-  --project <value>        BrowserStack project name (default: Maestro Nimiq Pay)
-  --output <value>         Report directory, or an .html file path (default: nimiq-pay-tests/tests_output/maestro_report.html)
+  --output <dir>           Report directory (default: maestro-reports/<flow name>)
   --evidence <dir>         Where logs/screenshots of failed attempts are saved; keep it out of
                            anything published (default: maestro-evidence/<flow name>)
   --timeout <seconds>      How long to wait for each build attempt (default: ${DEFAULT_TIMEOUT_SECONDS})
-  --max-attempts <n>       Attempts per flow, including the first one (default: ${DEFAULT_MAX_ATTEMPTS}).
-                           Only a BrowserStack infrastructure failure starts another one
-  --locale <value>         Device region passed to BrowserStack, e.g. US
-  --language <value>       Device language passed to BrowserStack, e.g. en
   --maestro-version <v>    Maestro version BrowserStack runs, e.g. 2.6.1
   --app-commit <sha>       Commit the uploaded app was built from, recorded in result.json
   --stop-build <id>        Stop a running build and exit
-  --username <value>       BrowserStack username (or BROWSERSTACK_USERNAME env var)
-  --access-key <value>     BrowserStack access key (or BROWSERSTACK_ACCESS_KEY env var)
   --help                   Show this help message
+
+The BrowserStack login comes from BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY (or .env).
+Only a BrowserStack infrastructure failure starts a second attempt.
 `)
 }
 
@@ -229,7 +222,7 @@ export function redactSecrets(text, secrets) {
  */
 export function readReservedWordSources(directory) {
   const files = fs.readdirSync(directory, { recursive: true })
-    .filter(file => /\.(?:ya?ml|js)$/.test(file) && !/(?:^|\/)(?:tests_output|\.mutants)\//.test(file))
+    .filter(file => /\.(?:ya?ml|js)$/.test(file) && !/(?:^|\/)tests_output\//.test(file))
   return {
     'suite file names': files.join('\n'),
     ...Object.fromEntries(files.map(file => [file, fs.readFileSync(path.join(directory, file), 'utf8').replace(/^\s*(?:#|\/\/|\/\*|\*).*$/gm, '')])),
@@ -515,8 +508,7 @@ export function diagnoseAttempt(summary, diagnoses = [], { waitError, sessionsEr
   const fromTestcases = DISPOSITION_SEVERITY
     .map(disposition => diagnoses.find(entry => entry.disposition === disposition))
     .find(Boolean)
-  // Every later flow would wait out the same outage, so stop the suite. Only a crash or another
-  // fatal finding outranks it: a build stopped after the outage can read like an infra failure.
+  // Only a crash or another fatal finding outranks an outage: a build stopped after the outage can read like an infra failure.
   if (waitError?.apiUnreachable && !['FATAL', 'NO_RETRY'].includes(fromTestcases?.disposition)) {
     return { diagnosis: 'HARNESS', disposition: 'FATAL', signal: 'BrowserStack API unreachable while polling the build' }
   }
@@ -1021,24 +1013,15 @@ export async function runAttempt(client, payload, { platform, timeoutSeconds, ev
   return { build, sessions, summary, ...verdict, failingStep: diagnoses.find(entry => entry.failingStep)?.failingStep }
 }
 
-function resolveReportPaths(output) {
-  // The report is a directory (index.html + build.json) so it can be published as-is, but an
-  // explicit .html path is honoured for callers that only want the page.
-  const htmlPath = /\.html?$/i.test(output) ? output : path.join(output, 'index.html')
-  const directory = path.dirname(htmlPath)
-  fs.mkdirSync(directory, { recursive: true })
-  return { directory, htmlName: path.basename(htmlPath) }
-}
-
 /**
- * Write the attempt's report page and build.json, both published (e.g. on the public Netlify
- * site). Only BrowserStack's values are masked: the page template and the JSON keys are fixed
+ * Write the attempt's report page and build.json, both published on a public site.
+ * Only BrowserStack's values are masked: the page template and the JSON keys are fixed
  * text, and masking a word there would corrupt the files and show which word it is.
  */
-export function writeAttemptReport(directory, attempt, { htmlName = 'index.html', result, secrets = [] } = {}) {
+export function writeAttemptReport(directory, attempt, { result, secrets = [] } = {}) {
   fs.mkdirSync(directory, { recursive: true })
   const { build, sessions } = redactSecretValues(redactEnvValues({ build: attempt.build ?? { status: 'not started' }, sessions: attempt.sessions }), secrets)
-  fs.writeFileSync(path.join(directory, htmlName), renderReport(build, sessions, result))
+  fs.writeFileSync(path.join(directory, 'index.html'), renderReport(build, sessions, result))
   fs.writeFileSync(path.join(directory, 'build.json'), JSON.stringify({ build, sessions }, null, 2))
 }
 
@@ -1052,11 +1035,11 @@ async function main() {
 
   loadDotEnv(path.resolve(process.cwd(), '.env'))
 
-  const username = getArgValue(args, '--username', env.BROWSERSTACK_USERNAME)
-  const accessKey = getArgValue(args, '--access-key', env.BROWSERSTACK_ACCESS_KEY)
+  const username = env.BROWSERSTACK_USERNAME
+  const accessKey = env.BROWSERSTACK_ACCESS_KEY
 
   if (!username || !accessKey) {
-    throw new Error('BrowserStack credentials not found. Set BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY or pass --username/--access-key.')
+    throw new Error('BrowserStack credentials not found. Set BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY.')
   }
 
   const buildToStop = getArgValue(args, '--stop-build')
@@ -1067,32 +1050,26 @@ async function main() {
     return
   }
 
-  const app = getArgValue(args, '--app', env.BROWSERSTACK_APP_ID)
-  const suite = getArgValue(args, '--suite', env.BROWSERSTACK_TEST_SUITE_ID)
-  const device = getArgValue(args, '--device', env.BROWSERSTACK_DEVICE)
-  const flow = getArgValue(args, '--flow', 'flows/francisco_tests/create_account_and_return_to_account.yaml')
-  const project = getArgValue(args, '--project', 'Maestro Nimiq Pay')
-  const output = getArgValue(args, '--output', 'nimiq-pay-tests/tests_output/maestro_report.html')
+  const app = getArgValue(args, '--app')
+  const suite = getArgValue(args, '--suite')
+  const device = getArgValue(args, '--device')
+  const flow = getArgValue(args, '--flow')
+
+  for (const [flag, value] of Object.entries({ '--app': app, '--suite': suite, '--device': device, '--flow': flow })) {
+    if (!value) {
+      throw new Error(`Missing ${flag}. See --help.`)
+    }
+  }
+
+  const project = 'Maestro Nimiq Pay'
   const flowName = path.basename(flow, path.extname(flow))
+  const directory = getArgValue(args, '--output', path.join('maestro-reports', flowName))
   const evidenceDirectory = getArgValue(args, '--evidence', path.join('maestro-evidence', flowName))
   const timeoutSeconds = Number(getArgValue(args, '--timeout', String(DEFAULT_TIMEOUT_SECONDS)))
-  const maxAttempts = Number(getArgValue(args, '--max-attempts', String(DEFAULT_MAX_ATTEMPTS)))
   const platform = getArgValue(args, '--platform', 'android')
 
   if (!['android', 'ios'].includes(platform)) {
     throw new Error('--platform must be android or ios.')
-  }
-
-  if (!app) {
-    throw new Error('Missing app identifier. Pass --app or set BROWSERSTACK_APP_ID.')
-  }
-
-  if (!suite) {
-    throw new Error('Missing test suite identifier. Pass --suite or set BROWSERSTACK_TEST_SUITE_ID.')
-  }
-
-  if (!device) {
-    throw new Error('Missing BrowserStack device. Pass --device "Google Pixel 7 Pro-13.0" or set BROWSERSTACK_DEVICE.')
   }
 
   if (!device.includes('-')) {
@@ -1103,21 +1080,17 @@ async function main() {
     throw new Error('--timeout must be a positive number of seconds.')
   }
 
-  if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
-    throw new Error('--max-attempts must be a positive integer.')
-  }
-
   const envVariables = parseEnvVariables(args)
   const { variables: secretVariables, secrets, reservedSources } = prepareSecrets(getArgValues(args, '--secret-env'), env, () => ({
     ...readReservedWordSources(fileURLToPath(new URL('../nimiq-pay-tests/', import.meta.url))),
     'run options': [app, suite, device, flow, project].join('\n'),
   }))
   Object.assign(envVariables, secretVariables)
+  fs.mkdirSync(directory, { recursive: true })
   if (reservedSources.length > 0) {
     // A result keeps quarantine and the reports working. The sources are not named: a file name
     // can give the word away, and any signed-in GitHub user can read a public repo's job logs.
     const signal = 'Not run: a --secret-env value shares words with the suite or log wording'
-    const { directory } = resolveReportPaths(output)
     fs.writeFileSync(path.join(directory, 'result.json'), JSON.stringify({ flow, outcome: 'NOT_RUN', ok: false, signal, attempts: [] }, null, 2))
     console.error(`::error::${signal}. Masking a shared word would corrupt the evidence and reveal it in public reports. Reword the text this branch added to the suite, or use a wallet without such words.`)
     process.exitCode = 1
@@ -1132,11 +1105,9 @@ async function main() {
     deviceLogs: true,
   }
 
-  for (const [flag, key] of [['--locale', 'locale'], ['--language', 'language'], ['--maestro-version', 'maestroVersion']]) {
-    const value = getArgValue(args, flag)
-    if (value) {
-      payload[key] = value
-    }
+  const maestroVersion = getArgValue(args, '--maestro-version')
+  if (maestroVersion) {
+    payload.maestroVersion = maestroVersion
   }
 
   if (Object.keys(envVariables).length > 0) {
@@ -1144,12 +1115,11 @@ async function main() {
   }
 
   console.log('🚀 Starting BrowserStack Maestro build...')
-  console.log(`📄 Maestro report output: ${output}`)
+  console.log(`📄 Maestro report output: ${directory}`)
   console.log(`🔎 Evidence of failed attempts: ${evidenceDirectory}`)
   console.log(JSON.stringify(redactEnvValues(payload), null, 2))
 
   const client = createApiClient(username, accessKey, secrets)
-  const { directory, htmlName } = resolveReportPaths(output)
   const attempts = []
 
   for (let attemptNumber = 1; ; attemptNumber += 1) {
@@ -1167,7 +1137,7 @@ async function main() {
     writeAttemptReport(path.join(directory, `attempt-${attemptNumber}`), attempt, { secrets })
     console.log(`🩺 Attempt ${attemptNumber}: ${attempt.diagnosis}${attempt.signal ? ` — ${attempt.signal}` : ''}${attempt.failingStep ? ` (step: ${attempt.failingStep})` : ''}`)
 
-    if (attempt.disposition !== 'RETRYABLE' || attemptNumber >= maxAttempts) {
+    if (attempt.disposition !== 'RETRYABLE' || attemptNumber >= MAX_ATTEMPTS) {
       break
     }
   }
@@ -1189,17 +1159,11 @@ async function main() {
   }
   const { outcome, ok } = result
   // The flow's top-level report is the last attempt under the flow's outcome; the aggregate links to it.
-  writeAttemptReport(directory, attempts.at(-1), { htmlName, result, secrets })
+  writeAttemptReport(directory, attempts.at(-1), { result, secrets })
   fs.writeFileSync(path.join(directory, 'result.json'), redactSecrets(JSON.stringify(result, null, 2), secrets))
 
   console.log(`📊 Outcome: ${outcome} after ${attempts.length} attempt(s)`)
-  console.log(`📝 Report written to ${path.join(directory, htmlName)}`)
-
-  if (attempts.some(attempt => attempt.disposition === 'FATAL')) {
-    console.error('❌ Fatal harness problem: later flows would fail the same way.')
-    process.exitCode = EXIT_FATAL
-    return
-  }
+  console.log(`📝 Report written to ${path.join(directory, 'index.html')}`)
 
   if (!ok) {
     process.exitCode = 1

@@ -3,12 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process, { env, exit } from 'node:process'
 
-// BrowserStack custom_id per build. Test builds get their own ids so a local upload cannot
-// silently replace a release app.
-const CUSTOM_IDS = {
-  'com.nimiq.pay': 'NimiqPayAndroidApk',
-  'com.nimiq.pay.debug': 'NimiqPayAndroidApkDebug',
-}
+// Test builds get their own ids so a local upload cannot silently replace a release app.
+const DEBUG_APK_CUSTOM_ID = 'NimiqPayAndroidApkDebug'
 const UNSIGNED_IOS_CUSTOM_ID = 'NimiqPayiOSUnsigned'
 
 function getArgValue(args, flag, fallback = undefined) {
@@ -29,9 +25,9 @@ function printHelp() {
   console.log(`Usage: node scripts/browserstack-app-upload.js --app <path> [options]
 
 Options:
-  --app <path>        .apk, or .ipa from build-test-ios.mjs --device, to upload (required)
-  --custom-id <id>    BrowserStack custom_id (default: NimiqPayAndroidApk, NimiqPayAndroidApkDebug
-                      for the debug package, or ${UNSIGNED_IOS_CUSTOM_ID} for an .ipa)
+  --app <path>        Debug .apk from build-test-apk.mjs, or .ipa from build-test-ios.mjs --device, to upload (required)
+  --custom-id <id>    BrowserStack custom_id (default: ${DEBUG_APK_CUSTOM_ID}, or
+                      ${UNSIGNED_IOS_CUSTOM_ID} for an .ipa)
   --help              Show this help message
 `)
 }
@@ -71,16 +67,13 @@ function defaultApkCustomId() {
   }
 
   const appId = JSON.parse(fs.readFileSync(metadataPath, 'utf8')).applicationId
-  if (!CUSTOM_IDS[appId]) {
-    console.error(`⚠️ Wrong Android package ID for BrowserStack: ${appId}. Expected one of ${Object.keys(CUSTOM_IDS).join(', ')}`)
+  if (appId !== 'com.nimiq.pay.debug') {
+    console.error(`⚠️ Wrong Android package ID for BrowserStack: ${appId}. Expected com.nimiq.pay.debug`)
     exit(1)
   }
 
   console.log(`✅ Verified Android package ID: ${appId}`)
-  if (appId.endsWith('.debug')) {
-    console.log('ℹ️ Debug builds install as com.nimiq.pay.debug, so BrowserStack flows pinning com.nimiq.pay will not match this app.')
-  }
-  return CUSTOM_IDS[appId]
+  return DEBUG_APK_CUSTOM_ID
 }
 
 const defaultCustomId = appPath.endsWith('.ipa') ? UNSIGNED_IOS_CUSTOM_ID : defaultApkCustomId()
