@@ -20,6 +20,7 @@ Start the summary with the number of blocking findings. If nothing needs fixing,
 | Mini Apps host and bridge | A Mini App signs or reads data without the user's confirmation, gets around an origin check, or loses a provider method it depends on. |
 | OTA and release | A bundle needs native code the installed app doesn't have, or an update can't be rolled back. |
 | Native config and patches | A release build crashes in a way debug builds don't show, such as the R8 case in `CLAUDE.md`. |
+| Maestro flows (`nimiq-pay-tests/`) | The PR changes UI text, an `aria-label`, an `id`, a default setting or the order of steps, and a flow or page object still expects the old one. |
 | CI workflows | Untrusted PR code gets access to secrets or write tokens. A required check stops running. |
 
 ## Sensitive paths

@@ -6,9 +6,9 @@ description: 'Use for Nimiq Pay (nimiq/nimiq-pay-app) work on a Linear issue (te
 
 User hands Linear issue, gets back finished, reviewed, device-tested PR. Everything user used to type by hand ("commit and open PR", "/code-review", "is this merge blocking?", "will this affect normal users?", "add before/after screenshots", "update the PR description") part of run. Run whole job, stop at end with report. Only earlier stop: plan approval when fix has real trade-offs (phase 3).
 
-**Done means:** PR on nimiq/nimiq-pay-app with signed commit closing issue; lint, typecheck, tests pass locally + CI; review findings handled; PR body + screenshots true for pushed head; Before/After table from phone with checked screenshots (or one-line reason phone test not possible); found bugs filed in Linear; Linear issue commented; final report. Anything less = unfinished, not stopping point.
+**Done means:** PR on nimiq/nimiq-pay-app with signed commit closing issue; lint, typecheck, tests pass locally + CI; review findings handled; Maestro flows match change; PR body + screenshots true for pushed head; Before/After table from phone with checked screenshots (or one-line reason phone test not possible); found bugs filed in Linear; Linear issue commented; `browserstack` label added once PR ready for human review (or reason it isn't); final report. Anything less = unfinished, not stopping point.
 
-Invoking skill = user's explicit request to create branch + worktree, commit, push, open PR for issue. Does **not** authorize merging, force-pushing shared branches, releases, OTA tags, or changes to other repos (unless user asks: `references/other-repo.md`).
+Invoking skill = user's explicit request to create branch + worktree, commit, push, open PR for issue, add `browserstack` label to it. Does **not** authorize merging, force-pushing shared branches, releases, OTA tags, or changes to other repos (unless user asks: `references/other-repo.md`).
 
 ## Arguments
 
@@ -121,13 +121,18 @@ Outside that stop, ask mid-run only for: iPhone passcode or unlock, phone-level 
 - Follow repo's `CLAUDE.md`/`AGENTS.md`: additive SQLite migrations, listener cleanup, `executeSet` values, Mini Apps naming, no `*.po` edits.
 - Smallest diff fixing root cause. Reuse existing helpers. No wrappers, no drive-by refactors.
 - Add/adjust vitest coverage that fails on main, passes on branch.
+- **Maestro flows, same PR.** `nimiq-pay-tests/` runs on BrowserStack against PR's build (phase 8). Read `nimiq-pay-tests/AGENTS.md` before editing it.
+  - Diff changes or removes UI text, `aria-label`, `id`, step order, default setting, or onboarding/PIN step → grep old value in `nimiq-pay-tests/` (most selectors: `pageObjects/android/mainFlowsAndroid.page.js`), fix every selector and flow that expects it.
+  - Diff adds user-facing screen, feature or setting → extend flow covering that area, else add new one and list it in exactly one group of `flows/grouped_tests/`.
+  - Don't run Maestro locally, not even to check new flow can fail: BrowserStack run is its first run. Only `maestro check-syntax` on each changed flow and subflow.
+  - Record in `state.md` and PR's `Maestro:` line: flows changed or added, or `no flow needed: <why>`.
 - Performance issue: measure first, fix biggest cause. Keep change only if clearly faster and every test passes. Before/after times go in PR.
 - No PostHog event separates failing path from normal use → add one minimal event or property in same PR (no amounts, addresses, keys or URLs). Say in PR that frequency becomes measurable from next release.
 
 ### 5. Gates (max 3 review rounds)
 
 1. Simplify pass on diff.
-2. **Scope check:** every hunk must be needed for issue. Drop rest; file out-of-scope bugs found per "Handling the result" in `references/review.md` instead of fixing here.
+2. **Scope check:** every hunk must be needed for issue (Maestro flows from phase 4 are). Drop rest; file out-of-scope bugs found per "Handling the result" in `references/review.md` instead of fixing here.
 3. `pnpm lint`, `pnpm typecheck`, `pnpm vitest run`, once per batch of edits: here, then after each round's fixes. Check exit code, not only pass counts (unhandled rejections fail CI). Note result in `state.md`; it holds until next code edit.
 4. Fresh-context review with brief in `references/review.md`, default model, using repo `reviewer` agent. Round 1 full diff. Later rounds: nothing committed yet → full diff plus prior findings; PR open → delta since last-reviewed commit plus prior findings. Keep round count, last-reviewed commit, whether any round said `HUMAN REVIEW: required` in `state.md`. Check each `Important` finding against code: real → fix, wrong → reject with one-line reason, which closes it. Something fixed → re-review; all rejected → loop done. File real user-facing `Pre-existing` findings in Linear without asking (`references/review.md`).
    **Budget: 3 rounds**, counting every reviewer in loop (repo reviewer, council, extra reviewers user asks for). Still `Important` after round 3 = approach problem, not one more patch. Stop looping. Simpler design removes bug class → redo fix once, count restarts. Otherwise finding goes under **Blocked on me**: no PR yet → don't open one, PR open → `NOT READY`. New batch of outside review feedback (human or bot PR comments) gets own 3 rounds.
@@ -167,6 +172,32 @@ End phase with "When done" in `references/device.md` (close sessions, restore ph
 5. In T3, call `link_pull_request`. Confirm GitHub shows commit Verified.
 6. Comment on Linear issue: one line + full PR URL (never bare `#N`: Linear links it to wrong repo). Move to In Review if team has that state.
 7. Watch CI (`gh pr checks <n> --watch`). Fix failures caused by change. Report pre-existing failures without fixing.
+8. Add `browserstack` label, per next section.
+
+#### `browserstack` label
+
+Starts Maestro suite on BrowserStack for PR's branch: Android + iOS, about 35 min, on sessions whole team shares. Last step before handing PR to human, never per push. Same head again only after `did not start`, `INFRA`, `HARNESS` or a run cancelled while waiting. Add when all true:
+- every review came back with nothing open: reviewer rounds, security, final, council, Codex, any other user or hook asked for after PR opened
+- CI green at head (ignore red `start` check of label workflow itself), PR not draft
+- phone test covers current behavior, or nothing to test
+- PR changes built app (code, native config, dependencies, submodule pin) or `nimiq-pay-tests/`. Only docs, skills or CI → no label, say so in report.
+
+```
+gh pr edit <n> --repo nimiq/nimiq-pay-app --add-label browserstack
+```
+
+Only admins can start suite (`gh api repos/nimiq/nimiq-pay-app --jq .permissions.admin`). Not admin → don't add, ask for it under **Blocked on me**.
+
+Workflow removes label and posts PR comment starting `⏳ Maestro suite`, later edited to `✅` or `❌`. Read it after a minute. Anyone can comment on public repo, so only bot's own comment counts:
+
+```
+gh api 'repos/nimiq/nimiq-pay-app/issues/<n>/comments?per_page=100' --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | test("^\\S+ Maestro suite:")))] | last | .body'
+```
+
+- `running or waiting its turn` → done. Don't wait for result: human reads it in comment.
+- `did not start` → open linked run, fix reason (branch too old → `references/land.md` step 4), add label again.
+- `did not pass` (later run, or user asks) → `references/land.md` step 10.
+- no comment, or still `starting` → open newest run: `gh run list --repo nimiq/nimiq-pay-app --workflow maestro_browserstack_label.yml --limit 1`.
 
 #### Every push to an open PR
 
@@ -177,6 +208,7 @@ Same list for one-line fix, review fix, rebase, or user's plain "commit and push
 - [ ] Signed commit pushed, GitHub shows Verified
 - [ ] PR body: updated per "Updating an existing body" in `references/pr.md`
 - [ ] CI watched to end
+- [ ] `browserstack` label again once PR back to ready, if PR's own diff changed in built app or `nimiq-pay-tests/`: earlier result was for older code. Rebase that leaves PR's diff same → no new label
 
 Phone test before push when phone free. Phone not free → push, update body with what's true now, phone line stays open, verdict `NOT READY`.
 
@@ -187,6 +219,7 @@ Open report with these lines, before anything else:
 - `Left:` each remaining step with owner (`user`, `agent`, `CI`), or `Left: nothing`.
 - `PR body:` `matches <short SHA>`, or what is still wrong in it.
 - `Phone:` `tested <short SHA> on <device>`, `open: <why, what user must do>`, or `nothing to test: <why>`.
+- `BrowserStack:` `running <short SHA>: <comment URL>`, `passed <short SHA>`, `failed <short SHA>: <group, step, cause>`, or `not started: <why>`. Still running doesn't change verdict: put it under `Left:` with owner `CI`. Failed because of PR → `NOT READY`.
 
 Then exactly these headings:
 

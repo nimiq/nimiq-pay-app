@@ -27,6 +27,7 @@ Say which row applies, with files that decide it.
 1. Branch in submodule, or in clone at `~/nimiq/trust-web3-provider`. PR to `nimiq/trust-web3-provider`, base `nimiq`.
 2. Test: build core first (`cd packages/core && bun run build:source`), then `bun test packages/mini-app-sdk packages/nimiq`. Use app's pinned Bun if `bun` not on PATH: `<pay-repo>/node_modules/.bin/bun`.
 3. After merge, app PR moves pin to merge commit: commit `chore(deps): update trust-web3-provider to <sha>`, then `pnpm build:web3-provider`.
+4. App PR ready for human review → `browserstack` label, per ship skill phase 8.
 
 ## Publish @nimiq/mini-app-sdk
 

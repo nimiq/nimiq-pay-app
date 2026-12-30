@@ -197,7 +197,7 @@ const results = await pipeline(
     `Implement the fix for Linear issue ${it.id} in nimiq/nimiq-pay-app. Approved approach: ${it.approach}
 Follow phases 2 and 4 of ${SKILL}/SKILL.md. Worktree ${REPO}/.claude/worktrees/${it.id.toLowerCase()} on branch ${PREFIX}/${it.id.toLowerCase()}-${it.branchSlug} from origin/main (the phase 2 commands: ln -s .env, never copy or read it; copy android/local.properties; submodule update; pnpm install). If that worktree already exists from an earlier attempt at this same issue, reuse it and keep what is right.
 First re-check it still happens on origin/main; if not, status already_solved with the commit.
-Minimal root-cause fix plus vitest coverage that fails on main. Run the simplify skill on your diff, then pnpm lint, pnpm typecheck, pnpm vitest run once (exit codes all 0). Do NOT commit.${RULES}`,
+Minimal root-cause fix plus vitest coverage that fails on main, and the Maestro flow updates phase 4 asks for (maestro check-syntax only, no Maestro run). Run the simplify skill on your diff, then pnpm lint, pnpm typecheck, pnpm vitest run once (exit codes all 0). Do NOT commit.${RULES}`,
     { label: `fix:${it.id}`, phase: 'Fix', schema: IMPL },
   ),
 
@@ -323,7 +323,7 @@ Use agent-device session name ship-${it.id.toLowerCase()}. App language English 
     const deviceOpen = (device && device.blockedOnUser) || (it.deviceTestable && !(device && device.tested) && 'the test did not finish')
     const draft = Boolean(deviceOpen)
     const shipped = await limited(
-      `Ship Linear issue ${it.id}: follow phase 8 of ${SKILL}/SKILL.md. Worktree ${impl.worktree}, branch ${impl.branch}, base main.
+      `Ship Linear issue ${it.id}: follow phase 8 of ${SKILL}/SKILL.md, except its browserstack label: the main session adds it later. Worktree ${impl.worktree}, branch ${impl.branch}, base main.
 PR body from ${SKILL}/references/pr.md through the humanizer skill. Summary: ${impl.summary}
 Impact: fill the matrix yourself from the diff; query PostHog if available, else mark unconfirmed.
 Test table for the body: ${(device && device.table) || 'not tested'}
