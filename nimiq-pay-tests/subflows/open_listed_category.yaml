@@ -1,0 +1,16 @@
+appId: ${APP_ID}
+---
+# From the Settings category list, opens ${CATEGORY}. ${OPENED} is an element only that category has.
+# Retried like tap_to_open.yaml. index 0 takes the topmost match: home's footer has a "Mini Apps"
+# button too, under the sheet.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${CATEGORY}
+          index: 0
+          optional: true
+      - extendedWaitUntil:
+          visible: ${OPENED}
+          timeout: 5000
+- waitForAnimationToEnd

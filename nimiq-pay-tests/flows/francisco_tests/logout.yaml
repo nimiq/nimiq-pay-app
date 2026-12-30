@@ -1,0 +1,34 @@
+appId: ${APP_ID}
+
+tags:
+  - franciscoTest
+
+---
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+
+- runFlow: ../../subflows/start_wallet.yaml
+
+- runFlow:
+    file: ../../subflows/open_menu_row.yaml
+    env:
+      ROW: ${output.navigation.logoutBtn}
+      OPENED: ${output.logout.title}
+- waitForAnimationToEnd
+
+- assertVisible:
+    text: ${output.logout.instructions}
+- assertVisible: ${output.logout.confirmBtn}
+
+# iOS can drop this tap (see tap_to_open.yaml).
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          point: ${output.navigation.sheetBackdrop}
+      - extendedWaitUntil:
+          notVisible: ${output.logout.confirmBtn}
+          timeout: 5000
+- waitForAnimationToEnd
+- assertVisible: ${output.home.payTitle}
+
+- stopApp

@@ -1,0 +1,14 @@
+appId: ${APP_ID}
+---
+# Taps ${BUTTON} and waits until ${CLOSED}, an element only the closing screen has, is gone.
+# Retried for the same dropped iOS taps as tap_to_open.yaml. Home's own elements can't prove a
+# close: iOS keeps a covered screen in the hierarchy.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${BUTTON}
+          optional: true
+      - extendedWaitUntil:
+          notVisible: ${CLOSED}
+          timeout: 5000

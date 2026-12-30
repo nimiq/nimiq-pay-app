@@ -1,0 +1,25 @@
+appId: ${APP_ID}
+---
+# First step of a flow on the shared funded testnet wallet: imports it
+# (MAESTRO_TESTNET_WALLET_WORDS) and switches to testnet. From a group file that already did
+# this and set output.sharedWallet, it only relaunches and unlocks (start_wallet.yaml): the
+# testnet choice survives a relaunch (testnet_new_wallet).
+- runFlow:
+    when:
+      true: ${!output.sharedWallet}
+    commands:
+      - launchApp:
+          clearState: true
+      - extendedWaitUntil:
+          visible: ${output.launchScreen.loginBtn}
+          timeout: 45000
+      - runFlow:
+          file: import_wallet.yaml
+          env:
+            RECOVERY_PHRASE: ${MAESTRO_TESTNET_WALLET_WORDS}
+      - runFlow: switch_to_testnet.yaml
+
+- runFlow:
+    when:
+      true: ${!!output.sharedWallet}
+    file: start_wallet.yaml

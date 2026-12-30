@@ -1,0 +1,30 @@
+appId: ${APP_ID}
+name: "Group: settings"
+
+tags:
+  - franciscoGroup
+
+---
+# One session and one wallet for the Settings, What's New, About and Live Chat flows
+# (subflows/start_wallet.yaml). Order: whats_new_card needs a card nobody has opened yet;
+# settings_payments expects Withdraw in USD and settings_currency starts from USD, both before
+# settings_threshold_currency changes it; settings_language leaves the app in another language, so
+# it comes last.
+- runScript: ../../pageObjects/android/mainFlowsAndroid.page.js
+- runFlow: ../../subflows/create_account.yaml
+- evalScript: ${output.sharedWallet = true}
+
+- runFlow: ../francisco_tests/whats_new_card.yaml
+- runFlow: ../francisco_tests/whats_new.yaml
+- runFlow: ../francisco_tests/about.yaml
+# CI sets LIVECHAT=1 when its builds have a support server (repository variable
+# VITE_WALKIE_TALKIE_URL and secret VITE_WALKIE_TALKIE_API_KEY).
+- runFlow:
+    when:
+      true: ${LIVECHAT == '1'}
+    file: ../francisco_tests/live_chat.yaml
+- runFlow: ../francisco_tests/settings_categories.yaml
+- runFlow: ../francisco_tests/settings_payments.yaml
+- runFlow: ../francisco_tests/settings_currency.yaml
+- runFlow: ../francisco_tests/settings_threshold_currency.yaml
+- runFlow: ../francisco_tests/settings_language.yaml

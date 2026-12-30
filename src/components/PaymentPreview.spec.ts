@@ -367,8 +367,8 @@ describe('paymentPreview', () => {
     expect(ta.attributes('data-crypto-total')).toBe('120440000')
     expect(ta.attributes('data-fiat-amount')).toBe('110.25')
     expect(ta.attributes('data-fiat-currency')).toBe('EUR')
-    expect(wrapper.find('[data-testid="usdt-preview-info"]').exists()).toBe(true)
-    expect(wrapper.find('[data-testid="usdt-preview-details"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="payment-preview-info"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="payment-preview-details"]').exists()).toBe(true)
     expect(usePrice).toHaveBeenCalledTimes(1)
     expect(usePrice).toHaveBeenCalledWith(116_440_000, expect.objectContaining({
       fiatCurrency: 'EUR',
@@ -424,18 +424,61 @@ describe('paymentPreview', () => {
     const wrapper = await mountComponent()
     await flushPromises()
 
-    const details = wrapper.get('[data-testid="usdt-preview-details"]')
+    const details = wrapper.get('[data-testid="payment-preview-details"]')
     expect(details.text()).toContain('USDT · Polygon')
     expect(details.text()).toContain('0x0000000000000000000000000000000000000001')
     expect(details.text()).toContain('Total debit')
+  })
+
+  it('shows the full spaced recipient address for NIM payments', async () => {
+    const wrapper = await mountComponent({
+      state: {
+        [StepName.QRCodeScanner]: {
+          amount: 10_000_000,
+          asset: Asset.NIM,
+          chain: Chain.Nimiq,
+          fee: 0,
+          recipient: 'NQ51PF643FPJ86JERCTP5R7F0BR5U41VELP6',
+          transfer: Transfer.UserPayment,
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="payment-preview-info"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="swap-preview-info"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="payment-preview-details"]').text())
+      .toBe('RecipientNQ51 PF64 3FPJ 86JE RCTP 5R7F 0BR5 U41V ELP6')
+  })
+
+  it('shows only the swap popover for NIM Lightning swaps', async () => {
+    const wrapper = await mountComponent({
+      state: {
+        [StepName.QRCodeScanner]: {
+          amount: 10_000_000,
+          asset: Asset.NIM,
+          chain: Chain.Nimiq,
+          fee: 0,
+          rail: Rail.BitcoinLightning,
+          recipient: 'lnbc1atomicswapinvoice',
+          transfer: Transfer.UserPaymentToAtomicSwap,
+          swap: { fees: [] },
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('[data-testid="swap-preview-details"]').text()).toContain('When paying with BTC Lightning, NIM are swapped to BTC.')
+    expect(wrapper.find('[data-testid="payment-preview-info"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="payment-preview-details"]').exists()).toBe(false)
   })
 
   it('positions and styles the USDT popover like the atomic swap popover', async () => {
     const wrapper = await mountComponent()
     await flushPromises()
 
-    const trigger = wrapper.get('[data-testid="usdt-preview-info"]')
-    const details = wrapper.get('[data-testid="usdt-preview-details"]')
+    const trigger = wrapper.get('[data-testid="payment-preview-info"]')
+    const details = wrapper.get('[data-testid="payment-preview-details"]')
 
     expect(trigger.classes()).toContain('-mr-[1.625rem]')
     expect(details.attributes('align')).toBe('end')

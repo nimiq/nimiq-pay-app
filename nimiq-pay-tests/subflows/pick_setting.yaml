@@ -1,0 +1,21 @@
+appId: ${APP_ID}
+---
+# On a Settings page, opens the select ${SETTING}, picks ${PICK} and confirms with ${OK}, until the
+# row reads ${SAVED}. Retried as a whole for the dropped iOS taps of tap_to_open.yaml: confirming
+# without a pick only closes the alert. Rows behind an open alert are not in the hierarchy, so
+# ${SAVED} also proves that the alert closed.
+- retry:
+    maxRetries: 2
+    commands:
+      - tapOn:
+          text: ${SETTING}
+          optional: true
+      - tapOn:
+          text: ${PICK}
+          optional: true
+      - tapOn:
+          text: ${OK}
+          optional: true
+      - extendedWaitUntil:
+          visible: ${SAVED}
+          timeout: 5000
