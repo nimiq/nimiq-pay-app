@@ -41,8 +41,8 @@ watch(payment, async () => {
   if (!payment.value)
     return null
   const cryptoCurrency = assetToCrypto(payment.value.asset ?? Asset.NIM)
-  const fiatAmount = usePrice(payment.value.amount, { cryptoCurrency })
-  const fiatFeeAmount = usePrice(payment.value.fee, { cryptoCurrency })
+  const fiatAmount = usePrice(payment.value.amount, { cryptoCurrency, reactiveToNetwork: false })
+  const fiatFeeAmount = usePrice(payment.value.fee, { cryptoCurrency, reactiveToNetwork: false })
   await Promise.all([fiatAmount.getFiatPrice(), fiatFeeAmount.getFiatPrice()])
   amounts.value = { formattedFiat: fiatAmount.fiat.formatted, formattedFee: fiatFeeAmount.fiat.formatted }
 }, { immediate: true })

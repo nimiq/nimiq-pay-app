@@ -90,6 +90,10 @@ export function trackDeepLinkReplayedAfterUnlock(pageReloaded: boolean): void {
   capture('deeplink_replayed_after_unlock', { page_reloaded: pageReloaded })
 }
 
+export function trackCurrencyChanged(): void {
+  capture('currency_changed', { minutes_since_app_opened: Math.floor((Date.now() - performance.timeOrigin) / 60_000) })
+}
+
 export function trackFeatureOpened(props: FeatureOpenedProperties): void {
   capture('feature_opened', {
     feature_name: props.featureName,

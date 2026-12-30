@@ -185,10 +185,10 @@ const amounts = computedAsync(async () => {
   const { usePrice } = await import('@/composables/usePrice')
   const useProvidedCurrency = fiatCurrency ? { fiatCurrency: fiatCurrency as any } : {}
   const amountPrice = missingFiatAmount || missingFiatCurrency
-    ? usePrice(payment.value.amount, { cryptoCurrency, ...useProvidedCurrency })
+    ? usePrice(payment.value.amount, { cryptoCurrency, reactiveToNetwork: false, ...useProvidedCurrency })
     : null
   const feePrice = missingFiatFeeAmount && hasRequestFee
-    ? usePrice(payment.value.fee, { cryptoCurrency, ...useProvidedCurrency })
+    ? usePrice(payment.value.fee, { cryptoCurrency, reactiveToNetwork: false, ...useProvidedCurrency })
     : null
 
   await Promise.all([
@@ -363,7 +363,7 @@ const remainingFiatLimits = computedAsync(async () => {
     return
 
   const { usePrice } = await import('@/composables/usePrice')
-  const fiatAmount = usePrice(swapLimit.value, { cryptoCurrency })
+  const fiatAmount = usePrice(swapLimit.value, { cryptoCurrency, reactiveToNetwork: false })
   await fiatAmount.getFiatPrice()
   return fiatAmount.fiat.formatted
 })
@@ -452,6 +452,7 @@ const usdtQuotedFeeFiat = computedAsync(async () => {
   const feePrice = usePrice(usdtFee.value, {
     cryptoCurrency,
     fiatCurrency: amounts.value?.fiatCurrency as any,
+    reactiveToNetwork: false,
   })
   await feePrice.getFiatPrice()
 
@@ -472,7 +473,7 @@ const usdtTotalDebitFiat = computedAsync(async () => {
   if (!isAtomicSwap.value || asset.value !== Asset.USDT || !usdtTotalDebit.value)
     return null
   const { usePrice } = await import('@/composables/usePrice')
-  const totalPrice = usePrice(usdtTotalDebit.value, { cryptoCurrency })
+  const totalPrice = usePrice(usdtTotalDebit.value, { cryptoCurrency, reactiveToNetwork: false })
   await totalPrice.getFiatPrice()
   return { amount: totalPrice.fiat.total, currency: toValue(totalPrice.fiat.currency) }
 }, null)
